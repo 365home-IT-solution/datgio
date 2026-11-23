@@ -1,17 +1,17 @@
-name: Deploy production
+name: Deploy
 
-# Mỗi lần có commit mới vào `main` (nhánh production): build Next.js + backend trên GitHub, đóng gói,
+# Mỗi lần có commit mới vào `dev` hoặc `main`, deploy dùng environment `production`. Build Next.js + backend trên GitHub, đóng gói,
 # gửi lên VPS qua SSH rồi chạy scripts/deploy-bundle.sh (giải nén, chuyển `current`, khởi động lại PM2).
 # Cần cấu hình Secrets/Variables trước: xem mục "Tự động triển khai" trong README.
 
 on:
   push:
-    branches: [main]
+    branches: [dev, main]
   workflow_dispatch:
 
 # Không chạy hai lần deploy song song; lần mới đợi lần đang chạy xong.
 concurrency:
-  group: deploy-production
+  group: deploy
   cancel-in-progress: false
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: 1
       # NEXT_PUBLIC_* được thay vào mã lúc build nên phải đúng domain production.
-      NEXT_PUBLIC_SITE_URL: ${{ vars.PRODUCTION_SITE_URL }}
+      NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL }}
     steps:
       - name: Kiểm tra cấu hình
         env:
@@ -35,7 +35,7 @@ jobs:
           for v in HOST USER_ KEY; do
             [ -n "${!v}" ] || { echo "::error::Thiếu secret cho $v (xem README, mục Tự động triển khai)"; exit 1; }
           done
-          [ -n "$NEXT_PUBLIC_SITE_URL" ] || { echo "::error::Thiếu variable PRODUCTION_SITE_URL"; exit 1; }
+          [ -n "$NEXT_PUBLIC_SITE_URL" ] || { echo "::error::Thiếu variable SITE_URL"; exit 1; }
 
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -87,6 +87,8 @@ jobs:
           USER_: ${{ secrets.VPS_USER }}
           PORT: ${{ secrets.VPS_PORT }}
           APP_DIR: ${{ vars.VPS_APP_DIR }}
+          APP_NAME: ${{ vars.APP_NAME }}
+          WEB_PORT: ${{ vars.WEB_PORT }}
         run: |
           set -euo pipefail
           SSH="ssh -i ~/.ssh/id_deploy -p ${PORT:-22}"
@@ -94,11 +96,14 @@ jobs:
           STAGE="/tmp/365home-deploy-${GITHUB_SHA}"
           $SSH "$REMOTE" "rm -rf '$STAGE' && mkdir -p '$STAGE'"
           scp -i ~/.ssh/id_deploy -P "${PORT:-22}" -r 365home-bundle.tgz scripts deploy "$REMOTE:$STAGE/"
-          # Node 24 cài bằng nvm trên VPS (xem README, mục Triển khai lên VPS)
+          # Node 24 cài bằng nvm chỉ để chạy ứng dụng (NODE_BIN). Không `nvm use`: giữ PATH để `pm2` dùng
+          # đúng Node hệ thống của daemon PM2 đang chạy các site khác.
           $SSH "$REMOTE" "bash -lc 'set -euo pipefail
-            source ~/.nvm/nvm.sh && nvm use 24 >/dev/null
+            source ~/.nvm/nvm.sh
             export NODE_BIN=\"\$(nvm which 24)\"
             ${APP_DIR:+export APP_DIR=\"$APP_DIR\"}
+            ${APP_NAME:+export APP_NAME=\"$APP_NAME\"}
+            ${WEB_PORT:+export WEB_PORT=\"$WEB_PORT\"}
             bash $STAGE/scripts/deploy-bundle.sh $STAGE/365home-bundle.tgz
             pm2 status
             rm -rf $STAGE'"

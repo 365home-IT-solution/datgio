@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Triển khai gói build sẵn lên VPS (chạy TRÊN VPS). Gói là artifact của workflow "Build bundle".
+# Triển khai gói build sẵn lên VPS (chạy TRÊN VPS). Gói do workflow "Deploy" dựng và gửi lên.
 #
 # Cách dùng:  scripts/deploy-bundle.sh /đường/dẫn/365home-bundle.tgz
 #
@@ -61,7 +61,7 @@ mv -T "$APP_DIR/current.new" "$APP_DIR/current"
 
 if [ "${SKIP_PM2:-0}" != "1" ]; then
   echo "→ Khởi động lại PM2"
-  export APP_DIR NODE_BIN
+  export APP_DIR NODE_BIN APP_NAME WEB_PORT
   config="$(cd "$(dirname "$0")/.." && pwd)/deploy/ecosystem.config.cjs"
   pm2 startOrRestart "$config" --update-env
   pm2 save
