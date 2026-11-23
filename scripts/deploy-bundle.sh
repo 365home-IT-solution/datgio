@@ -73,7 +73,8 @@ if [ "${RUN_MIGRATIONS:-0}" = "1" ]; then
   # prisma.config.ts import "prisma/config": cho nó thấy gói prisma trong node_modules của bản chạy
   ln -sfn "$tools/node_modules/prisma" "$release/backend/node_modules/prisma"
   # Lỗi ở đây (set -e) dừng deploy trước khi chuyển "current": bản đang chạy giữ nguyên
-  (cd "$release/backend" && "$NODE" node_modules/prisma/build/index.js migrate deploy)
+  # db-migrate.mjs kiểm tra database (schema = DATABASE_SCHEMA) rồi chạy `prisma migrate deploy`, tự baseline nếu cần
+  (cd "$release/backend" && "$NODE" scripts/db-migrate.mjs)
 else
   echo "→ Bỏ qua migration (đặt RUN_MIGRATIONS=true để bật)"
 fi
