@@ -62,12 +62,12 @@ if [ "${RUN_MIGRATIONS:-0}" = "1" ]; then
   echo "→ Chạy migration database"
   # Gói production không có Prisma CLI (devDependency): cài đúng phiên bản vào shared/prisma-cli, dùng lại cho các lần sau
   tools="$APP_DIR/shared/prisma-cli"
-  want="$("$NODE" -p "require(/backend/package-lock.json).packages[node_modules/prisma].version")"
-  have="$("$NODE" -p "try{require(/node_modules/prisma/package.json).version}catch{}")"
+  want="$("$NODE" -p "require(process.argv[1]).packages['node_modules/prisma'].version" "$release/backend/package-lock.json")"
+  have="$("$NODE" -p "try{require(process.argv[1]).version}catch{''}" "$tools/node_modules/prisma/package.json")"
   if [ "$have" != "$want" ]; then
     echo "  cài Prisma CLI $want"
     mkdir -p "$tools"
-    printf {private:true}n > "$tools/package.json"
+    printf '{"private":true}\n' > "$tools/package.json"
     (cd "$tools" && PATH="$(dirname "$(command -v "$NODE")"):$PATH" npm install --no-audit --no-fund "prisma@$want")
   fi
   # prisma.config.ts import "prisma/config": cho nó thấy gói prisma trong node_modules của bản chạy
