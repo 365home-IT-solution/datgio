@@ -96,9 +96,10 @@ jobs:
           STAGE="/tmp/365home-deploy-${GITHUB_SHA}"
           $SSH "$REMOTE" "rm -rf '$STAGE' && mkdir -p '$STAGE'"
           scp -i ~/.ssh/id_deploy -P "${PORT:-22}" -r 365home-bundle.tgz scripts deploy "$REMOTE:$STAGE/"
-          # Node 24 cài bằng nvm trên VPS (xem README, mục Triển khai lên VPS)
+          # Node 24 cài bằng nvm chỉ để chạy ứng dụng (NODE_BIN). Không `nvm use`: giữ PATH để `pm2` dùng
+          # đúng Node hệ thống của daemon PM2 đang chạy các site khác.
           $SSH "$REMOTE" "bash -lc 'set -euo pipefail
-            source ~/.nvm/nvm.sh && nvm use 24 >/dev/null
+            source ~/.nvm/nvm.sh
             export NODE_BIN=\"\$(nvm which 24)\"
             ${APP_DIR:+export APP_DIR=\"$APP_DIR\"}
             ${APP_NAME:+export APP_NAME=\"$APP_NAME\"}
