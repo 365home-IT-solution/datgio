@@ -12,6 +12,8 @@ set -euo pipefail
 
 BUNDLE="${1:?Cách dùng: deploy-bundle.sh <gói .tgz>}"
 APP_DIR="${APP_DIR:-$HOME/apps/365home-test}"
+# Variable GitHub thường ghi ~/apps/...; dấu ~ nằm trong nháy thì shell không tự mở rộng
+APP_DIR="${APP_DIR/#\~/$HOME}"
 KEEP_RELEASES="${KEEP_RELEASES:-3}"
 NODE="${NODE_BIN:-node}"
 
