@@ -197,13 +197,12 @@ Admin & preview: `noindex` (metadata + header `X-Robots-Tag`).
 ## Triển khai lên VPS (gói build sẵn)
 
 VPS ít RAM nên **không build trên VPS** (`prisma generate`, `next build` bị tắt `Killed`). GitHub Actions
-(workflow `Build bundle`, `.github/workflows/build-bundle.yml`) dựng sẵn Next.js (`output: "standalone"`) và backend
-mỗi lần `dev` có commit mới, đóng thành một file `365home-bundle.tgz` (artifact, giữ 14 ngày, có file `VERSION` là
-mã commit). VPS chỉ tải gói, giải nén và khởi động lại PM2 bằng `scripts/deploy-bundle.sh`.
+(workflow `Deploy`, `.github/workflows/deploy.yml`) dựng sẵn Next.js (`output: "standalone"`) và backend
+mỗi lần `dev` hoặc `main` có commit mới, đóng thành một file `365home-bundle.tgz` (có file `VERSION` là mã commit) rồi gửi
+lên VPS. VPS chỉ giải nén và khởi động lại PM2 bằng `scripts/deploy-bundle.sh`.
 
-`NEXT_PUBLIC_*` được thay vào mã lúc build, nên gói chỉ dùng được cho đúng domain đã build. Domain bản thử đặt ở
-GitHub → Settings → Secrets and variables → Actions → Variables → `TEST_SITE_URL` (mặc định
-`https://test.365home.vn`).
+`NEXT_PUBLIC_*` được thay vào mã lúc build, nên gói chỉ dùng được cho đúng domain đã build. Domain mỗi môi trường đặt ở
+variable `SITE_URL` của environment tương ứng (xem mục "Tự động triển khai" bên dưới).
 
 ### Chuẩn bị VPS (một lần)
 
@@ -245,24 +244,32 @@ ln -sfn ~/apps/365home-test/releases/<mã-commit-cũ> ~/apps/365home-test/curren
 pm2 restart 365home-test-api 365home-test-worker 365home-test-web
 ```
 
-### Tự động triển khai khi push vào `main`
+### Tự động triển khai (push vào `dev` hoặc `main`)
 
-Workflow `Deploy production` (`.github/workflows/deploy-production.yml`) chạy mỗi khi `main` có commit mới (hoặc bấm
-tay ở tab Actions → Run workflow): build trên GitHub, gửi gói lên VPS qua SSH và chạy `scripts/deploy-bundle.sh`.
-Cấu hình một lần ở GitHub → Settings → Environments → `production`:
+Workflow `Deploy` (`.github/workflows/deploy.yml`) chạy khi `dev` hoặc `main` có commit mới (hoặc bấm tay ở tab Actions →
+Run workflow): build trên GitHub, gửi gói lên VPS qua SSH và chạy `scripts/deploy-bundle.sh`. Cả hai nhánh dùng environment `production` (một bộ biến, một thư mục, một cổng); khi cần tách môi trường test và
+production thì tạo environment riêng và đổi `environment:` trong workflow.
+Secrets đặt ở repo (Settings → Secrets and variables → Actions → Secrets), Variables đặt trong environment `production`
+(Settings → Environments):
 
-| Loại     | Tên                   | Giá trị                                                               |
-| -------- | --------------------- | --------------------------------------------------------------------- |
-| Secret   | `VPS_HOST`            | IP hoặc domain của VPS                                                |
-| Secret   | `VPS_USER`            | Tài khoản deploy trên VPS                                             |
-| Secret   | `VPS_SSH_KEY`         | Private key SSH (cả khối `-----BEGIN ... END-----`)                   |
-| Secret   | `VPS_PORT`            | Cổng SSH (bỏ trống = 22)                                              |
-| Variable | `PRODUCTION_SITE_URL` | Domain production, vd `https://365home.vn` (thay vào `NEXT_PUBLIC_*`) |
-| Variable | `VPS_APP_DIR`         | Thư mục triển khai trên VPS (bỏ trống = `~/apps/365home-test`)        |
+| Loại     | Tên           | Nơi đặt | Giá trị                                                                       |
+| -------- | ------------- | ------- | ----------------------------------------------------------------------------- |
+| Secret   | `VPS_HOST`    | repo    | IP hoặc domain của VPS                                                        |
+| Secret   | `VPS_USER`    | repo    | Tài khoản deploy trên VPS                                                     |
+| Secret   | `VPS_SSH_KEY` | repo    | Private key SSH (cả khối `-----BEGIN ... END-----`)                           |
+| Secret   | `VPS_PORT`    | repo    | Cổng SSH (bỏ trống = 22)                                                      |
+| Variable | `SITE_URL`    | mỗi env | Domain có `https://`, vd `https://local.datgio.vn` (thay vào `NEXT_PUBLIC_*`) |
+| Variable | `VPS_APP_DIR` | mỗi env | Thư mục triển khai, vd `~/apps/datgio-test`                                   |
+| Variable | `APP_NAME`    | mỗi env | Tiền tố tên tiến trình PM2, vd `datgio-test`                                  |
+| Variable | `WEB_PORT`    | mỗi env | Cổng Next.js, vd `3003` (không trùng site khác)                               |
 
-Tạo khoá riêng cho deploy: `ssh-keygen -t ed25519 -f deploy_key -N ""`, dán `deploy_key.pub` vào
-`~/.ssh/authorized_keys` của tài khoản deploy trên VPS, dán `deploy_key` (private) vào secret `VPS_SSH_KEY`.
-VPS vẫn cần chuẩn bị một lần (Node 24 bằng nvm, PM2, thư mục `shared/` với `web.env`, `backend.env`) như mục trên.
+Môi trường cần `shared/web.env` và `shared/backend.env` riêng trong thư mục của nó, cổng backend (`PORT` trong
+`backend.env`) không trùng các site khác trên VPS và `BACKEND_URL` trong `web.env` trỏ đúng cổng đó. Upstream Nginx trỏ về
+`WEB_PORT`.
+
+Tạo khoá riêng cho deploy: `ssh-keygen -t ed25519 -f deploy_key_datgio -N ""`, dán `deploy_key_datgio.pub` vào
+`~/.ssh/authorized_keys` của tài khoản deploy trên VPS, dán `deploy_key_datgio` (private) vào secret `VPS_SSH_KEY`.
+VPS vẫn cần chuẩn bị một lần (Node 24 bằng nvm, PM2) như mục trên.
 
 ## Cấu hình WordPress
 
