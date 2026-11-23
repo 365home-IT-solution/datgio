@@ -282,6 +282,17 @@ source ~/.nvm/nvm.sh && "$(nvm which 24)" node_modules/prisma/build/index.js mig
 
 Database trống thì không cần baseline.
 
+**Schema phải khớp ở hai nơi.** Migration (Prisma CLI) lấy schema từ `?schema=` trong `DATABASE_URL`, còn ứng dụng NestJS
+**không** đọc `?schema=` mà dùng biến `DATABASE_SCHEMA` (mặc định `public`). Bảng nằm ở schema nào thì `backend.env` phải
+có cả hai, vd `DATABASE_URL=postgres://...?schema=datgio` và `DATABASE_SCHEMA=datgio`; thiếu `DATABASE_SCHEMA` thì backend
+tìm bảng ở `public` và lỗi `relation ... does not exist` dù log khởi động vẫn báo thành công.
+
+**Chạy lại và làm lại migration.** Chạy lại workflow `Deploy` (Actions → Run workflow) là an toàn: migration đã áp dụng
+được bỏ qua. Xem trạng thái trên VPS bằng `migrate status` (cùng cách chạy như lệnh baseline ở trên, trong
+`~/apps/<thư-mục-deploy>/current/backend`). Làm lại từ đầu chỉ khi database chưa có dữ liệu quan trọng:
+`DROP SCHEMA <schema> CASCADE; CREATE SCHEMA <schema>;` rồi chạy lại workflow. Migration báo `failed` thì sửa nguyên nhân,
+chạy `migrate resolve --rolled-back <tên-migration>` rồi chạy lại.
+
 Tạo khoá riêng cho deploy: `ssh-keygen -t ed25519 -f deploy_key_datgio -N ""`, dán `deploy_key_datgio.pub` vào
 `~/.ssh/authorized_keys` của tài khoản deploy trên VPS, dán `deploy_key_datgio` (private) vào secret `VPS_SSH_KEY`.
 VPS vẫn cần chuẩn bị một lần (Node 24 bằng nvm, PM2) như mục trên.
