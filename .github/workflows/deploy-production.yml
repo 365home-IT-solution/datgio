@@ -1,0 +1,104 @@
+name: Deploy production
+
+# Mỗi lần có commit mới vào `main` (nhánh production): build Next.js + backend trên GitHub, đóng gói,
+# gửi lên VPS qua SSH rồi chạy scripts/deploy-bundle.sh (giải nén, chuyển `current`, khởi động lại PM2).
+# Cần cấu hình Secrets/Variables trước: xem mục "Tự động triển khai" trong README.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Không chạy hai lần deploy song song; lần mới đợi lần đang chạy xong.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      # NEXT_PUBLIC_* được thay vào mã lúc build nên phải đúng domain production.
+      NEXT_PUBLIC_SITE_URL: ${{ vars.PRODUCTION_SITE_URL }}
+    steps:
+      - name: Kiểm tra cấu hình
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER_: ${{ secrets.VPS_USER }}
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          for v in HOST USER_ KEY; do
+            [ -n "${!v}" ] || { echo "::error::Thiếu secret cho $v (xem README, mục Tự động triển khai)"; exit 1; }
+          done
+          [ -n "$NEXT_PUBLIC_SITE_URL" ] || { echo "::error::Thiếu variable PRODUCTION_SITE_URL"; exit 1; }
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+
+      - name: Build Next.js
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Đóng gói
+        run: |
+          set -euo pipefail
+          mkdir -p bundle/web/.next bundle/backend
+          cp -r .next/standalone/. bundle/web/
+          cp -r .next/static bundle/web/.next/static
+          cp -r public bundle/web/public
+          cp -r backend/dist bundle/backend/dist
+          cp backend/package.json backend/package-lock.json bundle/backend/
+          echo "${GITHUB_SHA}" > bundle/VERSION
+          tar -czf 365home-bundle.tgz -C bundle .
+          ls -lh 365home-bundle.tgz
+
+      - name: Cấu hình SSH
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST: ${{ secrets.VPS_HOST }}
+          PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "${PORT:-22}" -H "$HOST" >> ~/.ssh/known_hosts
+
+      - name: Gửi gói lên VPS và triển khai
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER_: ${{ secrets.VPS_USER }}
+          PORT: ${{ secrets.VPS_PORT }}
+          APP_DIR: ${{ vars.VPS_APP_DIR }}
+        run: |
+          set -euo pipefail
+          SSH="ssh -i ~/.ssh/id_deploy -p ${PORT:-22}"
+          REMOTE="$USER_@$HOST"
+          STAGE="/tmp/365home-deploy-${GITHUB_SHA}"
+          $SSH "$REMOTE" "rm -rf '$STAGE' && mkdir -p '$STAGE'"
+          scp -i ~/.ssh/id_deploy -P "${PORT:-22}" -r 365home-bundle.tgz scripts deploy "$REMOTE:$STAGE/"
+          # Node 24 cài bằng nvm trên VPS (xem README, mục Triển khai lên VPS)
+          $SSH "$REMOTE" "bash -lc 'set -euo pipefail
+            source ~/.nvm/nvm.sh && nvm use 24 >/dev/null
+            export NODE_BIN=\"\$(nvm which 24)\"
+            ${APP_DIR:+export APP_DIR=\"$APP_DIR\"}
+            bash $STAGE/scripts/deploy-bundle.sh $STAGE/365home-bundle.tgz
+            pm2 status
+            rm -rf $STAGE'"

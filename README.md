@@ -245,6 +245,25 @@ ln -sfn ~/apps/365home-test/releases/<mã-commit-cũ> ~/apps/365home-test/curren
 pm2 restart 365home-test-api 365home-test-worker 365home-test-web
 ```
 
+### Tự động triển khai khi push vào `main`
+
+Workflow `Deploy production` (`.github/workflows/deploy-production.yml`) chạy mỗi khi `main` có commit mới (hoặc bấm
+tay ở tab Actions → Run workflow): build trên GitHub, gửi gói lên VPS qua SSH và chạy `scripts/deploy-bundle.sh`.
+Cấu hình một lần ở GitHub → Settings → Environments → `production`:
+
+| Loại     | Tên                   | Giá trị                                                               |
+| -------- | --------------------- | --------------------------------------------------------------------- |
+| Secret   | `VPS_HOST`            | IP hoặc domain của VPS                                                |
+| Secret   | `VPS_USER`            | Tài khoản deploy trên VPS                                             |
+| Secret   | `VPS_SSH_KEY`         | Private key SSH (cả khối `-----BEGIN ... END-----`)                   |
+| Secret   | `VPS_PORT`            | Cổng SSH (bỏ trống = 22)                                              |
+| Variable | `PRODUCTION_SITE_URL` | Domain production, vd `https://365home.vn` (thay vào `NEXT_PUBLIC_*`) |
+| Variable | `VPS_APP_DIR`         | Thư mục triển khai trên VPS (bỏ trống = `~/apps/365home-test`)        |
+
+Tạo khoá riêng cho deploy: `ssh-keygen -t ed25519 -f deploy_key -N ""`, dán `deploy_key.pub` vào
+`~/.ssh/authorized_keys` của tài khoản deploy trên VPS, dán `deploy_key` (private) vào secret `VPS_SSH_KEY`.
+VPS vẫn cần chuẩn bị một lần (Node 24 bằng nvm, PM2, thư mục `shared/` với `web.env`, `backend.env`) như mục trên.
+
 ## Cấu hình WordPress
 
 1. **mu-plugin**: copy `wordpress/mu-plugins/nextjs-headless.php` **và** thư mục
