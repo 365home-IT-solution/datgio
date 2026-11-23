@@ -14,7 +14,8 @@ import pg from "pg";
 
 const INIT_MIGRATION = "0_init";
 const HISTORY_TABLE = "_prisma_migrations";
-const SCHEMA_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// Chữ, số, gạch dưới (cho phép bắt đầu bằng số như `365home`); tên luôn được đặt trong dấu nháy kép khi dùng
+const SCHEMA_NAME = /^[A-Za-z0-9_]+$/;
 
 /** Tên các bảng do migration 0_init tạo. */
 export function parseExpectedTables(sql) {
