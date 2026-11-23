@@ -268,30 +268,23 @@ Môi trường cần `shared/web.env` và `shared/backend.env` riêng trong thư
 `backend.env`) không trùng các site khác trên VPS và `BACKEND_URL` trong `web.env` trỏ đúng cổng đó. Upstream Nginx trỏ về
 `WEB_PORT`.
 
-**Migration database.** Khi `RUN_MIGRATIONS=true`, `deploy-bundle.sh` chạy `prisma migrate deploy` trước khi chuyển sang bản
-mới; migration lỗi thì deploy dừng và bản đang chạy giữ nguyên. Prisma CLI không có trong gói production nên script cài đúng
-phiên bản vào `shared/prisma-cli` (một lần, dùng lại). Database **đã có sẵn schema** (nhập từ bản dump v3) cần baseline một lần: lần deploy đầu có bật sẽ dừng với lỗi
-`P3005` (database không trống, chưa có lịch sử migration). Lúc đó trên VPS chạy trong thư mục của bản vừa giải nén
-(`current` vẫn là bản cũ), rồi bấm Re-run jobs ở tab Actions:
+**Migration database.** Khi `RUN_MIGRATIONS=true`, `deploy-bundle.sh` chạy `backend/scripts/db-migrate.mjs` trước khi chuyển
+sang bản mới; migration lỗi thì deploy dừng và bản đang chạy giữ nguyên. Prisma CLI không có trong gói production nên script
+deploy cài đúng phiên bản vào `shared/prisma-cli` (một lần, dùng lại). `db-migrate.mjs` tự kiểm tra database rồi chạy, không
+cần sửa database bằng tay:
 
-```bash
-APP=~/apps/<thư-mục-deploy>
-cd "$APP/releases/$(ls -t "$APP/releases" | head -1)/backend"
-source ~/.nvm/nvm.sh && "$(nvm which 24)" node_modules/prisma/build/index.js migrate resolve --applied 0_init
-```
+- Schema lấy từ `DATABASE_SCHEMA` trong `backend.env` (mặc định `public`), cùng biến ứng dụng dùng; **không** phụ thuộc
+  `?schema=` trong `DATABASE_URL`. Schema chưa có thì được tạo (user cần quyền `CREATE` trên database).
+- Schema trống, hoặc đã có lịch sử migration: chạy `prisma migrate deploy` (migration đã áp dụng được bỏ qua).
+- Schema đã có đủ bảng của `0_init` nhưng chưa có lịch sử (vd nhập từ bản dump v3): tự đánh dấu `0_init` đã chạy (baseline)
+  rồi `migrate deploy`.
+- Schema có bảng nhưng thiếu bảng của `0_init`: dừng và báo rõ, không sửa gì.
+- Script không xoá hay di chuyển dữ liệu. Nếu `public` còn bảng của migration cũ (tạo trước khi đặt `DATABASE_SCHEMA`), script
+  chỉ cảnh báo; muốn dọn thì tự chạy `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`.
 
-Database trống thì không cần baseline.
-
-**Schema phải khớp ở hai nơi.** Migration (Prisma CLI) lấy schema từ `?schema=` trong `DATABASE_URL`, còn ứng dụng NestJS
-**không** đọc `?schema=` mà dùng biến `DATABASE_SCHEMA` (mặc định `public`). Bảng nằm ở schema nào thì `backend.env` phải
-có cả hai, vd `DATABASE_URL=postgres://...?schema=datgio` và `DATABASE_SCHEMA=datgio`; thiếu `DATABASE_SCHEMA` thì backend
-tìm bảng ở `public` và lỗi `relation ... does not exist` dù log khởi động vẫn báo thành công.
-
-**Chạy lại và làm lại migration.** Chạy lại workflow `Deploy` (Actions → Run workflow) là an toàn: migration đã áp dụng
-được bỏ qua. Xem trạng thái trên VPS bằng `migrate status` (cùng cách chạy như lệnh baseline ở trên, trong
-`~/apps/<thư-mục-deploy>/current/backend`). Làm lại từ đầu chỉ khi database chưa có dữ liệu quan trọng:
-`DROP SCHEMA <schema> CASCADE; CREATE SCHEMA <schema>;` rồi chạy lại workflow. Migration báo `failed` thì sửa nguyên nhân,
-chạy `migrate resolve --rolled-back <tên-migration>` rồi chạy lại.
+Chạy lại workflow `Deploy` (Actions → Run workflow) là an toàn. Migration báo `failed` thì sửa nguyên nhân, trên VPS chạy
+`migrate resolve --rolled-back <tên-migration>` trong `~/apps/<thư-mục-deploy>/current/backend` (bằng
+`"$(nvm which 24)" node_modules/prisma/build/index.js`, kèm `DATABASE_URL` có `?schema=<schema>`) rồi chạy lại.
 
 Tạo khoá riêng cho deploy: `ssh-keygen -t ed25519 -f deploy_key_datgio -N ""`, dán `deploy_key_datgio.pub` vào
 `~/.ssh/authorized_keys` của tài khoản deploy trên VPS, dán `deploy_key_datgio` (private) vào secret `VPS_SSH_KEY`.

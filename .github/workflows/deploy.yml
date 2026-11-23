@@ -67,6 +67,8 @@ jobs:
           cp -r backend/dist bundle/backend/dist
           cp backend/package.json backend/package-lock.json backend/prisma.config.ts bundle/backend/
           cp -r backend/prisma bundle/backend/prisma
+          mkdir -p bundle/backend/scripts
+          cp backend/scripts/db-migrate.mjs bundle/backend/scripts/
           echo "${GITHUB_SHA}" > bundle/VERSION
           tar -czf 365home-bundle.tgz -C bundle .
           ls -lh 365home-bundle.tgz
