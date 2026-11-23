@@ -8,6 +8,7 @@
 #   KEEP_RELEASES  số bản cũ giữ lại để quay lui (mặc định 3)
 #   NODE_BIN       Node dùng cho PM2 (vd /home/dev/.nvm/versions/node/v24.x/bin/node)
 #   SKIP_PM2=1     chỉ giải nén và cài gói, không động tới PM2
+#   RUN_MIGRATIONS=1  chạy `prisma migrate deploy` trước khi chuyển sang bản mới (mặc định tắt)
 set -euo pipefail
 
 BUNDLE="${1:?Cách dùng: deploy-bundle.sh <gói .tgz>}"
@@ -56,6 +57,26 @@ echo "→ Cài gói production của backend (không chạy postinstall: Prisma 
 
 # File .env của backend đọc từ thư mục chạy; bản chạy luôn dùng cấu hình trong shared/
 ln -sfn "$APP_DIR/shared/backend.env" "$release/backend/.env"
+
+if [ "${RUN_MIGRATIONS:-0}" = "1" ]; then
+  echo "→ Chạy migration database"
+  # Gói production không có Prisma CLI (devDependency): cài đúng phiên bản vào shared/prisma-cli, dùng lại cho các lần sau
+  tools="$APP_DIR/shared/prisma-cli"
+  want="$("$NODE" -p "require(/backend/package-lock.json).packages[node_modules/prisma].version")"
+  have="$("$NODE" -p "try{require(/node_modules/prisma/package.json).version}catch{}")"
+  if [ "$have" != "$want" ]; then
+    echo "  cài Prisma CLI $want"
+    mkdir -p "$tools"
+    printf {private:true}n > "$tools/package.json"
+    (cd "$tools" && PATH="$(dirname "$(command -v "$NODE")"):$PATH" npm install --no-audit --no-fund "prisma@$want")
+  fi
+  # prisma.config.ts import "prisma/config": cho nó thấy gói prisma trong node_modules của bản chạy
+  ln -sfn "$tools/node_modules/prisma" "$release/backend/node_modules/prisma"
+  # Lỗi ở đây (set -e) dừng deploy trước khi chuyển "current": bản đang chạy giữ nguyên
+  (cd "$release/backend" && "$NODE" node_modules/prisma/build/index.js migrate deploy)
+else
+  echo "→ Bỏ qua migration (đặt RUN_MIGRATIONS=true để bật)"
+fi
 
 echo "→ Chuyển 'current' sang bản $version"
 ln -sfn "$release" "$APP_DIR/current.new"

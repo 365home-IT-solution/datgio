@@ -65,7 +65,8 @@ jobs:
           cp -r .next/static bundle/web/.next/static
           cp -r public bundle/web/public
           cp -r backend/dist bundle/backend/dist
-          cp backend/package.json backend/package-lock.json bundle/backend/
+          cp backend/package.json backend/package-lock.json backend/prisma.config.ts bundle/backend/
+          cp -r backend/prisma bundle/backend/prisma
           echo "${GITHUB_SHA}" > bundle/VERSION
           tar -czf 365home-bundle.tgz -C bundle .
           ls -lh 365home-bundle.tgz
@@ -89,10 +90,14 @@ jobs:
           APP_DIR: ${{ vars.VPS_APP_DIR }}
           APP_NAME: ${{ vars.APP_NAME }}
           WEB_PORT: ${{ vars.WEB_PORT }}
+          RUN_MIGRATIONS: ${{ vars.RUN_MIGRATIONS }}
         run: |
           set -euo pipefail
           SSH="ssh -i ~/.ssh/id_deploy -p ${PORT:-22}"
           REMOTE="$USER_@$HOST"
+          # Chạy migration chỉ khi variable RUN_MIGRATIONS = true (xem README, mục Tự động triển khai)
+          MIGRATE=0
+          [ "${RUN_MIGRATIONS:-}" = "true" ] && MIGRATE=1
           STAGE="/tmp/365home-deploy-${GITHUB_SHA}"
           $SSH "$REMOTE" "rm -rf '$STAGE' && mkdir -p '$STAGE'"
           scp -i ~/.ssh/id_deploy -P "${PORT:-22}" -r 365home-bundle.tgz scripts deploy "$REMOTE:$STAGE/"
@@ -104,6 +109,7 @@ jobs:
             ${APP_DIR:+export APP_DIR=\"$APP_DIR\"}
             ${APP_NAME:+export APP_NAME=\"$APP_NAME\"}
             ${WEB_PORT:+export WEB_PORT=\"$WEB_PORT\"}
+            export RUN_MIGRATIONS=$MIGRATE
             bash $STAGE/scripts/deploy-bundle.sh $STAGE/365home-bundle.tgz
             pm2 status
             rm -rf $STAGE'"

@@ -252,20 +252,35 @@ production thì tạo environment riêng và đổi `environment:` trong workflo
 Secrets đặt ở repo (Settings → Secrets and variables → Actions → Secrets), Variables đặt trong environment `production`
 (Settings → Environments):
 
-| Loại     | Tên           | Nơi đặt | Giá trị                                                                       |
-| -------- | ------------- | ------- | ----------------------------------------------------------------------------- |
-| Secret   | `VPS_HOST`    | repo    | IP hoặc domain của VPS                                                        |
-| Secret   | `VPS_USER`    | repo    | Tài khoản deploy trên VPS                                                     |
-| Secret   | `VPS_SSH_KEY` | repo    | Private key SSH (cả khối `-----BEGIN ... END-----`)                           |
-| Secret   | `VPS_PORT`    | repo    | Cổng SSH (bỏ trống = 22)                                                      |
-| Variable | `SITE_URL`    | mỗi env | Domain có `https://`, vd `https://local.datgio.vn` (thay vào `NEXT_PUBLIC_*`) |
-| Variable | `VPS_APP_DIR` | mỗi env | Thư mục triển khai, vd `~/apps/datgio-test`                                   |
-| Variable | `APP_NAME`    | mỗi env | Tiền tố tên tiến trình PM2, vd `datgio-test`                                  |
-| Variable | `WEB_PORT`    | mỗi env | Cổng Next.js, vd `3003` (không trùng site khác)                               |
+| Loại     | Tên              | Nơi đặt    | Giá trị                                                                       |
+| -------- | ---------------- | ---------- | ----------------------------------------------------------------------------- |
+| Secret   | `VPS_HOST`       | repo       | IP hoặc domain của VPS                                                        |
+| Secret   | `VPS_USER`       | repo       | Tài khoản deploy trên VPS                                                     |
+| Secret   | `VPS_SSH_KEY`    | repo       | Private key SSH (cả khối `-----BEGIN ... END-----`)                           |
+| Secret   | `VPS_PORT`       | repo       | Cổng SSH (bỏ trống = 22)                                                      |
+| Variable | `SITE_URL`       | mỗi env    | Domain có `https://`, vd `https://local.datgio.vn` (thay vào `NEXT_PUBLIC_*`) |
+| Variable | `VPS_APP_DIR`    | mỗi env    | Thư mục triển khai, vd `~/apps/datgio-test`                                   |
+| Variable | `APP_NAME`       | mỗi env    | Tiền tố tên tiến trình PM2, vd `datgio-test`                                  |
+| Variable | `WEB_PORT`       | mỗi env    | Cổng Next.js, vd `3003` (không trùng site khác)                               |
+| Variable | `RUN_MIGRATIONS` | môi trường | `true` để chạy migration database mỗi lần deploy (bỏ trống = tắt)             |
 
 Môi trường cần `shared/web.env` và `shared/backend.env` riêng trong thư mục của nó, cổng backend (`PORT` trong
 `backend.env`) không trùng các site khác trên VPS và `BACKEND_URL` trong `web.env` trỏ đúng cổng đó. Upstream Nginx trỏ về
 `WEB_PORT`.
+
+**Migration database.** Khi `RUN_MIGRATIONS=true`, `deploy-bundle.sh` chạy `prisma migrate deploy` trước khi chuyển sang bản
+mới; migration lỗi thì deploy dừng và bản đang chạy giữ nguyên. Prisma CLI không có trong gói production nên script cài đúng
+phiên bản vào `shared/prisma-cli` (một lần, dùng lại). Database **đã có sẵn schema** (nhập từ bản dump v3) cần baseline một lần: lần deploy đầu có bật sẽ dừng với lỗi
+`P3005` (database không trống, chưa có lịch sử migration). Lúc đó trên VPS chạy trong thư mục của bản vừa giải nén
+(`current` vẫn là bản cũ), rồi bấm Re-run jobs ở tab Actions:
+
+```bash
+APP=~/apps/<thư-mục-deploy>
+cd "$APP/releases/$(ls -t "$APP/releases" | head -1)/backend"
+source ~/.nvm/nvm.sh && "$(nvm which 24)" node_modules/prisma/build/index.js migrate resolve --applied 0_init
+```
+
+Database trống thì không cần baseline.
 
 Tạo khoá riêng cho deploy: `ssh-keygen -t ed25519 -f deploy_key_datgio -N ""`, dán `deploy_key_datgio.pub` vào
 `~/.ssh/authorized_keys` của tài khoản deploy trên VPS, dán `deploy_key_datgio` (private) vào secret `VPS_SSH_KEY`.
