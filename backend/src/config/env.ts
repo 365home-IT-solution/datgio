@@ -25,10 +25,14 @@ export const envSchema = z
     PORT: z.coerce.number().int().positive().default(4000),
     DATABASE_URL: z.url(),
     /**
-     * Schema chứa các bảng (vd `365home` khi nhập từ bản dump v3). Prisma ghi rõ schema trong câu truy
-     * vấn nên không theo `search_path`, và adapter `pg` không đọc `?schema=` trong DATABASE_URL.
+     * Schema chứa các bảng (vd `365home` khi nhập từ bản dump v3). Adapter `pg` không đọc `?schema=` trong
+     * DATABASE_URL; PrismaService dùng giá trị này cho truy vấn Prisma sinh và đặt `search_path` cho SQL thô.
+     * Chỉ nhận tên schema đơn giản vì giá trị được đưa vào tham số kết nối.
      */
-    DATABASE_SCHEMA: z.string().min(1).default("public"),
+    DATABASE_SCHEMA: z
+      .string()
+      .regex(/^[A-Za-z0-9_]+$/, "chỉ gồm chữ, số và dấu gạch dưới")
+      .default("public"),
     /** Ký access token (và mã đăng ký tạm sau khi xác minh OTP số mới) */
     JWT_SECRET: secret,
     /** Ký refresh token (khác JWT_SECRET để lộ một khoá không giả được loại token kia) */
