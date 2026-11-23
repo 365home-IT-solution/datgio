@@ -1,0 +1,23 @@
+#!/bin/sh
+# Conventional Commits: type(scope): mô tả   (scope không bắt buộc)
+subject=$(head -n 1 "$1")
+
+case "$subject" in
+  "Merge "* | "Revert "* | "fixup! "* | "squash! "*) exit 0 ;;
+esac
+
+types="feat|fix|docs|refactor|perf|test|build|ci|chore|security|style"
+
+if ! printf '%s' "$subject" | grep -Eq "^($types)(\([a-z0-9._-]+\))?!?: .+"; then
+  echo "✖ Commit message không đúng Conventional Commits:"
+  echo "    $subject"
+  echo "  Dạng đúng:  <type>(<scope>): <mô tả>"
+  echo "  type: $(printf '%s' "$types" | tr '|' ' ')"
+  echo "  Ví dụ:      feat(seo): add canonical for archives"
+  exit 1
+fi
+
+if [ "${#subject}" -gt 100 ]; then
+  echo "✖ Dòng tiêu đề dài ${#subject} ký tự (tối đa 100)."
+  exit 1
+fi

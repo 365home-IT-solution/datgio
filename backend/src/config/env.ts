@@ -1,0 +1,122 @@
+import { z } from "zod";
+
+const csv = z
+  .string()
+  .default("")
+  .transform((value) =>
+    value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+  );
+
+const secret = z.string().min(32, "cần ít nhất 32 ký tự");
+
+/** Đường dẫn thư mục tuỳ chọn: bỏ trống coi như không đặt */
+const optionalDir = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => value || undefined);
+
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+    PORT: z.coerce.number().int().positive().default(4000),
+    DATABASE_URL: z.url(),
+    /**
+     * Schema chứa các bảng (vd `365home` khi nhập từ bản dump v3). Prisma ghi rõ schema trong câu truy
+     * vấn nên không theo `search_path`, và adapter `pg` không đọc `?schema=` trong DATABASE_URL.
+     */
+    DATABASE_SCHEMA: z.string().min(1).default("public"),
+    /** Ký access token (và mã đăng ký tạm sau khi xác minh OTP số mới) */
+    JWT_SECRET: secret,
+    /** Ký refresh token (khác JWT_SECRET để lộ một khoá không giả được loại token kia) */
+    JWT_REFRESH_SECRET: secret,
+    /** Hạn access token, giây (mặc định 15 phút) */
+    JWT_ACCESS_TTL: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(15 * 60),
+    /** Hạn refresh token, giây (mặc định 30 ngày) */
+    JWT_REFRESH_TTL: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(30 * 24 * 60 * 60),
+    /** Tên role (bảng roles) được coi là admin */
+    ADMIN_ROLES: csv,
+    /** "zns" = gửi OTP qua Zalo ZNS (chưa nối); "dev" = không gửi, chấp nhận mã 6 số bất kỳ */
+    OTP_MODE: z.enum(["dev", "zns"]).default("zns"),
+    /**
+     * Proxy được tin để lấy IP thật của người dùng từ X-Forwarded-For (giới hạn số request theo IP),
+     * vd server Next.js. Giá trị theo `trust proxy` của Express: "loopback", danh sách IP / dải mạng.
+     */
+    TRUST_PROXY: z.string().default("loopback"),
+    /** Redis cho hàng đợi xử lý ảnh (BullMQ); dev: npm run db:up chạy Redis ở cổng 6380 */
+    REDIS_URL: z.url().default("redis://localhost:6380"),
+    /**
+     * Thư mục gốc lưu tệp: `public/` (ảnh công khai, phục vụ qua MEDIA_PUBLIC_URL), `private/` (giấy tờ,
+     * hợp đồng), `tmp/` (file gốc chờ worker xử lý). Dev: backend/storage (git bỏ qua).
+     */
+    MEDIA_ROOT: z.string().min(1).default("storage"),
+    /**
+     * Đặt riêng từng thư mục khi bố trí trên server không theo `MEDIA_ROOT/{public,private,tmp}` (vd
+     * ảnh công khai nằm thẳng ở thư mục gốc của media.365home.vn). Không đặt thì suy ra từ MEDIA_ROOT.
+     */
+    MEDIA_PUBLIC_DIR: optionalDir,
+    MEDIA_PRIVATE_DIR: optionalDir,
+    MEDIA_TMP_DIR: optionalDir,
+    /** URL công khai của thư mục `public/`, vd https://media.365home.vn (dev: backend tự phục vụ /media) */
+    MEDIA_PUBLIC_URL: z.url().default("http://localhost:4000/media"),
+    /** Backend tự phục vụ `public/` ở /media (dev); production để web server (media.365home.vn) phục vụ */
+    MEDIA_SERVE_STATIC: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((value) => (value === undefined ? undefined : value === "true")),
+    /** Bật tài liệu API (Swagger) ở /docs; mặc định bật khi không phải production */
+    SWAGGER_ENABLED: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((value) => (value === undefined ? undefined : value === "true")),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== "production") return;
+    if (env.OTP_MODE === "dev") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["OTP_MODE"],
+        message: "không dùng OTP_MODE=dev ở production",
+      });
+    }
+    for (const key of ["JWT_SECRET", "JWT_REFRESH_SECRET"] as const) {
+      if (env[key].startsWith("change-me")) {
+        ctx.addIssue({ code: "custom", path: [key], message: "còn giá trị mẫu change-me" });
+      }
+    }
+    if (env.JWT_SECRET === env.JWT_REFRESH_SECRET) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["JWT_REFRESH_SECRET"],
+        message: "phải khác JWT_SECRET",
+      });
+    }
+  });
+
+export type Env = z.infer<typeof envSchema>;
+
+/**
+ * Kiểm tra biến môi trường cho `ConfigModule` (`validate`). Thiếu biến hoặc sai giá trị thì dừng ngay
+ * khi khởi động, không chạy với cấu hình hỏng.
+ */
+export function validateEnv(raw: Record<string, unknown>): Env {
+  const result = envSchema.safeParse(raw);
+  if (!result.success) {
+    const problems = result.error.issues
+      .map((issue) => `- ${issue.path.join(".")}: ${issue.message}`)
+      .join("\n");
+    throw new Error(`Biến môi trường không hợp lệ:\n${problems}`);
+  }
+  return result.data;
+}

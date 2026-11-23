@@ -1,0 +1,28 @@
+#!/bin/sh
+# Chặn push thẳng lên main/dev và nhánh sai quy ước <type>/<số-issue>-<mô-tả>.
+types="feat|fix|docs|refactor|perf|test|build|ci|chore|security|style"
+zero=0000000000000000000000000000000000000000
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/*) ;;
+    *) continue ;;
+  esac
+
+  # Xoá nhánh trên remote: cho phép
+  [ "$local_sha" = "$zero" ] && continue
+
+  branch=${remote_ref#refs/heads/}
+
+  if [ "$branch" = "main" ] || [ "$branch" = "dev" ] || [ "$branch" = "master" ]; then
+    echo "✖ Không push thẳng lên '$branch'. Push nhánh việc và mở PR vào dev (dev → main qua PR phát hành)."
+    exit 1
+  fi
+
+  if ! printf '%s' "$branch" | grep -Eq "^($types)/[0-9]+-[a-z0-9][a-z0-9-]*$"; then
+    echo "✖ Tên nhánh '$branch' sai quy ước."
+    echo "  Dạng đúng:  <type>/<số-issue>-<mô-tả-ngắn>   (vd: feat/52-git-workflow)"
+    echo "  Đổi tên:    git branch -m <tên-mới>"
+    exit 1
+  fi
+done

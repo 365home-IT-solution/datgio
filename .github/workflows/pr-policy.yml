@@ -1,0 +1,49 @@
+name: PR policy
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    env:
+      TYPES: feat|fix|docs|refactor|perf|test|build|ci|chore|security|style
+      BASE: ${{ github.base_ref }}
+      BRANCH: ${{ github.head_ref }}
+      TITLE: ${{ github.event.pull_request.title }}
+      BODY: ${{ github.event.pull_request.body }}
+    steps:
+      - name: main chỉ nhận PR phát hành từ dev
+        if: github.base_ref == 'main'
+        run: |
+          if [ "$BRANCH" != "dev" ]; then
+            echo "::error::PR vào main phải đi từ dev (PR phát hành). Nhánh '$BRANCH' hãy mở PR vào dev."
+            exit 1
+          fi
+
+      - name: Tên nhánh <type>/<số-issue>-<mô-tả>
+        if: github.base_ref != 'main'
+        run: |
+          if ! printf '%s' "$BRANCH" | grep -Eq "^($TYPES)/[0-9]+-[a-z0-9][a-z0-9-]*$"; then
+            echo "::error::Tên nhánh '$BRANCH' sai quy ước. Dạng đúng: <type>/<số-issue>-<mô-tả-ngắn> (vd: feat/52-git-workflow)"
+            exit 1
+          fi
+
+      - name: Tiêu đề PR theo Conventional Commits (dùng làm tiêu đề commit khi merge)
+        run: |
+          if ! printf '%s' "$TITLE" | grep -Eq "^($TYPES)(\([a-z0-9._-]+\))?!?: .+"; then
+            echo "::error::Tiêu đề PR '$TITLE' sai quy ước. Dạng đúng: <type>(<scope>): <mô tả>"
+            exit 1
+          fi
+
+      - name: PR gắn issue (Closes/Fixes/Resolves/Refs #N)
+        if: github.base_ref != 'main'
+        run: |
+          if ! printf '%s' "$BODY" | grep -Eiq "(closes|fixes|resolves|refs) #[0-9]+"; then
+            echo "::error::Mô tả PR phải có 'Closes #<issue>' (hoặc Fixes/Resolves/Refs)."
+            exit 1
+          fi

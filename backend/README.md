@@ -1,0 +1,218 @@
+# Backend 365home (NestJS)
+
+API nghiệp vụ cho website Next.js (và app di động sau này), nối PostgreSQL theo cấu trúc 365home v3
+(Prisma Migrate, mốc `prisma/migrations/0_init`). Next.js **không** đọc/ghi database trực tiếp: đăng nhập qua backend để
+lấy JWT, rồi gọi API kèm `Authorization: Bearer <access token>`.
+
+| Hạng mục  | Công nghệ                                                                    |
+| --------- | ---------------------------------------------------------------------------- |
+| Framework | NestJS 12 (ES module), Node.js ≥ 20.19 (khuyên dùng Node 24)                 |
+| Database  | PostgreSQL 16, Prisma 7 (`@prisma/adapter-pg`), model sinh từ schema v3      |
+| Đăng nhập | JWT (`@nestjs/jwt`, `passport-jwt`): access token + refresh token            |
+| Mật khẩu  | argon2id (`@node-rs/argon2`); đọc được bcrypt cũ của Laravel (`bcrypt`)      |
+| Kiểm tra  | zod (biến môi trường qua `@nestjs/config`, body request)                     |
+| Vận hành  | Swagger (`/docs`), helmet, `@nestjs/throttler`, log pino, `@nestjs/terminus` |
+
+## Chạy trên máy
+
+Cần Docker (Postgres chạy trong container, cổng 5433).
+
+```bash
+cd backend
+npm install
+cp .env.example .env
+npm run db:up
+npm run db:migrate
+npm run start:dev
+```
+
+- `npm install` tự sinh Prisma Client (`src/generated/prisma`, không commit).
+- `db:up` tạo database `home365` trống; `db:migrate` tạo toàn bộ bảng (mốc `0_init` = schema v3) và các
+  thay đổi sau đó. Làm lại từ đầu: `npm run db:down -- -v`, `npm run db:up`, `npm run db:migrate`.
+- Database dev tạo **trước** khi có migration (Docker đã tự nạp schema v3): chạy `npm run db:baseline` một lần
+  rồi `npm run db:migrate`.
+- Đổi `JWT_SECRET` / `JWT_REFRESH_SECRET` trong `.env` thành chuỗi ngẫu nhiên (hai giá trị khác nhau).
+- Tài liệu API: <http://localhost:4000/docs> (JSON: `/docs-json`).
+
+Tạo tài khoản admin / đối tác để thử đăng nhập:
+
+```bash
+npm run seed:staff -- --email admin@365home.local --password "mat-khau-dai" --role super-admin
+npm run seed:staff -- --email doitac@example.com --password "..." --partner <partner-uuid>
+```
+
+| Lệnh                | Việc làm                                                         |
+| ------------------- | ---------------------------------------------------------------- |
+| `npm run start:dev` | Chạy API (cổng 4000), tự build lại khi sửa                       |
+| `npm run lint`      | ESLint                                                           |
+| `npm run typecheck` | `tsc --noEmit`                                                   |
+| `npm run build`     | Build vào `dist/` (`npm start` để chạy)                          |
+| `npm run db:pull`   | Đọc lại cấu trúc database → `prisma/schema.prisma` + sinh client |
+
+## Database và migration
+
+Cấu trúc database do **Prisma Migrate** quản lý (`prisma/migrations/`). Mốc `0_init` là schema 365home v3
+nguyên bản (SQL viết tay, giữ chú thích cột, ràng buộc `CHECK`); mỗi thay đổi sau đó là một thư mục
+`<thời điểm>_<tên>/migration.sql`. Đã lên `main` thì không sửa migration cũ, chỉ thêm migration mới.
+
+| Lệnh                     | Việc làm                                                                          |
+| ------------------------ | --------------------------------------------------------------------------------- |
+| `npm run db:migrate`     | Chạy các migration chưa chạy (`prisma migrate deploy`), dùng cả khi triển khai    |
+| `npm run db:migrate:new` | Tạo thư mục migration mới (`prisma migrate dev --create-only`) để viết SQL        |
+| `npm run db:baseline`    | Đánh dấu `0_init` đã chạy, **một lần** cho database đã có sẵn schema v3           |
+| `npm run db:pull`        | Sau khi chạy migration: cập nhật `prisma/schema.prisma` và sinh lại Prisma Client |
+
+Thêm thay đổi cấu trúc: viết `migration.sql` (SQL thuần, có `COMMENT ON COLUMN` tiếng Việt), `npm run
+db:migrate`, `npm run db:pull`, commit cả migration lẫn `schema.prisma`.
+
+**Database đang chạy (server, production):** lần đầu chuyển sang migration, chạy `npm run db:baseline` một
+lần (database đã có schema v3 từ trước), sau đó mỗi lần triển khai chạy `npm run db:migrate`.
+
+## Biến môi trường
+
+| Biến                 | Bắt buộc | Ý nghĩa                                                                                  |
+| -------------------- | -------- | ---------------------------------------------------------------------------------------- |
+| `DATABASE_URL`       | ✔        | Chuỗi kết nối PostgreSQL                                                                 |
+| `DATABASE_SCHEMA`    |          | Schema chứa các bảng, mặc định `public` (database nhập từ bản dump v3: `365home`)        |
+| `MEDIA_ROOT`         |          | Gốc lưu tệp, mặc định `storage` (có `public/`, `private/`, `tmp/`)                       |
+| `MEDIA_PUBLIC_DIR`   |          | Thư mục ảnh công khai nếu không theo `MEDIA_ROOT/public` (vd `~/www/media.365home.vn`)   |
+| `MEDIA_PRIVATE_DIR`  |          | Thư mục giấy tờ riêng tư nếu không theo `MEDIA_ROOT/private`                             |
+| `MEDIA_TMP_DIR`      |          | Thư mục file gốc chờ xử lý nếu không theo `MEDIA_ROOT/tmp`                               |
+| `JWT_SECRET`         | ✔        | ≥ 32 ký tự; ký access token và mã đăng ký tạm                                            |
+| `JWT_REFRESH_SECRET` | ✔        | ≥ 32 ký tự, khác `JWT_SECRET`; ký refresh token                                          |
+| `JWT_ACCESS_TTL`     |          | Hạn access token (giây), mặc định 900 (15 phút)                                          |
+| `JWT_REFRESH_TTL`    |          | Hạn refresh token (giây), mặc định 2592000 (30 ngày)                                     |
+| `ADMIN_ROLES`        |          | Tên role (bảng `roles`) được coi là admin, cách nhau dấu phẩy                            |
+| `OTP_MODE`           |          | `zns` (mặc định, chưa nối Zalo → 503) hoặc `dev` (mã 6 số bất kỳ, cấm ở production)      |
+| `TRUST_PROXY`        |          | Proxy được tin để lấy IP thật từ `X-Forwarded-For` (server Next.js), mặc định `loopback` |
+| `SWAGGER_ENABLED`    |          | Bật `/docs`; mặc định bật khi không phải production                                      |
+| `PORT`               |          | Mặc định 4000                                                                            |
+
+Production: thiếu biến, còn giá trị mẫu `change-me…`, hai khoá JWT trùng nhau hoặc `OTP_MODE=dev` thì
+server **dừng ngay** khi khởi động.
+
+## Đăng nhập (JWT)
+
+Đăng nhập thành công trả `{ user, accessToken, accessTokenExpiresAt, refreshToken }`. Lỗi trả
+`{ statusCode, code, message }`: `code` ổn định để client xử lý, `message` tiếng Việt hiện cho người dùng.
+Chi tiết body từng route xem `/docs`.
+
+| Route                             | Cần token | Việc làm                                                                 |
+| --------------------------------- | --------- | ------------------------------------------------------------------------ |
+| `POST /auth/customers/otp`        |           | Gửi OTP Zalo tới số điện thoại khách                                     |
+| `POST /auth/customers/otp/verify` |           | Số đã có tài khoản → đăng nhập; số mới → `registrationToken` (15 phút)   |
+| `POST /auth/customers/register`   |           | Hoàn tất đăng ký (họ tên, ngày sinh, mật khẩu không bắt buộc)            |
+| `POST /auth/customers/login`      |           | Khách đăng nhập bằng số điện thoại + mật khẩu                            |
+| `POST /auth/staff/login`          |           | Admin / đối tác / nhân viên (bảng `users`) bằng email hoặc số điện thoại |
+| `POST /auth/refresh`              |           | Đổi refresh token lấy cặp token mới (đọc lại tài khoản, role)            |
+| `GET /auth/me`                    | ✔         | Tài khoản đang đăng nhập                                                 |
+| `GET /health`                     |           | Server + database                                                        |
+
+- **Loại tài khoản** (`user.kind`, có trong access token): `customer` (bảng `customers`), `admin` (users có
+  role trong `ADMIN_ROLES`), `partner` (users có `partner_id`), `staff` (users khác). Route mới mặc định cần
+  token; route công khai gắn `@Public()`, giới hạn loại tài khoản bằng `@Kinds("admin")`.
+- **Token:** access token 15 phút, refresh token 30 ngày (khoá riêng). Mỗi lần làm mới, backend đọc lại tài
+  khoản: đã xoá / bị khoá thì không cấp nữa, đổi role có hiệu lực ngay.
+- **Mật khẩu:** mật khẩu mới băm argon2id. Chuỗi băm bcrypt cũ của Laravel (`$2y$`) vẫn đăng nhập được
+  (đổi tiền tố thành `$2b$` để kiểm tra); đăng nhập đúng thì băm lại bằng argon2id.
+- **Giới hạn:** theo IP 120 request / phút, route đăng nhập 20 / phút; thêm theo số điện thoại / tài khoản
+  (giữ trong bộ nhớ): gửi OTP 1 lần / 60 giây và 5 lần / giờ, nhập sai OTP hoặc mật khẩu 5 lần / 15 phút.
+  Chạy nhiều bản backend thì chuyển bộ đếm sang Redis.
+- Tài khoản bật 2FA (`two_factor_confirmed_at`) chưa đăng nhập được (403), website mới chưa hỗ trợ.
+
+## Quản lý phòng (admin)
+
+Chỉ tài khoản `kind = admin` (`@Kinds("admin")`, khách / đối tác nhận 403). Thêm bằng `POST` (đủ trường),
+sửa bằng `PATCH` (chỉ gửi trường cần đổi). Chưa có xoá: ẩn bằng `isActive`. Đổi tên không đổi `slug`
+(slug nằm trong URL công khai). Id phòng là ULID 26 ký tự (`rooms.id`, `char(26)`).
+
+| Route                                         | Việc làm                                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------- |
+| `GET/POST /admin/room-types`, `PATCH …/:id`   | Loại phòng (`room_types`), kèm số phòng đang dùng                               |
+| `GET/POST /admin/amenities`, `PATCH …/:id`    | Tiện ích dùng chung (`room_amenities`, `partner_id` rỗng), nhóm theo `type`     |
+| `GET/POST /admin/branches`, `GET/PATCH …/:id` | Chi nhánh (`branches`, chưa xoá), kèm số phòng                                  |
+| `GET /admin/rooms?q=&branchId=&status=&page=` | Danh sách phòng, lọc theo tên / chi nhánh / `active` \| `hidden`                |
+| `GET /admin/rooms/stats`                      | Số liệu cho trang Tổng quan (thiếu chi nhánh, thiếu giá, đang ẩn…)              |
+| `GET/POST /admin/rooms`, `GET/PATCH …/:id`    | Phòng, ghi luôn tiện ích (`room_amenity_assigns`) và đặc điểm (`room_specials`) |
+
+Chưa làm: khung giờ và giá theo ngày (`time_slots`, `room_time_slots`, `override_room_prices`, bảng giá),
+ảnh phòng (`media_attachments`), khoá cửa (TTLock).
+
+## Upload ảnh và tài liệu (đang làm)
+
+Bảng `media_files` là nơi lưu metadata của mọi tệp (ảnh, video, tài liệu); gắn tệp vào phòng, bài viết…
+qua `media_attachments`. Các cột cho hệ thống upload (migration `20261118000000_media_files_upload`):
+
+| Cột                                                | Ý nghĩa                                                                                                                   |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `disk`                                             | `public` (phòng, bài viết, tiện ích, dịch vụ, banner, ảnh đại diện, khác) / `private` (KYC, hợp đồng, pháp lý, file xuất) |
+| `folder`                                           | Thư mục theo loại: `rooms`, `posts`, `amenities`, `kyc`, `contracts`…                                                     |
+| `job_id`, `status`                                 | Job BullMQ và trạng thái `processing` / `completed` / `failed` (dòng cũ: `completed`)                                     |
+| `path` / `path_large`, `path_medium`, `path_thumb` | File gốc / bản WebP 1200, 768, 400px (srcset)                                                                             |
+| `alt_text`, `title`, `caption`                     | SEO ảnh: thẻ alt, title, figcaption                                                                                       |
+| `ocr_data`                                         | Kết quả quét QR / OCR giấy tờ: dữ liệu cá nhân, ràng buộc chỉ cho `disk = private`                                        |
+| `is_used`                                          | `true` khi đã gắn vào phòng, bài viết… hoặc làm ảnh chia sẻ; `false` = ảnh vừa tải lên, chưa dùng (để dọn ảnh rác)        |
+| `error_message`                                    | Lý do lỗi khi `status = failed`                                                                                           |
+
+API thư viện ảnh công khai (chỉ admin, xem chi tiết ở `/docs`):
+
+| API                    | Việc làm                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `POST /media/images`   | Tải một ảnh (bất đồng bộ): trả ngay `jobId`, worker nén WebP 3 cỡ                                       |
+| `GET /media`           | Danh sách: lọc `status` (all, used, unused, processing, failed), `folder`, `q`, phân trang; kèm `stats` |
+| `GET /media/:id`       | Trạng thái xử lý và URL 3 cỡ (giao diện gọi lặp tới khi `completed`)                                    |
+| `GET /media/:id/usage` | Nơi ảnh đang được dùng (phòng, bài viết, ảnh chia sẻ SEO)                                               |
+| `PATCH /media/:id`     | Sửa alt, title, caption                                                                                 |
+| `DELETE /media/:id`    | Xoá ảnh chưa dùng (409 `media_in_use` nếu đang dùng, `media_processing` nếu worker đang xử lý)          |
+
+Khi lưu ảnh phòng, backend đặt `rooms.thumbnail_id` (ảnh đầu) và tính lại `is_used` cho ảnh được thêm hoặc gỡ.
+`media_folders` có cột `disk` (`public` / `private`) và được nạp sẵn các thư mục gốc (migration `media_folders_disk_and_seed`).
+
+Ảnh đại diện lấy nhanh không cần JOIN: `rooms.thumbnail_id` và `posts.featured_image_id` trỏ tới `media_files`
+(`ON DELETE SET NULL`). SEO trang (meta title, canonical…) nằm ở `seo_metas`, không thêm cột vào `rooms` / `posts`.
+
+Kế hoạch (chưa làm): API nhận ảnh công khai đẩy job vào Redis (`@nestjs/bullmq`), tiến trình worker riêng
+chạy Sharp (WebP, 3 cỡ, xoá EXIF, tối đa 2 job cùng lúc) và cập nhật `status`; API hỏi trạng thái theo
+`job_id`; API giấy tờ CCCD (đồng bộ, OCR) và API tài liệu (đổi tên UUID, watermark) lưu vào disk bảo mật.
+
+## Cấu trúc
+
+```
+backend/
+├── prisma/migrations/    # Prisma Migrate: 0_init = schema 365home v3, rồi các thay đổi sau đó
+├── prisma/schema.prisma  # Model Prisma sinh từ database (npm run db:pull)
+├── prisma.config.ts
+├── scripts/seed-staff.ts # Tạo tài khoản users + role để thử đăng nhập
+└── src/
+    ├── main.ts           # helmet, Swagger, trust proxy, log pino
+    ├── app.module.ts     # Config, throttler, guard toàn cục (JWT → @Kinds)
+    ├── config/env.ts     # Biến môi trường (zod), dừng ngay nếu sai
+    ├── prisma/           # PrismaService (adapter pg)
+    ├── common/           # @Public / @Kinds / @CurrentUser, lỗi API, kiểm tra body (zod), giới hạn số lần thử
+    ├── auth/             # Đăng nhập khách (OTP, mật khẩu, đăng ký), nhân viên, JWT
+    ├── rooms/            # API quản trị: loại phòng, tiện ích, chi nhánh, phòng (chỉ admin)
+    └── generated/prisma/ # Prisma Client (tự sinh, không commit)
+```
+
+Body request kiểm tra bằng zod (`ZodBody`), Swagger lấy schema từ chính các schema zod đó
+(`z.toJSONSchema`), nên không dùng `class-validator` / `class-transformer`.
+
+## Package sẽ cài khi làm tới tính năng
+
+Chưa cài vì chưa dùng (quy tắc repo: chỉ thêm package khi thật sự cần, nêu lý do trong PR).
+
+| Tính năng                                                          | Package                                                                                                  |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Chat, game caro / tiến lên, cập nhật trạng thái phòng              | `@nestjs/websockets`, `@nestjs/platform-socket.io`, `socket.io`                                          |
+| Hàng đợi: gửi FCM / Zalo ZNS, tạo ảnh thu nhỏ, gửi lại khi lỗi     | `@nestjs/bullmq`, `bullmq`, `ioredis` (thêm Redis vào Docker Compose); chuyển bộ đếm giới hạn sang Redis |
+| Việc định kỳ: nhắc check-in, huỷ giữ chỗ hết hạn, đối soát đối tác | `@nestjs/schedule`                                                                                       |
+| Gọi API ngoài: PayOS, SePay, TTLock, Zalo ZNS                      | `@nestjs/axios`, `axios`; PayOS có SDK `@payos/node`                                                     |
+| Thông báo đẩy                                                      | `firebase-admin`                                                                                         |
+| Tải và xử lý ảnh (bảng `media_files`)                              | `@aws-sdk/client-s3` (S3 / Cloudflare R2 / MinIO), `sharp` (bản thumb / card / wide / og)                |
+| Giờ Việt Nam khi hiển thị (database lưu UTC)                       | `date-fns`, `@date-fns/tz`                                                                               |
+| ID dạng ULID (phòng, bài viết)                                     | `ulid` (UUID dùng sẵn `crypto.randomUUID()`)                                                             |
+| Slug tiếng Việt cho SEO                                            | `slugify`                                                                                                |
+| Gửi email (bảng `email_settings`)                                  | `nodemailer`, `@types/nodemailer`                                                                        |
+| Tìm kiếm không dấu                                                 | Bật extension `unaccent`, `pg_trgm` trong PostgreSQL                                                     |
+| Phân quyền phức tạp (theo chi nhánh, theo đối tác)                 | Tự viết guard theo `roles` / `permissions`, hoặc `@casl/ability`                                         |
+| Theo dõi lỗi production (tuỳ chọn)                                 | `@sentry/nestjs`                                                                                         |

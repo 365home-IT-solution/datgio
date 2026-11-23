@@ -1,0 +1,9 @@
+#!/bin/sh
+# Không commit trực tiếp lên main/dev: mọi thay đổi đi qua nhánh việc + PR vào dev.
+branch=$(git symbolic-ref --short -q HEAD)
+
+if [ "$branch" = "main" ] || [ "$branch" = "dev" ] || [ "$branch" = "master" ]; then
+  echo "✖ Không commit trực tiếp lên '$branch'."
+  echo "  Tạo nhánh từ dev trước:  git switch -c feat/<số-issue>-<mô-tả-ngắn>"
+  exit 1
+fi
