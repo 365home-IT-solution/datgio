@@ -1,0 +1,39 @@
+import "server-only";
+import { notFound, redirect } from "next/navigation";
+import { routes } from "@/constants/routes";
+import { getBackendAccessToken } from "@/features/auth/backend-token";
+import { getAccount, requireAdmin } from "@/features/auth/session";
+import { adminApi } from "@/services/backend/admin";
+import { BackendError } from "@/services/backend/client";
+
+type AdminApi = typeof adminApi;
+
+/** Access token backend của admin đang đăng nhập; hết phiên thì về trang đăng nhập */
+export async function adminToken(): Promise<string> {
+  await requireAdmin();
+  const token = await getBackendAccessToken();
+  if (!token) redirect(routes.adminLogin);
+  return token;
+}
+
+/** Cho Route Handler: token của admin, `null` nếu chưa đăng nhập / không phải admin (trả 401, không chuyển trang) */
+export async function adminTokenOrNull(): Promise<string | null> {
+  const account = await getAccount();
+  if (account?.kind !== "admin") return null;
+  return getBackendAccessToken();
+}
+
+/**
+ * Đọc dữ liệu cho trang admin (Server Component): kiểm tra quyền, gọi API quản trị của backend.
+ * Không tìm thấy (404) → trang 404; hết phiên (401) → đăng nhập lại.
+ */
+export async function loadAdmin<T>(read: (api: AdminApi, token: string) => Promise<T>) {
+  const token = await adminToken();
+  try {
+    return await read(adminApi, token);
+  } catch (error) {
+    if (error instanceof BackendError && error.status === 404) notFound();
+    if (error instanceof BackendError && error.status === 401) redirect(routes.adminLogin);
+    throw error;
+  }
+}

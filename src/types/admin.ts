@@ -1,0 +1,386 @@
+/**
+ * Dữ liệu API quản trị phòng của backend (`backend/src/rooms/`). Dùng ở server (gọi API) và client
+ * (form, danh sách).
+ */
+
+export type RoomType = {
+  id: number;
+  name: string;
+  slug: string;
+  icon: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  roomCount: number;
+};
+
+export type Amenity = Omit<RoomType, "slug"> & { type: string };
+
+export type RoomTypeInput = Pick<RoomType, "name" | "icon" | "isActive" | "sortOrder">;
+export type AmenityInput = RoomTypeInput & { type: string };
+
+export type Branch = {
+  id: number;
+  name: string;
+  slug: string;
+  description: string | null;
+  lodgingType: string | null;
+  managerName: string | null;
+  /** "HH:MM" */
+  checkinTime: string | null;
+  checkoutTime: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  policy: string | null;
+  isActive: boolean;
+  roomCount: number;
+  updatedAt: string | null;
+};
+
+export type BranchInput = Omit<Branch, "id" | "slug" | "roomCount" | "updatedAt">;
+
+export type RoomSummary = {
+  id: string;
+  name: string;
+  slug: string;
+  thumbnailColor: string | null;
+  branch: { id: number; name: string } | null;
+  roomType: { id: number; name: string } | null;
+  price: number | null;
+  priceUnit: string | null;
+  isActive: boolean;
+  isTrend: boolean;
+  amenityCount: number;
+  /** Ảnh bìa (bản 400px), null nếu chưa có ảnh */
+  coverUrl: string | null;
+  updatedAt: string | null;
+};
+
+export type RoomSpecial = { title: string; description: string | null; icon: string | null };
+
+/** Ảnh trong thư viện (media_files): trạng thái xử lý, URL 3 cỡ WebP, thông tin SEO */
+export type MediaImage = {
+  id: number;
+  uuid: string;
+  jobId: string | null;
+  status: "processing" | "completed" | "failed";
+  folder: string | null;
+  originalName: string | null;
+  width: number | null;
+  height: number | null;
+  urls: { large: string | null; medium: string | null; thumb: string | null };
+  altText: string | null;
+  title: string | null;
+  caption: string | null;
+  /** Đã gắn vào phòng, bài viết… (false: ảnh chưa dùng, sẽ được dọn khi quá hạn) */
+  isUsed: boolean;
+  /** Byte của bản lớn (0 khi chưa xử lý xong) */
+  size: number;
+  checksum: string | null;
+  /** Lý do lỗi khi `status = failed` */
+  errorMessage: string | null;
+  createdAt: string | null;
+};
+
+/** Ảnh trong danh sách thư viện: thêm người tải lên */
+export type MediaListItem = MediaImage & { uploaderName: string | null };
+
+/** Nhóm trạng thái của thư viện ảnh (khớp `MEDIA_FILTERS` ở backend) */
+export type MediaFilter = "all" | "used" | "unused" | "processing" | "failed";
+
+export type MediaPage = {
+  items: MediaListItem[];
+  total: number;
+  page: number;
+  limit: number;
+  /** Số ảnh theo từng nhóm trạng thái, cho các thẻ lọc */
+  stats: Record<MediaFilter, number>;
+};
+
+/** Nơi ảnh đang được dùng */
+export type MediaUsage = {
+  kind: "room" | "post" | "seo" | "other";
+  name: string;
+  collection: string;
+  position: number;
+};
+
+/** Ảnh phòng khi lưu: thứ tự trong mảng = thứ tự hiện, ảnh đầu là ảnh bìa */
+export type RoomPhotoInput = Pick<MediaImage, "id" | "altText" | "title" | "caption">;
+
+export type Room = RoomSummary & {
+  bedType: string | null;
+  areaSqm: number | null;
+  shortDescription: string | null;
+  description: string | null;
+  fullDayPrice: number | null;
+  discount: number | null;
+  vat: number | null;
+  wifi: string | null;
+  hotline: string | null;
+  address: string | null;
+  checkin: string | null;
+  checkout: string | null;
+  depositOneNight: number | null;
+  depositMultiNight: number | null;
+  depositMinNights: number | null;
+  amenityIds: number[];
+  specials: RoomSpecial[];
+  photos: MediaImage[];
+};
+
+export type RoomInput = {
+  name: string;
+  branchId: number | null;
+  roomTypeId: number | null;
+  bedType: string | null;
+  areaSqm: number | null;
+  shortDescription: string | null;
+  description: string | null;
+  price: number | null;
+  priceUnit: string | null;
+  fullDayPrice: number | null;
+  discount: number | null;
+  vat: number | null;
+  wifi: string | null;
+  hotline: string | null;
+  address: string | null;
+  checkin: string | null;
+  checkout: string | null;
+  depositOneNight: number | null;
+  depositMultiNight: number | null;
+  depositMinNights: number | null;
+  isActive: boolean;
+  isTrend: boolean;
+  amenityIds: number[];
+  specials: RoomSpecial[];
+  photos: RoomPhotoInput[];
+};
+
+export type RoomList = {
+  items: RoomSummary[];
+  total: number;
+  active: number;
+  page: number;
+  limit: number;
+};
+
+export type RoomStats = {
+  total: number;
+  active: number;
+  hidden: number;
+  noBranch: number;
+  noPrice: number;
+  branches: number;
+  emptyBranches: number;
+  roomTypes: number;
+};
+
+/** Đơn vị giá (`rooms.price_unit`) */
+export const PRICE_UNITS = {
+  hour: "giờ",
+  night: "đêm",
+  day: "ngày",
+} as const;
+
+/** Doanh thu và đơn đặt phòng trong kỳ (`GET /admin/revenue`), khớp `RevenueOverview` của backend */
+export type RevenueOverview = {
+  range: string;
+  bucket: "hour" | "day" | "month";
+  revenue: number;
+  prevRevenue: number;
+  orders: number;
+  prevOrders: number;
+  paid: number;
+  checkedIn: number;
+  staying: number;
+  checkedOut: number;
+  cancelled: number;
+  prevCancelled: number;
+  series: { date: string; amount: number }[];
+};
+
+/** Đặt phòng hôm nay, tin nhắn chưa đọc, nhật ký nhận / trả phòng (`GET /admin/today`) */
+export type TodayBooking = {
+  id: string;
+  orderCode: string | null;
+  guest: string;
+  room: string;
+  branch: string | null;
+  checkinAt: string | null;
+  checkoutAt: string | null;
+  stage: "pending" | "checked_in" | "staying" | "checked_out" | string;
+  cancelled: boolean;
+  payment: string | null;
+};
+
+export type TodayMessage = {
+  id: string;
+  customer: string;
+  preview: string;
+  at: string | null;
+  unread: number;
+};
+
+export type TodayLogEntry = {
+  id: string;
+  kind: "checkin" | "checkout";
+  at: string;
+  guest: string;
+  room: string;
+};
+
+export type TodayOverview = {
+  bookings: TodayBooking[];
+  bookingTotal: number;
+  messages: TodayMessage[];
+  unreadTotal: number;
+  log: TodayLogEntry[];
+};
+
+/** Một đặt phòng trong danh sách (`GET /admin/orders`) */
+export type OrderSummary = {
+  id: string;
+  orderCode: string | null;
+  guest: string;
+  phone: string | null;
+  rooms: string[];
+  branch: string | null;
+  checkinAt: string | null;
+  checkoutAt: string | null;
+  amount: number | null;
+  stage: string;
+  cancelled: boolean;
+  payment: string | null;
+  createdAt: string | null;
+};
+
+export type OrderList = {
+  items: OrderSummary[];
+  total: number;
+  page: number;
+  limit: number;
+  /** Số đơn theo từng trạng thái, để hiện trên thẻ lọc */
+  counts: Record<
+    "all" | "pending" | "checked_in" | "staying" | "checked_out" | "cancelled",
+    number
+  >;
+};
+
+/** Đặt phòng tạo thủ công (`POST /admin/orders`) */
+export type OrderInput = {
+  roomId: string;
+  guestName: string;
+  guestPhone: string | null;
+  /** ISO 8601 có múi giờ */
+  checkinAt: string;
+  checkoutAt: string;
+  /** Tiền phòng; null = lấy giá phòng */
+  amount: number | null;
+  surcharge: number;
+  note: string | null;
+  guestCount: number;
+  paymentStatus: PaymentStatus;
+  /** Bắt buộc khi đã thanh toán hoặc đặt cọc */
+  paymentMethod: "cash" | "transfer" | null;
+  stage: StayStage;
+  /** Thành viên có sẵn, null nếu khách vãng lai */
+  customerId: string | null;
+  /** Dịch vụ thêm và số lượng */
+  services: { serviceId: number; quantity: number }[];
+  /** Ảnh CCCD khách #1 đã tải lên (đường dẫn riêng tư backend trả về) */
+  cccdFront: string | null;
+  cccdBack: string | null;
+};
+
+/** Dịch vụ thêm có thể chọn khi tạo đơn */
+export type ServiceOption = { id: number; name: string; price: number; unit: string | null };
+
+/** Kết quả tìm thành viên theo tên hoặc số điện thoại */
+export type CustomerHit = { id: string; name: string; phone: string };
+
+export type PaymentStatus =
+  "pending" | "deposit" | "paid" | "failed" | "cancelled_payment" | "refunded";
+export type StayStage = "pending" | "checked_in" | "staying" | "checked_out";
+
+/** Chi tiết một đơn (`GET /admin/orders/:id`) */
+export type OrderDetail = {
+  id: string;
+  orderCode: string | null;
+  guestName: string;
+  guestPhone: string | null;
+  note: string | null;
+  guestCount: number | null;
+  paymentStatus: PaymentStatus | null;
+  stage: StayStage;
+  cancelled: boolean;
+  branch: { id: number; name: string } | null;
+  customerName: string | null;
+  room: { id: string; name: string } | null;
+  checkinAt: string | null;
+  checkoutAt: string | null;
+  amount: number;
+  surcharge: number;
+  total: number;
+  createdAt: string | null;
+  items: {
+    id: string;
+    name: string;
+    price: number | null;
+    checkinAt: string | null;
+    checkoutAt: string | null;
+  }[];
+  payments: {
+    kind: string;
+    amount: number;
+    status: string;
+    method: string | null;
+    paidAt: string | null;
+  }[];
+  timeline: { label: string; at: string; amount: number | null }[];
+  services: { name: string; price: number; quantity: number; subtotal: number }[];
+  /** Ảnh CCCD từng khách (đường dẫn riêng tư, xem qua `/api/admin/cccd?path=`) */
+  cccd: { guestIndex: number; front: string | null; back: string | null }[];
+  accessCode: {
+    code: string;
+    status: string;
+    validFrom: string | null;
+    validUntil: string | null;
+  } | null;
+};
+
+/** Nội dung lưu khi sửa đơn (`PATCH /admin/orders/:id`) */
+export type OrderPatch = {
+  guestName: string;
+  guestPhone: string | null;
+  note: string | null;
+  guestCount: number | null;
+  paymentStatus: PaymentStatus;
+  stage: StayStage;
+  roomId: string;
+  checkinAt: string;
+  checkoutAt: string;
+  amount: number;
+  surcharge: number;
+};
+
+/** Một khung giờ của phòng trong lịch (`GET /admin/rooms/:id/calendar`) */
+export type CalendarSlot = {
+  id: string;
+  start: string;
+  end: string;
+  overnight: boolean;
+  price: number | null;
+  /** past = đã bắt đầu nhưng admin vẫn chọn được để nhập đơn bù */
+  status: "available" | "booked" | "past";
+  startAt: string;
+  endAt: string;
+};
+
+export type CalendarDay = { date: string; slots: CalendarSlot[] };
+
+export type RoomCalendar = {
+  room: { id: string; name: string; price: number | null };
+  /** true = phòng chưa cài khung giờ riêng, đang dùng khung giờ mặc định */
+  usesDefaultSlots: boolean;
+  days: CalendarDay[];
+};

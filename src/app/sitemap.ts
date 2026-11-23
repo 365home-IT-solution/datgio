@@ -1,0 +1,77 @@
+import type { MetadataRoute } from "next";
+import { routes } from "@/constants/routes";
+import { absoluteUrl } from "@/config/site";
+import { sitePages } from "@/constants/site-pages";
+import { getAllArchivePaths, getAllPostPaths } from "@/services/wordpress/api";
+import { rewriteWpUrls } from "@/services/wordpress/client";
+import { wpDateToIso } from "@/services/wordpress/format";
+import { getSeoPages } from "@/services/wordpress/seo-pages";
+import { getSeoSettings } from "@/services/wordpress/settings";
+
+/**
+ * Sitemap theo thiết lập SEO của WordPress:
+ * - Trang nghiệp vụ Next.js (site-pages.ts) + "SEO trang", trừ trang đặt noindex
+ * - Bài viết không noindex, kèm ảnh đại diện (image sitemap)
+ * - Chuyên mục / thẻ / tác giả có bài và không bị noindex
+ * - WordPress "Ngăn công cụ tìm kiếm" → sitemap rỗng
+ * Admin, API, preview không bao giờ nằm trong sitemap.
+ */
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const settings = await getSeoSettings();
+  if (!settings.blog_public) return [];
+
+  const [seoPages, posts, categories, tags, authors] = await Promise.all([
+    getSeoPages(),
+    getAllPostPaths(),
+    settings.archives.category.noindex ? [] : getAllArchivePaths("category"),
+    settings.archives.post_tag.noindex ? [] : getAllArchivePaths("tag"),
+    settings.archives.author.noindex || settings.archives.author.disabled
+      ? []
+      : getAllArchivePaths("author"),
+  ]);
+
+  // Trang nghiệp vụ: danh sách trong code là nguồn sự thật (trang chắc chắn tồn tại);
+  // "SEO trang" trong WordPress chỉ quyết định noindex và ngày cập nhật SEO.
+  const seoByPath = new Map(seoPages.map((page) => [page.path, page]));
+  const pages = sitePages
+    .filter((page) => !seoByPath.get(page.path)?.noindex)
+    .map((page) => {
+      const seo = seoByPath.get(page.path);
+      return {
+        url: absoluteUrl(page.path),
+        ...(seo && { lastModified: wpDateToIso(seo.modified_gmt, seo.modified_gmt) }),
+        changeFrequency: page.changeFrequency ?? ("weekly" as const),
+        priority: page.priority ?? 0.6,
+      };
+    });
+
+  const archives = (
+    [
+      ["category", categories],
+      ["tag", tags],
+      ["author", authors],
+    ] as const
+  ).flatMap(([kind, items]) =>
+    items
+      .filter((item) => !item.noindex && item.count > 0)
+      .map((item) => ({
+        url: absoluteUrl(routes.archive(kind, item.slug)),
+        changeFrequency: "weekly" as const,
+        priority: kind === "category" ? 0.6 : 0.4,
+      })),
+  );
+
+  return [
+    ...pages,
+    ...posts
+      .filter((post) => !post.noindex)
+      .map((post) => ({
+        url: absoluteUrl(routes.post(post.slug)),
+        lastModified: wpDateToIso(post.modified_gmt, post.modified),
+        changeFrequency: "weekly" as const,
+        priority: 0.7,
+        ...(post.image && { images: [rewriteWpUrls(post.image)] }),
+      })),
+    ...archives,
+  ];
+}

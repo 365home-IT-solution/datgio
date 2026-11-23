@@ -1,0 +1,66 @@
+import "server-only";
+import { env } from "@/config/env";
+
+/** Lỗi từ backend: `code` ổn định để xử lý, `message` tiếng Việt hiện cho người dùng */
+export class BackendError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "BackendError";
+  }
+}
+
+const UNREACHABLE = "Không kết nối được máy chủ 365home. Vui lòng thử lại sau.";
+
+type BackendRequest = {
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  body?: unknown;
+  /** Access token của người dùng (`Authorization: Bearer`) */
+  accessToken?: string;
+  /**
+   * `X-Forwarded-For` của request gốc: backend giới hạn số lần thử theo IP người dùng, không theo IP
+   * server Next.js (backend tin proxy theo `TRUST_PROXY`).
+   */
+  forwardedFor?: string | null;
+};
+
+/**
+ * Gọi API backend NestJS (chỉ từ server). Lỗi HTTP hoặc mất kết nối đều ném `BackendError`.
+ * Không cache: dữ liệu đăng nhập / tài khoản luôn phải mới.
+ */
+export async function backendFetch<T>(
+  path: string,
+  { method = "POST", body, accessToken, forwardedFor }: BackendRequest = {},
+): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (forwardedFor) headers["X-Forwarded-For"] = forwardedFor;
+
+  let response: Response;
+  try {
+    response = await fetch(`${env.backendUrl}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new BackendError(503, "backend_unreachable", UNREACHABLE);
+  }
+
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = (data ?? {}) as { code?: unknown; message?: unknown };
+    throw new BackendError(
+      response.status,
+      typeof error.code === "string" ? error.code : "backend_error",
+      typeof error.message === "string" ? error.message : UNREACHABLE,
+    );
+  }
+  return data as T;
+}

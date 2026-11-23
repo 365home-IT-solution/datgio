@@ -1,0 +1,62 @@
+import { LEGACY_PATHS } from "@/constants/legacy-paths";
+import type { ArchiveKind } from "@/types/wordpress";
+
+const paged = (base: string, page = 1) => (page <= 1 ? base : `${base}page/${page}/`);
+
+/**
+ * Đường dẫn frontend. `trailingSlash: true` để khớp permalink WordPress
+ * (canonical do Yoast/Rank Math sinh ra luôn kết thúc bằng "/").
+ *
+ * Cấu hình WordPress → Cài đặt → Đường dẫn tĩnh:
+ * - Tuỳ chỉnh: /blog/%postname%/
+ * - Tiền tố chuyên mục: blog/category — Tiền tố thẻ: blog/tag
+ */
+export const routes = {
+  home: "/",
+  blog: "/blog/",
+  blogPage: (page: number) => paged("/blog/", page),
+  post: (slug: string) => `/blog/${slug}/`,
+  archive: (kind: ArchiveKind, slug: string, page = 1) =>
+    paged(`/blog/${kind}/${encodeURIComponent(slug)}/`, page),
+  preview: (id: number) => `/preview/posts/${id}/`,
+  /** Trang tìm chỗ ở; `slug` rỗng = mọi khu vực. Tham số xem `features/search/search-params.ts`. */
+  search: (slug = "") => (slug ? `/s/${encodeURIComponent(slug)}/` : "/s/"),
+  /**
+   * Trang chi tiết phòng, giữ dạng đường dẫn của 365home.vn:
+   * `/<loại>/<khu-vực>/<chỗ-ở>/<phòng>/`, vd `/homestay/can-tho/252-xuan-thuy-an-binh-can-tho/pixel/`.
+   */
+  room: (roomType: string, location: string, property: string, room: string) =>
+    `/${[roomType, location, property, room].map(encodeURIComponent).join("/")}/`,
+  /** Chi tiết đơn đặt phòng, cũng là trang tới sau khi thanh toán (không index) */
+  booking: (id: string) => `/booking/${encodeURIComponent(id)}/`,
+  /** Trang thanh toán của đơn: quét mã QR, giữ phòng 15 phút (không index) */
+  bookingPayment: (id: string) => `/booking/${encodeURIComponent(id)}/payment/`,
+  /** Trang đối tác tự đăng chỗ ở: URL cũ của 365home.vn, thư mục `(partner)/become-a-partner/` */
+  partner: `${LEGACY_PATHS.partner.url}/`,
+  /** Khu quản lý của đối tác (không index; đường dẫn mới nên viết tiếng Anh) */
+  partnerToday: "/partner/today/",
+  partnerCalendar: "/partner/calendar/",
+  partnerListings: "/partner/listings/",
+  partnerListing: (id: string) => `/partner/listings/${encodeURIComponent(id)}/`,
+  partnerMessages: "/partner/messages/",
+  partnerAccount: "/partner/account/",
+  // Trang nghiệp vụ: giữ nguyên đường dẫn của 365home.vn hiện tại.
+  /** Danh sách đơn đặt phòng của tài khoản ("Tra cứu đơn đặt phòng") */
+  bookingLookup: "/ticket-booking/",
+  /** Đăng nhập / đăng ký khách: URL cũ của 365home.vn, thư mục `(client)/login/` */
+  login: `${LEGACY_PATHS.login.url}/`,
+  admin: "/admin/",
+  adminLogin: "/admin/login/",
+  adminBookings: "/admin/bookings/",
+  adminBookingNew: "/admin/bookings/new/",
+  adminBooking: (id: string) => `/admin/bookings/${encodeURIComponent(id)}/`,
+  adminRooms: "/admin/rooms/",
+  adminRoomNew: "/admin/rooms/new/",
+  adminRoom: (id: string) => `/admin/rooms/${encodeURIComponent(id)}/`,
+  adminBranches: "/admin/branches/",
+  adminBranchNew: "/admin/branches/new/",
+  adminBranch: (id: number) => `/admin/branches/${id}/`,
+  adminCatalog: "/admin/catalog/",
+  adminMedia: "/admin/media/",
+  adminSeo: "/admin/seo/",
+} as const;
