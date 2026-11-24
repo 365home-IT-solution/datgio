@@ -138,6 +138,33 @@ sửa bằng `PATCH` (chỉ gửi trường cần đổi). Chưa có xoá: ẩn 
 Chưa làm: khung giờ và giá theo ngày (`time_slots`, `room_time_slots`, `override_room_prices`, bảng giá),
 ảnh phòng (`media_attachments`), khoá cửa (TTLock).
 
+## Quản lý sân thể thao (admin)
+
+Bộ bảng riêng cho sân thể thao (migration `sport_courts`), **không dùng lại `rooms`** của khách sạn: các bảng đặt giờ làm
+sau nối khoá ngoại vào `courts`. Quy ước giống phần phòng: chỉ `kind = admin`, thêm bằng `POST` (đủ trường), sửa bằng
+`PATCH` (chỉ gửi trường cần đổi), đổi tên không đổi `slug`. Id là số nguyên (`bigint`).
+
+| Bảng                                       | Nội dung                                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `sport_categories`                         | Danh mục môn thể thao / loại sân (bóng đá, cầu lông…)                                            |
+| `courts`                                   | Sân: thông tin cơ bản, thông số (kích thước, mặt sân, sức chứa, trong nhà), giá theo giờ, giờ mở |
+| `court_amenities`, `court_amenity_assigns` | Tiện ích (đèn chiếu sáng, phòng thay đồ…) và sân nào có tiện ích nào                             |
+| `court_services`, `court_service_assigns`  | Dịch vụ đi kèm (thuê bóng, trọng tài…), sân có thể ghi đè giá (`price_override`)                 |
+
+| Route                                                | Việc làm                                                                                                                      |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GET/POST /admin/sport-categories`, `PATCH …/:id`    | Danh mục môn thể thao, kèm số sân đang dùng. Chưa có xoá: ẩn bằng `isActive`                                                  |
+| `GET/POST /admin/court-amenities`, `PATCH …/:id`     | Tiện ích của sân (tên duy nhất, trùng trả 409 `amenity_name_taken`)                                                           |
+| `GET/POST /admin/court-services`, `PATCH …/:id`      | Dịch vụ đi kèm (tên duy nhất, trùng trả 409 `service_name_taken`)                                                             |
+| `GET /admin/courts?q=&categoryId=&branchId=&status=` | Danh sách sân (kèm `total`, `active`), lọc theo tên / danh mục / chi nhánh / `active` \| `hidden`, phân trang `page`, `limit` |
+| `GET/POST /admin/courts`, `GET/PATCH/DELETE …/:id`   | Sân, ghi luôn tiện ích, dịch vụ và ảnh. `DELETE` là xoá mềm (`deleted_at`), gỡ ảnh khỏi sân                                   |
+
+Ảnh của sân dùng thư viện media hiện có: gửi `photos` là mảng `{ id, altText, title, caption }` (id của `media_files`),
+thứ tự trong mảng là thứ tự hiện, **ảnh đầu là ảnh bìa** (lưu ở `courts.thumbnail_id`). Backend lưu vào `media_attachments`
+(loại `court`, bộ `gallery`), cập nhật `alt_text` / `title` / `caption` của ảnh và tính lại `is_used` cho ảnh thêm hoặc gỡ.
+Chỉ nhận ảnh công khai thuộc thư mục `courts` hoặc `other`, chưa xoá, không lỗi xử lý (400 `photo_not_found`).
+Mặt sân (`surface`): `artificial_grass`, `natural_grass`, `hard`, `carpet`, `concrete`, `wood`, `clay`, `sand`, `other`.
+
 ## Upload ảnh và tài liệu (đang làm)
 
 Bảng `media_files` là nơi lưu metadata của mọi tệp (ảnh, video, tài liệu); gắn tệp vào phòng, bài viết…
@@ -146,7 +173,7 @@ qua `media_attachments`. Các cột cho hệ thống upload (migration `20261118
 | Cột                                                | Ý nghĩa                                                                                                                   |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `disk`                                             | `public` (phòng, bài viết, tiện ích, dịch vụ, banner, ảnh đại diện, khác) / `private` (KYC, hợp đồng, pháp lý, file xuất) |
-| `folder`                                           | Thư mục theo loại: `rooms`, `posts`, `amenities`, `kyc`, `contracts`…                                                     |
+| `folder`                                           | Thư mục theo loại: `rooms`, `courts`, `posts`, `amenities`, `kyc`, `contracts`…                                           |
 | `job_id`, `status`                                 | Job BullMQ và trạng thái `processing` / `completed` / `failed` (dòng cũ: `completed`)                                     |
 | `path` / `path_large`, `path_medium`, `path_thumb` | File gốc / bản WebP 1200, 768, 400px (srcset)                                                                             |
 | `alt_text`, `title`, `caption`                     | SEO ảnh: thẻ alt, title, figcaption                                                                                       |
@@ -165,7 +192,7 @@ API thư viện ảnh công khai (chỉ admin, xem chi tiết ở `/docs`):
 | `PATCH /media/:id`     | Sửa alt, title, caption                                                                                 |
 | `DELETE /media/:id`    | Xoá ảnh chưa dùng (409 `media_in_use` nếu đang dùng, `media_processing` nếu worker đang xử lý)          |
 
-Khi lưu ảnh phòng, backend đặt `rooms.thumbnail_id` (ảnh đầu) và tính lại `is_used` cho ảnh được thêm hoặc gỡ.
+Khi lưu ảnh phòng hoặc sân, backend đặt `rooms.thumbnail_id` / `courts.thumbnail_id` (ảnh đầu) và tính lại `is_used` cho ảnh được thêm hoặc gỡ.
 `media_folders` có cột `disk` (`public` / `private`) và được nạp sẵn các thư mục gốc (migration `media_folders_disk_and_seed`).
 
 Ảnh đại diện lấy nhanh không cần JOIN: `rooms.thumbnail_id` và `posts.featured_image_id` trỏ tới `media_files`
@@ -191,6 +218,7 @@ backend/
     ├── common/           # @Public / @Kinds / @CurrentUser, lỗi API, kiểm tra body (zod), giới hạn số lần thử
     ├── auth/             # Đăng nhập khách (OTP, mật khẩu, đăng ký), nhân viên, JWT
     ├── rooms/            # API quản trị: loại phòng, tiện ích, chi nhánh, phòng (chỉ admin)
+    ├── courts/           # API quản trị: danh mục môn, tiện ích, dịch vụ, sân thể thao (chỉ admin)
     └── generated/prisma/ # Prisma Client (tự sinh, không commit)
 ```
 

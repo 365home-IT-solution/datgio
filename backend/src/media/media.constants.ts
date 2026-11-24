@@ -16,6 +16,7 @@ export type ImageJobData = { mediaId: string };
 /** Thư mục ảnh công khai (disk `public`) theo loại; giấy tờ bảo mật dùng API khác */
 export const PUBLIC_IMAGE_FOLDERS = [
   "rooms",
+  "courts",
   "posts",
   "amenities",
   "services",
