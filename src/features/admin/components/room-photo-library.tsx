@@ -23,8 +23,8 @@ const PAGE_SIZE = 24;
 const SEARCH_DELAY_MS = 300;
 
 /**
- * Hộp "Chọn từ thư viện" của mục Ảnh trong form phòng: xem ảnh đã có trong thư viện (tìm theo tên / alt,
- * lọc theo thư mục), chọn nhiều ảnh rồi thêm vào phòng. Ảnh đã nằm trong phòng hiện mờ, không chọn lại được;
+ * Hộp "Chọn từ thư viện": xem ảnh đã có trong thư viện (tìm theo tên / alt, lọc theo thư mục), chọn nhiều ảnh
+ * (form phòng, sân) hoặc đúng một ảnh (`single`, vd ảnh danh mục). Ảnh đã được thêm hiện mờ, không chọn lại được;
  * ảnh đang xử lý hoặc lỗi không hiện vì chưa dùng được.
  */
 export function RoomPhotoLibrary({
@@ -33,6 +33,7 @@ export function RoomPhotoLibrary({
   existingIds,
   onPick,
   roots,
+  single = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -41,6 +42,8 @@ export function RoomPhotoLibrary({
   onPick: (images: MediaListItem[]) => void;
   /** Chỉ cho chọn ảnh trong các thư mục gốc này (và thư mục con); đầu tiên là thư mục mở sẵn. Bỏ trống = mọi thư mục */
   roots?: readonly string[];
+  /** Chọn đúng một ảnh (bấm ảnh khác thì đổi, bấm lại thì bỏ chọn) */
+  single?: boolean;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -54,6 +57,7 @@ export function RoomPhotoLibrary({
         <LibraryBody
           existingIds={existingIds}
           roots={roots}
+          single={single}
           onClose={() => onOpenChange(false)}
           onPick={onPick}
         />
@@ -70,11 +74,13 @@ function LibraryBody({
   onClose,
   onPick,
   roots,
+  single,
 }: {
   existingIds: ReadonlySet<number>;
   onClose: () => void;
   onPick: (images: MediaListItem[]) => void;
   roots?: readonly string[];
+  single: boolean;
 }) {
   const [folders, setFolders] = useState<MediaFolder[]>([]);
   const [folder, setFolder] = useState(roots?.[0] ?? "");
@@ -147,6 +153,7 @@ function LibraryBody({
 
   const toggle = (item: MediaListItem) =>
     setSelected((current) => {
+      if (single) return current.has(item.id) ? new Map() : new Map([[item.id, item]]);
       const next = new Map(current);
       if (next.has(item.id)) next.delete(item.id);
       else next.set(item.id, item);
@@ -161,7 +168,9 @@ function LibraryBody({
       <DialogHeader className="border-b px-6 py-5 text-left">
         <DialogTitle className="text-lg font-semibold">Chọn ảnh từ thư viện</DialogTitle>
         <DialogDescription>
-          Chọn một hoặc nhiều ảnh đã tải lên trước đó. Ảnh được thêm vào cuối danh sách ảnh.
+          {single
+            ? "Chọn một ảnh đã tải lên trước đó. Chưa có ảnh? Tải lên ở mục Thư viện ảnh."
+            : "Chọn một hoặc nhiều ảnh đã tải lên trước đó. Ảnh được thêm vào cuối danh sách ảnh."}
         </DialogDescription>
       </DialogHeader>
 
@@ -241,7 +250,7 @@ function LibraryBody({
                     )}
                     {added ? (
                       <span className="absolute top-2 left-2 rounded-full bg-background px-2.5 py-0.5 text-xs font-medium shadow-sm">
-                        Đã trong phòng
+                        Đã thêm
                       </span>
                     ) : (
                       <span
@@ -309,7 +318,7 @@ function LibraryBody({
             }}
             className="h-12 rounded-xl px-6 text-base"
           >
-            {selected.size > 0 ? `Thêm ${selected.size} ảnh` : "Thêm ảnh"}
+            {single ? "Chọn ảnh này" : selected.size > 0 ? `Thêm ${selected.size} ảnh` : "Thêm ảnh"}
           </Button>
         </div>
       </DialogFooter>

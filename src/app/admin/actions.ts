@@ -178,6 +178,7 @@ export async function saveBranch(id: number | null, input: unknown): Promise<Act
 const sportCategoryInput = z.object({
   name: z.string().min(1).max(255),
   icon: text(255),
+  imageId: z.number().int().positive().nullable().optional(),
   description: text(5000),
   isActive: z.boolean(),
   sortOrder: z.number().int(),

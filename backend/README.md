@@ -151,18 +151,19 @@ sau nối khoá ngoại vào `courts`. Quy ước giống phần phòng: chỉ `
 | `court_amenities`, `court_amenity_assigns` | Tiện ích (đèn chiếu sáng, phòng thay đồ…) và sân nào có tiện ích nào                             |
 | `court_services`, `court_service_assigns`  | Dịch vụ đi kèm (thuê bóng, trọng tài…), sân có thể ghi đè giá (`price_override`)                 |
 
-| Route                                                | Việc làm                                                                                                                      |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `GET/POST /admin/sport-categories`, `PATCH …/:id`    | Danh mục môn thể thao, kèm số sân đang dùng. Chưa có xoá: ẩn bằng `isActive`                                                  |
-| `GET/POST /admin/court-amenities`, `PATCH …/:id`     | Tiện ích của sân (tên duy nhất, trùng trả 409 `amenity_name_taken`)                                                           |
-| `GET/POST /admin/court-services`, `PATCH …/:id`      | Dịch vụ đi kèm (tên duy nhất, trùng trả 409 `service_name_taken`)                                                             |
-| `GET /admin/courts?q=&categoryId=&branchId=&status=` | Danh sách sân (kèm `total`, `active`), lọc theo tên / danh mục / chi nhánh / `active` \| `hidden`, phân trang `page`, `limit` |
-| `GET/POST /admin/courts`, `GET/PATCH/DELETE …/:id`   | Sân, ghi luôn tiện ích, dịch vụ và ảnh. `DELETE` là xoá mềm (`deleted_at`), gỡ ảnh khỏi sân                                   |
+| Route                                                | Việc làm                                                                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET/POST /admin/sport-categories`, `PATCH …/:id`    | Danh mục môn thể thao, kèm số sân đang dùng và ảnh tuỳ chọn (`imageId` trỏ tới `media_files`, trả `image: {id, url}`). Chưa có xoá: ẩn bằng `isActive` |
+| `GET/POST /admin/court-amenities`, `PATCH …/:id`     | Tiện ích của sân (tên duy nhất, trùng trả 409 `amenity_name_taken`)                                                                                    |
+| `GET/POST /admin/court-services`, `PATCH …/:id`      | Dịch vụ đi kèm (tên duy nhất, trùng trả 409 `service_name_taken`)                                                                                      |
+| `GET /admin/courts?q=&categoryId=&branchId=&status=` | Danh sách sân (kèm `total`, `active`), lọc theo tên / danh mục / chi nhánh / `active` \| `hidden`, phân trang `page`, `limit`                          |
+| `GET/POST /admin/courts`, `GET/PATCH/DELETE …/:id`   | Sân, ghi luôn tiện ích, dịch vụ và ảnh. `DELETE` là xoá mềm (`deleted_at`), gỡ ảnh khỏi sân                                                            |
 
 Ảnh của sân dùng thư viện media hiện có: gửi `photos` là mảng `{ id, altText, title, caption }` (id của `media_files`),
 thứ tự trong mảng là thứ tự hiện, **ảnh đầu là ảnh bìa** (lưu ở `courts.thumbnail_id`). Backend lưu vào `media_attachments`
 (loại `court`, bộ `gallery`), cập nhật `alt_text` / `title` / `caption` của ảnh và tính lại `is_used` cho ảnh thêm hoặc gỡ.
 Chỉ nhận ảnh công khai thuộc thư mục `courts` hoặc `other`, chưa xoá, không lỗi xử lý (400 `photo_not_found`).
+Ảnh của danh mục (`sport_categories.image_id`, tuỳ chọn): chọn từ thư viện, nhận ảnh công khai đã xử lý xong và chưa xoá ở bất kỳ thư mục nào. Thêm: bỏ trống `imageId` = không có ảnh; sửa: bỏ trống = giữ ảnh, `null` = bỏ ảnh. Ảnh đang làm ảnh danh mục tính là "đang dùng" (không bị dọn rác, không xoá được), hiện ở "nơi đang dùng" (loại `category`, khoá `category-image:<id>`) và gỡ được bằng `detach`.
 Mặt sân (`surface`): `artificial_grass`, `natural_grass`, `hard`, `carpet`, `concrete`, `wood`, `clay`, `sand`, `other`.
 
 ## Upload ảnh và tài liệu (đang làm)

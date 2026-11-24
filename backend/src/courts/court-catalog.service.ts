@@ -3,8 +3,10 @@ import { apiError } from "../common/errors.js";
 import type {
   court_amenities,
   court_services,
+  media_files,
   sport_categories,
 } from "../generated/prisma/client.js";
+import { MediaService } from "../media/media.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { num, slugify } from "../rooms/values.js";
 import type { AmenityInput, CategoryInput, ServiceInput } from "./courts.schemas.js";
@@ -15,6 +17,8 @@ export type CategoryDto = {
   slug: string;
   icon: string | null;
   description: string | null;
+  /** Ảnh của danh mục (bản 400px), null nếu chưa chọn */
+  image: { id: number; url: string | null } | null;
   isActive: boolean;
   sortOrder: number;
   courtCount: number;
@@ -40,12 +44,21 @@ export type ServiceDto = {
   courtCount: number;
 };
 
-const toCategory = (row: sport_categories, courtCount = 0): CategoryDto => ({
+type CategoryRow = sport_categories & { media_files?: media_files | null };
+
+const toCategory = (
+  row: CategoryRow,
+  thumbUrl: (file: media_files) => string | null,
+  courtCount = 0,
+): CategoryDto => ({
   id: Number(row.id),
   name: row.name,
   slug: row.slug,
   icon: row.icon,
   description: row.description,
+  image: row.media_files
+    ? { id: Number(row.media_files.id), url: thumbUrl(row.media_files) }
+    : null,
   isActive: row.is_active,
   sortOrder: row.sort_order,
   courtCount,
@@ -74,13 +87,39 @@ const toService = (row: court_services, courtCount = 0): ServiceDto => ({
 /** Danh mục dùng khi tạo sân: môn thể thao (`sport_categories`), tiện ích và dịch vụ đi kèm */
 @Injectable()
 export class CourtCatalogService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly media: MediaService,
+  ) {}
+
+  /** URL ảnh bản nhỏ (400px) của một ảnh trong thư viện, null khi chưa xử lý xong */
+  private thumbUrl = (file: media_files): string | null => this.media.toDto(file).urls.thumb;
 
   /* ---------- Danh mục môn thể thao ---------- */
 
+  /** Ảnh danh mục phải là ảnh công khai trong thư viện, đã xử lý xong và chưa xoá */
+  private async assertImage(imageId: number | null | undefined) {
+    if (!imageId) return;
+    const found = await this.prisma.media_files.count({
+      where: { id: BigInt(imageId), disk: "public", status: "completed", deleted_at: null },
+    });
+    if (!found) {
+      throw apiError(
+        400,
+        "image_not_found",
+        "Ảnh không tồn tại hoặc chưa xử lý xong, vui lòng chọn lại.",
+      );
+    }
+  }
+
+  private readonly categoryInclude = { media_files: true } as const;
+
   async categories(): Promise<CategoryDto[]> {
     const [rows, counts] = await Promise.all([
-      this.prisma.sport_categories.findMany({ orderBy: [{ sort_order: "asc" }, { name: "asc" }] }),
+      this.prisma.sport_categories.findMany({
+        include: this.categoryInclude,
+        orderBy: [{ sort_order: "asc" }, { name: "asc" }],
+      }),
       this.prisma.courts.groupBy({
         by: ["sport_category_id"],
         where: { deleted_at: null },
@@ -88,7 +127,7 @@ export class CourtCatalogService {
       }),
     ]);
     const countOf = new Map(counts.map((c) => [c.sport_category_id, c._count._all]));
-    return rows.map((row) => toCategory(row, countOf.get(row.id) ?? 0));
+    return rows.map((row) => toCategory(row, this.thumbUrl, countOf.get(row.id) ?? 0));
   }
 
   private async uniqueCategorySlug(name: string) {
@@ -100,38 +139,59 @@ export class CourtCatalogService {
   }
 
   async createCategory(input: CategoryInput): Promise<CategoryDto> {
+    await this.assertImage(input.imageId);
     const now = new Date();
-    const row = await this.prisma.sport_categories.create({
-      data: {
-        name: input.name,
-        slug: await this.uniqueCategorySlug(input.name),
-        icon: input.icon,
-        description: input.description,
-        is_active: input.isActive,
-        sort_order: input.sortOrder,
-        created_at: now,
-        updated_at: now,
-      },
+    const slug = await this.uniqueCategorySlug(input.name);
+    const row = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.sport_categories.create({
+        data: {
+          name: input.name,
+          slug,
+          icon: input.icon,
+          image_id: input.imageId ? BigInt(input.imageId) : null,
+          description: input.description,
+          is_active: input.isActive,
+          sort_order: input.sortOrder,
+          created_at: now,
+          updated_at: now,
+        },
+        include: this.categoryInclude,
+      });
+      if (created.image_id) await this.media.syncUsage(tx, [created.image_id]);
+      return created;
     });
-    return toCategory(row);
+    return toCategory(row, this.thumbUrl);
   }
 
   async updateCategory(id: number, input: Partial<CategoryInput>): Promise<CategoryDto> {
     const current = await this.prisma.sport_categories.findUnique({ where: { id: BigInt(id) } });
     if (!current) throw apiError(404, "category_not_found", "Không tìm thấy danh mục.");
-    const row = await this.prisma.sport_categories.update({
-      where: { id: current.id },
-      // Không đổi slug khi đổi tên: slug nằm trong URL công khai
-      data: {
-        name: input.name,
-        icon: input.icon,
-        description: input.description,
-        is_active: input.isActive,
-        sort_order: input.sortOrder,
-        updated_at: new Date(),
-      },
+    await this.assertImage(input.imageId);
+    const row = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.sport_categories.update({
+        where: { id: current.id },
+        // Không đổi slug khi đổi tên: slug nằm trong URL công khai
+        data: {
+          name: input.name,
+          icon: input.icon,
+          // undefined = giữ ảnh hiện có; null = bỏ ảnh
+          image_id:
+            input.imageId === undefined ? undefined : input.imageId ? BigInt(input.imageId) : null,
+          description: input.description,
+          is_active: input.isActive,
+          sort_order: input.sortOrder,
+          updated_at: new Date(),
+        },
+        include: this.categoryInclude,
+      });
+      // Ảnh cũ (nếu đổi hoặc bỏ) và ảnh mới cần tính lại trạng thái "đang dùng"
+      const touched = [current.image_id, updated.image_id].filter(
+        (value): value is bigint => value !== null,
+      );
+      await this.media.syncUsage(tx, touched);
+      return updated;
     });
-    return toCategory(row);
+    return toCategory(row, this.thumbUrl);
   }
 
   /* ---------- Tiện ích ---------- */

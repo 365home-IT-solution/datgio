@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, Pencil, Plus } from "lucide-react";
+import { FolderOpen, LoaderCircle, Pencil, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,9 +14,12 @@ import {
 import { saveCourtAmenity, saveCourtService, saveSportCategory } from "@/app/admin/actions";
 import { brandFont } from "@/config/fonts";
 import { fromNumber, formatMoney, toAmount, toText } from "@/features/admin/format";
+import { thumbUrl } from "@/features/admin/media";
 import { cn } from "@/lib/utils";
 import type { CourtAmenity, CourtService, SportCategory } from "@/types/admin";
 import { SwitchRow, TextAreaField, TextField } from "./form-fields";
+import { RoomPhotoLibrary } from "./room-photo-library";
+import { RoomThumb } from "./room-thumb";
 
 type Item = SportCategory | CourtAmenity | CourtService;
 type Kind = "category" | "amenity" | "service";
@@ -59,6 +62,9 @@ export function CourtCatalogList({ kind, items }: { kind: Kind; items: Item[] })
         <ul className="divide-y rounded-2xl border">
           {items.map((item) => (
             <li key={item.id} className="flex items-center gap-4 px-5 py-3">
+              {isCategory(item) && (
+                <RoomThumb name={item.name} color={null} imageUrl={item.image?.url} size={44} />
+              )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{item.name}</span>
                 <span className="block text-sm text-muted-foreground">
@@ -131,6 +137,11 @@ function CatalogDialog({
   const [unit, setUnit] = useState(item && isService(item) ? (item.unit ?? "") : "");
   const [sortOrder, setSortOrder] = useState(String(item?.sortOrder ?? 0));
   const [isActive, setIsActive] = useState(item?.isActive ?? true);
+  // Ảnh tuỳ chọn của danh mục (chọn từ thư viện)
+  const [image, setImage] = useState<{ id: number; url: string | null } | null>(
+    item && isCategory(item) ? item.image : null,
+  );
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const label = LABEL[kind].one;
@@ -154,7 +165,11 @@ function CatalogDialog({
     const id = item?.id ?? null;
     const result = await (
       kind === "category"
-        ? saveSportCategory(id, { ...base, description: toText(description) })
+        ? saveSportCategory(id, {
+            ...base,
+            description: toText(description),
+            imageId: image?.id ?? null,
+          })
         : kind === "service"
           ? saveCourtService(id, {
               name: base.name,
@@ -199,6 +214,49 @@ function CatalogDialog({
                 onChange={setUnit}
                 maxLength={50}
                 placeholder="lượt, chai, giờ…"
+              />
+            </div>
+          )}
+          {kind === "category" && (
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium">Ảnh (tuỳ chọn)</span>
+              <div className="flex items-center gap-4">
+                <RoomThumb name={name || "Danh mục"} color={null} imageUrl={image?.url} size={72} />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setLibraryOpen(true)}
+                    className="h-11 rounded-xl px-4"
+                  >
+                    <FolderOpen aria-hidden />
+                    {image ? "Đổi ảnh" : "Chọn từ thư viện"}
+                  </Button>
+                  {image && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setImage(null)}
+                      className="h-11 rounded-xl px-4"
+                    >
+                      <X aria-hidden />
+                      Bỏ ảnh
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Chọn ảnh đã tải lên ở mục Thư viện ảnh. Không bắt buộc.
+              </p>
+              <RoomPhotoLibrary
+                single
+                open={libraryOpen}
+                onOpenChange={setLibraryOpen}
+                existingIds={new Set(image ? [image.id] : [])}
+                onPick={(images) => {
+                  const picked = images[0];
+                  if (picked) setImage({ id: picked.id, url: thumbUrl(picked) });
+                }}
               />
             </div>
           )}

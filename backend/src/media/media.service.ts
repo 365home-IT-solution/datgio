@@ -92,7 +92,7 @@ export type MediaStats = Record<MediaFilter, number>;
 export type MediaUsageDto = {
   /** Khoá để gỡ ảnh khỏi nơi này: `att:<id>`, `room-cover:<mã phòng>`, `post-featured:<mã bài>`, `seo:<id>` */
   key: string;
-  kind: "room" | "court" | "post" | "seo" | "other";
+  kind: "room" | "court" | "category" | "post" | "seo" | "other";
   name: string;
   collection: string;
   position: number;
@@ -360,7 +360,7 @@ export class MediaService {
   /** Nơi ảnh đang được dùng: gắn vào phòng, bài viết (media_attachments) hoặc làm ảnh chia sẻ (seo_metas) */
   async usage(id: number): Promise<{ items: MediaUsageDto[] }> {
     const row = await this.find(id);
-    const [links, seo, covers, courtCovers, featured] = await Promise.all([
+    const [links, seo, covers, courtCovers, categoryImages, featured] = await Promise.all([
       this.prisma.media_attachments.findMany({
         where: { media_file_id: row.id },
         orderBy: [{ attachable_type: "asc" }, { sort_order: "asc" }],
@@ -372,6 +372,10 @@ export class MediaService {
       }),
       this.prisma.courts.findMany({
         where: { thumbnail_id: row.id },
+        select: { id: true, name: true },
+      }),
+      this.prisma.sport_categories.findMany({
+        where: { image_id: row.id },
         select: { id: true, name: true },
       }),
       this.prisma.posts.findMany({
@@ -450,6 +454,15 @@ export class MediaService {
         kind: "court",
         name: court.name,
         collection: "cover",
+        position: 1,
+      });
+    }
+    for (const category of categoryImages) {
+      items.push({
+        key: `category-image:${category.id}`,
+        kind: "category",
+        name: category.name,
+        collection: "image",
         position: 1,
       });
     }
@@ -536,6 +549,12 @@ export class MediaService {
             data: { thumbnail_id: null },
           });
           detached += result.count;
+        } else if (kind === "category-image" && /^\d+$/.test(ref)) {
+          const result = await tx.sport_categories.updateMany({
+            where: { id: BigInt(ref), image_id: row.id },
+            data: { image_id: null },
+          });
+          detached += result.count;
         } else if (kind === "post-featured") {
           const result = await tx.posts.updateMany({
             where: { id: ref, featured_image_id: row.id },
@@ -619,6 +638,10 @@ export class MediaService {
       this.prisma.courts.updateMany({
         where: { thumbnail_id: row.id },
         data: { thumbnail_id: null },
+      }),
+      this.prisma.sport_categories.updateMany({
+        where: { image_id: row.id },
+        data: { image_id: null },
       }),
       this.prisma.posts.updateMany({
         where: { featured_image_id: row.id },
