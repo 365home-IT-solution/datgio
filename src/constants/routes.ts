@@ -18,6 +18,8 @@ export const routes = {
   post: (slug: string) => `/blog/${slug}/`,
   archive: (kind: ArchiveKind, slug: string, page = 1) =>
     paged(`/blog/${kind}/${encodeURIComponent(slug)}/`, page),
+  /** Trang danh mục môn thể thao theo slug (vd /san-the-thao/bong-da/) */
+  sportCategory: (slug: string) => `/san-the-thao/${encodeURIComponent(slug)}/`,
   preview: (id: number) => `/preview/posts/${id}/`,
   /** Trang tìm chỗ ở; `slug` rỗng = mọi khu vực. Tham số xem `features/search/search-params.ts`. */
   search: (slug = "") => (slug ? `/s/${encodeURIComponent(slug)}/` : "/s/"),

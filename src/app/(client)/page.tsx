@@ -1,8 +1,12 @@
+import { Suspense } from "react";
 import { BookingCalendar } from "@/features/booking/components/booking-calendar";
 import { getBookableRooms } from "@/features/booking/room-availability";
 import { FlashSaleSection } from "@/features/search/components/flash-sale-section";
 import { GuestHistorySection } from "@/features/search/components/guest-history-section";
-import { RoomTypeTabs } from "@/features/search/components/room-type-tabs";
+import {
+  SportCategoryTabs,
+  SportCategoryTabsSkeleton,
+} from "@/features/search/components/sport-category-tabs";
 import { getGuestHistory } from "@/features/search/guest-history";
 import { getListings } from "@/features/search/listings";
 import { DEFAULT_CRITERIA } from "@/features/search/search-params";
@@ -37,9 +41,11 @@ export default function HomePage() {
 
       <section className="mx-auto max-w-6xl px-4 pt-8 sm:pt-12" aria-labelledby="room-types">
         <h1 id="room-types" className="text-xl font-semibold sm:text-2xl">
-          Bạn muốn ở kiểu nào?
+          Bạn muốn chơi môn nào?
         </h1>
-        <RoomTypeTabs className="mt-4 sm:mt-6" />
+        <Suspense fallback={<SportCategoryTabsSkeleton className="mt-4 sm:mt-6" />}>
+          <SportCategoryTabs className="mt-4 sm:mt-6" />
+        </Suspense>
       </section>
 
       <section className="mx-auto max-w-6xl px-4 pt-8 sm:pt-12" aria-labelledby="home-deals">
