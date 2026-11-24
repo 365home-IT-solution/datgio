@@ -27,6 +27,9 @@ export type CategoryDto = {
 /** Danh mục hiện cho khách (chỉ danh mục đang bật) */
 export type PublicCategoryDto = { id: number; name: string; slug: string; imageUrl: string | null };
 
+/** Danh mục kèm mô tả, cho trang danh mục của khách */
+export type PublicCategoryDetailDto = PublicCategoryDto & { description: string | null };
+
 export type AmenityDto = {
   id: number;
   name: string;
@@ -146,6 +149,22 @@ export class CourtCatalogService {
       slug: row.slug,
       imageUrl: row.media_files ? this.thumbUrl(row.media_files) : null,
     }));
+  }
+
+  /** Một danh mục đang bật theo slug; không có hoặc đã ẩn thì 404 */
+  async publicCategory(slug: string): Promise<PublicCategoryDetailDto> {
+    const row = await this.prisma.sport_categories.findFirst({
+      where: { slug, is_active: true },
+      include: this.categoryInclude,
+    });
+    if (!row) throw apiError(404, "category_not_found", "Không tìm thấy danh mục.");
+    return {
+      id: Number(row.id),
+      name: row.name,
+      slug: row.slug,
+      description: row.description,
+      imageUrl: row.media_files ? this.thumbUrl(row.media_files) : null,
+    };
   }
 
   private async uniqueCategorySlug(name: string) {

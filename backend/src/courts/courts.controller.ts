@@ -140,11 +140,21 @@ export class CourtsAdminController {
 @Public()
 @Controller("sport-categories")
 export class CourtsPublicController {
-  constructor(private readonly catalog: CourtCatalogService) {}
+  constructor(
+    private readonly catalog: CourtCatalogService,
+    private readonly courts: CourtsService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: "Danh mục môn thể thao đang bật (tên, slug, ảnh)" })
   list() {
     return this.catalog.publicCategories();
+  }
+
+  @Get(":slug")
+  @ApiOperation({ summary: "Một danh mục đang bật kèm các sân đang hiển thị của danh mục" })
+  async detail(@Param("slug") slug: string) {
+    const category = await this.catalog.publicCategory(slug);
+    return { ...category, courts: await this.courts.publicByCategory(category.id) };
   }
 }
