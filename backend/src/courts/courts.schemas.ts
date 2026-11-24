@@ -1,18 +1,6 @@
 import { z } from "zod";
-import { zId, zPage, zText, zTime } from "../rooms/values.js";
-
-/** Mặt sân (khớp ràng buộc CHECK `courts_surface_check`) */
-export const COURT_SURFACES = [
-  "artificial_grass",
-  "natural_grass",
-  "hard",
-  "carpet",
-  "concrete",
-  "wood",
-  "clay",
-  "sand",
-  "other",
-] as const;
+import { zId, zPage, zText } from "../rooms/values.js";
+import { MAX_UNITS, priceTableSchema, unitSchema } from "./court-pricing.js";
 
 const zName = (label: string) =>
   z.string().trim().min(2, `Vui lòng nhập ${label}.`).max(255, "Tối đa 255 ký tự.");
@@ -56,35 +44,34 @@ const courtPhoto = z.object({
 export const courtBody = z.object({
   name: zName("tên sân"),
   sportCategoryId: zId,
-  branchId: zId.nullable(),
   shortDescription: zText(500),
   description: zText(20_000),
-  lengthM: z.number().positive("Phải lớn hơn 0.").max(1000).nullable(),
-  widthM: z.number().positive("Phải lớn hơn 0.").max(1000).nullable(),
-  surface: z.enum(COURT_SURFACES, "Mặt sân không hợp lệ.").nullable(),
-  isIndoor: z.boolean(),
-  capacity: z.number().int().min(1, "Tối thiểu 1 người.").max(1000).nullable(),
-  pricePerHour: zMoney,
-  peakPricePerHour: zMoney.nullable(),
-  weekendPricePerHour: zMoney.nullable(),
-  openTime: zTime,
-  closeTime: zTime,
+  /** Tỉnh/Thành phố, Phường/Xã hiện hành (provinces.open-api.vn v2); bỏ trống khi sửa = giữ nguyên */
+  provinceCode: z.number().int().positive().nullable().optional(),
+  provinceName: zText(100).optional(),
+  wardCode: z.number().int().positive().nullable().optional(),
+  wardName: zText(100).optional(),
   address: zText(255),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),
-  mapUrl: zText(255),
   isActive: z.boolean(),
   isFeatured: z.boolean(),
   sortOrder: zSort,
   amenityIds: z.array(zId).max(100),
   services: z.array(z.object({ serviceId: zId, priceOverride: zMoney.nullable() })).max(100),
   photos: z.array(courtPhoto).max(50),
+  /** Sân chơi (Sân 1 … Sân N). Khi sửa phải gửi cùng `priceTable`; sân chơi không còn trong danh sách bị xoá */
+  units: z
+    .array(unitSchema)
+    .min(1, "Cần ít nhất một sân chơi.")
+    .max(MAX_UNITS, `Tối đa ${MAX_UNITS} sân chơi.`),
+  /** Bảng giá chung của sân thể thao; null khi mọi sân chơi dùng bảng giá riêng */
+  priceTable: priceTableSchema.nullable(),
 });
 
 export const courtQuery = zPage.extend({
   q: z.string().trim().max(100).optional(),
   categoryId: zId.optional(),
-  branchId: zId.optional(),
   status: z.enum(["active", "hidden"]).optional(),
 });
 

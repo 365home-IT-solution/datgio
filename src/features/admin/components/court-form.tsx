@@ -18,17 +18,22 @@ import { deleteCourt, saveCourt } from "@/app/admin/actions";
 import { brandFont } from "@/config/fonts";
 import { routes } from "@/constants/routes";
 import { formatMoney, fromNumber, toAmount, toDecimal, toText } from "@/features/admin/format";
+import {
+  BASE_COLUMN,
+  emptyPriceTable,
+  fromDraft,
+  type PriceTableDraft,
+  toDraft,
+} from "@/features/admin/price-table";
 import { cn } from "@/lib/utils";
 import {
-  COURT_SURFACES,
-  type Branch,
   type Court,
   type CourtAmenity,
   type CourtInput,
   type CourtService,
-  type CourtSurface,
   type SportCategory,
 } from "@/types/admin";
+import { CourtUnitsEditor, newUnitKey, type UnitDraft } from "./court-units-editor";
 import {
   ChoiceField,
   FormSection,
@@ -37,7 +42,10 @@ import {
   TextAreaField,
   TextField,
 } from "./form-fields";
+import { LocationFields } from "./location-fields";
+import { PriceTableEditor } from "./price-table-editor";
 import { photoFromMedia, RoomPhotos, type RoomPhoto } from "./room-photos";
+import type { SearchOption } from "./search-select";
 
 const PILL =
   "h-10 rounded-full border px-4 text-sm font-medium data-[state=on]:border-foreground data-[state=on]:bg-muted";
@@ -47,23 +55,11 @@ function initialValues(court: Court | null) {
   return {
     name: court?.name ?? "",
     sportCategoryId: court ? String(court.category.id) : "",
-    branchId: court?.branch ? String(court.branch.id) : "",
     shortDescription: court?.shortDescription ?? "",
     description: court?.description ?? "",
-    lengthM: fromNumber(court?.lengthM),
-    widthM: fromNumber(court?.widthM),
-    surface: court?.surface ?? "",
-    capacity: fromNumber(court?.capacity),
-    setting: court?.isIndoor ? "indoor" : "outdoor",
-    pricePerHour: fromNumber(court?.pricePerHour),
-    peakPricePerHour: fromNumber(court?.peakPricePerHour),
-    weekendPricePerHour: fromNumber(court?.weekendPricePerHour),
-    openTime: court?.openTime ?? "06:00",
-    closeTime: court?.closeTime ?? "22:00",
     address: court?.address ?? "",
     latitude: fromNumber(court?.latitude),
     longitude: fromNumber(court?.longitude),
-    mapUrl: court?.mapUrl ?? "",
     sortOrder: String(court?.sortOrder ?? 0),
     isActive: court?.isActive ?? true,
     isFeatured: court?.isFeatured ?? false,
@@ -80,13 +76,11 @@ type Values = ReturnType<typeof initialValues>;
 export function CourtForm({
   court,
   categories,
-  branches,
   amenities,
   services,
 }: {
   court: Court | null;
   categories: SportCategory[];
-  branches: Branch[];
   amenities: CourtAmenity[];
   services: CourtService[];
 }) {
@@ -100,6 +94,32 @@ export function CourtForm({
     ),
   );
   const [photos, setPhotos] = useState<RoomPhoto[]>(() => court?.photos.map(photoFromMedia) ?? []);
+  // Tỉnh/Thành phố và Phường/Xã (đơn vị hành chính hiện hành); lưu cả mã và tên
+  const [location, setLocation] = useState<{
+    province: SearchOption | null;
+    ward: SearchOption | null;
+  }>(() => ({
+    province: court?.provinceCode
+      ? { code: court.provinceCode, name: court.provinceName ?? "" }
+      : null,
+    ward: court?.wardCode ? { code: court.wardCode, name: court.wardName ?? "" } : null,
+  }));
+  // Sân chơi (thêm mới: một sân "Sân 1" dùng bảng giá chung) và bảng giá chung
+  const [units, setUnits] = useState<UnitDraft[]>(() =>
+    court?.units.length
+      ? court.units.map((unit) => ({
+          key: newUnitKey(),
+          id: unit.id,
+          name: unit.name,
+          priceMode: unit.priceMode,
+          priceTable: unit.priceTable ? toDraft(unit.priceTable) : null,
+        }))
+      : [{ key: newUnitKey(), name: "Sân 1", priceMode: "shared", priceTable: null }],
+  );
+  const [common, setCommon] = useState<PriceTableDraft>(() =>
+    court?.priceTable ? toDraft(court.priceTable) : emptyPriceTable(),
+  );
+  const anyShared = units.some((unit) => unit.priceMode === "shared");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
@@ -125,12 +145,6 @@ export function CourtForm({
     event.preventDefault();
     if (pending) return;
     const numbers = {
-      lengthM: toDecimal(values.lengthM),
-      widthM: toDecimal(values.widthM),
-      capacity: toAmount(values.capacity),
-      pricePerHour: toAmount(values.pricePerHour),
-      peakPricePerHour: toAmount(values.peakPricePerHour),
-      weekendPricePerHour: toAmount(values.weekendPricePerHour),
       latitude: toDecimal(values.latitude),
       longitude: toDecimal(values.longitude),
       sortOrder: toAmount(values.sortOrder) ?? 0,
@@ -142,25 +156,15 @@ export function CourtForm({
 
     if (values.name.trim().length < 2) return setError("Vui lòng nhập tên sân.");
     if (!values.sportCategoryId) return setError("Vui lòng chọn danh mục (môn thể thao).");
-    if (numbers.pricePerHour === null) return setError("Vui lòng nhập giá thuê mỗi giờ.");
+    if (!location.province) return setError("Vui lòng chọn Tỉnh/Thành phố.");
+    if (!location.ward) return setError("Vui lòng chọn Phường/Xã.");
     if (
       Object.values(numbers).some((n) => n !== null && Number.isNaN(n)) ||
       overrides.some((o) => o.priceOverride !== null && Number.isNaN(o.priceOverride))
     ) {
       return setError("Có ô số chưa đúng. Chỉ nhập chữ số, ví dụ 350000.");
     }
-    if (
-      [numbers.lengthM, numbers.widthM].some((n) => n !== null && n <= 0) ||
-      (numbers.capacity !== null && (!Number.isInteger(numbers.capacity) || numbers.capacity < 1))
-    ) {
-      return setError("Kích thước phải lớn hơn 0 và sức chứa là số nguyên từ 1.");
-    }
-    if (
-      [numbers.pricePerHour, numbers.peakPricePerHour, numbers.weekendPricePerHour].some(
-        (n) => n !== null && n < 0,
-      ) ||
-      overrides.some((o) => o.priceOverride !== null && o.priceOverride < 0)
-    ) {
+    if (overrides.some((o) => o.priceOverride !== null && o.priceOverride < 0)) {
       return setError("Giá không được âm.");
     }
     if (
@@ -172,6 +176,33 @@ export function CourtForm({
     if (!Number.isInteger(numbers.sortOrder) || numbers.sortOrder < 0) {
       return setError("Thứ tự hiển thị là số nguyên từ 0.");
     }
+    const names = units.map((unit) => unit.name.trim().toLowerCase());
+    if (names.some((name) => !name)) return setError("Nhập tên cho từng sân chơi.");
+    if (new Set(names).size !== names.length) return setError("Tên sân chơi bị trùng.");
+    let commonTable: CourtInput["priceTable"] = null;
+    if (anyShared) {
+      const result = fromDraft(common, "Bảng giá chung");
+      if ("error" in result) return setError(result.error);
+      commonTable = result.table;
+    }
+    const unitInputs: CourtInput["units"] = [];
+    for (const unit of units) {
+      let priceTable: CourtInput["priceTable"] = null;
+      if (unit.priceMode === "own") {
+        const result = fromDraft(
+          unit.priceTable ?? emptyPriceTable(),
+          `Bảng giá riêng của ${unit.name.trim()}`,
+        );
+        if ("error" in result) return setError(result.error);
+        priceTable = result.table;
+      }
+      unitInputs.push({
+        ...(unit.id ? { id: unit.id } : {}),
+        name: unit.name.trim(),
+        priceMode: unit.priceMode,
+        priceTable,
+      });
+    }
     if (photos.some((p) => p.status !== "completed" && p.status !== "failed")) {
       return setError("Ảnh đang tải lên hoặc đang xử lý, vui lòng đợi xong rồi lưu.");
     }
@@ -182,28 +213,22 @@ export function CourtForm({
     const input: CourtInput = {
       name: values.name.trim(),
       sportCategoryId: Number(values.sportCategoryId),
-      branchId: values.branchId ? Number(values.branchId) : null,
       shortDescription: toText(values.shortDescription),
       description: toText(values.description),
-      lengthM: numbers.lengthM,
-      widthM: numbers.widthM,
-      surface: (values.surface || null) as CourtSurface | null,
-      isIndoor: values.setting === "indoor",
-      capacity: numbers.capacity,
-      pricePerHour: numbers.pricePerHour,
-      peakPricePerHour: numbers.peakPricePerHour,
-      weekendPricePerHour: numbers.weekendPricePerHour,
-      openTime: values.openTime || null,
-      closeTime: values.closeTime || null,
+      provinceCode: location.province.code,
+      provinceName: location.province.name,
+      wardCode: location.ward.code,
+      wardName: location.ward.name,
       address: toText(values.address),
       latitude: numbers.latitude,
       longitude: numbers.longitude,
-      mapUrl: toText(values.mapUrl),
       isActive: values.isActive,
       isFeatured: values.isFeatured,
       sortOrder: numbers.sortOrder,
       amenityIds: amenityIds.map(Number),
       services: overrides,
+      units: unitInputs,
+      priceTable: commonTable,
       photos: photos.flatMap((p) =>
         p.id === null
           ? []
@@ -291,15 +316,6 @@ export function CourtForm({
             </Link>
           </p>
         )}
-        <SelectField
-          label="Chi nhánh"
-          value={values.branchId}
-          onChange={set("branchId")}
-          placeholder="Chọn chi nhánh"
-          clearLabel="Không gán chi nhánh"
-          options={branches.map((b) => ({ value: String(b.id), label: b.name }))}
-          hint={branches.length ? undefined : "Chưa có chi nhánh nào, thêm ở mục Chi nhánh."}
-        />
       </FormSection>
 
       <FormSection title="Mô tả" description="Hiện trên trang sân của website.">
@@ -315,128 +331,6 @@ export function CourtForm({
           value={values.description}
           onChange={set("description")}
           rows={6}
-        />
-      </FormSection>
-
-      <FormSection title="Thông số sân">
-        <div className="grid gap-5 sm:grid-cols-2">
-          <TextField
-            label="Chiều dài"
-            value={values.lengthM}
-            onChange={set("lengthM")}
-            inputMode="decimal"
-            suffix="m"
-          />
-          <TextField
-            label="Chiều rộng"
-            value={values.widthM}
-            onChange={set("widthM")}
-            inputMode="decimal"
-            suffix="m"
-          />
-          <SelectField
-            label="Mặt sân"
-            value={values.surface}
-            onChange={set("surface")}
-            placeholder="Chọn mặt sân"
-            clearLabel="Chưa chọn"
-            options={Object.entries(COURT_SURFACES).map(([value, label]) => ({ value, label }))}
-          />
-          <TextField
-            label="Số người tối đa"
-            value={values.capacity}
-            onChange={set("capacity")}
-            inputMode="numeric"
-            suffix="người"
-            hint="Ví dụ sân 7 người mỗi đội: 14."
-          />
-        </div>
-        <ChoiceField
-          label="Loại sân"
-          value={values.setting}
-          onChange={set("setting")}
-          options={[
-            { value: "outdoor", label: "Ngoài trời" },
-            { value: "indoor", label: "Trong nhà" },
-          ]}
-        />
-      </FormSection>
-
-      <FormSection
-        title="Giá và giờ mở cửa"
-        description="Giá thuê mỗi giờ. Lịch đặt sân và khung giờ chi tiết sẽ làm ở đợt sau."
-      >
-        <div className="grid gap-5 sm:grid-cols-2">
-          <TextField
-            label="Giá mỗi giờ (ngày thường)"
-            value={values.pricePerHour}
-            onChange={set("pricePerHour")}
-            inputMode="numeric"
-            suffix="đ"
-          />
-          <TextField
-            label="Giá giờ cao điểm"
-            value={values.peakPricePerHour}
-            onChange={set("peakPricePerHour")}
-            inputMode="numeric"
-            suffix="đ"
-            hint="Để trống thì dùng giá ngày thường."
-          />
-          <TextField
-            label="Giá cuối tuần"
-            value={values.weekendPricePerHour}
-            onChange={set("weekendPricePerHour")}
-            inputMode="numeric"
-            suffix="đ"
-            hint="Để trống thì dùng giá ngày thường."
-          />
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <TextField
-            label="Giờ mở cửa"
-            type="time"
-            value={values.openTime}
-            onChange={set("openTime")}
-          />
-          <TextField
-            label="Giờ đóng cửa"
-            type="time"
-            value={values.closeTime}
-            onChange={set("closeTime")}
-            hint="00:00 nghĩa là đóng lúc nửa đêm."
-          />
-        </div>
-      </FormSection>
-
-      <FormSection title="Vị trí">
-        <TextField
-          label="Địa chỉ"
-          value={values.address}
-          onChange={set("address")}
-          maxLength={255}
-        />
-        <div className="grid gap-5 sm:grid-cols-2">
-          <TextField
-            label="Vĩ độ"
-            value={values.latitude}
-            onChange={set("latitude")}
-            inputMode="decimal"
-            placeholder="10.7769"
-          />
-          <TextField
-            label="Kinh độ"
-            value={values.longitude}
-            onChange={set("longitude")}
-            inputMode="decimal"
-            placeholder="106.7009"
-          />
-        </div>
-        <TextField
-          label="Liên kết bản đồ"
-          value={values.mapUrl}
-          onChange={set("mapUrl")}
-          maxLength={255}
-          placeholder="https://maps.google.com/…"
         />
       </FormSection>
 
@@ -536,6 +430,72 @@ export function CourtForm({
           </>
         )}
       </FormSection>
+
+      <FormSection
+        title="Vị trí"
+        description="Tỉnh/Thành phố và Phường/Xã theo đơn vị hành chính hiện hành (sau sáp nhập 2025). Toạ độ dùng để hiện sân trên bản đồ."
+      >
+        <LocationFields
+          province={location.province}
+          ward={location.ward}
+          onChange={(next) => {
+            setLocation(next);
+            setSaved(false);
+          }}
+        />
+        <TextField
+          label="Số nhà, tên đường"
+          value={values.address}
+          onChange={set("address")}
+          maxLength={255}
+        />
+        <div className="grid gap-5 sm:grid-cols-2">
+          <TextField
+            label="Kinh độ"
+            value={values.longitude}
+            onChange={set("longitude")}
+            inputMode="decimal"
+            placeholder="106.7009"
+          />
+          <TextField
+            label="Vĩ độ"
+            value={values.latitude}
+            onChange={set("latitude")}
+            inputMode="decimal"
+            placeholder="10.7769"
+          />
+        </div>
+      </FormSection>
+
+      <FormSection
+        title="Sân chơi"
+        description="Một sân thể thao có thể có nhiều sân chơi (Sân 1, Sân 2…). Mỗi sân chơi dùng bảng giá chung hoặc có bảng giá riêng."
+      >
+        <CourtUnitsEditor
+          units={units}
+          common={common}
+          onChange={(next) => {
+            setUnits(next);
+            setSaved(false);
+          }}
+        />
+      </FormSection>
+
+      {anyShared && (
+        <FormSection
+          title="Bảng giá chung"
+          description={`Áp dụng cho các sân chơi chọn "Bảng giá chung". Cột "${BASE_COLUMN}" luôn đứng đầu; thêm cột khác nếu có nhiều loại giá, chọn các thứ áp dụng cho từng khung giờ.`}
+        >
+          <PriceTableEditor
+            label="Bảng giá chung"
+            value={common}
+            onChange={(next) => {
+              setCommon(next);
+              setSaved(false);
+            }}
+          />
+        </FormSection>
+      )}
 
       <FormSection title="Hiển thị">
         <SwitchRow

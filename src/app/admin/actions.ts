@@ -202,41 +202,47 @@ const courtServiceInput = z.object({
   isActive: z.boolean(),
   sortOrder: z.number().int(),
 });
+const priceTableInput = z.object({
+  columns: z.array(z.string().trim().min(1).max(100)).min(1).max(8),
+  rows: z
+    .array(
+      z.object({
+        weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7),
+        startMinute: z.number().int().min(0).max(1439),
+        endMinute: z.number().int().min(1).max(1440),
+        prices: z.array(z.number().finite().min(0).max(1e12).nullable()).min(1).max(8),
+      }),
+    )
+    .min(1)
+    .max(40),
+});
 const courtInput = z.object({
   name: z.string().min(1).max(255),
   sportCategoryId: z.number().int().positive(),
-  branchId: z.number().int().positive().nullable(),
   shortDescription: text(500),
   description: text(20_000),
-  lengthM: number,
-  widthM: number,
-  surface: z
-    .enum([
-      "artificial_grass",
-      "natural_grass",
-      "hard",
-      "carpet",
-      "concrete",
-      "wood",
-      "clay",
-      "sand",
-      "other",
-    ])
-    .nullable(),
-  isIndoor: z.boolean(),
-  capacity: z.number().int().nullable(),
-  pricePerHour: z.number().finite().min(0).max(1e12),
-  peakPricePerHour: number,
-  weekendPricePerHour: number,
-  openTime: time,
-  closeTime: time,
+  provinceCode: z.number().int().positive().nullable(),
+  provinceName: text(100),
+  wardCode: z.number().int().positive().nullable(),
+  wardName: text(100),
   address: text(255),
   latitude: number,
   longitude: number,
-  mapUrl: text(255),
   isActive: z.boolean(),
   isFeatured: z.boolean(),
   sortOrder: z.number().int(),
+  units: z
+    .array(
+      z.object({
+        id: z.number().int().positive().optional(),
+        name: z.string().trim().min(1).max(255),
+        priceMode: z.enum(["shared", "own"]),
+        priceTable: priceTableInput.nullable().optional(),
+      }),
+    )
+    .min(1)
+    .max(50),
+  priceTable: priceTableInput.nullable(),
   amenityIds: z.array(z.number().int().positive()).max(100),
   services: z
     .array(

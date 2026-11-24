@@ -151,25 +151,35 @@ Bộ bảng riêng cho sân thể thao (migration `sport_courts`), **không dùn
 sau nối khoá ngoại vào `courts`. Quy ước giống phần phòng: chỉ `kind = admin`, thêm bằng `POST` (đủ trường), sửa bằng
 `PATCH` (chỉ gửi trường cần đổi), đổi tên không đổi `slug`. Id là số nguyên (`bigint`).
 
-| Bảng                                       | Nội dung                                                                                         |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `sport_categories`                         | Danh mục môn thể thao / loại sân (bóng đá, cầu lông…)                                            |
-| `courts`                                   | Sân: thông tin cơ bản, thông số (kích thước, mặt sân, sức chứa, trong nhà), giá theo giờ, giờ mở |
-| `court_amenities`, `court_amenity_assigns` | Tiện ích (đèn chiếu sáng, phòng thay đồ…) và sân nào có tiện ích nào                             |
-| `court_services`, `court_service_assigns`  | Dịch vụ đi kèm (thuê bóng, trọng tài…), sân có thể ghi đè giá (`price_override`)                 |
+| Bảng                                                   | Nội dung                                                                                  |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `sport_categories`                                     | Danh mục môn thể thao / loại sân (bóng đá, cầu lông…)                                     |
+| `courts`                                               | Sân thể thao: thông tin cơ bản, địa chỉ riêng (tỉnh, phường, số nhà, toạ độ), ảnh         |
+| `court_units`                                          | Sân chơi (Sân 1 … Sân N) của một sân; `price_mode` = `shared` (bảng giá chung) hoặc `own` |
+| `court_price_tables`, `…_columns`, `…_rows`, `…_cells` | Bảng giá: một bảng chung mỗi sân (`unit_id` trống) và tối đa một bảng riêng mỗi sân chơi  |
+| `court_amenities`, `court_amenity_assigns`             | Tiện ích (đèn chiếu sáng, phòng thay đồ…) và sân nào có tiện ích nào                      |
+| `court_services`, `court_service_assigns`              | Dịch vụ đi kèm (thuê bóng, trọng tài…), sân có thể ghi đè giá (`price_override`)          |
 
-| Route                                                | Việc làm                                                                                                                                               |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET/POST /admin/sport-categories`, `PATCH …/:id`    | Danh mục môn thể thao, kèm số sân đang dùng và ảnh tuỳ chọn (`imageId` trỏ tới `media_files`, trả `image: {id, url}`). Chưa có xoá: ẩn bằng `isActive` |
-| `GET/POST /admin/court-amenities`, `PATCH …/:id`     | Tiện ích của sân (tên duy nhất, trùng trả 409 `amenity_name_taken`)                                                                                    |
-| `GET/POST /admin/court-services`, `PATCH …/:id`      | Dịch vụ đi kèm (tên duy nhất, trùng trả 409 `service_name_taken`)                                                                                      |
-| `GET /admin/courts?q=&categoryId=&branchId=&status=` | Danh sách sân (kèm `total`, `active`), lọc theo tên / danh mục / chi nhánh / `active` \| `hidden`, phân trang `page`, `limit`                          |
-| `GET/POST /admin/courts`, `GET/PATCH/DELETE …/:id`   | Sân, ghi luôn tiện ích, dịch vụ và ảnh. `DELETE` là xoá mềm (`deleted_at`), gỡ ảnh khỏi sân                                                            |
+| Route                                              | Việc làm                                                                                                                                               |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET/POST /admin/sport-categories`, `PATCH …/:id`  | Danh mục môn thể thao, kèm số sân đang dùng và ảnh tuỳ chọn (`imageId` trỏ tới `media_files`, trả `image: {id, url}`). Chưa có xoá: ẩn bằng `isActive` |
+| `GET/POST /admin/court-amenities`, `PATCH …/:id`   | Tiện ích của sân (tên duy nhất, trùng trả 409 `amenity_name_taken`)                                                                                    |
+| `GET/POST /admin/court-services`, `PATCH …/:id`    | Dịch vụ đi kèm (tên duy nhất, trùng trả 409 `service_name_taken`)                                                                                      |
+| `GET /admin/courts?q=&categoryId=&status=`         | Danh sách sân (kèm `total`, `active`, `unitCount`, `priceFrom`), lọc theo tên / danh mục / `active` hoặc `hidden`, phân trang `page`, `limit`          |
+| `GET/POST /admin/courts`, `GET/PATCH/DELETE …/:id` | Sân, ghi luôn tiện ích, dịch vụ và ảnh. `DELETE` là xoá mềm (`deleted_at`), gỡ ảnh khỏi sân                                                            |
 
 Ảnh của sân dùng thư viện media hiện có: gửi `photos` là mảng `{ id, altText, title, caption }` (id của `media_files`),
 thứ tự trong mảng là thứ tự hiện, **ảnh đầu là ảnh bìa** (lưu ở `courts.thumbnail_id`). Backend lưu vào `media_attachments`
 (loại `court`, bộ `gallery`), cập nhật `alt_text` / `title` / `caption` của ảnh và tính lại `is_used` cho ảnh thêm hoặc gỡ.
 Chỉ nhận ảnh công khai thuộc thư mục `courts` hoặc `other`, chưa xoá, không lỗi xử lý (400 `photo_not_found`).
+
+**Sân chơi và bảng giá.** Gửi `units: [{ id?, name, priceMode, priceTable? }]` (1–50) cùng `priceTable` chung của sân (`null` khi
+mọi sân chơi dùng bảng riêng); khi sửa, hai trường này phải đi cùng nhau. Bảng giá là `{ columns: string[], rows: [{ weekdays, startMinute, endMinute, prices }] }`:
+`columns[0]` là cột giá gốc "Cố định" (luôn đứng đầu, bắt buộc có giá ở mọi hàng), tối đa 8 cột và 40 hàng; `weekdays` là các thứ
+1 (T2) … 7 (CN), lưu dạng mặt nạ bit (T2-CN = 127); giờ tính bằng phút từ 0 giờ (`1440` = hết ngày); hai khung giờ không được chồng
+nhau ở cùng một thứ. Ghi theo kiểu thay thế trong một transaction: sân chơi có `id` được giữ nguyên, sân chơi vắng mặt bị xoá, bảng giá
+dựng lại. Migration `court_units_and_pricing` chuyển sân cũ thành một sân chơi "Sân 1" dùng bảng giá chung dựng từ giá và giờ mở cũ
+(giá cuối tuần khác thì tách T2-T6 và T7-CN) rồi bỏ các cột kích thước, mặt sân, sức chứa, giá và giờ mở.
 Ảnh của danh mục (`sport_categories.image_id`, tuỳ chọn): chọn từ thư viện, nhận ảnh công khai đã xử lý xong và chưa xoá ở bất kỳ thư mục nào. Thêm: bỏ trống `imageId` = không có ảnh; sửa: bỏ trống = giữ ảnh, `null` = bỏ ảnh. Ảnh đang làm ảnh danh mục tính là "đang dùng" (không bị dọn rác, không xoá được), hiện ở "nơi đang dùng" (loại `category`, khoá `category-image:<id>`) và gỡ được bằng `detach`.
 Mặt sân (`surface`): `artificial_grass`, `natural_grass`, `hard`, `carpet`, `concrete`, `wood`, `clay`, `sand`, `other`.
 

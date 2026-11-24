@@ -6,28 +6,17 @@ import { AdminPageHeader } from "@/features/admin/components/page-header";
 export const metadata: Metadata = { title: "Thêm sân" };
 
 export default async function NewCourtPage() {
-  const [categories, branches, amenities, services] = await loadAdmin((api, token) =>
-    Promise.all([
-      api.sportCategories(token),
-      api.branches(token),
-      api.courtAmenities(token),
-      api.courtServices(token),
-    ]),
+  const [categories, amenities, services] = await loadAdmin((api, token) =>
+    Promise.all([api.sportCategories(token), api.courtAmenities(token), api.courtServices(token)]),
   );
 
   return (
     <>
       <AdminPageHeader
         title="Thêm sân"
-        description="Chọn ảnh, danh mục và điền thông số, giá thuê mỗi giờ. Lịch đặt sân sẽ làm ở đợt sau."
+        description="Nhập thông tin sân, địa chỉ, số lượng sân chơi và bảng giá theo khung giờ. Lịch đặt sân sẽ làm ở đợt sau."
       />
-      <CourtForm
-        court={null}
-        categories={categories}
-        branches={branches}
-        amenities={amenities}
-        services={services}
-      />
+      <CourtForm court={null} categories={categories} amenities={amenities} services={services} />
     </>
   );
 }
