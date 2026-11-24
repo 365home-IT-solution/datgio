@@ -11,6 +11,10 @@ import { wpTags } from "@/services/wordpress/api";
 import type {
   Amenity,
   Branch,
+  Court,
+  CourtAmenity,
+  CourtService,
+  SportCategory,
   CustomerHit,
   MediaImage,
   MediaUsage,
@@ -161,6 +165,152 @@ export async function saveBranch(id: number | null, input: unknown): Promise<Act
       ? adminApi.createBranch(token, body.data)
       : adminApi.updateBranch(token, id, body.data),
   );
+}
+
+/* ---------------- Sân thể thao ---------------- */
+
+const sportCategoryInput = z.object({
+  name: z.string().min(1).max(255),
+  icon: text(255),
+  description: text(5000),
+  isActive: z.boolean(),
+  sortOrder: z.number().int(),
+});
+const courtAmenityInput = z.object({
+  name: z.string().min(1).max(255),
+  icon: text(255),
+  isActive: z.boolean(),
+  sortOrder: z.number().int(),
+});
+const courtServiceInput = z.object({
+  name: z.string().min(1).max(255),
+  description: text(2000),
+  price: z.number().finite().min(0).max(1e12),
+  unit: text(50),
+  isActive: z.boolean(),
+  sortOrder: z.number().int(),
+});
+const courtInput = z.object({
+  name: z.string().min(1).max(255),
+  sportCategoryId: z.number().int().positive(),
+  branchId: z.number().int().positive().nullable(),
+  shortDescription: text(500),
+  description: text(20_000),
+  lengthM: number,
+  widthM: number,
+  surface: z
+    .enum([
+      "artificial_grass",
+      "natural_grass",
+      "hard",
+      "carpet",
+      "concrete",
+      "wood",
+      "clay",
+      "sand",
+      "other",
+    ])
+    .nullable(),
+  isIndoor: z.boolean(),
+  capacity: z.number().int().nullable(),
+  pricePerHour: z.number().finite().min(0).max(1e12),
+  peakPricePerHour: number,
+  weekendPricePerHour: number,
+  openTime: time,
+  closeTime: time,
+  address: text(255),
+  latitude: number,
+  longitude: number,
+  mapUrl: text(255),
+  isActive: z.boolean(),
+  isFeatured: z.boolean(),
+  sortOrder: z.number().int(),
+  amenityIds: z.array(z.number().int().positive()).max(100),
+  services: z
+    .array(
+      z.object({
+        serviceId: z.number().int().positive(),
+        priceOverride: z.number().finite().min(0).max(1e12).nullable(),
+      }),
+    )
+    .max(100),
+  photos: z
+    .array(
+      z.object({
+        id: z.number().int().positive(),
+        altText: text(255),
+        title: text(255),
+        caption: text(1000),
+      }),
+    )
+    .max(50),
+});
+
+export async function saveSportCategory(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<SportCategory>> {
+  await requireAdmin();
+  const body = sportCategoryInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null
+      ? adminApi.createSportCategory(token, body.data)
+      : adminApi.updateSportCategory(token, id, body.data),
+  );
+}
+
+export async function saveCourtAmenity(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<CourtAmenity>> {
+  await requireAdmin();
+  const body = courtAmenityInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null
+      ? adminApi.createCourtAmenity(token, body.data)
+      : adminApi.updateCourtAmenity(token, id, body.data),
+  );
+}
+
+export async function saveCourtService(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<CourtService>> {
+  await requireAdmin();
+  const body = courtServiceInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null
+      ? adminApi.createCourtService(token, body.data)
+      : adminApi.updateCourtService(token, id, body.data),
+  );
+}
+
+export async function saveCourt(id: number | null, input: unknown): Promise<ActionResult<Court>> {
+  await requireAdmin();
+  const body = courtInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null
+      ? adminApi.createCourt(token, body.data)
+      : adminApi.updateCourt(token, id, body.data),
+  );
+}
+
+export async function deleteCourt(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteCourt(token, id));
 }
 
 const bookingInput = z.object({

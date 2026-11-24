@@ -50,7 +50,7 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
   return (
     <nav
       aria-label="Quản trị"
-      className="fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t bg-background md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 grid h-16 auto-cols-fr grid-flow-col border-t bg-background md:hidden"
     >
       {adminNav.map((item) => {
         const active = isAdminNavActive(item.href, pathname);
@@ -61,12 +61,12 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex flex-col items-center justify-center gap-1 text-xs text-muted-foreground",
+              "flex min-w-0 flex-col items-center justify-center gap-1 px-0.5 text-[10px] text-muted-foreground",
               active && "font-medium text-primary",
             )}
           >
             <Icon aria-hidden className="size-5" />
-            {item.title}
+            <span className="max-w-full truncate">{item.title}</span>
           </Link>
         );
       })}

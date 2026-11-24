@@ -3,6 +3,7 @@ import type { MediaFilter, MediaListItem } from "@/types/admin";
 /** Thư mục ảnh công khai (khớp `PUBLIC_IMAGE_FOLDERS` ở backend) */
 export const MEDIA_FOLDERS = [
   { key: "rooms", label: "Phòng" },
+  { key: "courts", label: "Sân thể thao" },
   { key: "posts", label: "Bài viết" },
   { key: "amenities", label: "Tiện ích" },
   { key: "services", label: "Dịch vụ" },

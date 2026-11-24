@@ -4,6 +4,15 @@ import type {
   AmenityInput,
   Branch,
   BranchInput,
+  Court,
+  CourtAmenity,
+  CourtAmenityInput,
+  CourtInput,
+  CourtList,
+  CourtService,
+  CourtServiceInput,
+  SportCategory,
+  SportCategoryInput,
   Room,
   RoomInput,
   RoomList,
@@ -29,6 +38,15 @@ import { backendFetch } from "./client";
 
 export type RoomQuery = {
   q?: string;
+  branchId?: number;
+  status?: "active" | "hidden";
+  page?: number;
+  limit?: number;
+};
+
+export type CourtQuery = {
+  q?: string;
+  categoryId?: number;
   branchId?: number;
   status?: "active" | "hidden";
   page?: number;
@@ -82,6 +100,66 @@ export const adminApi = {
     backendFetch<Amenity>(`/admin/amenities/${id}`, {
       method: "PATCH",
       body,
+      accessToken: token,
+    }),
+
+  /* Sân thể thao (`backend/src/courts/courts.controller.ts`) */
+  sportCategories: (token: string) =>
+    backendFetch<SportCategory[]>("/admin/sport-categories", {
+      method: "GET",
+      accessToken: token,
+    }),
+  createSportCategory: (token: string, body: SportCategoryInput) =>
+    backendFetch<SportCategory>("/admin/sport-categories", { body, accessToken: token }),
+  updateSportCategory: (token: string, id: number, body: Partial<SportCategoryInput>) =>
+    backendFetch<SportCategory>(`/admin/sport-categories/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+
+  courtAmenities: (token: string) =>
+    backendFetch<CourtAmenity[]>("/admin/court-amenities", {
+      method: "GET",
+      accessToken: token,
+    }),
+  createCourtAmenity: (token: string, body: CourtAmenityInput) =>
+    backendFetch<CourtAmenity>("/admin/court-amenities", { body, accessToken: token }),
+  updateCourtAmenity: (token: string, id: number, body: Partial<CourtAmenityInput>) =>
+    backendFetch<CourtAmenity>(`/admin/court-amenities/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+
+  courtServices: (token: string) =>
+    backendFetch<CourtService[]>("/admin/court-services", {
+      method: "GET",
+      accessToken: token,
+    }),
+  createCourtService: (token: string, body: CourtServiceInput) =>
+    backendFetch<CourtService>("/admin/court-services", { body, accessToken: token }),
+  updateCourtService: (token: string, id: number, body: Partial<CourtServiceInput>) =>
+    backendFetch<CourtService>(`/admin/court-services/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+
+  courts: (token: string, params: CourtQuery = {}) =>
+    backendFetch<CourtList>(`/admin/courts${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  court: (token: string, id: number) =>
+    backendFetch<Court>(`/admin/courts/${id}`, { method: "GET", accessToken: token }),
+  createCourt: (token: string, body: CourtInput) =>
+    backendFetch<Court>("/admin/courts", { body, accessToken: token }),
+  updateCourt: (token: string, id: number, body: Partial<CourtInput>) =>
+    backendFetch<Court>(`/admin/courts/${id}`, { method: "PATCH", body, accessToken: token }),
+  deleteCourt: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/courts/${id}`, {
+      method: "DELETE",
       accessToken: token,
     }),
 
