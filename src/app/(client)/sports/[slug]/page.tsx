@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: PageProps<"/sports/[slug]">):
 
 export default function SportCategoryPage(props: PageProps<"/sports/[slug]">) {
   return (
-    <Suspense fallback={<div className="mx-auto h-96 max-w-7xl px-4" aria-hidden />}>
+    <Suspense fallback={<div className="mx-auto h-96 max-w-[1440px] px-4" aria-hidden />}>
       <CategoryView params={props.params} />
     </Suspense>
   );
@@ -96,7 +96,7 @@ async function CategoryView({ params }: Pick<PageProps<"/sports/[slug]">, "param
   ];
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:py-12">
+    <main className="mx-auto max-w-[1440px] px-4 py-8 sm:py-12">
       <JsonLd data={schema} />
       <Breadcrumb aria-label="Đường dẫn">
         <BreadcrumbList>
