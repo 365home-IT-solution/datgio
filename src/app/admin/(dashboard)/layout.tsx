@@ -23,6 +23,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
     <div className="flex flex-1 gap-4 bg-muted lg:px-4 lg:pb-4">
       <aside className="sticky top-4 hidden h-[calc(100dvh-2rem)] w-52 shrink-0 flex-col gap-4 rounded-[28px] bg-background p-3 lg:flex">
         <Link
+          prefetch={false}
           href={routes.admin}
           aria-label="365home — trang quản trị"
           className="flex h-10 items-center px-2"
@@ -48,6 +49,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
 
       <div className="flex min-w-0 flex-1 flex-col gap-2 p-3 sm:p-4 lg:p-0 lg:pt-0">
         <Link
+          prefetch={false}
           href={routes.admin}
           aria-label="365home — trang quản trị"
           className="w-fit px-1 lg:hidden"

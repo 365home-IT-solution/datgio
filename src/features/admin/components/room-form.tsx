@@ -365,7 +365,11 @@ export function RoomForm({
         {groups.size === 0 ? (
           <p className="text-muted-foreground">
             Chưa có tiện ích nào.{" "}
-            <Link href={routes.adminCatalog} className="font-medium text-foreground underline">
+            <Link
+              prefetch={false}
+              href={routes.adminCatalog}
+              className="font-medium text-foreground underline"
+            >
               Thêm ở mục Danh mục
             </Link>
           </p>
@@ -508,7 +512,9 @@ export function RoomForm({
           </p>
           <div className="flex shrink-0 gap-2">
             <Button asChild variant="ghost" className="h-12 rounded-xl px-5 text-base underline">
-              <Link href={routes.adminRooms}>{room ? "Quay lại" : "Huỷ"}</Link>
+              <Link prefetch={false} href={routes.adminRooms}>
+                {room ? "Quay lại" : "Huỷ"}
+              </Link>
             </Button>
             <Button
               type="submit"

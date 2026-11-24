@@ -321,6 +321,7 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
                 Đặt phòng hôm nay
               </h2>
               <Link
+                prefetch={false}
                 href={routes.adminBookings}
                 className="flex items-center text-sm text-muted-foreground hover:text-foreground"
               >
@@ -465,6 +466,7 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
                   {todos.map(({ icon: Icon, title, text, href }) => (
                     <li key={title}>
                       <Link
+                        prefetch={false}
                         href={href}
                         className="flex items-center gap-3 rounded-2xl bg-muted p-3.5 transition-colors hover:bg-accent"
                       >
@@ -499,6 +501,7 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
               : "Chưa có đơn đặt phòng nào."}
           </span>
           <Link
+            prefetch={false}
             href={demo ? routes.admin : `${routes.admin}?demo=1`}
             className="font-semibold underline underline-offset-4"
           >

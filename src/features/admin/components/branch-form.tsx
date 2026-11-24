@@ -163,7 +163,9 @@ export function BranchForm({ branch }: { branch: Branch | null }) {
           </p>
           <div className="flex shrink-0 gap-2">
             <Button asChild variant="ghost" className="h-12 rounded-xl px-5 text-base underline">
-              <Link href={routes.adminBranches}>{branch ? "Quay lại" : "Huỷ"}</Link>
+              <Link prefetch={false} href={routes.adminBranches}>
+                {branch ? "Quay lại" : "Huỷ"}
+              </Link>
             </Button>
             <Button
               type="submit"

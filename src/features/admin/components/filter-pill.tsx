@@ -50,7 +50,11 @@ export function FilterPill({
             asChild
             className={cn("rounded-lg", option.active && "font-medium")}
           >
-            <Link href={option.href} className="flex w-full items-center justify-between gap-3">
+            <Link
+              prefetch={false}
+              href={option.href}
+              className="flex w-full items-center justify-between gap-3"
+            >
               {option.label}
               {option.active && <Check aria-hidden className="size-4" />}
             </Link>

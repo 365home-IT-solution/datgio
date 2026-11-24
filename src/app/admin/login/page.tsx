@@ -16,7 +16,7 @@ export default function LoginPage() {
     <>
       <header className="border-b">
         <div className="mx-auto flex h-16 max-w-[1440px] items-center px-4 sm:px-6 lg:h-20 lg:px-10">
-          <Link href={routes.home} aria-label="365home — trang chủ">
+          <Link prefetch={false} href={routes.home} aria-label="365home — trang chủ">
             <Image
               src="/logo.webp"
               alt="365home"

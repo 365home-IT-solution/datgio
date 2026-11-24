@@ -9,6 +9,8 @@ import { adminNav, adminNavTools, isAdminNavActive, type AdminNavItem } from "./
  * Điều hướng admin: `side` là sidebar trong thẻ bo tròn (máy tính, mục đang mở là nút viên thuốc đen);
  * `bottom` là thanh dưới cùng có biểu tượng (điện thoại).
  * Đọc `usePathname` nên nơi dùng phải bọc trong `Suspense`.
+ * Liên kết admin đều `prefetch={false}`: Next.js tự tải trước mọi liên kết đang hiển thị, mở một trang đã tạo hàng chục
+ * request cùng lúc và vượt hạn mức của nginx (429). Trang admin cần đăng nhập nên tải trước ít lợi.
  */
 export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
   const pathname = usePathname();
@@ -22,6 +24,7 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
           const Icon = item.icon;
           return (
             <Link
+              prefetch={false}
               key={item.href}
               href={item.href}
               {...(item.external && { target: "_blank", rel: "noreferrer" })}
@@ -57,6 +60,7 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
         const Icon = item.icon;
         return (
           <Link
+            prefetch={false}
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
