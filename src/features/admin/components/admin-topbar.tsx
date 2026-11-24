@@ -24,7 +24,7 @@ const LIST_TITLES: Record<string, string> = {
 
 /**
  * Thanh trên mặc định của admin theo mẫu: lời chào bên trái (chỉ ở trang tổng quan), ô tìm phòng,
- * chọn chi nhánh, nút thêm phòng. Tìm và chọn chi nhánh đều chuyển sang danh sách phòng đã lọc.
+ * chọn chi nhánh (chỉ ở khu phòng), nút thêm phòng. Tìm và chọn chi nhánh đều chuyển sang danh sách đã lọc.
  * Menu tài khoản (`account`) đặt ở cuối.
  */
 export function AdminTopbar({
@@ -44,7 +44,7 @@ export function AdminTopbar({
   const title = LIST_TITLES[pathname];
   const onBookings = pathname === routes.adminBookings;
   const onMedia = pathname === routes.adminMedia;
-  // Khu sân thể thao: tìm, lọc chi nhánh và nút thêm trỏ về danh sách / form sân
+  // Khu sân thể thao: tìm và nút thêm trỏ về danh sách / form sân (sân có địa chỉ riêng nên không lọc theo chi nhánh)
   const onCourts =
     pathname.startsWith(routes.adminCourts) || pathname.startsWith(routes.adminCourtCatalog);
   const listRoute = onCourts ? routes.adminCourts : routes.adminRooms;
@@ -93,30 +93,32 @@ export function AdminTopbar({
         />
       </form>
 
-      <DropdownMenu>
-        <DropdownMenuTrigger className="flex h-12 shrink-0 items-center gap-2 rounded-full bg-background px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <Building2 aria-hidden className="size-4" />
-          <span className="max-sm:hidden">Tất cả chi nhánh</span>
-          <ChevronDown aria-hidden className="size-4 text-muted-foreground" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          className={`${brandFont.className} max-h-80 w-60 rounded-2xl p-2`}
-        >
-          <DropdownMenuItem asChild className="rounded-lg">
-            <Link prefetch={false} href={listRoute}>
-              Tất cả chi nhánh
-            </Link>
-          </DropdownMenuItem>
-          {branches.map((branch) => (
-            <DropdownMenuItem key={branch.id} asChild className="rounded-lg">
-              <Link prefetch={false} href={`${listRoute}?branch=${branch.id}`}>
-                {branch.name}
+      {!onCourts && (
+        <DropdownMenu>
+          <DropdownMenuTrigger className="flex h-12 shrink-0 items-center gap-2 rounded-full bg-background px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Building2 aria-hidden className="size-4" />
+            <span className="max-sm:hidden">Tất cả chi nhánh</span>
+            <ChevronDown aria-hidden className="size-4 text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className={`${brandFont.className} max-h-80 w-60 rounded-2xl p-2`}
+          >
+            <DropdownMenuItem asChild className="rounded-lg">
+              <Link prefetch={false} href={listRoute}>
+                Tất cả chi nhánh
               </Link>
             </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {branches.map((branch) => (
+              <DropdownMenuItem key={branch.id} asChild className="rounded-lg">
+                <Link prefetch={false} href={`${listRoute}?branch=${branch.id}`}>
+                  {branch.name}
+                </Link>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
 
       {account}
 

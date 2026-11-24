@@ -452,20 +452,6 @@ export type RoomCalendar = {
 
 /* ---------------- Sân thể thao (`backend/src/courts/`) ---------------- */
 
-/** Mặt sân (khớp `COURT_SURFACES` ở backend) */
-export const COURT_SURFACES = {
-  artificial_grass: "Cỏ nhân tạo",
-  natural_grass: "Cỏ tự nhiên",
-  hard: "Sân cứng",
-  carpet: "Thảm",
-  concrete: "Bê tông",
-  wood: "Sàn gỗ",
-  clay: "Đất nện",
-  sand: "Cát",
-  other: "Khác",
-} as const;
-export type CourtSurface = keyof typeof COURT_SURFACES;
-
 export type SportCategory = {
   id: number;
   name: string;
@@ -511,15 +497,40 @@ export type CourtServiceInput = Pick<
   "name" | "description" | "price" | "unit" | "isActive" | "sortOrder"
 >;
 
+/** Thứ trong tuần: 1 = Thứ 2 … 7 = Chủ nhật */
+export type Weekday = number;
+
+/** Một hàng của bảng giá: thứ áp dụng, khung giờ (phút từ 0 giờ, 1440 = hết ngày), giá theo từng cột */
+export type PriceRow = {
+  weekdays: Weekday[];
+  startMinute: number;
+  endMinute: number;
+  /** Cùng thứ tự với `columns`; null là ô trống (riêng cột đầu bắt buộc có giá) */
+  prices: (number | null)[];
+};
+
+/** Bảng giá: `columns[0]` là cột giá gốc "Cố định" (luôn đứng đầu), các cột sau do người dùng thêm */
+export type PriceTable = { columns: string[]; rows: PriceRow[] };
+
+export type CourtUnit = {
+  /** Có khi sân chơi đã lưu */
+  id?: number;
+  name: string;
+  priceMode: "shared" | "own";
+  priceTable?: PriceTable | null;
+};
+
 export type CourtSummary = {
   id: number;
   name: string;
   slug: string;
   category: { id: number; name: string };
-  branch: { id: number; name: string } | null;
-  capacity: number | null;
-  isIndoor: boolean;
-  pricePerHour: number;
+  provinceName: string | null;
+  wardName: string | null;
+  address: string | null;
+  unitCount: number;
+  /** Giá thấp nhất ở cột "Cố định"; null khi chưa có giá */
+  priceFrom: number | null;
   isActive: boolean;
   isFeatured: boolean;
   amenityCount: number;
@@ -531,50 +542,39 @@ export type CourtSummary = {
 export type Court = CourtSummary & {
   shortDescription: string | null;
   description: string | null;
-  lengthM: number | null;
-  widthM: number | null;
-  surface: CourtSurface | null;
-  peakPricePerHour: number | null;
-  weekendPricePerHour: number | null;
-  /** "HH:MM" */
-  openTime: string | null;
-  closeTime: string | null;
-  address: string | null;
+  provinceCode: number | null;
+  wardCode: number | null;
   latitude: number | null;
   longitude: number | null;
-  mapUrl: string | null;
   sortOrder: number;
   amenityIds: number[];
   services: { serviceId: number; priceOverride: number | null }[];
   photos: MediaImage[];
+  units: (CourtUnit & { id: number })[];
+  /** Bảng giá chung của sân thể thao; null khi mọi sân chơi có bảng giá riêng */
+  priceTable: PriceTable | null;
 };
 
 export type CourtInput = {
   name: string;
   sportCategoryId: number;
-  branchId: number | null;
   shortDescription: string | null;
   description: string | null;
-  lengthM: number | null;
-  widthM: number | null;
-  surface: CourtSurface | null;
-  isIndoor: boolean;
-  capacity: number | null;
-  pricePerHour: number;
-  peakPricePerHour: number | null;
-  weekendPricePerHour: number | null;
-  openTime: string | null;
-  closeTime: string | null;
+  provinceCode: number | null;
+  provinceName: string | null;
+  wardCode: number | null;
+  wardName: string | null;
   address: string | null;
   latitude: number | null;
   longitude: number | null;
-  mapUrl: string | null;
   isActive: boolean;
   isFeatured: boolean;
   sortOrder: number;
   amenityIds: number[];
   services: { serviceId: number; priceOverride: number | null }[];
   photos: RoomPhotoInput[];
+  units: CourtUnit[];
+  priceTable: PriceTable | null;
 };
 
 export type CourtList = {

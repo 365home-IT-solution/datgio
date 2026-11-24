@@ -52,7 +52,6 @@ export type RoomQuery = {
 export type CourtQuery = {
   q?: string;
   categoryId?: number;
-  branchId?: number;
   status?: "active" | "hidden";
   page?: number;
   limit?: number;

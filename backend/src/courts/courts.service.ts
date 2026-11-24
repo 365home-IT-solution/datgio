@@ -4,7 +4,14 @@ import type { Prisma } from "../generated/prisma/client.js";
 import { folderUnder } from "../media/media.constants.js";
 import { type MediaImageDto, MediaService } from "../media/media.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { num, slugify, textToTime, timeToText } from "../rooms/values.js";
+import { num, slugify } from "../rooms/values.js";
+import {
+  assertPricing,
+  createPriceTable,
+  PRICE_TABLE_INCLUDE,
+  type PriceTableInput,
+  toPriceTable,
+} from "./court-pricing.js";
 import type { CourtFilter, CourtInput } from "./courts.schemas.js";
 
 /** media_attachments của ảnh sân; ảnh đầu là ảnh bìa (lưu thêm ở `courts.thumbnail_id`) */
@@ -15,9 +22,8 @@ const PHOTO_FOLDERS = ["courts", "other"];
 
 const SUMMARY_INCLUDE = {
   sport_categories: { select: { id: true, name: true } },
-  branches: { select: { id: true, name: true } },
   media_files: true,
-  _count: { select: { court_amenity_assigns: true } },
+  _count: { select: { court_amenity_assigns: true, court_units: true } },
 } satisfies Prisma.courtsInclude;
 
 type SummaryRow = Prisma.courtsGetPayload<{ include: typeof SUMMARY_INCLUDE }>;
@@ -28,10 +34,12 @@ export type CourtSummaryDto = {
   name: string;
   slug: string;
   category: { id: number; name: string };
-  branch: { id: number; name: string } | null;
-  capacity: number | null;
-  isIndoor: boolean;
-  pricePerHour: number;
+  provinceName: string | null;
+  wardName: string | null;
+  address: string | null;
+  unitCount: number;
+  /** Giá thấp nhất ở cột "Cố định" trong các bảng giá của sân; null khi chưa có giá */
+  priceFrom: number | null;
   isActive: boolean;
   isFeatured: boolean;
   amenityCount: number;
@@ -42,18 +50,18 @@ export type CourtSummaryDto = {
 export type CourtDto = CourtSummaryDto & {
   shortDescription: string | null;
   description: string | null;
-  lengthM: number | null;
-  widthM: number | null;
-  surface: string | null;
-  peakPricePerHour: number | null;
-  weekendPricePerHour: number | null;
-  openTime: string | null;
-  closeTime: string | null;
-  address: string | null;
+  provinceCode: number | null;
+  wardCode: number | null;
   latitude: number | null;
   longitude: number | null;
-  mapUrl: string | null;
   sortOrder: number;
+  units: {
+    id: number;
+    name: string;
+    priceMode: "shared" | "own";
+    priceTable: PriceTableInput | null;
+  }[];
+  priceTable: PriceTableInput | null;
   amenityIds: number[];
   services: { serviceId: number; priceOverride: number | null }[];
   photos: MediaImageDto[];
@@ -64,27 +72,38 @@ const toData = (input: Partial<CourtInput>) => ({
   name: input.name,
   sport_category_id:
     input.sportCategoryId === undefined ? undefined : BigInt(input.sportCategoryId),
-  branch_id: input.branchId === undefined ? undefined : input.branchId && BigInt(input.branchId),
   short_description: input.shortDescription,
   description: input.description,
-  length_m: input.lengthM,
-  width_m: input.widthM,
-  surface: input.surface,
-  is_indoor: input.isIndoor,
-  capacity: input.capacity,
-  price_per_hour: input.pricePerHour,
-  peak_price_per_hour: input.peakPricePerHour,
-  weekend_price_per_hour: input.weekendPricePerHour,
-  open_time: textToTime(input.openTime),
-  close_time: textToTime(input.closeTime),
+  province_code: input.provinceCode,
+  province_name: input.provinceName,
+  ward_code: input.wardCode,
+  ward_name: input.wardName,
   address: input.address,
   latitude: input.latitude,
   longitude: input.longitude,
-  map_url: input.mapUrl,
   is_active: input.isActive,
   is_featured: input.isFeatured,
   sort_order: input.sortOrder,
 });
+
+type Location = {
+  provinceCode: number | null;
+  provinceName: string | null;
+  wardCode: number | null;
+  wardName: string | null;
+};
+
+function assertLocation({ provinceCode, provinceName, wardCode, wardName }: Location) {
+  if ((provinceCode === null) !== (provinceName === null)) {
+    throw apiError(400, "location_invalid", "Tỉnh/Thành phố cần có cả mã và tên.");
+  }
+  if ((wardCode === null) !== (wardName === null)) {
+    throw apiError(400, "location_invalid", "Phường/Xã cần có cả mã và tên.");
+  }
+  if (wardCode !== null && provinceCode === null) {
+    throw apiError(400, "location_invalid", "Chọn Tỉnh/Thành phố trước khi chọn Phường/Xã.");
+  }
+}
 
 /**
  * Sân thể thao (`courts`, chưa xoá) kèm tiện ích (`court_amenity_assigns`), dịch vụ
@@ -97,16 +116,17 @@ export class CourtsService {
     private readonly media: MediaService,
   ) {}
 
-  private toSummary(row: SummaryRow): CourtSummaryDto {
+  private toSummary(row: SummaryRow, priceFrom: number | null): CourtSummaryDto {
     return {
       id: Number(row.id),
       name: row.name,
       slug: row.slug,
       category: { id: Number(row.sport_categories.id), name: row.sport_categories.name },
-      branch: row.branches ? { id: Number(row.branches.id), name: row.branches.name } : null,
-      capacity: row.capacity,
-      isIndoor: row.is_indoor,
-      pricePerHour: num(row.price_per_hour) ?? 0,
+      provinceName: row.province_name,
+      wardName: row.ward_name,
+      address: row.address,
+      unitCount: row._count.court_units,
+      priceFrom,
       isActive: row.is_active,
       isFeatured: row.is_featured,
       amenityCount: row._count.court_amenity_assigns,
@@ -119,7 +139,6 @@ export class CourtsService {
     const where: Prisma.courtsWhereInput = {
       deleted_at: null,
       ...(filter.categoryId && { sport_category_id: BigInt(filter.categoryId) }),
-      ...(filter.branchId && { branch_id: BigInt(filter.branchId) }),
       ...(filter.status && { is_active: filter.status === "active" }),
       ...(filter.q && {
         OR: [
@@ -139,13 +158,37 @@ export class CourtsService {
       this.prisma.courts.count({ where }),
       this.prisma.courts.count({ where: { ...where, is_active: true } }),
     ]);
+    const prices = await this.priceFrom(rows.map((row) => row.id));
     return {
-      items: rows.map((row) => this.toSummary(row)),
+      items: rows.map((row) => this.toSummary(row, prices.get(row.id) ?? null)),
       total,
       active,
       page: filter.page,
       limit: filter.limit,
     };
+  }
+
+  /** Giá thấp nhất ở cột gốc ("Cố định") của các bảng giá, theo từng sân */
+  private async priceFrom(courtIds: bigint[]): Promise<Map<bigint, number>> {
+    const cells = await this.prisma.court_price_cells.findMany({
+      where: {
+        court_price_columns: {
+          is_base: true,
+          court_price_tables: { court_id: { in: courtIds } },
+        },
+      },
+      select: {
+        price: true,
+        court_price_columns: { select: { court_price_tables: { select: { court_id: true } } } },
+      },
+    });
+    const lowest = new Map<bigint, number>();
+    for (const cell of cells) {
+      const id = cell.court_price_columns.court_price_tables.court_id;
+      const price = Number(cell.price);
+      lowest.set(id, Math.min(lowest.get(id) ?? price, price));
+    }
+    return lowest;
   }
 
   /** Ảnh của sân theo thứ tự (ảnh đầu là ảnh bìa) */
@@ -172,25 +215,34 @@ export class CourtsService {
           select: { service_id: true, price_override: true },
           orderBy: { service_id: "asc" },
         },
+        court_units: { orderBy: [{ sort_order: "asc" }, { id: "asc" }] },
+        court_price_tables: { include: PRICE_TABLE_INCLUDE },
       },
     });
     if (!row) throw apiError(404, "court_not_found", "Không tìm thấy sân.");
+    const prices = await this.priceFrom([row.id]);
+    const own = new Map(
+      row.court_price_tables.flatMap((t) =>
+        t.unit_id ? [[t.unit_id, toPriceTable(t)] as const] : [],
+      ),
+    );
+    const common = row.court_price_tables.find((t) => !t.unit_id);
     return {
-      ...this.toSummary(row),
+      ...this.toSummary(row, prices.get(row.id) ?? null),
       shortDescription: row.short_description,
       description: row.description,
-      lengthM: num(row.length_m),
-      widthM: num(row.width_m),
-      surface: row.surface,
-      peakPricePerHour: num(row.peak_price_per_hour),
-      weekendPricePerHour: num(row.weekend_price_per_hour),
-      openTime: timeToText(row.open_time),
-      closeTime: timeToText(row.close_time),
-      address: row.address,
+      provinceCode: row.province_code,
+      wardCode: row.ward_code,
       latitude: num(row.latitude),
       longitude: num(row.longitude),
-      mapUrl: row.map_url,
       sortOrder: row.sort_order,
+      units: row.court_units.map((unit) => ({
+        id: Number(unit.id),
+        name: unit.name,
+        priceMode: unit.price_mode === "own" ? "own" : "shared",
+        priceTable: own.get(unit.id) ?? null,
+      })),
+      priceTable: common ? toPriceTable(common) : null,
       amenityIds: row.court_amenity_assigns.map((a) => Number(a.amenity_id)),
       services: row.court_service_assigns.map((s) => ({
         serviceId: Number(s.service_id),
@@ -200,19 +252,13 @@ export class CourtsService {
     };
   }
 
-  /** Kiểm tra danh mục, chi nhánh, tiện ích, dịch vụ và ảnh trong input có tồn tại */
+  /** Kiểm tra danh mục, vị trí, sân chơi, tiện ích, dịch vụ và ảnh trong input có tồn tại */
   private async checkRefs(input: Partial<CourtInput>) {
     if (input.sportCategoryId !== undefined) {
       const found = await this.prisma.sport_categories.findUnique({
         where: { id: BigInt(input.sportCategoryId) },
       });
       if (!found) throw apiError(400, "category_not_found", "Danh mục không tồn tại.");
-    }
-    if (input.branchId) {
-      const found = await this.prisma.branches.findFirst({
-        where: { id: BigInt(input.branchId), deleted_at: null },
-      });
-      if (!found) throw apiError(400, "branch_not_found", "Chi nhánh không tồn tại.");
     }
     if (input.amenityIds?.length) {
       const ids = [...new Set(input.amenityIds)];
@@ -268,13 +314,64 @@ export class CourtsService {
     }
   }
 
-  /** Ghi lại toàn bộ tiện ích, dịch vụ và ảnh của sân (khi có trong input) */
+  /**
+   * Ghi lại sân chơi và bảng giá. Sân chơi đã có (theo id) giữ nguyên id, sân chơi không còn trong danh sách bị
+   * xoá (kéo theo bảng giá riêng); toàn bộ bảng giá được dựng lại từ input.
+   */
+  private async writePricing(
+    tx: Prisma.TransactionClient,
+    courtId: bigint,
+    units: CourtInput["units"],
+    common: PriceTableInput | null,
+    now: Date,
+  ) {
+    const existing = await tx.court_units.findMany({
+      where: { court_id: courtId },
+      select: { id: true },
+    });
+    const owned = new Set(existing.map((unit) => unit.id));
+    for (const unit of units) {
+      if (unit.id && !owned.has(BigInt(unit.id))) {
+        throw apiError(400, "unit_not_found", "Có sân chơi không thuộc sân thể thao này.");
+      }
+    }
+    const keep = units.flatMap((unit) => (unit.id ? [BigInt(unit.id)] : []));
+    await tx.court_units.deleteMany({ where: { court_id: courtId, id: { notIn: keep } } });
+    await tx.court_price_tables.deleteMany({ where: { court_id: courtId } });
+    if (common) await createPriceTable(tx, courtId, null, common, now);
+    for (const [index, unit] of units.entries()) {
+      const data = {
+        name: unit.name,
+        price_mode: unit.priceMode,
+        sort_order: index,
+        updated_at: now,
+      };
+      const saved = unit.id
+        ? await tx.court_units.update({
+            where: { id: BigInt(unit.id) },
+            data,
+            select: { id: true },
+          })
+        : await tx.court_units.create({
+            data: { ...data, court_id: courtId, created_at: now },
+            select: { id: true },
+          });
+      if (unit.priceMode === "own" && unit.priceTable) {
+        await createPriceTable(tx, courtId, saved.id, unit.priceTable, now);
+      }
+    }
+  }
+
+  /** Ghi lại toàn bộ sân chơi, bảng giá, tiện ích, dịch vụ và ảnh của sân (khi có trong input) */
   private async writeRelations(
     tx: Prisma.TransactionClient,
     courtId: bigint,
     input: Partial<CourtInput>,
     now: Date,
   ) {
+    if (input.units) {
+      await this.writePricing(tx, courtId, input.units, input.priceTable ?? null, now);
+    }
     if (input.amenityIds) {
       await tx.court_amenity_assigns.deleteMany({ where: { court_id: courtId } });
       await tx.court_amenity_assigns.createMany({
@@ -336,6 +433,13 @@ export class CourtsService {
   }
 
   async create(input: CourtInput): Promise<CourtDto> {
+    assertLocation({
+      provinceCode: input.provinceCode ?? null,
+      provinceName: input.provinceName ?? null,
+      wardCode: input.wardCode ?? null,
+      wardName: input.wardName ?? null,
+    });
+    assertPricing(input.units, input.priceTable);
     await this.checkRefs(input);
     const now = new Date();
     const slug = await this.uniqueSlug(input.name);
@@ -363,15 +467,40 @@ export class CourtsService {
       select: { id: true },
     });
     if (!current) throw apiError(404, "court_not_found", "Không tìm thấy sân.");
-    await this.checkRefs(input);
+    const patch = { ...input };
+    const before = await this.prisma.courts.findUniqueOrThrow({ where: { id: current.id } });
+    // Đổi tỉnh mà không gửi phường: phường cũ thuộc tỉnh khác nên bỏ
+    if (
+      patch.provinceCode !== undefined &&
+      patch.provinceCode !== before.province_code &&
+      patch.wardCode === undefined
+    ) {
+      patch.wardCode = null;
+      patch.wardName = null;
+    }
+    assertLocation({
+      provinceCode: patch.provinceCode !== undefined ? patch.provinceCode : before.province_code,
+      provinceName: patch.provinceName !== undefined ? patch.provinceName : before.province_name,
+      wardCode: patch.wardCode !== undefined ? patch.wardCode : before.ward_code,
+      wardName: patch.wardName !== undefined ? patch.wardName : before.ward_name,
+    });
+    if (patch.units) {
+      if (patch.priceTable === undefined) {
+        throw apiError(400, "price_table_required", "Gửi kèm bảng giá chung khi lưu sân chơi.");
+      }
+      assertPricing(patch.units, patch.priceTable);
+    } else if (patch.priceTable !== undefined) {
+      throw apiError(400, "units_required", "Gửi kèm danh sách sân chơi khi lưu bảng giá.");
+    }
+    await this.checkRefs(patch);
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
       // Không đổi slug khi đổi tên: slug nằm trong URL công khai của sân
       await tx.courts.update({
         where: { id: current.id },
-        data: { ...toData(input), updated_at: now },
+        data: { ...toData(patch), updated_at: now },
       });
-      await this.writeRelations(tx, current.id, input, now);
+      await this.writeRelations(tx, current.id, patch, now);
     });
     return this.get(id);
   }
