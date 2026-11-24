@@ -2,14 +2,14 @@ import type { Prisma } from "../generated/prisma/client.js";
 
 /**
  * Tính lại `media_files.is_used` cho các ảnh: `true` khi còn được gắn ở đâu đó (`media_attachments`, ảnh
- * chia sẻ trong `seo_metas`, ảnh bìa phòng, ảnh đại diện bài viết), ngược lại `false` để cronjob dọn.
+ * chia sẻ trong `seo_metas`, ảnh bìa phòng và sân, ảnh danh mục sân, ảnh đại diện bài viết), ngược lại `false` để cronjob dọn.
  * Gọi trong cùng transaction với thao tác gắn / gỡ ảnh.
  */
 export async function syncMediaUsage(db: Prisma.TransactionClient, ids: bigint[]): Promise<void> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return;
 
-  const [attachments, seo, rooms, posts] = await Promise.all([
+  const [attachments, seo, rooms, courts, categories, posts] = await Promise.all([
     db.media_attachments.findMany({
       where: { media_file_id: { in: unique } },
       select: { media_file_id: true },
@@ -19,6 +19,11 @@ export async function syncMediaUsage(db: Prisma.TransactionClient, ids: bigint[]
       select: { og_image_id: true },
     }),
     db.rooms.findMany({ where: { thumbnail_id: { in: unique } }, select: { thumbnail_id: true } }),
+    db.courts.findMany({ where: { thumbnail_id: { in: unique } }, select: { thumbnail_id: true } }),
+    db.sport_categories.findMany({
+      where: { image_id: { in: unique } },
+      select: { image_id: true },
+    }),
     db.posts.findMany({
       where: { featured_image_id: { in: unique } },
       select: { featured_image_id: true },
@@ -29,6 +34,8 @@ export async function syncMediaUsage(db: Prisma.TransactionClient, ids: bigint[]
   for (const row of attachments) used.add(row.media_file_id);
   for (const row of seo) if (row.og_image_id !== null) used.add(row.og_image_id);
   for (const row of rooms) if (row.thumbnail_id !== null) used.add(row.thumbnail_id);
+  for (const row of courts) if (row.thumbnail_id !== null) used.add(row.thumbnail_id);
+  for (const row of categories) if (row.image_id !== null) used.add(row.image_id);
   for (const row of posts) if (row.featured_image_id !== null) used.add(row.featured_image_id);
 
   const now = new Date();

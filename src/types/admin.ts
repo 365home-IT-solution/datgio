@@ -57,7 +57,28 @@ export type RoomSummary = {
 
 export type RoomSpecial = { title: string; description: string | null; icon: string | null };
 
-/** Ảnh trong thư viện (media_files): trạng thái xử lý, URL 3 cỡ WebP, thông tin SEO */
+/** Ảnh trong thư viện (media_files): trạng thái xử lý, URL ảnh (file gốc giữ nguyên), thông tin SEO */
+/** Cỡ ảnh theo thiết bị (khớp `VARIANT_SIZES` ở backend) */
+export type MediaVariantKey = "desktop" | "tablet" | "mobile";
+
+export type MediaVariant = {
+  url: string;
+  width: number;
+  height: number;
+  size: number;
+  /** Dùng luôn file gốc vì ảnh gốc không rộng hơn cỡ này */
+  original: boolean;
+};
+
+/** Kết quả tạo kích thước cho một ảnh */
+export type MediaVariantResult = {
+  id: number;
+  created: MediaVariantKey[];
+  existing: MediaVariantKey[];
+  error: string | null;
+  image: MediaImage | null;
+};
+
 export type MediaImage = {
   id: number;
   uuid: string;
@@ -68,6 +89,8 @@ export type MediaImage = {
   width: number | null;
   height: number | null;
   urls: { large: string | null; medium: string | null; thumb: string | null };
+  /** Kích thước theo thiết bị đã tạo; cỡ chưa tạo là null */
+  variants: Record<MediaVariantKey, MediaVariant | null>;
   altText: string | null;
   title: string | null;
   caption: string | null;
@@ -79,13 +102,15 @@ export type MediaImage = {
   /** Lý do lỗi khi `status = failed` */
   errorMessage: string | null;
   createdAt: string | null;
+  /** Có giá trị khi ảnh đang nằm trong thùng rác */
+  deletedAt: string | null;
 };
 
 /** Ảnh trong danh sách thư viện: thêm người tải lên */
 export type MediaListItem = MediaImage & { uploaderName: string | null };
 
 /** Nhóm trạng thái của thư viện ảnh (khớp `MEDIA_FILTERS` ở backend) */
-export type MediaFilter = "all" | "used" | "unused" | "processing" | "failed";
+export type MediaFilter = "all" | "used" | "unused" | "processing" | "failed" | "trash";
 
 export type MediaPage = {
   items: MediaListItem[];
@@ -96,9 +121,42 @@ export type MediaPage = {
   stats: Record<MediaFilter, number>;
 };
 
+/** Thư mục ảnh công khai; thư mục con nối với cha bằng `parentId` (danh sách phẳng, cha đứng trước con) */
+export type MediaFolder = {
+  id: number;
+  /** Đoạn đường dẫn của riêng thư mục (không dấu) */
+  name: string;
+  /** Đường dẫn đầy đủ, vd `rooms/phong-deluxe` (giá trị lọc ảnh và lưu ở ảnh) */
+  path: string;
+  label: string;
+  parentId: number | null;
+  /** 1 = thư mục gốc, tối đa 3 */
+  depth: number;
+  /** Thư mục hệ thống có sẵn, không xoá được */
+  system: boolean;
+  imageCount: number;
+  trashCount: number;
+  /** Ảnh trong thư mục này và mọi thư mục con */
+  totalCount: number;
+  childCount: number;
+};
+
+export type MediaFolderBulkResult = {
+  deleted: number[];
+  skipped: { id: number; code: string; message: string }[];
+};
+
+/** Kết quả xoá nhiều ảnh: ảnh nào xoá được, ảnh nào bị bỏ qua và vì sao */
+export type MediaBulkResult = {
+  deleted: number[];
+  skipped: { id: number; code: string; message: string }[];
+};
+
 /** Nơi ảnh đang được dùng */
 export type MediaUsage = {
-  kind: "room" | "post" | "seo" | "other";
+  /** Khoá để gỡ ảnh khỏi nơi này */
+  key: string;
+  kind: "room" | "court" | "category" | "post" | "seo" | "other";
   name: string;
   collection: string;
   position: number;
@@ -383,4 +441,139 @@ export type RoomCalendar = {
   /** true = phòng chưa cài khung giờ riêng, đang dùng khung giờ mặc định */
   usesDefaultSlots: boolean;
   days: CalendarDay[];
+};
+
+/* ---------------- Sân thể thao (`backend/src/courts/`) ---------------- */
+
+/** Mặt sân (khớp `COURT_SURFACES` ở backend) */
+export const COURT_SURFACES = {
+  artificial_grass: "Cỏ nhân tạo",
+  natural_grass: "Cỏ tự nhiên",
+  hard: "Sân cứng",
+  carpet: "Thảm",
+  concrete: "Bê tông",
+  wood: "Sàn gỗ",
+  clay: "Đất nện",
+  sand: "Cát",
+  other: "Khác",
+} as const;
+export type CourtSurface = keyof typeof COURT_SURFACES;
+
+export type SportCategory = {
+  id: number;
+  name: string;
+  slug: string;
+  icon: string | null;
+  description: string | null;
+  /** Ảnh của danh mục (bản 400px); null nếu chưa chọn */
+  image: { id: number; url: string | null } | null;
+  isActive: boolean;
+  sortOrder: number;
+  courtCount: number;
+};
+export type SportCategoryInput = Pick<
+  SportCategory,
+  "name" | "icon" | "description" | "isActive" | "sortOrder"
+> & {
+  /** Id ảnh trong thư viện; null = bỏ ảnh; bỏ trống khi sửa = giữ ảnh */
+  imageId?: number | null;
+};
+
+export type CourtAmenity = {
+  id: number;
+  name: string;
+  icon: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  courtCount: number;
+};
+export type CourtAmenityInput = Pick<CourtAmenity, "name" | "icon" | "isActive" | "sortOrder">;
+
+export type CourtService = {
+  id: number;
+  name: string;
+  description: string | null;
+  price: number;
+  unit: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  courtCount: number;
+};
+export type CourtServiceInput = Pick<
+  CourtService,
+  "name" | "description" | "price" | "unit" | "isActive" | "sortOrder"
+>;
+
+export type CourtSummary = {
+  id: number;
+  name: string;
+  slug: string;
+  category: { id: number; name: string };
+  branch: { id: number; name: string } | null;
+  capacity: number | null;
+  isIndoor: boolean;
+  pricePerHour: number;
+  isActive: boolean;
+  isFeatured: boolean;
+  amenityCount: number;
+  /** Ảnh bìa (bản 400px), null nếu chưa có ảnh */
+  coverUrl: string | null;
+  updatedAt: string | null;
+};
+
+export type Court = CourtSummary & {
+  shortDescription: string | null;
+  description: string | null;
+  lengthM: number | null;
+  widthM: number | null;
+  surface: CourtSurface | null;
+  peakPricePerHour: number | null;
+  weekendPricePerHour: number | null;
+  /** "HH:MM" */
+  openTime: string | null;
+  closeTime: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  mapUrl: string | null;
+  sortOrder: number;
+  amenityIds: number[];
+  services: { serviceId: number; priceOverride: number | null }[];
+  photos: MediaImage[];
+};
+
+export type CourtInput = {
+  name: string;
+  sportCategoryId: number;
+  branchId: number | null;
+  shortDescription: string | null;
+  description: string | null;
+  lengthM: number | null;
+  widthM: number | null;
+  surface: CourtSurface | null;
+  isIndoor: boolean;
+  capacity: number | null;
+  pricePerHour: number;
+  peakPricePerHour: number | null;
+  weekendPricePerHour: number | null;
+  openTime: string | null;
+  closeTime: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  mapUrl: string | null;
+  isActive: boolean;
+  isFeatured: boolean;
+  sortOrder: number;
+  amenityIds: number[];
+  services: { serviceId: number; priceOverride: number | null }[];
+  photos: RoomPhotoInput[];
+};
+
+export type CourtList = {
+  items: CourtSummary[];
+  total: number;
+  active: number;
+  page: number;
+  limit: number;
 };

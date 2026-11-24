@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Triển khai gói build sẵn lên VPS (chạy TRÊN VPS). Gói là artifact của workflow "Build bundle".
+# Triển khai gói build sẵn lên VPS (chạy TRÊN VPS). Gói do workflow "Deploy" dựng và gửi lên.
 #
 # Cách dùng:  scripts/deploy-bundle.sh /đường/dẫn/365home-bundle.tgz
 #
@@ -8,10 +8,13 @@
 #   KEEP_RELEASES  số bản cũ giữ lại để quay lui (mặc định 3)
 #   NODE_BIN       Node dùng cho PM2 (vd /home/dev/.nvm/versions/node/v24.x/bin/node)
 #   SKIP_PM2=1     chỉ giải nén và cài gói, không động tới PM2
+#   RUN_MIGRATIONS=1  chạy `prisma migrate deploy` trước khi chuyển sang bản mới (mặc định tắt)
 set -euo pipefail
 
 BUNDLE="${1:?Cách dùng: deploy-bundle.sh <gói .tgz>}"
 APP_DIR="${APP_DIR:-$HOME/apps/365home-test}"
+# Variable GitHub thường ghi ~/apps/...; dấu ~ nằm trong nháy thì shell không tự mở rộng
+APP_DIR="${APP_DIR/#\~/$HOME}"
 KEEP_RELEASES="${KEEP_RELEASES:-3}"
 NODE="${NODE_BIN:-node}"
 
@@ -55,13 +58,34 @@ echo "→ Cài gói production của backend (không chạy postinstall: Prisma 
 # File .env của backend đọc từ thư mục chạy; bản chạy luôn dùng cấu hình trong shared/
 ln -sfn "$APP_DIR/shared/backend.env" "$release/backend/.env"
 
+if [ "${RUN_MIGRATIONS:-0}" = "1" ]; then
+  echo "→ Chạy migration database"
+  # Gói production không có Prisma CLI (devDependency): cài đúng phiên bản vào shared/prisma-cli, dùng lại cho các lần sau
+  tools="$APP_DIR/shared/prisma-cli"
+  want="$("$NODE" -p "require(process.argv[1]).packages['node_modules/prisma'].version" "$release/backend/package-lock.json")"
+  have="$("$NODE" -p "try{require(process.argv[1]).version}catch{''}" "$tools/node_modules/prisma/package.json")"
+  if [ "$have" != "$want" ]; then
+    echo "  cài Prisma CLI $want"
+    mkdir -p "$tools"
+    printf '{"private":true}\n' > "$tools/package.json"
+    (cd "$tools" && PATH="$(dirname "$(command -v "$NODE")"):$PATH" npm install --no-audit --no-fund "prisma@$want")
+  fi
+  # prisma.config.ts import "prisma/config": cho nó thấy gói prisma trong node_modules của bản chạy
+  ln -sfn "$tools/node_modules/prisma" "$release/backend/node_modules/prisma"
+  # Lỗi ở đây (set -e) dừng deploy trước khi chuyển "current": bản đang chạy giữ nguyên
+  # db-migrate.mjs kiểm tra database (schema = DATABASE_SCHEMA) rồi chạy `prisma migrate deploy`, tự baseline nếu cần
+  (cd "$release/backend" && "$NODE" scripts/db-migrate.mjs)
+else
+  echo "→ Bỏ qua migration (đặt RUN_MIGRATIONS=true để bật)"
+fi
+
 echo "→ Chuyển 'current' sang bản $version"
 ln -sfn "$release" "$APP_DIR/current.new"
 mv -T "$APP_DIR/current.new" "$APP_DIR/current"
 
 if [ "${SKIP_PM2:-0}" != "1" ]; then
   echo "→ Khởi động lại PM2"
-  export APP_DIR NODE_BIN
+  export APP_DIR NODE_BIN APP_NAME WEB_PORT
   config="$(cd "$(dirname "$0")/.." && pwd)/deploy/ecosystem.config.cjs"
   pm2 startOrRestart "$config" --update-env
   pm2 save

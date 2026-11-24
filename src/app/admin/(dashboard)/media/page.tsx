@@ -5,10 +5,12 @@ import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { loadAdmin } from "@/features/admin/admin-api";
 import { FilterPill } from "@/features/admin/components/filter-pill";
-import { ListCard, StageStrip } from "@/features/admin/components/list-ui";
+import { ListCard } from "@/features/admin/components/list-ui";
+import { MediaFolders } from "@/features/admin/components/media-folders";
+import { MediaFoldersProvider } from "@/features/admin/components/media-folders-context";
 import { MediaGrid } from "@/features/admin/components/media-grid";
 import { MediaUploadZone } from "@/features/admin/components/media-upload-zone";
-import { MEDIA_FILTERS, MEDIA_FOLDERS } from "@/features/admin/media";
+import { MEDIA_FILTERS } from "@/features/admin/media";
 
 export const metadata: Metadata = { title: "Thư viện ảnh" };
 
@@ -17,18 +19,31 @@ const PAGE_SIZE = 24;
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
 /**
- * Thư viện ảnh (media_files): thẻ trạng thái, khu tải ảnh, thanh lọc và lưới ảnh bấm để xem chi tiết.
- * Dữ liệu từ API backend `GET /media`; bộ lọc nằm trên URL như trang danh sách phòng.
+ * Thư viện ảnh (media_files) duyệt như Google Drive: các thư mục nằm ngay trong thư mục đang mở hiện ở đầu trang,
+ * bấm vào để đi vào trong; bên dưới là ảnh (ở gốc: ảnh mới nhất của cả thư viện, trong một thư mục: ảnh nằm
+ * ngay thư mục đó). Lọc theo trạng thái (đang dùng, chưa dùng, lỗi, thùng rác) hoặc tìm kiếm thì ẩn khu thư mục
+ * và tìm trong cả thư viện. Dữ liệu từ API backend; bộ lọc nằm trên URL.
  */
 export default async function MediaPage({ searchParams }: PageProps<"/admin/media">) {
   const params = await searchParams;
   const q = one(params.q)?.trim() || undefined;
   const status = MEDIA_FILTERS.find((filter) => filter.key === one(params.status))?.key ?? "all";
-  const folder = MEDIA_FOLDERS.find((item) => item.key === one(params.folder))?.key;
   const page = Math.max(1, Number(one(params.page)) || 1);
 
+  const folders = await loadAdmin((api, token) => api.mediaFolders(token));
+  const current = folders.find((item) => item.path === one(params.folder));
+  const folder = current?.path;
+  const browsing = status === "all" && !q;
+  // Duyệt trong một thư mục: chỉ ảnh nằm ngay thư mục đó. Tìm kiếm hoặc lọc trạng thái: gồm cả thư mục con.
   const list = await loadAdmin((api, token) =>
-    api.mediaList(token, { q, status, folder, page, limit: PAGE_SIZE }),
+    api.mediaList(token, {
+      q,
+      status,
+      folder,
+      direct: Boolean(folder) && browsing,
+      page,
+      limit: PAGE_SIZE,
+    }),
   );
   const pages = Math.max(1, Math.ceil(list.total / PAGE_SIZE));
 
@@ -43,29 +58,83 @@ export default async function MediaPage({ searchParams }: PageProps<"/admin/medi
     const text = search.toString();
     return text ? `${routes.adminMedia}?${text}` : routes.adminMedia;
   };
-  const filtered = Boolean(q || folder || status !== "all");
+  // Đi vào một thư mục: bỏ lọc trạng thái, tìm kiếm và số trang
+  const folderHref = (path: string) => `${routes.adminMedia}?folder=${encodeURIComponent(path)}`;
+  const folderHrefs = Object.fromEntries(folders.map((item) => [item.path, folderHref(item.path)]));
+
+  const trail = (folder ? folder.split("/") : []).map((_, index, parts) => {
+    const path = parts.slice(0, index + 1).join("/");
+    return { path, label: folders.find((item) => item.path === path)?.label ?? parts[index] };
+  });
+  const statusLabel = MEDIA_FILTERS.find((filter) => filter.key === status)?.label;
+  const filtered = Boolean(q || status !== "all");
+  const heading = q
+    ? `Kết quả tìm "${q}"`
+    : status !== "all"
+      ? `Ảnh: ${statusLabel}`
+      : current
+        ? `Ảnh trong ${current.label}`
+        : "Ảnh mới nhất";
 
   return (
-    <>
-      <StageStrip
-        tiles={MEDIA_FILTERS.map((filter) => ({
-          label: filter.label,
-          value: list.stats[filter.key],
-          hint: filter.hint,
-          href: hrefWith({
-            status: filter.key === "all" ? undefined : filter.key,
-            page: undefined,
-          }),
-          active: status === filter.key,
-        }))}
-      />
+    <MediaFoldersProvider folders={folders}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          {(trail.length > 0 || filtered) && (
+            <nav
+              aria-label="Đường dẫn thư mục"
+              className="flex flex-wrap items-center gap-1 px-1 text-sm text-muted-foreground"
+            >
+              <Link
+                href={routes.adminMedia}
+                className="font-medium text-foreground hover:underline"
+              >
+                Thư viện ảnh
+              </Link>
+              {trail.map((crumb, index) => (
+                <span key={crumb.path} className="flex items-center gap-1">
+                  <ChevronRight aria-hidden className="size-4" />
+                  {index === trail.length - 1 && !filtered ? (
+                    <span aria-current="page" className="font-semibold text-foreground">
+                      {crumb.label}
+                    </span>
+                  ) : (
+                    <Link href={folderHref(crumb.path)} className="hover:underline">
+                      {crumb.label}
+                    </Link>
+                  )}
+                </span>
+              ))}
+              {filtered && (
+                <span className="flex items-center gap-1">
+                  <ChevronRight aria-hidden className="size-4" />
+                  <span aria-current="page" className="font-semibold text-foreground">
+                    {q ? `Tìm "${q}"` : statusLabel}
+                  </span>
+                </span>
+              )}
+            </nav>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {status !== "trash" && <MediaUploadZone defaultFolder={folder} />}
+        </div>
+      </div>
 
-      <MediaUploadZone />
+      {browsing && (
+        <MediaFolders folders={folders} hrefs={folderHrefs} currentId={current?.id ?? null} />
+      )}
 
       <ListCard
-        label="Danh sách ảnh"
+        label={heading}
         toolbar={
           <>
+            <h2 className="min-w-0 flex-1 basis-full truncate text-lg font-semibold tracking-tight md:basis-0">
+              {heading}
+              <span className="ml-2 text-sm font-normal text-muted-foreground tabular-nums">
+                {list.total} ảnh
+              </span>
+            </h2>
             <form action={routes.adminMedia} role="search" className="relative w-full md:w-72">
               {status !== "all" && <input type="hidden" name="status" value={status} />}
               {folder && <input type="hidden" name="folder" value={folder} />}
@@ -82,29 +151,32 @@ export default async function MediaPage({ searchParams }: PageProps<"/admin/medi
               />
             </form>
             <FilterPill
-              label="Thư mục"
-              options={[
-                {
-                  label: "Tất cả",
-                  href: hrefWith({ folder: undefined, page: undefined }),
-                  active: !folder,
-                },
-                ...MEDIA_FOLDERS.map((item) => ({
-                  label: item.label,
-                  href: hrefWith({ folder: item.key, page: undefined }),
-                  active: item.key === folder,
-                })),
-              ]}
+              label="Trạng thái"
+              options={MEDIA_FILTERS.map((filter) => ({
+                label: `${filter.label} (${list.stats[filter.key]})`,
+                href: hrefWith({
+                  status: filter.key === "all" ? undefined : filter.key,
+                  page: undefined,
+                }),
+                active: status === filter.key,
+              }))}
             />
           </>
         }
       >
         <MediaGrid
+          // Đổi trang hoặc bộ lọc thì bỏ trạng thái đang chọn nhiều ảnh
+          key={`${status}|${folder ?? ""}|${q ?? ""}|${page}`}
           items={list.items}
+          trash={status === "trash"}
           empty={
-            filtered
-              ? "Không có ảnh nào khớp bộ lọc. Thử bỏ bớt điều kiện lọc."
-              : "Chưa có ảnh nào. Tải ảnh đầu tiên ở khung phía trên."
+            status === "trash"
+              ? "Thùng rác trống."
+              : filtered
+                ? "Không có ảnh nào khớp bộ lọc. Thử bỏ bớt điều kiện lọc."
+                : current
+                  ? "Thư mục này chưa có ảnh. Bấm “Tải ảnh lên” để thêm ảnh."
+                  : "Chưa có ảnh nào. Bấm “Tải ảnh lên” để thêm ảnh đầu tiên."
           }
         />
       </ListCard>
@@ -130,7 +202,7 @@ export default async function MediaPage({ searchParams }: PageProps<"/admin/medi
           </PageLink>
         </nav>
       )}
-    </>
+    </MediaFoldersProvider>
   );
 }
 

@@ -4,6 +4,15 @@ import type {
   AmenityInput,
   Branch,
   BranchInput,
+  Court,
+  CourtAmenity,
+  CourtAmenityInput,
+  CourtInput,
+  CourtList,
+  CourtService,
+  CourtServiceInput,
+  SportCategory,
+  SportCategoryInput,
   Room,
   RoomInput,
   RoomList,
@@ -19,10 +28,15 @@ import type {
   TodayOverview,
   RoomType,
   RoomTypeInput,
+  MediaBulkResult,
+  MediaFolder,
+  MediaFolderBulkResult,
   MediaFilter,
   MediaImage,
   MediaPage,
   MediaUsage,
+  MediaVariantKey,
+  MediaVariantResult,
 } from "@/types/admin";
 import type { RevenueRangeKey } from "@/features/admin/revenue-range";
 import { backendFetch } from "./client";
@@ -35,9 +49,20 @@ export type RoomQuery = {
   limit?: number;
 };
 
+export type CourtQuery = {
+  q?: string;
+  categoryId?: number;
+  branchId?: number;
+  status?: "active" | "hidden";
+  page?: number;
+  limit?: number;
+};
+
 export type MediaQuery = {
   q?: string;
   folder?: string;
+  /** Chỉ ảnh nằm ngay trong `folder`, không gồm thư mục con */
+  direct?: boolean;
   status?: MediaFilter;
   page?: number;
   limit?: number;
@@ -85,6 +110,66 @@ export const adminApi = {
       accessToken: token,
     }),
 
+  /* Sân thể thao (`backend/src/courts/courts.controller.ts`) */
+  sportCategories: (token: string) =>
+    backendFetch<SportCategory[]>("/admin/sport-categories", {
+      method: "GET",
+      accessToken: token,
+    }),
+  createSportCategory: (token: string, body: SportCategoryInput) =>
+    backendFetch<SportCategory>("/admin/sport-categories", { body, accessToken: token }),
+  updateSportCategory: (token: string, id: number, body: Partial<SportCategoryInput>) =>
+    backendFetch<SportCategory>(`/admin/sport-categories/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+
+  courtAmenities: (token: string) =>
+    backendFetch<CourtAmenity[]>("/admin/court-amenities", {
+      method: "GET",
+      accessToken: token,
+    }),
+  createCourtAmenity: (token: string, body: CourtAmenityInput) =>
+    backendFetch<CourtAmenity>("/admin/court-amenities", { body, accessToken: token }),
+  updateCourtAmenity: (token: string, id: number, body: Partial<CourtAmenityInput>) =>
+    backendFetch<CourtAmenity>(`/admin/court-amenities/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+
+  courtServices: (token: string) =>
+    backendFetch<CourtService[]>("/admin/court-services", {
+      method: "GET",
+      accessToken: token,
+    }),
+  createCourtService: (token: string, body: CourtServiceInput) =>
+    backendFetch<CourtService>("/admin/court-services", { body, accessToken: token }),
+  updateCourtService: (token: string, id: number, body: Partial<CourtServiceInput>) =>
+    backendFetch<CourtService>(`/admin/court-services/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+
+  courts: (token: string, params: CourtQuery = {}) =>
+    backendFetch<CourtList>(`/admin/courts${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  court: (token: string, id: number) =>
+    backendFetch<Court>(`/admin/courts/${id}`, { method: "GET", accessToken: token }),
+  createCourt: (token: string, body: CourtInput) =>
+    backendFetch<Court>("/admin/courts", { body, accessToken: token }),
+  updateCourt: (token: string, id: number, body: Partial<CourtInput>) =>
+    backendFetch<Court>(`/admin/courts/${id}`, { method: "PATCH", body, accessToken: token }),
+  deleteCourt: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/courts/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+
   branches: (token: string) =>
     backendFetch<Branch[]>("/admin/branches", { method: "GET", accessToken: token }),
   branch: (token: string, id: number) =>
@@ -98,14 +183,53 @@ export const adminApi = {
     backendFetch<RoomList>(`/admin/rooms${query(params)}`, { method: "GET", accessToken: token }),
   /** Thư viện ảnh (`backend/src/media/media.controller.ts`) */
   mediaList: (token: string, params: MediaQuery = {}) =>
-    backendFetch<MediaPage>(`/media${query(params)}`, { method: "GET", accessToken: token }),
+    backendFetch<MediaPage>(
+      `/media${query({ ...params, direct: params.direct ? 1 : undefined })}`,
+      { method: "GET", accessToken: token },
+    ),
   mediaUsage: (token: string, id: number) =>
     backendFetch<{ items: MediaUsage[] }>(`/media/${id}/usage`, {
       method: "GET",
       accessToken: token,
     }),
+  generateMediaVariants: (
+    token: string,
+    body: { ids: number[]; sizes?: MediaVariantKey[]; force?: boolean },
+  ) => backendFetch<MediaVariantResult[]>("/media/variants", { body, accessToken: token }),
+  detachMedia: (token: string, id: number, keys: string[]) =>
+    backendFetch<{ detached: number }>(`/media/${id}/detach`, {
+      body: { keys },
+      accessToken: token,
+    }),
   updateMedia: (token: string, id: number, body: MediaMetaInput) =>
     backendFetch<MediaImage>(`/media/${id}`, { method: "PATCH", body, accessToken: token }),
+  deleteMediaMany: (token: string, ids: number[]) =>
+    backendFetch<MediaBulkResult>("/media/bulk-delete", {
+      body: { ids },
+      accessToken: token,
+    }),
+  restoreMediaMany: (token: string, ids: number[]) =>
+    backendFetch<MediaBulkResult>("/media/bulk-restore", { body: { ids }, accessToken: token }),
+  purgeMediaMany: (token: string, ids: number[]) =>
+    backendFetch<MediaBulkResult>("/media/bulk-purge", { body: { ids }, accessToken: token }),
+  emptyMediaTrash: (token: string) =>
+    backendFetch<MediaBulkResult>("/media/trash/empty", { accessToken: token }),
+  /** Cây thư mục ảnh (cha - con) */
+  mediaFolders: (token: string) =>
+    backendFetch<MediaFolder[]>("/media/folders", { method: "GET", accessToken: token }),
+  createMediaFolder: (token: string, body: { name: string; parentId: number | null }) =>
+    backendFetch<MediaFolder>("/media/folders", { body, accessToken: token }),
+  /** Bảo đảm có chuỗi thư mục con (tạo phần còn thiếu): dùng khi tải cả thư mục lên */
+  ensureMediaFolders: (token: string, body: { parentId: number | null; names: string[] }) =>
+    backendFetch<{ id: number; path: string; created: number }>("/media/folders/ensure", {
+      body,
+      accessToken: token,
+    }),
+  deleteMediaFolders: (token: string, ids: number[]) =>
+    backendFetch<MediaFolderBulkResult>("/media/folders/bulk-delete", {
+      body: { ids },
+      accessToken: token,
+    }),
   deleteMedia: (token: string, id: number) =>
     backendFetch<null>(`/media/${id}`, { method: "DELETE", accessToken: token }),
   roomStats: (token: string) =>

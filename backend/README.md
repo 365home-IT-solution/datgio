@@ -138,6 +138,34 @@ sửa bằng `PATCH` (chỉ gửi trường cần đổi). Chưa có xoá: ẩn 
 Chưa làm: khung giờ và giá theo ngày (`time_slots`, `room_time_slots`, `override_room_prices`, bảng giá),
 ảnh phòng (`media_attachments`), khoá cửa (TTLock).
 
+## Quản lý sân thể thao (admin)
+
+Bộ bảng riêng cho sân thể thao (migration `sport_courts`), **không dùng lại `rooms`** của khách sạn: các bảng đặt giờ làm
+sau nối khoá ngoại vào `courts`. Quy ước giống phần phòng: chỉ `kind = admin`, thêm bằng `POST` (đủ trường), sửa bằng
+`PATCH` (chỉ gửi trường cần đổi), đổi tên không đổi `slug`. Id là số nguyên (`bigint`).
+
+| Bảng                                       | Nội dung                                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `sport_categories`                         | Danh mục môn thể thao / loại sân (bóng đá, cầu lông…)                                            |
+| `courts`                                   | Sân: thông tin cơ bản, thông số (kích thước, mặt sân, sức chứa, trong nhà), giá theo giờ, giờ mở |
+| `court_amenities`, `court_amenity_assigns` | Tiện ích (đèn chiếu sáng, phòng thay đồ…) và sân nào có tiện ích nào                             |
+| `court_services`, `court_service_assigns`  | Dịch vụ đi kèm (thuê bóng, trọng tài…), sân có thể ghi đè giá (`price_override`)                 |
+
+| Route                                                | Việc làm                                                                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET/POST /admin/sport-categories`, `PATCH …/:id`    | Danh mục môn thể thao, kèm số sân đang dùng và ảnh tuỳ chọn (`imageId` trỏ tới `media_files`, trả `image: {id, url}`). Chưa có xoá: ẩn bằng `isActive` |
+| `GET/POST /admin/court-amenities`, `PATCH …/:id`     | Tiện ích của sân (tên duy nhất, trùng trả 409 `amenity_name_taken`)                                                                                    |
+| `GET/POST /admin/court-services`, `PATCH …/:id`      | Dịch vụ đi kèm (tên duy nhất, trùng trả 409 `service_name_taken`)                                                                                      |
+| `GET /admin/courts?q=&categoryId=&branchId=&status=` | Danh sách sân (kèm `total`, `active`), lọc theo tên / danh mục / chi nhánh / `active` \| `hidden`, phân trang `page`, `limit`                          |
+| `GET/POST /admin/courts`, `GET/PATCH/DELETE …/:id`   | Sân, ghi luôn tiện ích, dịch vụ và ảnh. `DELETE` là xoá mềm (`deleted_at`), gỡ ảnh khỏi sân                                                            |
+
+Ảnh của sân dùng thư viện media hiện có: gửi `photos` là mảng `{ id, altText, title, caption }` (id của `media_files`),
+thứ tự trong mảng là thứ tự hiện, **ảnh đầu là ảnh bìa** (lưu ở `courts.thumbnail_id`). Backend lưu vào `media_attachments`
+(loại `court`, bộ `gallery`), cập nhật `alt_text` / `title` / `caption` của ảnh và tính lại `is_used` cho ảnh thêm hoặc gỡ.
+Chỉ nhận ảnh công khai thuộc thư mục `courts` hoặc `other`, chưa xoá, không lỗi xử lý (400 `photo_not_found`).
+Ảnh của danh mục (`sport_categories.image_id`, tuỳ chọn): chọn từ thư viện, nhận ảnh công khai đã xử lý xong và chưa xoá ở bất kỳ thư mục nào. Thêm: bỏ trống `imageId` = không có ảnh; sửa: bỏ trống = giữ ảnh, `null` = bỏ ảnh. Ảnh đang làm ảnh danh mục tính là "đang dùng" (không bị dọn rác, không xoá được), hiện ở "nơi đang dùng" (loại `category`, khoá `category-image:<id>`) và gỡ được bằng `detach`.
+Mặt sân (`surface`): `artificial_grass`, `natural_grass`, `hard`, `carpet`, `concrete`, `wood`, `clay`, `sand`, `other`.
+
 ## Upload ảnh và tài liệu (đang làm)
 
 Bảng `media_files` là nơi lưu metadata của mọi tệp (ảnh, video, tài liệu); gắn tệp vào phòng, bài viết…
@@ -146,7 +174,7 @@ qua `media_attachments`. Các cột cho hệ thống upload (migration `20261118
 | Cột                                                | Ý nghĩa                                                                                                                   |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `disk`                                             | `public` (phòng, bài viết, tiện ích, dịch vụ, banner, ảnh đại diện, khác) / `private` (KYC, hợp đồng, pháp lý, file xuất) |
-| `folder`                                           | Thư mục theo loại: `rooms`, `posts`, `amenities`, `kyc`, `contracts`…                                                     |
+| `folder`                                           | Thư mục theo loại: `rooms`, `courts`, `posts`, `amenities`, `kyc`, `contracts`…                                           |
 | `job_id`, `status`                                 | Job BullMQ và trạng thái `processing` / `completed` / `failed` (dòng cũ: `completed`)                                     |
 | `path` / `path_large`, `path_medium`, `path_thumb` | File gốc / bản WebP 1200, 768, 400px (srcset)                                                                             |
 | `alt_text`, `title`, `caption`                     | SEO ảnh: thẻ alt, title, figcaption                                                                                       |
@@ -156,24 +184,39 @@ qua `media_attachments`. Các cột cho hệ thống upload (migration `20261118
 
 API thư viện ảnh công khai (chỉ admin, xem chi tiết ở `/docs`):
 
-| API                    | Việc làm                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| `POST /media/images`   | Tải một ảnh (bất đồng bộ): trả ngay `jobId`, worker nén WebP 3 cỡ                                       |
-| `GET /media`           | Danh sách: lọc `status` (all, used, unused, processing, failed), `folder`, `q`, phân trang; kèm `stats` |
-| `GET /media/:id`       | Trạng thái xử lý và URL 3 cỡ (giao diện gọi lặp tới khi `completed`)                                    |
-| `GET /media/:id/usage` | Nơi ảnh đang được dùng (phòng, bài viết, ảnh chia sẻ SEO)                                               |
-| `PATCH /media/:id`     | Sửa alt, title, caption                                                                                 |
-| `DELETE /media/:id`    | Xoá ảnh chưa dùng (409 `media_in_use` nếu đang dùng, `media_processing` nếu worker đang xử lý)          |
+| API                                                                              | Việc làm                                                                                                                                                |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /media/images`                                                             | Tải một ảnh (bất đồng bộ): trả ngay `jobId`, worker nén WebP 3 cỡ                                                                                       |
+| `GET /media`                                                                     | Danh sách: lọc `status` (all, used, unused, processing, failed, trash), `folder`, `direct=1` (chỉ ảnh ngay trong thư mục), `q`, phân trang; kèm `stats` |
+| `GET /media/:id`                                                                 | Trạng thái xử lý và URL 3 cỡ (giao diện gọi lặp tới khi `completed`)                                                                                    |
+| `GET /media/:id/usage`                                                           | Nơi ảnh đang được dùng (phòng, sân thể thao, bài viết, ảnh chia sẻ SEO)                                                                                 |
+| `PATCH /media/:id`                                                               | Sửa alt, title, caption                                                                                                                                 |
+| `DELETE /media/:id`                                                              | Chuyển ảnh chưa dùng vào thùng rác (409 `media_in_use` nếu đang dùng, `media_processing` nếu worker đang xử lý)                                         |
+| `POST /media/:id/detach`                                                         | Gỡ ảnh khỏi các nơi đã chọn (khoá lấy từ `usage`); ảnh bìa tự chuyển sang ảnh kế tiếp                                                                   |
+| `POST /media/bulk-delete`, `bulk-restore`, `bulk-purge`                          | Xoá (vào thùng rác), khôi phục, xoá hẳn nhiều ảnh; ảnh không làm được bị bỏ qua kèm lý do                                                               |
+| `POST /media/trash/empty`                                                        | Làm rỗng thùng rác (tối đa 1000 ảnh mỗi lần)                                                                                                            |
+| `POST /media/variants`                                                           | Tạo thêm cỡ ảnh máy tính (1920px), máy tính bảng (1024px), điện thoại (640px) cho ảnh đã có                                                             |
+| `POST /media/cleanup`                                                            | Chạy dọn rác ngay (`dryRun` mặc định `true`: chỉ đếm)                                                                                                   |
+| `GET/POST /media/folders`, `POST …/ensure`, `POST …/bulk-delete`, `DELETE …/:id` | Cây thư mục lồng nhau (tối đa 6 cấp), tạo, đảm bảo chuỗi thư mục, xoá thư mục rỗng                                                                      |
 
-Khi lưu ảnh phòng, backend đặt `rooms.thumbnail_id` (ảnh đầu) và tính lại `is_used` cho ảnh được thêm hoặc gỡ.
+Khi lưu ảnh phòng hoặc sân, backend đặt `rooms.thumbnail_id` / `courts.thumbnail_id` (ảnh đầu) và tính lại `is_used` cho ảnh được thêm hoặc gỡ.
 `media_folders` có cột `disk` (`public` / `private`) và được nạp sẵn các thư mục gốc (migration `media_folders_disk_and_seed`).
+
+**Thư mục lồng nhau:** thư mục ảnh công khai có quan hệ cha - con (`media_folders.parent_id`), tối đa 6 cấp. `name` là đoạn
+đường dẫn không dấu (`phong-deluxe`), `label` là tên hiển thị có dấu (migration `media_folders_label`). `media_files.folder` lưu
+đường dẫn đầy đủ (`courts/san-7-nguoi`) và chính nó nằm trong URL ảnh
+(`media.datgio.vn/courts/san-7-nguoi/2026/11/ten-anh-3f2a9c1b.webp`). Thư mục gốc hệ thống (`rooms`, `courts`, `posts`…) luôn có
+và không xoá được; thư mục tự tạo chỉ xoá được khi rỗng và không còn thư mục con. Ảnh của sân chỉ nhận từ thư mục `courts`
+(và con của nó) hoặc `other`.
+
+**Thùng rác và dọn rác:** xoá ảnh là xoá mềm (`deleted_at`, khôi phục được, giữ 30 ngày). Worker chạy dọn rác lúc 3 giờ sáng:
+đánh dấu lỗi ảnh kẹt "đang xử lý" quá 60 phút, chuyển ảnh chưa dùng quá 24 giờ vào thùng rác, xoá hẳn ảnh trong thùng rác quá
+30 ngày và file gốc thừa trong `tmp/`.
 
 Ảnh đại diện lấy nhanh không cần JOIN: `rooms.thumbnail_id` và `posts.featured_image_id` trỏ tới `media_files`
 (`ON DELETE SET NULL`). SEO trang (meta title, canonical…) nằm ở `seo_metas`, không thêm cột vào `rooms` / `posts`.
 
-Kế hoạch (chưa làm): API nhận ảnh công khai đẩy job vào Redis (`@nestjs/bullmq`), tiến trình worker riêng
-chạy Sharp (WebP, 3 cỡ, xoá EXIF, tối đa 2 job cùng lúc) và cập nhật `status`; API hỏi trạng thái theo
-`job_id`; API giấy tờ CCCD (đồng bộ, OCR) và API tài liệu (đổi tên UUID, watermark) lưu vào disk bảo mật.
+Giữ lại từ trước cho form đặt phòng cũ: `POST /media/cccd` (tải ảnh CCCD của booking, riêng tư, không có URL công khai) và `GET /media/private` (xem lại ảnh đó). Chưa làm (có ở dự án 365home, không cần cho sân thể thao): đọc CCCD bằng QR hoặc OCR, tài liệu và thư mục riêng tư, link ký tên, watermark.
 
 ## Cấu trúc
 
@@ -191,6 +234,7 @@ backend/
     ├── common/           # @Public / @Kinds / @CurrentUser, lỗi API, kiểm tra body (zod), giới hạn số lần thử
     ├── auth/             # Đăng nhập khách (OTP, mật khẩu, đăng ký), nhân viên, JWT
     ├── rooms/            # API quản trị: loại phòng, tiện ích, chi nhánh, phòng (chỉ admin)
+    ├── courts/           # API quản trị: danh mục môn, tiện ích, dịch vụ, sân thể thao (chỉ admin)
     └── generated/prisma/ # Prisma Client (tự sinh, không commit)
 ```
 

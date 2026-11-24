@@ -7,6 +7,7 @@ import { AuthModule } from "./auth/auth.module.js";
 import { JwtAuthGuard, KindsGuard } from "./common/access.js";
 import { loggerModule } from "./common/logger.js";
 import { validateEnv } from "./config/env.js";
+import { CourtsModule } from "./courts/courts.module.js";
 import { HealthController } from "./health.controller.js";
 import { MediaModule } from "./media/media.module.js";
 import { PrismaModule } from "./prisma/prisma.service.js";
@@ -18,11 +19,14 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnv }),
     loggerModule(),
     // Giới hạn chung theo IP: 120 request / phút (route đăng nhập chặt hơn, xem AuthController)
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    // Trang admin (Next.js) gọi backend từ một địa chỉ duy nhất nên mọi lượt xem trang và hỏi trạng thái ảnh cộng dồn
+    // vào một IP: nới lên 300 / phút (route đăng nhập chặt hơn, xem AuthController)
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
     TerminusModule,
     PrismaModule,
     AuthModule,
     RoomsModule,
+    CourtsModule,
     MediaModule,
   ],
   controllers: [HealthController],

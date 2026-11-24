@@ -5,4 +5,9 @@ export default tseslint.config(
   { ignores: ["dist/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    // Script Node thuần chạy trên VPS (không qua trình biên dịch TypeScript)
+    files: ["scripts/**/*.mjs"],
+    languageOptions: { globals: { console: "readonly", process: "readonly", URL: "readonly" } },
+  },
 );

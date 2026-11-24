@@ -42,3 +42,5 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+      # Dựng đồ thị phụ thuộc của API và worker (bắt lỗi thiếu provider chỉ lộ lúc khởi động)
+      - run: npm run check:modules

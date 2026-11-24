@@ -3,17 +3,11 @@ import { env } from "@/config/env";
 import type { MediaImage } from "@/types/admin";
 import { BackendError, backendFetch } from "./client";
 
-/** Thư mục ảnh công khai backend nhận (`backend/src/media/media.constants.ts`) */
-export const PUBLIC_IMAGE_FOLDERS = [
-  "rooms",
-  "posts",
-  "amenities",
-  "services",
-  "banners",
-  "avatars",
-  "other",
-] as const;
-export type PublicImageFolder = (typeof PUBLIC_IMAGE_FOLDERS)[number];
+/**
+ * Đường dẫn thư mục ảnh (khớp `FOLDER_PATH` ở backend): tối đa 6 đoạn chữ thường không dấu nối bằng `/`,
+ * vd `courts` hoặc `courts/san-7-nguoi`. Thư mục có tồn tại hay không do backend kiểm tra.
+ */
+export const FOLDER_PATH = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*){0,5}$/;
 
 /** Giới hạn khớp backend: 15 MB mỗi ảnh */
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -26,7 +20,7 @@ export const mediaApi = {
   async uploadImage(
     token: string,
     file: File,
-    folder: PublicImageFolder,
+    folder: string,
     forwardedFor?: string | null,
   ): Promise<MediaImage> {
     const body = new FormData();
