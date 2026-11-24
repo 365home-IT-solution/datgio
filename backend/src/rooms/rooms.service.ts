@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
+import { folderUnder } from "../media/media.constants.js";
 import { type MediaImageDto, MediaService } from "../media/media.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { newUlid, num, slugify, textToTime, timeToText } from "./values.js";
@@ -309,7 +310,7 @@ export class RoomsService {
           id: { in: ids.map(BigInt) },
           disk: "public",
           // Ảnh thư mục phòng, hoặc "Khác" (ảnh dùng chung đã có trong thư viện)
-          folder: { in: ["rooms", "other"] },
+          ...folderUnder(["rooms", "other"]),
           deleted_at: null,
           status: { not: "failed" },
         },

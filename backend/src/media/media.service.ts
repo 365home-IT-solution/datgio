@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { rm, writeFile } from "node:fs/promises";
+import { access, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { InjectQueue } from "@nestjs/bullmq";
-import { Injectable } from "@nestjs/common";
+import { HttpException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Queue } from "bullmq";
 import sharp from "sharp";
@@ -11,6 +11,7 @@ import type { Env } from "../config/env.js";
 import type { media_files, Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import {
+  decodeFileName,
   ensureDir,
   IMAGE_FORMATS,
   IMAGE_QUEUE,
@@ -18,9 +19,11 @@ import {
   MAX_IMAGE_BYTES,
   MAX_IMAGE_PIXELS,
   type MediaFilter,
-  type PublicImageFolder,
   publicUrl,
+  VARIANT_KEYS,
+  type VariantKey,
   storageDirsOf,
+  TRASH_EMPTY_MAX,
 } from "./media.constants.js";
 import { syncMediaUsage } from "./media-usage.js";
 
@@ -35,6 +38,8 @@ export type MediaImageDto = {
   width: number | null;
   height: number | null;
   urls: { large: string | null; medium: string | null; thumb: string | null };
+  /** Kích thước theo thiết bị đã tạo (desktop / tablet / mobile); cỡ chưa tạo là `null` */
+  variants: Record<VariantKey, MediaVariantDto | null>;
   altText: string | null;
   title: string | null;
   caption: string | null;
@@ -46,6 +51,25 @@ export type MediaImageDto = {
   /** Lý do lỗi khi `status = failed` */
   errorMessage: string | null;
   createdAt: string | null;
+  /** Có giá trị khi ảnh đang nằm trong thùng rác */
+  deletedAt: string | null;
+};
+
+/** Một kích thước theo thiết bị. `original` = dùng luôn file gốc vì ảnh gốc không rộng hơn cỡ đích */
+export type MediaVariantDto = {
+  url: string;
+  width: number;
+  height: number;
+  size: number;
+  original: boolean;
+};
+
+type StoredVariant = { path: string; width: number; height: number; size: number };
+
+/** Kết quả xoá nhiều ảnh: ảnh nào xoá được, ảnh nào bị bỏ qua và vì sao */
+export type MediaBulkDeleteResult = {
+  deleted: number[];
+  skipped: { id: number; code: string; message: string }[];
 };
 
 /** Ảnh trong danh sách thư viện: thêm người tải lên */
@@ -55,7 +79,10 @@ export type MediaListQuery = {
   page: number;
   limit: number;
   q?: string;
-  folder?: PublicImageFolder;
+  /** Đường dẫn thư mục; lọc cả ảnh nằm trong các thư mục con */
+  folder?: string;
+  /** Chỉ ảnh nằm ngay trong `folder` (không gồm thư mục con) */
+  direct?: boolean;
   status: MediaFilter;
 };
 
@@ -63,7 +90,9 @@ export type MediaListQuery = {
 export type MediaStats = Record<MediaFilter, number>;
 
 export type MediaUsageDto = {
-  kind: "room" | "post" | "seo" | "other";
+  /** Khoá để gỡ ảnh khỏi nơi này: `att:<id>`, `room-cover:<mã phòng>`, `post-featured:<mã bài>`, `seo:<id>` */
+  key: string;
+  kind: "room" | "court" | "post" | "seo" | "other";
   name: string;
   collection: string;
   position: number;
@@ -112,6 +141,26 @@ export class MediaService {
   toDto(row: media_files): MediaImageDto {
     const url = (path: string | null) =>
       row.status === "completed" ? publicUrl(this.baseUrl, path) : null;
+    const stored = ((row.conversions as { variants?: Record<string, StoredVariant> } | null)
+      ?.variants ?? {}) as Record<string, StoredVariant | undefined>;
+    const variants = Object.fromEntries(
+      VARIANT_KEYS.map((key) => {
+        const variant = stored[key];
+        const link = variant ? url(variant.path) : null;
+        return [
+          key,
+          variant && link
+            ? {
+                url: link,
+                width: variant.width,
+                height: variant.height,
+                size: variant.size,
+                original: variant.path === row.path,
+              }
+            : null,
+        ];
+      }),
+    ) as MediaImageDto["variants"];
     return {
       id: Number(row.id),
       uuid: row.uuid,
@@ -126,6 +175,7 @@ export class MediaService {
         medium: url(row.path_medium),
         thumb: url(row.path_thumb),
       },
+      variants,
       altText: row.alt_text,
       title: row.title,
       caption: row.caption,
@@ -134,13 +184,15 @@ export class MediaService {
       checksum: row.checksum,
       errorMessage: row.error_message,
       createdAt: row.created_at?.toISOString() ?? null,
+      deletedAt: row.deleted_at?.toISOString() ?? null,
     };
   }
 
   async uploadImage(
     file: UploadedFile | undefined,
-    folder: PublicImageFolder,
+    folder: string,
     uploadedBy: string,
+    folderId?: number,
   ): Promise<MediaImageDto> {
     if (!file?.buffer?.length) throw apiError(400, "file_required", "Vui lòng chọn ảnh.");
     if (file.size > MAX_IMAGE_BYTES) {
@@ -167,6 +219,25 @@ export class MediaService {
       throw apiError(413, "image_too_large", "Ảnh quá nhiều điểm ảnh (tối đa 40 megapixel).");
     }
 
+    // Tải lại đúng ảnh đó vào cùng thư mục (vd tải lại cả thư mục sau khi lỡ lỗi giữa chừng): trả ảnh đã có, không tạo trùng
+    const checksum = createHash("sha256").update(file.buffer).digest("hex");
+    const existing = await this.prisma.media_files.findFirst({
+      where: {
+        disk: "public",
+        folder,
+        checksum,
+        deleted_at: null,
+        status: { in: ["processing", "completed"] },
+      },
+      orderBy: { id: "asc" },
+    });
+    if (existing) return this.get(Number(existing.id));
+
+    // Ảnh giữ nguyên file gốc nên kích thước lưu theo chiều hiển thị: EXIF xoay 90° (hướng 5-8) thì đổi chỗ rộng và cao
+    const turned = (meta.orientation ?? 1) >= 5;
+    const displayWidth = turned ? meta.height : meta.width;
+    const displayHeight = turned ? meta.width : meta.height;
+
     const uuid = randomUUID();
     const dirs = storageDirsOf(this.config);
     await ensureDir(dirs.tmp);
@@ -179,14 +250,15 @@ export class MediaService {
         uuid,
         disk: "public",
         folder,
+        media_folder_id: folderId === undefined ? null : BigInt(folderId),
         path: `tmp/${tmpName}`,
         file_name: tmpName,
-        original_name: file.originalname.slice(0, 255),
+        original_name: decodeFileName(file.originalname).slice(0, 255),
         mime_type: `image/${format}`,
         size: BigInt(file.size),
-        width: BigInt(meta.width),
-        height: BigInt(meta.height),
-        checksum: createHash("sha256").update(file.buffer).digest("hex"),
+        width: BigInt(displayWidth),
+        height: BigInt(displayHeight),
+        checksum,
         status: "processing",
         uploaded_by: uploadedBy,
         created_at: now,
@@ -205,9 +277,10 @@ export class MediaService {
     return this.toDto(updated);
   }
 
-  private async find(id: number) {
+  /** Ảnh công khai còn dùng được (`trashed: true`: ảnh đang nằm trong thùng rác) */
+  private async find(id: number, { trashed = false }: { trashed?: boolean } = {}) {
     const row = await this.prisma.media_files.findFirst({
-      where: { id: BigInt(id), deleted_at: null, disk: "public" },
+      where: { id: BigInt(id), deleted_at: trashed ? { not: null } : null, disk: "public" },
     });
     if (!row) throw apiError(404, "media_not_found", "Không tìm thấy ảnh.");
     return row;
@@ -220,27 +293,38 @@ export class MediaService {
 
   /** Điều kiện lọc theo nhóm trạng thái của trang thư viện */
   private statusWhere(status: MediaFilter): Prisma.media_filesWhereInput {
+    // Thùng rác chỉ gồm ảnh đã xoá mềm; mọi nhóm còn lại chỉ gồm ảnh chưa xoá
+    if (status === "trash") return { deleted_at: { not: null } };
+    const live = { deleted_at: null };
     switch (status) {
       case "used":
-        return { is_used: true };
+        return { ...live, is_used: true };
       case "unused":
-        return { is_used: false, status: "completed" };
+        return { ...live, is_used: false, status: "completed" };
       case "processing":
-        return { status: "processing" };
+        return { ...live, status: "processing" };
       case "failed":
-        return { status: "failed" };
+        return { ...live, status: "failed" };
       default:
-        return {};
+        return live;
     }
   }
 
   /** Danh sách thư viện ảnh công khai: lọc trạng thái / thư mục, tìm theo tên, alt, title, phân trang */
   async list(query: MediaListQuery) {
-    const base: Prisma.media_filesWhereInput = { deleted_at: null, disk: "public" };
+    const base: Prisma.media_filesWhereInput = { disk: "public" };
     const where: Prisma.media_filesWhereInput = {
       ...base,
       ...this.statusWhere(query.status),
-      ...(query.folder && { folder: query.folder }),
+      // Thư mục cha gồm cả ảnh của mọi thư mục con
+      ...(query.folder &&
+        (query.direct
+          ? { folder: query.folder }
+          : {
+              AND: [
+                { OR: [{ folder: query.folder }, { folder: { startsWith: `${query.folder}/` } }] },
+              ],
+            })),
       ...(query.q && {
         OR: [
           { original_name: { contains: query.q, mode: "insensitive" } },
@@ -249,7 +333,7 @@ export class MediaService {
         ],
       }),
     };
-    const filters: MediaFilter[] = ["all", "used", "unused", "processing", "failed"];
+    const filters: MediaFilter[] = ["all", "used", "unused", "processing", "failed", "trash"];
     const [rows, total, counts] = await Promise.all([
       this.prisma.media_files.findMany({
         where,
@@ -276,18 +360,40 @@ export class MediaService {
   /** Nơi ảnh đang được dùng: gắn vào phòng, bài viết (media_attachments) hoặc làm ảnh chia sẻ (seo_metas) */
   async usage(id: number): Promise<{ items: MediaUsageDto[] }> {
     const row = await this.find(id);
-    const [links, seo] = await Promise.all([
+    const [links, seo, covers, courtCovers, featured] = await Promise.all([
       this.prisma.media_attachments.findMany({
         where: { media_file_id: row.id },
         orderBy: [{ attachable_type: "asc" }, { sort_order: "asc" }],
       }),
       this.prisma.seo_metas.findMany({ where: { og_image_id: row.id } }),
+      this.prisma.rooms.findMany({
+        where: { thumbnail_id: row.id },
+        select: { id: true, name: true },
+      }),
+      this.prisma.courts.findMany({
+        where: { thumbnail_id: row.id },
+        select: { id: true, name: true },
+      }),
+      this.prisma.posts.findMany({
+        where: { featured_image_id: row.id },
+        select: { id: true, title: true },
+      }),
     ]);
     const idsOf = (type: string) =>
       links.filter((link) => link.attachable_type === type).map((link) => link.attachable_id);
-    const [rooms, posts] = await Promise.all([
+    const [rooms, courts, posts] = await Promise.all([
       this.prisma.rooms.findMany({
         where: { id: { in: idsOf("room") } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.courts.findMany({
+        where: {
+          id: {
+            in: idsOf("court")
+              .filter((value) => /^\d+$/.test(value))
+              .map(BigInt),
+          },
+        },
         select: { id: true, name: true },
       }),
       this.prisma.posts.findMany({
@@ -296,30 +402,70 @@ export class MediaService {
       }),
     ]);
     const roomName = new Map(rooms.map((room) => [room.id, room.name]));
+    const courtName = new Map(courts.map((court) => [String(court.id), court.name]));
     const postTitle = new Map(posts.map((post) => [post.id, post.title]));
 
     const items: MediaUsageDto[] = links.map((link) => {
       const kind =
         link.attachable_type === "room"
           ? "room"
-          : link.attachable_type === "post"
-            ? "post"
-            : "other";
+          : link.attachable_type === "court"
+            ? "court"
+            : link.attachable_type === "post"
+              ? "post"
+              : "other";
       const name =
         kind === "room"
           ? roomName.get(link.attachable_id)
-          : kind === "post"
-            ? postTitle.get(link.attachable_id)
-            : undefined;
+          : kind === "court"
+            ? courtName.get(link.attachable_id)
+            : kind === "post"
+              ? postTitle.get(link.attachable_id)
+              : undefined;
       return {
+        key: `att:${link.id}`,
         kind,
         name: name ?? `${link.attachable_type} ${link.attachable_id}`,
         collection: link.collection,
         position: Number(link.sort_order) + 1,
       };
     });
+    // Ảnh bìa / đại diện chỉ liệt kê riêng khi chưa nằm trong ảnh gắn của chính phòng / bài đó
+    const attached = (type: string, targetId: string) =>
+      links.some((link) => link.attachable_type === type && link.attachable_id === targetId);
+    for (const room of covers) {
+      if (attached("room", room.id)) continue;
+      items.push({
+        key: `room-cover:${room.id}`,
+        kind: "room",
+        name: room.name,
+        collection: "cover",
+        position: 1,
+      });
+    }
+    for (const court of courtCovers) {
+      if (attached("court", String(court.id))) continue;
+      items.push({
+        key: `court-cover:${court.id}`,
+        kind: "court",
+        name: court.name,
+        collection: "cover",
+        position: 1,
+      });
+    }
+    for (const post of featured) {
+      if (attached("post", post.id)) continue;
+      items.push({
+        key: `post-featured:${post.id}`,
+        kind: "post",
+        name: post.title,
+        collection: "featured",
+        position: 1,
+      });
+    }
     for (const meta of seo) {
       items.push({
+        key: `seo:${meta.id}`,
         kind: "seo",
         name: `SEO ${meta.seoable_type} ${meta.seoable_id}`,
         collection: "og_image",
@@ -330,8 +476,88 @@ export class MediaService {
   }
 
   /**
-   * Xoá ảnh chưa dùng: dọn file trên disk rồi đánh dấu `deleted_at`. Từ chối khi ảnh đang được dùng hoặc
-   * worker đang xử lý (xử lý xong mới xoá được).
+   * Gỡ ảnh khỏi các nơi đã chọn (khoá lấy từ {@link usage}). Nếu ảnh là ảnh bìa phòng / ảnh đại diện bài thì chuyển
+   * sang ảnh gắn kế tiếp (không còn thì để trống). Ảnh không bị xoá, chỉ tính lại trạng thái "đang dùng".
+   */
+  async detach(id: number, keys: string[]): Promise<{ detached: number }> {
+    const row = await this.find(id);
+    let detached = 0;
+    await this.prisma.$transaction(async (tx) => {
+      const touched: bigint[] = [row.id];
+      for (const key of new Set(keys)) {
+        const colon = key.indexOf(":");
+        const kind = key.slice(0, colon);
+        const ref = key.slice(colon + 1);
+        if (kind === "att" && /^\d+$/.test(ref)) {
+          const link = await tx.media_attachments.findFirst({
+            where: { id: BigInt(ref), media_file_id: row.id },
+          });
+          if (!link) continue;
+          await tx.media_attachments.delete({ where: { id: link.id } });
+          const replacement = async () =>
+            (
+              await tx.media_attachments.findFirst({
+                where: { attachable_type: link.attachable_type, attachable_id: link.attachable_id },
+                orderBy: [{ sort_order: "asc" }, { id: "asc" }],
+              })
+            )?.media_file_id ?? null;
+          if (link.attachable_type === "room") {
+            const room = await tx.rooms.findUnique({ where: { id: link.attachable_id } });
+            if (room?.thumbnail_id === row.id) {
+              const next = await replacement();
+              await tx.rooms.update({ where: { id: room.id }, data: { thumbnail_id: next } });
+              if (next) touched.push(next);
+            }
+          } else if (link.attachable_type === "court" && /^\d+$/.test(link.attachable_id)) {
+            const court = await tx.courts.findUnique({ where: { id: BigInt(link.attachable_id) } });
+            if (court?.thumbnail_id === row.id) {
+              const next = await replacement();
+              await tx.courts.update({ where: { id: court.id }, data: { thumbnail_id: next } });
+              if (next) touched.push(next);
+            }
+          } else if (link.attachable_type === "post") {
+            const post = await tx.posts.findUnique({ where: { id: link.attachable_id } });
+            if (post?.featured_image_id === row.id) {
+              const next = await replacement();
+              await tx.posts.update({ where: { id: post.id }, data: { featured_image_id: next } });
+              if (next) touched.push(next);
+            }
+          }
+          detached++;
+        } else if (kind === "room-cover") {
+          const result = await tx.rooms.updateMany({
+            where: { id: ref, thumbnail_id: row.id },
+            data: { thumbnail_id: null },
+          });
+          detached += result.count;
+        } else if (kind === "court-cover" && /^\d+$/.test(ref)) {
+          const result = await tx.courts.updateMany({
+            where: { id: BigInt(ref), thumbnail_id: row.id },
+            data: { thumbnail_id: null },
+          });
+          detached += result.count;
+        } else if (kind === "post-featured") {
+          const result = await tx.posts.updateMany({
+            where: { id: ref, featured_image_id: row.id },
+            data: { featured_image_id: null },
+          });
+          detached += result.count;
+        } else if (kind === "seo" && /^\d+$/.test(ref)) {
+          const result = await tx.seo_metas.updateMany({
+            where: { id: BigInt(ref), og_image_id: row.id },
+            data: { og_image_id: null },
+          });
+          detached += result.count;
+        }
+      }
+      await syncMediaUsage(tx, touched);
+    });
+    return { detached };
+  }
+
+  /**
+   * Chuyển ảnh chưa dùng vào thùng rác (xoá mềm: giữ nguyên file, đánh dấu `deleted_at`, khôi phục được).
+   * Từ chối khi ảnh đang được dùng hoặc worker đang xử lý (xử lý xong mới xoá được).
    */
   async remove(id: number): Promise<void> {
     const row = await this.find(id);
@@ -347,11 +573,113 @@ export class MediaService {
         { usedIn: items },
       );
     }
-    await this.removeFiles(row);
     await this.prisma.media_files.update({
       where: { id: row.id },
       data: { deleted_at: new Date(), is_used: false, updated_at: new Date() },
     });
+  }
+
+  /** Khôi phục ảnh từ thùng rác. Từ chối nếu file ảnh đã bị xoá khỏi máy chủ (ảnh xoá bằng bản cũ) */
+  async restore(id: number): Promise<void> {
+    const row = await this.find(id, { trashed: true });
+    const dirs = storageDirsOf(this.config);
+    const file = row.path_large ?? row.path;
+    const exists = await access(join(dirs.public, file)).then(
+      () => true,
+      () => false,
+    );
+    if (!exists) {
+      throw apiError(
+        409,
+        "media_files_missing",
+        "File ảnh đã bị xoá khỏi máy chủ nên không khôi phục được.",
+      );
+    }
+    await this.prisma.media_files.update({
+      where: { id: row.id },
+      data: { deleted_at: null, updated_at: new Date() },
+    });
+  }
+
+  /** Xoá vĩnh viễn ảnh trong thùng rác: dọn file trên disk rồi xoá hẳn dòng khỏi database */
+  async purge(id: number): Promise<void> {
+    const row = await this.find(id, { trashed: true });
+    await this.removeFiles(row);
+    await this.prisma.$transaction([
+      // Ảnh trong thùng rác không còn được dùng; gỡ nốt các tham chiếu còn sót để xoá dòng không bị chặn
+      this.prisma.media_attachments.deleteMany({ where: { media_file_id: row.id } }),
+      this.prisma.seo_metas.updateMany({
+        where: { og_image_id: row.id },
+        data: { og_image_id: null },
+      }),
+      this.prisma.rooms.updateMany({
+        where: { thumbnail_id: row.id },
+        data: { thumbnail_id: null },
+      }),
+      this.prisma.courts.updateMany({
+        where: { thumbnail_id: row.id },
+        data: { thumbnail_id: null },
+      }),
+      this.prisma.posts.updateMany({
+        where: { featured_image_id: row.id },
+        data: { featured_image_id: null },
+      }),
+      this.prisma.media_files.delete({ where: { id: row.id } }),
+    ]);
+  }
+
+  /**
+   * Chạy một thao tác cho từng ảnh: ảnh không làm được (đang dùng, đang xử lý, không còn...) bị bỏ qua kèm
+   * lý do, các ảnh còn lại vẫn làm. Lỗi khác (vd mất kết nối database) thì dừng.
+   */
+  private async each(
+    ids: number[],
+    action: (id: number) => Promise<void>,
+  ): Promise<MediaBulkDeleteResult> {
+    const result: MediaBulkDeleteResult = { deleted: [], skipped: [] };
+    for (const id of new Set(ids)) {
+      try {
+        await action(id);
+        result.deleted.push(id);
+      } catch (error) {
+        if (!(error instanceof HttpException)) throw error;
+        const body = error.getResponse() as { code?: string; message?: string };
+        result.skipped.push({
+          id,
+          code: body.code ?? "error",
+          message: body.message ?? "Không làm được với ảnh này.",
+        });
+      }
+    }
+    return result;
+  }
+
+  /** Chuyển nhiều ảnh vào thùng rác (`deleted` = mã đã chuyển) */
+  removeMany(ids: number[]) {
+    return this.each(ids, (id) => this.remove(id));
+  }
+
+  /** Khôi phục nhiều ảnh từ thùng rác (`deleted` = mã đã khôi phục) */
+  restoreMany(ids: number[]) {
+    return this.each(ids, (id) => this.restore(id));
+  }
+
+  /** Xoá vĩnh viễn nhiều ảnh trong thùng rác (`deleted` = mã đã xoá hẳn) */
+  purgeMany(ids: number[]) {
+    return this.each(ids, (id) => this.purge(id));
+  }
+
+  /** Dọn sạch thùng rác: xoá vĩnh viễn mọi ảnh công khai đang nằm trong đó */
+  async emptyTrash(): Promise<MediaBulkDeleteResult> {
+    const rows = await this.prisma.media_files.findMany({
+      where: { disk: "public", deleted_at: { not: null } },
+      select: { id: true },
+      take: TRASH_EMPTY_MAX,
+    });
+    return this.each(
+      rows.map((row) => Number(row.id)),
+      (id) => this.purge(id),
+    );
   }
 
   /** Xoá các file của ảnh: file gốc trong `tmp/` (nếu còn) và 3 cỡ WebP trong `public/` */
@@ -362,6 +690,11 @@ export class MediaService {
     else targets.add(join(dirs.public, row.path));
     for (const path of [row.path_large, row.path_medium, row.path_thumb]) {
       if (path) targets.add(join(dirs.public, path));
+    }
+    const variants = (row.conversions as { variants?: Record<string, StoredVariant> } | null)
+      ?.variants;
+    for (const variant of Object.values(variants ?? {})) {
+      if (variant?.path && variant.path !== row.path) targets.add(join(dirs.public, variant.path));
     }
     await Promise.all([...targets].map((target) => rm(target, { force: true })));
   }

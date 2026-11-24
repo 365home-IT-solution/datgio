@@ -5,6 +5,8 @@ import { loggerModule } from "./common/logger.js";
 import { validateEnv } from "./config/env.js";
 import { ImageProcessor } from "./media/image.processor.js";
 import { IMAGE_QUEUE } from "./media/media.constants.js";
+import { MediaCleanupService } from "./media/media-cleanup.service.js";
+import { MediaService } from "./media/media.service.js";
 import { PrismaModule } from "./prisma/prisma.service.js";
 import { QueueModule } from "./queue/queue.module.js";
 
@@ -21,6 +23,6 @@ import { QueueModule } from "./queue/queue.module.js";
     QueueModule,
     BullModule.registerQueue({ name: IMAGE_QUEUE }),
   ],
-  providers: [ImageProcessor],
+  providers: [ImageProcessor, MediaService, MediaCleanupService],
 })
 export class WorkerModule {}
