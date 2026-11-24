@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils";
 import { getSportCategories } from "@/services/backend/catalog";
 
 /**
- * Hàng danh mục môn thể thao trên trang chủ: mỗi mục là ảnh tròn (hoặc biểu tượng nếu chưa có ảnh) và tên bên dưới,
+ * Hàng danh mục môn thể thao trên trang chủ: mỗi mục là ảnh (nền trong suốt, không khung; chưa có ảnh thì biểu tượng)
+ * và tên bên dưới,
  * cuộn ngang trên màn hình hẹp. Bấm một mục mở trang danh mục theo slug. Dữ liệu lấy từ admin (Danh mục sân) lúc
  * có request, nên build không cần backend chạy.
  */
@@ -24,25 +25,25 @@ export async function SportCategoryTabs({ className }: { className?: string }) {
             <Link
               href={routes.sportCategory(category.slug)}
               className={cn(
-                "group flex w-24 flex-col items-center gap-2 rounded-2xl px-2 py-3 text-center transition-colors hover:bg-muted sm:w-28",
+                "group flex w-24 flex-col items-center gap-2 rounded-2xl px-1 py-2 text-center sm:w-32",
                 "focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
               )}
             >
-              <span className="relative flex size-14 items-center justify-center overflow-hidden rounded-full border bg-background text-muted-foreground transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none sm:size-16">
+              <span className="relative flex size-20 items-center justify-center text-muted-foreground transition-transform duration-300 ease-out group-hover:scale-105 motion-reduce:transition-none sm:size-24">
                 {category.imageUrl ? (
                   <Image
                     src={category.imageUrl}
                     alt=""
                     fill
                     unoptimized
-                    sizes="64px"
-                    className="object-cover"
+                    sizes="(min-width: 640px) 96px, 80px"
+                    className="object-contain"
                   />
                 ) : (
-                  <Trophy aria-hidden className="size-6" />
+                  <Trophy aria-hidden className="size-10" />
                 )}
               </span>
-              <span className="line-clamp-2 text-sm font-medium group-hover:underline">
+              <span className="line-clamp-2 text-sm font-medium underline-offset-4 group-hover:underline sm:text-base">
                 {category.name}
               </span>
             </Link>
@@ -58,8 +59,8 @@ export function SportCategoryTabsSkeleton({ className }: { className?: string })
   return (
     <div aria-hidden className={cn("flex gap-2 overflow-hidden", className)}>
       {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="flex w-24 shrink-0 flex-col items-center gap-2 py-3 sm:w-28">
-          <div className="size-14 animate-pulse rounded-full bg-muted sm:size-16" />
+        <div key={i} className="flex w-24 shrink-0 flex-col items-center gap-2 py-2 sm:w-32">
+          <div className="size-20 animate-pulse rounded-2xl bg-muted sm:size-24" />
           <div className="h-4 w-16 animate-pulse rounded bg-muted" />
         </div>
       ))}
