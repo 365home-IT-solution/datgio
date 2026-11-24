@@ -8,6 +8,8 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  StreamableFile,
   UploadedFile,
   UseInterceptors,
 } from "@nestjs/common";
@@ -34,10 +36,12 @@ import {
   VARIANT_BATCH_MAX,
   VARIANT_KEYS,
 } from "./media.constants.js";
+import type { Response } from "express";
 import { MediaCleanupService } from "./media-cleanup.service.js";
 import { MediaFoldersService } from "./media-folders.service.js";
 import { MediaService } from "./media.service.js";
 import { MediaVariantsService } from "./media-variants.service.js";
+import { CCCD_PATH, PrivateFilesService } from "./private-files.service.js";
 
 const uploadBody = z.object({
   folder: z.string().regex(FOLDER_PATH, "Thư mục ảnh không hợp lệ."),
@@ -58,6 +62,10 @@ const metaBody = z.object({
 });
 
 const mediaId = z.coerce.number().int().positive();
+
+const privateQuery = z.object({
+  path: z.string().regex(CCCD_PATH, "Đường dẫn tệp không hợp lệ."),
+});
 
 const bulkDeleteBody = z.object({
   ids: z
@@ -136,6 +144,7 @@ type BodySchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>["s
 export class MediaController {
   constructor(
     private readonly media: MediaService,
+    private readonly privateFiles: PrivateFilesService,
     private readonly cleanup: MediaCleanupService,
     private readonly folders: MediaFoldersService,
     private readonly variants: MediaVariantsService,
@@ -231,6 +240,41 @@ export class MediaController {
   ) {
     const folderId = await this.folders.resolve(body.folder);
     return this.media.uploadImage(file, body.folder, user.id, folderId);
+  }
+
+  @Post("cccd")
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({
+    summary: "Tải ảnh CCCD khách (riêng tư, không có URL công khai)",
+    description: "Trả `path` để gắn vào đơn đặt phòng. Chỉ nhận JPG, PNG, WebP tối đa 8 MB.",
+  })
+  @ApiConsumes("multipart/form-data")
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["file"],
+      properties: { file: { type: "string", format: "binary" } },
+    } as BodySchema,
+  })
+  @UseInterceptors(
+    FileInterceptor("file", {
+      storage: memoryStorage(),
+      limits: { fileSize: 8 * 1024 * 1024 + 1, files: 1, fields: 2 },
+    }),
+  )
+  uploadCccd(@UploadedFile() file: Express.Multer.File | undefined) {
+    return this.privateFiles.saveCccd(file);
+  }
+
+  @Get("private")
+  @ApiOperation({ summary: "Xem ảnh riêng tư (CCCD) theo đường dẫn, chỉ admin" })
+  async privateFile(
+    @Query(new ZodBody(privateQuery)) query: z.infer<typeof privateQuery>,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { buffer, mime } = await this.privateFiles.read(query.path);
+    res.set({ "Content-Type": mime, "Cache-Control": "private, no-store" });
+    return new StreamableFile(buffer);
   }
 
   @Get()

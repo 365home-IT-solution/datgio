@@ -62,5 +62,7 @@ export const routes = {
   adminCourt: (id: number) => `/admin/courts/${id}/`,
   adminCourtCatalog: "/admin/court-catalog/",
   adminMedia: "/admin/media/",
+  adminMediaTest: "/admin/media/test/",
+  adminMediaPrivate: "/admin/media/private/",
   adminSeo: "/admin/seo/",
 } as const;

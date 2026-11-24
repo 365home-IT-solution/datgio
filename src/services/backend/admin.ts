@@ -28,10 +28,15 @@ import type {
   TodayOverview,
   RoomType,
   RoomTypeInput,
+  MediaBulkResult,
+  MediaFolder,
+  MediaFolderBulkResult,
   MediaFilter,
   MediaImage,
   MediaPage,
   MediaUsage,
+  MediaVariantKey,
+  MediaVariantResult,
 } from "@/types/admin";
 import type { RevenueRangeKey } from "@/features/admin/revenue-range";
 import { backendFetch } from "./client";
@@ -56,6 +61,8 @@ export type CourtQuery = {
 export type MediaQuery = {
   q?: string;
   folder?: string;
+  /** Chỉ ảnh nằm ngay trong `folder`, không gồm thư mục con */
+  direct?: boolean;
   status?: MediaFilter;
   page?: number;
   limit?: number;
@@ -176,14 +183,53 @@ export const adminApi = {
     backendFetch<RoomList>(`/admin/rooms${query(params)}`, { method: "GET", accessToken: token }),
   /** Thư viện ảnh (`backend/src/media/media.controller.ts`) */
   mediaList: (token: string, params: MediaQuery = {}) =>
-    backendFetch<MediaPage>(`/media${query(params)}`, { method: "GET", accessToken: token }),
+    backendFetch<MediaPage>(
+      `/media${query({ ...params, direct: params.direct ? 1 : undefined })}`,
+      { method: "GET", accessToken: token },
+    ),
   mediaUsage: (token: string, id: number) =>
     backendFetch<{ items: MediaUsage[] }>(`/media/${id}/usage`, {
       method: "GET",
       accessToken: token,
     }),
+  generateMediaVariants: (
+    token: string,
+    body: { ids: number[]; sizes?: MediaVariantKey[]; force?: boolean },
+  ) => backendFetch<MediaVariantResult[]>("/media/variants", { body, accessToken: token }),
+  detachMedia: (token: string, id: number, keys: string[]) =>
+    backendFetch<{ detached: number }>(`/media/${id}/detach`, {
+      body: { keys },
+      accessToken: token,
+    }),
   updateMedia: (token: string, id: number, body: MediaMetaInput) =>
     backendFetch<MediaImage>(`/media/${id}`, { method: "PATCH", body, accessToken: token }),
+  deleteMediaMany: (token: string, ids: number[]) =>
+    backendFetch<MediaBulkResult>("/media/bulk-delete", {
+      body: { ids },
+      accessToken: token,
+    }),
+  restoreMediaMany: (token: string, ids: number[]) =>
+    backendFetch<MediaBulkResult>("/media/bulk-restore", { body: { ids }, accessToken: token }),
+  purgeMediaMany: (token: string, ids: number[]) =>
+    backendFetch<MediaBulkResult>("/media/bulk-purge", { body: { ids }, accessToken: token }),
+  emptyMediaTrash: (token: string) =>
+    backendFetch<MediaBulkResult>("/media/trash/empty", { accessToken: token }),
+  /** Cây thư mục ảnh (cha - con) */
+  mediaFolders: (token: string) =>
+    backendFetch<MediaFolder[]>("/media/folders", { method: "GET", accessToken: token }),
+  createMediaFolder: (token: string, body: { name: string; parentId: number | null }) =>
+    backendFetch<MediaFolder>("/media/folders", { body, accessToken: token }),
+  /** Bảo đảm có chuỗi thư mục con (tạo phần còn thiếu): dùng khi tải cả thư mục lên */
+  ensureMediaFolders: (token: string, body: { parentId: number | null; names: string[] }) =>
+    backendFetch<{ id: number; path: string; created: number }>("/media/folders/ensure", {
+      body,
+      accessToken: token,
+    }),
+  deleteMediaFolders: (token: string, ids: number[]) =>
+    backendFetch<MediaFolderBulkResult>("/media/folders/bulk-delete", {
+      body: { ids },
+      accessToken: token,
+    }),
   deleteMedia: (token: string, id: number) =>
     backendFetch<null>(`/media/${id}`, { method: "DELETE", accessToken: token }),
   roomStats: (token: string) =>

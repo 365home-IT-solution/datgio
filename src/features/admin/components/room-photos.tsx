@@ -3,11 +3,13 @@
 import {
   ArrowLeft,
   ArrowRight,
+  FolderOpen,
   ImagePlus,
   LoaderCircle,
   MoreHorizontal,
   Pencil,
   Plus,
+  Upload,
   RotateCw,
   Star,
   Trash2,
@@ -33,8 +35,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { brandFont } from "@/config/fonts";
 import { cn } from "@/lib/utils";
-import type { MediaImage } from "@/types/admin";
+import type { MediaImage, MediaListItem } from "@/types/admin";
 import { TextAreaField, TextField } from "./form-fields";
+import { RoomPhotoLibrary } from "./room-photo-library";
 
 /** Ảnh trong form: chờ tới lượt → đang tải lên → backend xử lý → xong (hoặc lỗi) */
 export type RoomPhoto = {
@@ -85,6 +88,7 @@ async function readMessage(response: Response, fallback: string) {
  * Mục "Ảnh" của form phòng, theo trình soạn ảnh của Airbnb: ảnh đầu là ảnh bìa (ô lớn), kéo thả để đổi
  * thứ tự, mỗi ảnh có menu (đặt làm bìa, chuyển trước / sau, sửa mô tả, xoá). Tải lên qua
  * `/api/admin/media` (tối đa 4 ảnh cùng lúc), rồi hỏi `/api/admin/media/:id` tới khi worker xử lý xong.
+ * Có thể thêm ảnh theo hai cách: tải từ máy, hoặc chọn ảnh đã có trong thư viện (`RoomPhotoLibrary`).
  */
 export function RoomPhotos({
   photos,
@@ -103,6 +107,7 @@ export function RoomPhotos({
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<RoomPhoto | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
 
   const patch = (key: string, changes: Partial<RoomPhoto>) =>
     onChange((list) => list.map((p) => (p.key === key ? { ...p, ...changes } : p)));
@@ -204,6 +209,15 @@ export function RoomPhotos({
     pump();
   }
 
+  /** Ảnh chọn từ thư viện đã xử lý xong nên thêm thẳng, bỏ qua ảnh đã có trong phòng */
+  function addFromLibrary(images: MediaListItem[]) {
+    onChange((current) => {
+      const have = new Set(current.map((p) => p.id));
+      const added = images.filter((image) => !have.has(image.id)).map(photoFromMedia);
+      return added.length > 0 ? [...current, ...added] : current;
+    });
+  }
+
   function retry(photo: RoomPhoto) {
     if (!photo.file) return;
     patch(photo.key, { status: "queued", error: undefined, id: null });
@@ -271,14 +285,26 @@ export function RoomPhotos({
               lần
             </p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => input.current?.click()}
-            className="h-12 rounded-xl px-6 text-base font-semibold"
-          >
-            Chọn ảnh từ máy
-          </Button>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => input.current?.click()}
+              className="h-12 rounded-xl px-6 text-base font-semibold"
+            >
+              <Upload aria-hidden />
+              Chọn ảnh từ máy
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setLibraryOpen(true)}
+              className="h-12 rounded-xl px-6 text-base font-semibold"
+            >
+              <FolderOpen aria-hidden />
+              Chọn từ thư viện
+            </Button>
+          </div>
         </div>
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -322,15 +348,34 @@ export function RoomPhotos({
             </li>
           ))}
           <li className="aspect-square">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => input.current?.click()}
-              className="size-full flex-col gap-2 rounded-2xl border-2 border-dashed text-base font-medium [&_svg]:size-6"
-            >
-              <Plus aria-hidden />
-              Thêm ảnh
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="size-full flex-col gap-2 rounded-2xl border-2 border-dashed text-base font-medium [&_svg]:size-6"
+                >
+                  <Plus aria-hidden />
+                  Thêm ảnh
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="center"
+                className={cn(brandFont.className, "w-56 rounded-xl p-1.5")}
+              >
+                <DropdownMenuItem
+                  onSelect={() => input.current?.click()}
+                  className="h-10 rounded-lg"
+                >
+                  <Upload aria-hidden />
+                  Chọn ảnh từ máy
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setLibraryOpen(true)} className="h-10 rounded-lg">
+                  <FolderOpen aria-hidden />
+                  Chọn từ thư viện
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </li>
         </ul>
       )}
@@ -340,6 +385,15 @@ export function RoomPhotos({
           {notice}
         </p>
       )}
+
+      <RoomPhotoLibrary
+        open={libraryOpen}
+        onOpenChange={setLibraryOpen}
+        existingIds={new Set(photos.flatMap((p) => (p.id === null ? [] : [p.id])))}
+        onPick={addFromLibrary}
+        // Backend chỉ nhận ảnh của đúng loại này hoặc ảnh thư mục Khác
+        roots={[folder, "other"]}
+      />
 
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         {editing && (
