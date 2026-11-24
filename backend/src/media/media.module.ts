@@ -7,6 +7,7 @@ import { MediaCleanupService } from "./media-cleanup.service.js";
 import { MediaFoldersService } from "./media-folders.service.js";
 import { MediaService } from "./media.service.js";
 import { MediaVariantsService } from "./media-variants.service.js";
+import { PrivateFilesService } from "./private-files.service.js";
 
 /**
  * API ảnh (nhận file, đẩy job, hỏi trạng thái, thư mục lồng nhau, thùng rác, cỡ ảnh). Worker xử lý ảnh nằm ở
@@ -16,7 +17,14 @@ import { MediaVariantsService } from "./media-variants.service.js";
 @Module({
   imports: [QueueModule, BullModule.registerQueue({ name: IMAGE_QUEUE })],
   controllers: [MediaController],
-  providers: [MediaService, MediaCleanupService, MediaFoldersService, MediaVariantsService],
-  exports: [MediaService],
+  providers: [
+    MediaService,
+    PrivateFilesService,
+    MediaCleanupService,
+    MediaFoldersService,
+    MediaVariantsService,
+  ],
+  // PrivateFilesService: ảnh CCCD của booking (OrdersService, phần đặt phòng)
+  exports: [MediaService, PrivateFilesService],
 })
 export class MediaModule {}
