@@ -156,7 +156,7 @@ export type MediaBulkResult = {
 export type MediaUsage = {
   /** Khoá để gỡ ảnh khỏi nơi này */
   key: string;
-  kind: "room" | "post" | "seo" | "other";
+  kind: "room" | "court" | "category" | "post" | "seo" | "other";
   name: string;
   collection: string;
   position: number;
@@ -465,6 +465,8 @@ export type SportCategory = {
   slug: string;
   icon: string | null;
   description: string | null;
+  /** Ảnh của danh mục (bản 400px); null nếu chưa chọn */
+  image: { id: number; url: string | null } | null;
   isActive: boolean;
   sortOrder: number;
   courtCount: number;
@@ -472,7 +474,10 @@ export type SportCategory = {
 export type SportCategoryInput = Pick<
   SportCategory,
   "name" | "icon" | "description" | "isActive" | "sortOrder"
->;
+> & {
+  /** Id ảnh trong thư viện; null = bỏ ảnh; bỏ trống khi sửa = giữ ảnh */
+  imageId?: number | null;
+};
 
 export type CourtAmenity = {
   id: number;

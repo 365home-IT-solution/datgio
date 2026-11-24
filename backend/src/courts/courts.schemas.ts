@@ -22,6 +22,8 @@ const zSort = z.number().int().min(0).max(100_000);
 export const categoryBody = z.object({
   name: zName("tên danh mục"),
   icon: zText(255),
+  /** Id ảnh trong thư viện media (tuỳ chọn). Thêm: bỏ trống = không có ảnh. Sửa: bỏ trống = giữ ảnh, null = bỏ ảnh */
+  imageId: zId.nullable().optional(),
   description: zText(5000),
   isActive: z.boolean(),
   sortOrder: zSort,

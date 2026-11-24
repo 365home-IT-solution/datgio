@@ -30,6 +30,8 @@ import type { MediaListItem, MediaUsage, MediaVariantKey } from "@/types/admin";
 
 const KIND_LABEL: Record<MediaUsage["kind"], string> = {
   room: "Phòng",
+  court: "Sân thể thao",
+  category: "Danh mục sân",
   post: "Bài viết",
   seo: "SEO",
   other: "Khác",
