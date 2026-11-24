@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
+import { folderUnder } from "../media/media.constants.js";
 import { type MediaImageDto, MediaService } from "../media/media.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { num, slugify, textToTime, timeToText } from "../rooms/values.js";
@@ -244,7 +245,7 @@ export class CourtsService {
         where: {
           id: { in: ids.map(BigInt) },
           disk: "public",
-          folder: { in: PHOTO_FOLDERS },
+          ...folderUnder(PHOTO_FOLDERS),
           deleted_at: null,
           status: { not: "failed" },
         },
