@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { backendFetch } from "./client";
+import { BackendError, backendFetch } from "./client";
 
 /** Danh mục môn thể thao đang bật hiện cho khách (API công khai `GET /sport-categories`) */
 export type PublicSportCategory = {
@@ -28,5 +28,43 @@ export async function getSportCategories(): Promise<PublicSportCategory[]> {
     return await fetchSportCategories();
   } catch {
     return [];
+  }
+}
+
+/** Sân đang hiển thị trong trang danh mục (API công khai `GET /sport-categories/:slug`) */
+export type PublicCourt = {
+  id: number;
+  name: string;
+  slug: string;
+  shortDescription: string | null;
+  provinceName: string | null;
+  wardName: string | null;
+  address: string | null;
+  unitCount: number;
+  /** Giá thấp nhất ở cột "Cố định"; null khi chưa có giá */
+  priceFrom: number | null;
+  coverUrl: string | null;
+};
+
+export type SportCategoryPage = PublicSportCategory & {
+  description: string | null;
+  courts: PublicCourt[];
+};
+
+/**
+ * Danh mục kèm sân của nó theo slug; `null` nếu không có hoặc đã ẩn (kết quả ổn định nên được cache). Lỗi khác
+ * (backend tạm mất) ném ra để không cache và trang báo lỗi chứ không báo 404 nhầm.
+ */
+export async function getSportCategory(slug: string): Promise<SportCategoryPage | null> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("sport-categories");
+  try {
+    return await backendFetch<SportCategoryPage>(`/sport-categories/${encodeURIComponent(slug)}`, {
+      method: "GET",
+    });
+  } catch (error) {
+    if (error instanceof BackendError && error.status === 404) return null;
+    throw error;
   }
 }

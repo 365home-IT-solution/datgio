@@ -5,6 +5,7 @@ import { sitePages } from "@/constants/site-pages";
 import { getAllArchivePaths, getAllPostPaths } from "@/services/wordpress/api";
 import { rewriteWpUrls } from "@/services/wordpress/client";
 import { wpDateToIso } from "@/services/wordpress/format";
+import { getSportCategories } from "@/services/backend/catalog";
 import { getSeoPages } from "@/services/wordpress/seo-pages";
 import { getSeoSettings } from "@/services/wordpress/settings";
 
@@ -20,7 +21,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const settings = await getSeoSettings();
   if (!settings.blog_public) return [];
 
-  const [seoPages, posts, categories, tags, authors] = await Promise.all([
+  const [seoPages, posts, categories, tags, authors, sportCategories] = await Promise.all([
     getSeoPages(),
     getAllPostPaths(),
     settings.archives.category.noindex ? [] : getAllArchivePaths("category"),
@@ -28,6 +29,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     settings.archives.author.noindex || settings.archives.author.disabled
       ? []
       : getAllArchivePaths("author"),
+    getSportCategories(),
   ]);
 
   // Trang nghiệp vụ: danh sách trong code là nguồn sự thật (trang chắc chắn tồn tại);
@@ -73,5 +75,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         ...(post.image && { images: [rewriteWpUrls(post.image)] }),
       })),
     ...archives,
+    ...sportCategories.map((category) => ({
+      url: absoluteUrl(routes.sportCategory(category.slug)),
+      changeFrequency: "weekly" as const,
+      priority: 0.8,
+    })),
   ];
 }

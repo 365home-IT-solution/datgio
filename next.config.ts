@@ -55,10 +55,10 @@ const nextConfig: NextConfig = {
   },
   // URL tiếng Việt có sẵn → thư mục route tiếng Anh (xem src/constants/legacy-paths.ts)
   async rewrites() {
-    return Object.values(LEGACY_PATHS).map(({ url, folder }) => ({
-      source: url,
-      destination: `${folder}/`,
-    }));
+    return Object.values(LEGACY_PATHS).flatMap(({ url, folder, nested }) => [
+      { source: url, destination: `${folder}/` },
+      ...(nested ? [{ source: `${url}/:path+`, destination: `${folder}/:path+/` }] : []),
+    ]);
   },
   async redirects() {
     return [
@@ -68,11 +68,12 @@ const nextConfig: NextConfig = {
       // render trang con sau khi nạp dữ liệu trình duyệt, redirect() trong page.tsx sẽ không chạy.
       { source: "/partner", destination: "/partner/today/", permanent: false },
       // Thư mục route tiếng Anh → URL tiếng Việt có sẵn của 365home.vn (một URL duy nhất cho SEO)
-      ...Object.values(LEGACY_PATHS).map(({ url, folder }) => ({
-        source: folder,
-        destination: `${url}/`,
-        permanent: true,
-      })),
+      ...Object.values(LEGACY_PATHS).flatMap(({ url, folder, nested }) => [
+        { source: folder, destination: `${url}/`, permanent: true },
+        ...(nested
+          ? [{ source: `${folder}/:path+`, destination: `${url}/:path+/`, permanent: true }]
+          : []),
+      ]),
       // Redirect quản lý trong WordPress (Yoast Premium, Rank Math, Redirection, slug cũ).
       // Nạp lúc build; redirect thêm sau deploy được xử lý lúc chạy (redirectIfMoved).
       ...(await wordpressRedirects()),

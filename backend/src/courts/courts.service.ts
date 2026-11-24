@@ -191,6 +191,21 @@ export class CourtsService {
     return lowest;
   }
 
+  /** Sân đang hiển thị của một danh mục cho trang khách: tên, địa chỉ, số sân chơi, giá từ, ảnh bìa */
+  async publicByCategory(categoryId: number) {
+    const rows = await this.prisma.courts.findMany({
+      where: { deleted_at: null, is_active: true, sport_category_id: BigInt(categoryId) },
+      include: SUMMARY_INCLUDE,
+      orderBy: [{ sort_order: "asc" }, { name: "asc" }],
+      take: 200,
+    });
+    const prices = await this.priceFrom(rows.map((row) => row.id));
+    return rows.map((row) => ({
+      ...this.toSummary(row, prices.get(row.id) ?? null),
+      shortDescription: row.short_description,
+    }));
+  }
+
   /** Ảnh của sân theo thứ tự (ảnh đầu là ảnh bìa) */
   private async photosOf(courtId: bigint): Promise<MediaImageDto[]> {
     const links = await this.prisma.media_attachments.findMany({
