@@ -17,6 +17,7 @@ import { routes } from "@/constants/routes";
 const LIST_TITLES: Record<string, string> = {
   [routes.adminBookings]: "Đặt phòng",
   [routes.adminRooms]: "Phòng",
+  [routes.adminCourts]: "Sân thể thao",
   [routes.adminBranches]: "Chi nhánh",
   [routes.adminMedia]: "Thư viện ảnh",
 };
@@ -43,7 +44,17 @@ export function AdminTopbar({
   const title = LIST_TITLES[pathname];
   const onBookings = pathname === routes.adminBookings;
   const onMedia = pathname === routes.adminMedia;
-  const searchLabel = onBookings ? "Tìm đặt phòng" : onMedia ? "Tìm ảnh" : "Tìm phòng";
+  // Khu sân thể thao: tìm, lọc chi nhánh và nút thêm trỏ về danh sách / form sân
+  const onCourts =
+    pathname.startsWith(routes.adminCourts) || pathname.startsWith(routes.adminCourtCatalog);
+  const listRoute = onCourts ? routes.adminCourts : routes.adminRooms;
+  const searchLabel = onBookings
+    ? "Tìm đặt phòng"
+    : onMedia
+      ? "Tìm ảnh"
+      : onCourts
+        ? "Tìm sân"
+        : "Tìm phòng";
 
   return (
     <div className="flex flex-wrap items-center gap-3 lg:flex-nowrap">
@@ -65,7 +76,7 @@ export function AdminTopbar({
             ? routes.adminBookings
             : onMedia
               ? routes.adminMedia
-              : routes.adminRooms;
+              : listRoute;
           router.push(q ? `${target}?q=${encodeURIComponent(q)}` : target);
         }}
       >
@@ -93,11 +104,11 @@ export function AdminTopbar({
           className={`${brandFont.className} max-h-80 w-60 rounded-2xl p-2`}
         >
           <DropdownMenuItem asChild className="rounded-lg">
-            <Link href={routes.adminRooms}>Tất cả chi nhánh</Link>
+            <Link href={listRoute}>Tất cả chi nhánh</Link>
           </DropdownMenuItem>
           {branches.map((branch) => (
             <DropdownMenuItem key={branch.id} asChild className="rounded-lg">
-              <Link href={`${routes.adminRooms}?branch=${branch.id}`}>{branch.name}</Link>
+              <Link href={`${listRoute}?branch=${branch.id}`}>{branch.name}</Link>
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>
@@ -109,9 +120,9 @@ export function AdminTopbar({
         asChild
         className="hidden h-12 rounded-full bg-foreground px-5 text-sm font-medium text-background hover:bg-foreground/90 sm:flex"
       >
-        <Link href={routes.adminRoomNew}>
+        <Link href={onCourts ? routes.adminCourtNew : routes.adminRoomNew}>
           <Plus aria-hidden />
-          Thêm phòng
+          {onCourts ? "Thêm sân" : "Thêm phòng"}
         </Link>
       </Button>
     </div>

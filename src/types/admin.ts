@@ -384,3 +384,133 @@ export type RoomCalendar = {
   usesDefaultSlots: boolean;
   days: CalendarDay[];
 };
+
+/* ---------------- Sân thể thao (`backend/src/courts/`) ---------------- */
+
+/** Mặt sân (khớp `COURT_SURFACES` ở backend) */
+export const COURT_SURFACES = {
+  artificial_grass: "Cỏ nhân tạo",
+  natural_grass: "Cỏ tự nhiên",
+  hard: "Sân cứng",
+  carpet: "Thảm",
+  concrete: "Bê tông",
+  wood: "Sàn gỗ",
+  clay: "Đất nện",
+  sand: "Cát",
+  other: "Khác",
+} as const;
+export type CourtSurface = keyof typeof COURT_SURFACES;
+
+export type SportCategory = {
+  id: number;
+  name: string;
+  slug: string;
+  icon: string | null;
+  description: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  courtCount: number;
+};
+export type SportCategoryInput = Pick<
+  SportCategory,
+  "name" | "icon" | "description" | "isActive" | "sortOrder"
+>;
+
+export type CourtAmenity = {
+  id: number;
+  name: string;
+  icon: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  courtCount: number;
+};
+export type CourtAmenityInput = Pick<CourtAmenity, "name" | "icon" | "isActive" | "sortOrder">;
+
+export type CourtService = {
+  id: number;
+  name: string;
+  description: string | null;
+  price: number;
+  unit: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  courtCount: number;
+};
+export type CourtServiceInput = Pick<
+  CourtService,
+  "name" | "description" | "price" | "unit" | "isActive" | "sortOrder"
+>;
+
+export type CourtSummary = {
+  id: number;
+  name: string;
+  slug: string;
+  category: { id: number; name: string };
+  branch: { id: number; name: string } | null;
+  capacity: number | null;
+  isIndoor: boolean;
+  pricePerHour: number;
+  isActive: boolean;
+  isFeatured: boolean;
+  amenityCount: number;
+  /** Ảnh bìa (bản 400px), null nếu chưa có ảnh */
+  coverUrl: string | null;
+  updatedAt: string | null;
+};
+
+export type Court = CourtSummary & {
+  shortDescription: string | null;
+  description: string | null;
+  lengthM: number | null;
+  widthM: number | null;
+  surface: CourtSurface | null;
+  peakPricePerHour: number | null;
+  weekendPricePerHour: number | null;
+  /** "HH:MM" */
+  openTime: string | null;
+  closeTime: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  mapUrl: string | null;
+  sortOrder: number;
+  amenityIds: number[];
+  services: { serviceId: number; priceOverride: number | null }[];
+  photos: MediaImage[];
+};
+
+export type CourtInput = {
+  name: string;
+  sportCategoryId: number;
+  branchId: number | null;
+  shortDescription: string | null;
+  description: string | null;
+  lengthM: number | null;
+  widthM: number | null;
+  surface: CourtSurface | null;
+  isIndoor: boolean;
+  capacity: number | null;
+  pricePerHour: number;
+  peakPricePerHour: number | null;
+  weekendPricePerHour: number | null;
+  openTime: string | null;
+  closeTime: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  mapUrl: string | null;
+  isActive: boolean;
+  isFeatured: boolean;
+  sortOrder: number;
+  amenityIds: number[];
+  services: { serviceId: number; priceOverride: number | null }[];
+  photos: RoomPhotoInput[];
+};
+
+export type CourtList = {
+  items: CourtSummary[];
+  total: number;
+  active: number;
+  page: number;
+  limit: number;
+};

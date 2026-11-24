@@ -6,6 +6,7 @@ import { BackendError, backendFetch } from "./client";
 /** Thư mục ảnh công khai backend nhận (`backend/src/media/media.constants.ts`) */
 export const PUBLIC_IMAGE_FOLDERS = [
   "rooms",
+  "courts",
   "posts",
   "amenities",
   "services",

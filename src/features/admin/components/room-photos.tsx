@@ -89,9 +89,12 @@ async function readMessage(response: Response, fallback: string) {
 export function RoomPhotos({
   photos,
   onChange,
+  folder = "rooms",
 }: {
   photos: RoomPhoto[];
   onChange: (update: (current: RoomPhoto[]) => RoomPhoto[]) => void;
+  /** Thư mục ảnh khi tải lên: `rooms` cho phòng, `courts` cho sân */
+  folder?: "rooms" | "courts";
 }) {
   const input = useRef<HTMLInputElement>(null);
   const queue = useRef<RoomPhoto[]>([]);
@@ -132,7 +135,7 @@ export function RoomPhotos({
   async function upload(photo: RoomPhoto) {
     patch(photo.key, { status: "uploading" });
     const body = new FormData();
-    body.append("folder", "rooms");
+    body.append("folder", folder);
     body.append("file", photo.file as File);
     try {
       const response = await fetch("/api/admin/media", { method: "POST", body });

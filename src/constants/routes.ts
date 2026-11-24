@@ -57,6 +57,10 @@ export const routes = {
   adminBranchNew: "/admin/branches/new/",
   adminBranch: (id: number) => `/admin/branches/${id}/`,
   adminCatalog: "/admin/catalog/",
+  adminCourts: "/admin/courts/",
+  adminCourtNew: "/admin/courts/new/",
+  adminCourt: (id: number) => `/admin/courts/${id}/`,
+  adminCourtCatalog: "/admin/court-catalog/",
   adminMedia: "/admin/media/",
   adminSeo: "/admin/seo/",
 } as const;

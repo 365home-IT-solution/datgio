@@ -1,0 +1,247 @@
+"use client";
+
+import { LoaderCircle, Pencil, Plus } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { saveCourtAmenity, saveCourtService, saveSportCategory } from "@/app/admin/actions";
+import { brandFont } from "@/config/fonts";
+import { fromNumber, formatMoney, toAmount, toText } from "@/features/admin/format";
+import { cn } from "@/lib/utils";
+import type { CourtAmenity, CourtService, SportCategory } from "@/types/admin";
+import { SwitchRow, TextAreaField, TextField } from "./form-fields";
+
+type Item = SportCategory | CourtAmenity | CourtService;
+type Kind = "category" | "amenity" | "service";
+
+const LABEL: Record<Kind, { one: string; add: string; hint: string }> = {
+  category: {
+    one: "danh mục",
+    add: "Thêm danh mục",
+    hint: "Môn thể thao hoặc loại sân, dùng để phân loại sân (bóng đá, cầu lông, tennis…).",
+  },
+  amenity: {
+    one: "tiện ích",
+    add: "Thêm tiện ích",
+    hint: "Tiện ích đi kèm sân (đèn chiếu sáng, phòng thay đồ, bãi xe…).",
+  },
+  service: {
+    one: "dịch vụ",
+    add: "Thêm dịch vụ",
+    hint: "Dịch vụ thu thêm ngoài tiền sân (thuê bóng, nước uống, trọng tài…).",
+  },
+};
+
+const isService = (item: Item): item is CourtService => "price" in item;
+const isCategory = (item: Item): item is SportCategory => "slug" in item;
+
+/**
+ * Danh sách danh mục môn thể thao, tiện ích hoặc dịch vụ của sân: mỗi dòng có tên, số sân đang dùng,
+ * trạng thái; bấm "Sửa" hay "Thêm" mở hộp thoại. Không có xoá: tắt "Đang dùng" để ẩn.
+ */
+export function CourtCatalogList({ kind, items }: { kind: Kind; items: Item[] }) {
+  const [editing, setEditing] = useState<Item | "new" | null>(null);
+
+  return (
+    <div className="flex flex-col gap-4">
+      {items.length === 0 ? (
+        <p className="rounded-2xl border px-6 py-10 text-center text-muted-foreground">
+          Chưa có {LABEL[kind].one} nào.
+        </p>
+      ) : (
+        <ul className="divide-y rounded-2xl border">
+          {items.map((item) => (
+            <li key={item.id} className="flex items-center gap-4 px-5 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{item.name}</span>
+                <span className="block text-sm text-muted-foreground">
+                  {item.courtCount} sân đang dùng
+                  {isService(item) &&
+                    ` · ${formatMoney(item.price)}${item.unit ? ` / ${item.unit}` : ""}`}
+                </span>
+              </span>
+              <span
+                className={cn(
+                  "shrink-0 text-sm font-medium",
+                  item.isActive ? "text-primary" : "text-muted-foreground",
+                )}
+              >
+                {item.isActive ? "Đang dùng" : "Đã tắt"}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`Sửa ${item.name}`}
+                onClick={() => setEditing(item)}
+                className="size-10 shrink-0 rounded-full"
+              >
+                <Pencil aria-hidden />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => setEditing("new")}
+        className="h-12 self-start rounded-xl px-5 text-base"
+      >
+        <Plus aria-hidden />
+        {LABEL[kind].add}
+      </Button>
+
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        {editing !== null && (
+          <CatalogDialog
+            // Mở mục khác thì dựng lại form với giá trị của mục đó
+            key={editing === "new" ? "new" : editing.id}
+            kind={kind}
+            item={editing === "new" ? null : editing}
+            onDone={() => setEditing(null)}
+          />
+        )}
+      </Dialog>
+    </div>
+  );
+}
+
+function CatalogDialog({
+  kind,
+  item,
+  onDone,
+}: {
+  kind: Kind;
+  item: Item | null;
+  onDone: () => void;
+}) {
+  const [name, setName] = useState(item?.name ?? "");
+  const [description, setDescription] = useState(
+    item && (isCategory(item) || isService(item)) ? (item.description ?? "") : "",
+  );
+  const [price, setPrice] = useState(item && isService(item) ? fromNumber(item.price) : "0");
+  const [unit, setUnit] = useState(item && isService(item) ? (item.unit ?? "") : "");
+  const [sortOrder, setSortOrder] = useState(String(item?.sortOrder ?? 0));
+  const [isActive, setIsActive] = useState(item?.isActive ?? true);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const label = LABEL[kind].one;
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (pending) return;
+    const order = toAmount(sortOrder) ?? 0;
+    const money = toAmount(price) ?? 0;
+    if (name.trim().length < 2) return setError(`Vui lòng nhập tên ${label}.`);
+    if (!Number.isInteger(order) || order < 0) return setError("Thứ tự là số nguyên từ 0.");
+    if (kind === "service" && (Number.isNaN(money) || money < 0)) {
+      return setError("Giá chỉ nhập chữ số, ví dụ 20000.");
+    }
+
+    // Dịch vụ không có biểu tượng; danh mục và tiện ích giữ nguyên biểu tượng đang có
+    const icon = item && "icon" in item ? item.icon : null;
+    const base = { name: name.trim(), icon, isActive, sortOrder: order };
+    setPending(true);
+    setError("");
+    const id = item?.id ?? null;
+    const result = await (
+      kind === "category"
+        ? saveSportCategory(id, { ...base, description: toText(description) })
+        : kind === "service"
+          ? saveCourtService(id, {
+              name: base.name,
+              description: toText(description),
+              price: money,
+              unit: toText(unit),
+              isActive,
+              sortOrder: order,
+            })
+          : saveCourtAmenity(id, base)
+    ).catch(() => null);
+    setPending(false);
+    if (!result) return setError("Không lưu được. Vui lòng thử lại.");
+    if (!result.ok) return setError(result.message);
+    onDone();
+  };
+
+  return (
+    // Render qua portal, nằm ngoài layout admin nên phải tự gắn font
+    <DialogContent className={cn(brandFont.className, "rounded-3xl p-0 sm:max-w-md")}>
+      <form onSubmit={submit} noValidate>
+        <DialogHeader className="border-b px-6 py-5 text-left">
+          <DialogTitle className="text-lg font-semibold">
+            {item ? `Sửa ${label}` : LABEL[kind].add}
+          </DialogTitle>
+          <DialogDescription>{LABEL[kind].hint}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-5 px-6 py-5">
+          <TextField label={`Tên ${label}`} value={name} onChange={setName} maxLength={255} />
+          {kind === "service" && (
+            <div className="grid gap-5 sm:grid-cols-2">
+              <TextField
+                label="Giá"
+                value={price}
+                onChange={setPrice}
+                inputMode="numeric"
+                suffix="đ"
+              />
+              <TextField
+                label="Đơn vị tính"
+                value={unit}
+                onChange={setUnit}
+                maxLength={50}
+                placeholder="lượt, chai, giờ…"
+              />
+            </div>
+          )}
+          {kind !== "amenity" && (
+            <TextAreaField
+              label="Mô tả"
+              value={description}
+              onChange={setDescription}
+              rows={3}
+              maxLength={kind === "service" ? 2000 : 5000}
+            />
+          )}
+          <TextField
+            label="Thứ tự hiển thị"
+            value={sortOrder}
+            onChange={setSortOrder}
+            inputMode="numeric"
+            hint="Số nhỏ hiện trước."
+          />
+          <SwitchRow
+            label="Đang dùng"
+            description={`Tắt thì không chọn được ${label} này cho sân mới.`}
+            checked={isActive}
+            onCheckedChange={setIsActive}
+          />
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+        <DialogFooter className="border-t px-6 py-4">
+          <Button
+            type="submit"
+            disabled={pending}
+            aria-busy={pending}
+            className="h-12 w-full rounded-xl text-base sm:w-auto sm:px-6"
+          >
+            {pending && <LoaderCircle aria-hidden className="animate-spin" />}
+            {item ? "Lưu" : "Thêm"}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  );
+}
