@@ -25,6 +25,57 @@ const PRESETS: { label: string; days: number[] }[] = [
 
 const CELL = "h-10 min-w-0 rounded-lg px-3 text-base md:text-base";
 
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
+const SELECT =
+  "h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/**
+ * Chọn giờ theo 24 giờ (giờ Việt Nam, 14:00): hai ô chọn giờ và phút thay cho `input type="time"` vì ô đó theo
+ * định dạng AM/PM của máy. Phút cách 5; phút lẻ đã lưu vẫn hiện được.
+ */
+function TimeSelect({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+}) {
+  const [hour = "06", minute = "00"] = value.split(":");
+  const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort();
+  return (
+    <div role="group" aria-label={label} className="flex min-w-0 flex-1 items-center gap-1">
+      <select
+        aria-label={`${label}, giờ`}
+        value={hour}
+        onChange={(event) => onChange(`${event.target.value}:${minute}`)}
+        className={SELECT}
+      >
+        {HOURS.map((h) => (
+          <option key={h} value={h}>
+            {h}
+          </option>
+        ))}
+      </select>
+      <span aria-hidden>:</span>
+      <select
+        aria-label={`${label}, phút`}
+        value={minute}
+        onChange={(event) => onChange(`${hour}:${event.target.value}`)}
+        className={SELECT}
+      >
+        {minutes.map((m) => (
+          <option key={m} value={m}>
+            {m}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 /**
  * Bộ soạn bảng giá theo khung giờ: mỗi hàng là một khung giờ áp dụng cho các thứ đã chọn, mỗi cột là một loại giá.
  * Cột đầu "Cố định" luôn đứng đầu và không xoá được; có thể thêm cột (vd "Vãng lai") và thêm/xoá hàng. Trên màn
@@ -168,20 +219,16 @@ export function PriceTableEditor({
               </div>
 
               <div className="flex items-center gap-2">
-                <Input
-                  type="time"
+                <TimeSelect
                   value={row.start}
-                  onChange={(event) => patchRow(row.key, { start: event.target.value })}
-                  aria-label={`Từ giờ, khung giờ ${rowIndex + 1}`}
-                  className={CELL}
+                  onChange={(start) => patchRow(row.key, { start })}
+                  label={`Từ giờ, khung giờ ${rowIndex + 1}`}
                 />
                 <span aria-hidden>–</span>
-                <Input
-                  type="time"
+                <TimeSelect
                   value={row.end}
-                  onChange={(event) => patchRow(row.key, { end: event.target.value })}
-                  aria-label={`Đến giờ, khung giờ ${rowIndex + 1}`}
-                  className={CELL}
+                  onChange={(end) => patchRow(row.key, { end })}
+                  label={`Đến giờ, khung giờ ${rowIndex + 1}`}
                 />
               </div>
 
