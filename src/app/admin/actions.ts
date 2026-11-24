@@ -3,6 +3,7 @@
 import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
 import { adminToken } from "@/features/admin/admin-api";
+import { VARIANT_BATCH } from "@/features/admin/media";
 import { requireAdmin } from "@/features/auth/session";
 import { adminApi } from "@/services/backend/admin";
 import { BackendError } from "@/services/backend/client";
@@ -16,8 +17,13 @@ import type {
   CourtService,
   SportCategory,
   CustomerHit,
+  MediaBulkResult,
+  MediaFolder,
+  MediaFolderBulkResult,
   MediaImage,
   MediaUsage,
+  MediaVariantKey,
+  MediaVariantResult,
   OrderDetail,
   Room,
   RoomCalendar,
@@ -447,6 +453,118 @@ export async function deleteMedia(id: number): Promise<ActionResult<null>> {
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.deleteMedia(token, id));
+}
+
+/** Tạo kích thước desktop / tablet / mobile cho ảnh (cỡ đã có thì bỏ qua, trừ khi tạo lại) */
+export async function generateMediaVariants(
+  ids: number[],
+  sizes: MediaVariantKey[] = [],
+  force = false,
+): Promise<ActionResult<MediaVariantResult[]>> {
+  await requireAdmin();
+  const parsed = z
+    .object({
+      ids: z.array(numericId).min(1).max(VARIANT_BATCH),
+      sizes: z.array(z.enum(["desktop", "tablet", "mobile"])),
+    })
+    .safeParse({ ids, sizes });
+  if (!parsed.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.generateMediaVariants(token, { ...parsed.data, force }));
+}
+
+/** Gỡ ảnh khỏi các nơi đang dùng (khoá lấy từ `loadMediaUsage`); ảnh không bị xoá */
+export async function detachMediaUsage(
+  id: number,
+  keys: string[],
+): Promise<ActionResult<{ detached: number }>> {
+  await requireAdmin();
+  const parsed = z.array(z.string().min(3).max(80)).min(1).max(100).safeParse(keys);
+  if (!parsed.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.detachMedia(token, id, parsed.data));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Số ảnh tối đa mỗi lần xoá hàng loạt (khớp BULK_DELETE_MAX ở backend) */
+const BULK_DELETE_MAX = 100;
+
+/** Xoá nhiều ảnh chưa dùng; ảnh đang dùng hoặc đang xử lý được backend bỏ qua và báo lại */
+export async function deleteMediaMany(ids: number[]): Promise<ActionResult<MediaBulkResult>> {
+  await requireAdmin();
+  const parsed = z.array(numericId).min(1).max(BULK_DELETE_MAX).safeParse(ids);
+  if (!parsed.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteMediaMany(token, parsed.data));
+}
+
+/** Khôi phục nhiều ảnh từ thùng rác (bỏ qua ảnh đã mất file) */
+export async function restoreMediaMany(ids: number[]): Promise<ActionResult<MediaBulkResult>> {
+  await requireAdmin();
+  const parsed = z.array(numericId).min(1).max(BULK_DELETE_MAX).safeParse(ids);
+  if (!parsed.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.restoreMediaMany(token, parsed.data));
+}
+
+/** Xoá vĩnh viễn nhiều ảnh trong thùng rác: dọn file và xoá hẳn dòng khỏi database, không hoàn tác được */
+export async function purgeMediaMany(ids: number[]): Promise<ActionResult<MediaBulkResult>> {
+  await requireAdmin();
+  const parsed = z.array(numericId).min(1).max(BULK_DELETE_MAX).safeParse(ids);
+  if (!parsed.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.purgeMediaMany(token, parsed.data));
+}
+
+/** Dọn sạch thùng rác: xoá vĩnh viễn mọi ảnh trong đó (backend giới hạn mỗi lần) */
+export async function emptyMediaTrash(): Promise<ActionResult<MediaBulkResult>> {
+  await requireAdmin();
+  return run((token) => adminApi.emptyMediaTrash(token));
+}
+
+/** Tạo thư mục ảnh (gốc hoặc con của `parentId`); đường dẫn không dấu do backend sinh từ tên */
+export async function createMediaFolder(
+  name: string,
+  parentId: number | null,
+): Promise<ActionResult<MediaFolder>> {
+  await requireAdmin();
+  const parsed = z
+    .object({ name: z.string().trim().min(1).max(60), parentId: numericId.nullable() })
+    .safeParse({ name, parentId });
+  if (!parsed.success) return { ok: false, message: "Tên thư mục cần 1-60 ký tự." };
+  return run((token) => adminApi.createMediaFolder(token, parsed.data));
+}
+
+/**
+ * Bảo đảm có chuỗi thư mục con `names` dưới `parentId` (tạo phần còn thiếu, dùng lại phần đã có) khi tải cả thư mục
+ * lên. Không làm mới trang: khu tải lên tự làm mới sau khi tạo xong mọi thư mục.
+ */
+export async function ensureMediaFolderChain(
+  parentId: number | null,
+  names: string[],
+): Promise<ActionResult<{ id: number; path: string; created: number }>> {
+  await requireAdmin();
+  const parsed = z
+    .object({
+      parentId: numericId.nullable(),
+      names: z.array(z.string().trim().min(1).max(60)).min(1).max(3),
+    })
+    .safeParse({ parentId, names });
+  if (!parsed.success) return { ok: false, message: "Tên thư mục cần 1-60 ký tự." };
+  const token = await adminToken();
+  try {
+    return { ok: true, data: await adminApi.ensureMediaFolders(token, parsed.data) };
+  } catch (error) {
+    if (error instanceof BackendError) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+/** Xoá nhiều thư mục ảnh: chỉ thư mục rỗng, không còn thư mục con và không phải thư mục hệ thống */
+export async function deleteMediaFolders(
+  ids: number[],
+): Promise<ActionResult<MediaFolderBulkResult>> {
+  await requireAdmin();
+  if (!z.array(numericId).min(1).max(100).safeParse(ids).success) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.deleteMediaFolders(token, ids));
 }
 
 /** Nơi ảnh đang được dùng (chỉ đọc), cho ngăn chi tiết ảnh */

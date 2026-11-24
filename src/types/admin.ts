@@ -57,7 +57,28 @@ export type RoomSummary = {
 
 export type RoomSpecial = { title: string; description: string | null; icon: string | null };
 
-/** Ảnh trong thư viện (media_files): trạng thái xử lý, URL 3 cỡ WebP, thông tin SEO */
+/** Ảnh trong thư viện (media_files): trạng thái xử lý, URL ảnh (file gốc giữ nguyên), thông tin SEO */
+/** Cỡ ảnh theo thiết bị (khớp `VARIANT_SIZES` ở backend) */
+export type MediaVariantKey = "desktop" | "tablet" | "mobile";
+
+export type MediaVariant = {
+  url: string;
+  width: number;
+  height: number;
+  size: number;
+  /** Dùng luôn file gốc vì ảnh gốc không rộng hơn cỡ này */
+  original: boolean;
+};
+
+/** Kết quả tạo kích thước cho một ảnh */
+export type MediaVariantResult = {
+  id: number;
+  created: MediaVariantKey[];
+  existing: MediaVariantKey[];
+  error: string | null;
+  image: MediaImage | null;
+};
+
 export type MediaImage = {
   id: number;
   uuid: string;
@@ -68,6 +89,8 @@ export type MediaImage = {
   width: number | null;
   height: number | null;
   urls: { large: string | null; medium: string | null; thumb: string | null };
+  /** Kích thước theo thiết bị đã tạo; cỡ chưa tạo là null */
+  variants: Record<MediaVariantKey, MediaVariant | null>;
   altText: string | null;
   title: string | null;
   caption: string | null;
@@ -79,13 +102,15 @@ export type MediaImage = {
   /** Lý do lỗi khi `status = failed` */
   errorMessage: string | null;
   createdAt: string | null;
+  /** Có giá trị khi ảnh đang nằm trong thùng rác */
+  deletedAt: string | null;
 };
 
 /** Ảnh trong danh sách thư viện: thêm người tải lên */
 export type MediaListItem = MediaImage & { uploaderName: string | null };
 
 /** Nhóm trạng thái của thư viện ảnh (khớp `MEDIA_FILTERS` ở backend) */
-export type MediaFilter = "all" | "used" | "unused" | "processing" | "failed";
+export type MediaFilter = "all" | "used" | "unused" | "processing" | "failed" | "trash";
 
 export type MediaPage = {
   items: MediaListItem[];
@@ -96,8 +121,41 @@ export type MediaPage = {
   stats: Record<MediaFilter, number>;
 };
 
+/** Thư mục ảnh công khai; thư mục con nối với cha bằng `parentId` (danh sách phẳng, cha đứng trước con) */
+export type MediaFolder = {
+  id: number;
+  /** Đoạn đường dẫn của riêng thư mục (không dấu) */
+  name: string;
+  /** Đường dẫn đầy đủ, vd `rooms/phong-deluxe` (giá trị lọc ảnh và lưu ở ảnh) */
+  path: string;
+  label: string;
+  parentId: number | null;
+  /** 1 = thư mục gốc, tối đa 3 */
+  depth: number;
+  /** Thư mục hệ thống có sẵn, không xoá được */
+  system: boolean;
+  imageCount: number;
+  trashCount: number;
+  /** Ảnh trong thư mục này và mọi thư mục con */
+  totalCount: number;
+  childCount: number;
+};
+
+export type MediaFolderBulkResult = {
+  deleted: number[];
+  skipped: { id: number; code: string; message: string }[];
+};
+
+/** Kết quả xoá nhiều ảnh: ảnh nào xoá được, ảnh nào bị bỏ qua và vì sao */
+export type MediaBulkResult = {
+  deleted: number[];
+  skipped: { id: number; code: string; message: string }[];
+};
+
 /** Nơi ảnh đang được dùng */
 export type MediaUsage = {
+  /** Khoá để gỡ ảnh khỏi nơi này */
+  key: string;
   kind: "room" | "post" | "seo" | "other";
   name: string;
   collection: string;

@@ -215,7 +215,7 @@ và không xoá được; thư mục tự tạo chỉ xoá được khi rỗng v
 Ảnh đại diện lấy nhanh không cần JOIN: `rooms.thumbnail_id` và `posts.featured_image_id` trỏ tới `media_files`
 (`ON DELETE SET NULL`). SEO trang (meta title, canonical…) nằm ở `seo_metas`, không thêm cột vào `rooms` / `posts`.
 
-Chưa làm (có ở dự án 365home, không cần cho sân thể thao): đọc CCCD (QR, OCR), tài liệu và thư mục riêng tư, link ký tên, watermark.
+Giữ lại từ trước cho form đặt phòng cũ: `POST /media/cccd` (tải ảnh CCCD của booking, riêng tư, không có URL công khai) và `GET /media/private` (xem lại ảnh đó). Chưa làm (có ở dự án 365home, không cần cho sân thể thao): đọc CCCD bằng QR hoặc OCR, tài liệu và thư mục riêng tư, link ký tên, watermark.
 
 ## Cấu trúc
 
