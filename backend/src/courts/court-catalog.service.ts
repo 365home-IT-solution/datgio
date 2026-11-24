@@ -24,6 +24,9 @@ export type CategoryDto = {
   courtCount: number;
 };
 
+/** Danh mục hiện cho khách (chỉ danh mục đang bật) */
+export type PublicCategoryDto = { id: number; name: string; slug: string; imageUrl: string | null };
+
 export type AmenityDto = {
   id: number;
   name: string;
@@ -128,6 +131,21 @@ export class CourtCatalogService {
     ]);
     const countOf = new Map(counts.map((c) => [c.sport_category_id, c._count._all]));
     return rows.map((row) => toCategory(row, this.thumbUrl, countOf.get(row.id) ?? 0));
+  }
+
+  /** Danh mục đang bật cho website khách, theo thứ tự hiển thị; chỉ tên, slug và ảnh */
+  async publicCategories(): Promise<PublicCategoryDto[]> {
+    const rows = await this.prisma.sport_categories.findMany({
+      where: { is_active: true },
+      include: this.categoryInclude,
+      orderBy: [{ sort_order: "asc" }, { name: "asc" }],
+    });
+    return rows.map((row) => ({
+      id: Number(row.id),
+      name: row.name,
+      slug: row.slug,
+      imageUrl: row.media_files ? this.thumbUrl(row.media_files) : null,
+    }));
   }
 
   private async uniqueCategorySlug(name: string) {

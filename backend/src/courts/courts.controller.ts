@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
-import { Kinds } from "../common/access.js";
+import { Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { zId } from "../rooms/values.js";
 import { CourtCatalogService } from "./court-catalog.service.js";
@@ -132,5 +132,19 @@ export class CourtsAdminController {
   @ApiOperation({ summary: "Xoá mềm sân (ẩn và gỡ ảnh khỏi sân)" })
   removeCourt(@Param("id", new ZodBody(zId)) id: number) {
     return this.courts.remove(id);
+  }
+}
+
+/** API công khai cho website khách (không cần đăng nhập): chỉ đọc dữ liệu đang hiển thị */
+@ApiTags("public")
+@Public()
+@Controller("sport-categories")
+export class CourtsPublicController {
+  constructor(private readonly catalog: CourtCatalogService) {}
+
+  @Get()
+  @ApiOperation({ summary: "Danh mục môn thể thao đang bật (tên, slug, ảnh)" })
+  list() {
+    return this.catalog.publicCategories();
   }
 }
