@@ -104,11 +104,15 @@ export function AdminTopbar({
           className={`${brandFont.className} max-h-80 w-60 rounded-2xl p-2`}
         >
           <DropdownMenuItem asChild className="rounded-lg">
-            <Link href={listRoute}>Tất cả chi nhánh</Link>
+            <Link prefetch={false} href={listRoute}>
+              Tất cả chi nhánh
+            </Link>
           </DropdownMenuItem>
           {branches.map((branch) => (
             <DropdownMenuItem key={branch.id} asChild className="rounded-lg">
-              <Link href={`${listRoute}?branch=${branch.id}`}>{branch.name}</Link>
+              <Link prefetch={false} href={`${listRoute}?branch=${branch.id}`}>
+                {branch.name}
+              </Link>
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>
@@ -120,7 +124,7 @@ export function AdminTopbar({
         asChild
         className="hidden h-12 rounded-full bg-foreground px-5 text-sm font-medium text-background hover:bg-foreground/90 sm:flex"
       >
-        <Link href={onCourts ? routes.adminCourtNew : routes.adminRoomNew}>
+        <Link prefetch={false} href={onCourts ? routes.adminCourtNew : routes.adminRoomNew}>
           <Plus aria-hidden />
           {onCourts ? "Thêm sân" : "Thêm phòng"}
         </Link>

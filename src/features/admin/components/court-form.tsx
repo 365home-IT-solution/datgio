@@ -282,7 +282,11 @@ export function CourtForm({
         {categoryOptions.length === 0 && (
           <p className="text-sm text-muted-foreground">
             Chưa có danh mục nào.{" "}
-            <Link href={routes.adminCourtCatalog} className="font-medium text-foreground underline">
+            <Link
+              prefetch={false}
+              href={routes.adminCourtCatalog}
+              className="font-medium text-foreground underline"
+            >
               Thêm ở mục Danh mục sân
             </Link>
           </p>
@@ -443,7 +447,11 @@ export function CourtForm({
         {activeAmenities.length === 0 ? (
           <p className="text-muted-foreground">
             Chưa có tiện ích nào.{" "}
-            <Link href={routes.adminCourtCatalog} className="font-medium text-foreground underline">
+            <Link
+              prefetch={false}
+              href={routes.adminCourtCatalog}
+              className="font-medium text-foreground underline"
+            >
               Thêm ở mục Danh mục sân
             </Link>
           </p>
@@ -474,7 +482,11 @@ export function CourtForm({
         {activeServices.length === 0 ? (
           <p className="text-muted-foreground">
             Chưa có dịch vụ nào.{" "}
-            <Link href={routes.adminCourtCatalog} className="font-medium text-foreground underline">
+            <Link
+              prefetch={false}
+              href={routes.adminCourtCatalog}
+              className="font-medium text-foreground underline"
+            >
               Thêm ở mục Danh mục sân
             </Link>
           </p>
@@ -575,7 +587,9 @@ export function CourtForm({
           </p>
           <div className="flex shrink-0 gap-2">
             <Button asChild variant="ghost" className="h-12 rounded-xl px-5 text-base underline">
-              <Link href={routes.adminCourts}>{court ? "Quay lại" : "Huỷ"}</Link>
+              <Link prefetch={false} href={routes.adminCourts}>
+                {court ? "Quay lại" : "Huỷ"}
+              </Link>
             </Button>
             <Button
               type="submit"

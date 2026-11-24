@@ -42,6 +42,7 @@ export default async function BookingPage({ params }: PageProps<"/admin/bookings
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-background p-5">
         <div className="flex min-w-0 items-center gap-3">
           <Link
+            prefetch={false}
             href={routes.adminBookings}
             aria-label="Về danh sách đặt phòng"
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"

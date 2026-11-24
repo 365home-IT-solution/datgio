@@ -22,6 +22,7 @@ export default async function EditBranchPage({ params }: PageProps<"/admin/branc
         actions={
           branch.roomCount > 0 && (
             <Link
+              prefetch={false}
               href={`${routes.adminRooms}?branch=${branch.id}`}
               className="inline-flex items-center gap-1 text-sm font-semibold underline underline-offset-4"
             >

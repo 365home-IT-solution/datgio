@@ -45,6 +45,7 @@ export function StageStrip({ tiles, arrows }: { tiles: StageTile[]; arrows?: boo
             <li key={tile.label} className="flex min-w-36 flex-1 items-center gap-1">
               {tile.href ? (
                 <Link
+                  prefetch={false}
                   href={tile.href}
                   aria-current={tile.active ? "page" : undefined}
                   className={cls}
@@ -119,7 +120,7 @@ export function TableRow({
 }) {
   const cls = cn(ROW, cols, "transition-colors hover:bg-muted/70");
   return href ? (
-    <Link href={href} className={cls}>
+    <Link prefetch={false} href={href} className={cls}>
       {children}
     </Link>
   ) : (

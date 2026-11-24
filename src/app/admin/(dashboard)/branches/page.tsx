@@ -77,7 +77,7 @@ export default async function BranchesPage({ searchParams }: PageProps<"/admin/b
               ]}
             />
             <Button asChild className="ml-auto h-10 rounded-full px-5 text-sm">
-              <Link href={routes.adminBranchNew}>
+              <Link prefetch={false} href={routes.adminBranchNew}>
                 <Plus aria-hidden />
                 Thêm chi nhánh
               </Link>

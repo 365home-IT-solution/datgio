@@ -86,6 +86,7 @@ export default async function MediaPage({ searchParams }: PageProps<"/admin/medi
               className="flex flex-wrap items-center gap-1 px-1 text-sm text-muted-foreground"
             >
               <Link
+                prefetch={false}
                 href={routes.adminMedia}
                 className="font-medium text-foreground hover:underline"
               >
@@ -99,7 +100,11 @@ export default async function MediaPage({ searchParams }: PageProps<"/admin/medi
                       {crumb.label}
                     </span>
                   ) : (
-                    <Link href={folderHref(crumb.path)} className="hover:underline">
+                    <Link
+                      prefetch={false}
+                      href={folderHref(crumb.path)}
+                      className="hover:underline"
+                    >
                       {crumb.label}
                     </Link>
                   )}
@@ -232,7 +237,7 @@ function PageLink({
   }
   return (
     <Button asChild variant="outline" size="icon" className="size-10 rounded-full">
-      <Link href={href} aria-label={label}>
+      <Link prefetch={false} href={href} aria-label={label}>
         {children}
       </Link>
     </Button>
