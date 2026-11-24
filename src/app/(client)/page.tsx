@@ -36,10 +36,10 @@ export default function HomePage() {
 
       <GuestHistorySection
         history={getGuestHistory()}
-        className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12"
+        className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12"
       />
 
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12" aria-labelledby="room-types">
+      <section className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12" aria-labelledby="room-types">
         <h1 id="room-types" className="text-xl font-semibold sm:text-2xl">
           Bạn muốn chơi môn nào?
         </h1>
@@ -48,7 +48,7 @@ export default function HomePage() {
         </Suspense>
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12" aria-labelledby="home-deals">
+      <section className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12" aria-labelledby="home-deals">
         <h2 id="home-deals" className="text-xl font-semibold sm:text-2xl">
           Ưu đãi dành cho bạn
         </h2>
@@ -57,7 +57,7 @@ export default function HomePage() {
 
       <FlashSaleSection
         {...getListings(DEFAULT_CRITERIA)}
-        className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12"
+        className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12"
       />
 
       <BookingCalendar
@@ -65,10 +65,10 @@ export default function HomePage() {
         note={
           isSample ? "Dữ liệu mẫu (chỉ khi chạy dev): phòng và lịch trống là hư cấu." : undefined
         }
-        className="mx-auto max-w-7xl px-4 pt-8 sm:pt-12"
+        className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12"
       />
 
-      <HomeListings className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-8 sm:gap-12 sm:py-12" />
+      <HomeListings className="mx-auto flex max-w-[1440px] flex-col gap-10 px-4 py-8 sm:gap-12 sm:py-12" />
     </>
   );
 }

@@ -8,8 +8,8 @@ import { getSportCategories } from "@/services/backend/catalog";
 
 /**
  * Hàng danh mục môn thể thao trên trang chủ: mỗi mục là ảnh (nền trong suốt, không khung; chưa có ảnh thì biểu tượng)
- * và tên bên dưới,
- * cuộn ngang trên màn hình hẹp. Bấm một mục mở trang danh mục theo slug. Dữ liệu lấy từ admin (Danh mục sân) lúc
+ * và tên bên dưới, luôn một hàng không xuống dòng: từ `sm` các mục chia đều bề rộng, thiếu chỗ (màn hình hẹp, nhiều
+ * danh mục) thì cuộn ngang. Bấm một mục mở trang danh mục theo slug. Dữ liệu lấy từ admin (Danh mục sân) lúc
  * có request, nên build không cần backend chạy.
  */
 export async function SportCategoryTabs({ className }: { className?: string }) {
@@ -19,13 +19,13 @@ export async function SportCategoryTabs({ className }: { className?: string }) {
 
   return (
     <nav aria-label="Danh mục môn thể thao" className={className}>
-      <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:gap-4 sm:px-0">
+      <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
         {categories.map((category) => (
-          <li key={category.id} className="shrink-0">
+          <li key={category.id} className="w-24 shrink-0 sm:w-auto sm:min-w-28 sm:flex-1">
             <Link
               href={routes.sportCategory(category.slug)}
               className={cn(
-                "group flex w-24 flex-col items-center gap-2 rounded-2xl px-1 py-2 text-center sm:w-32",
+                "group flex flex-col items-center gap-2 rounded-2xl px-1 py-2 text-center",
                 "focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
               )}
             >
