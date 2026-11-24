@@ -291,6 +291,11 @@ model branches {
   parent_id                         BigInt?
   sort_order                        BigInt                          @default(0)
   deleted_at                        DateTime?                       @db.Timestamptz(6)
+  province_code                     Int?
+  province_name                     String?                         @db.VarChar(100)
+  ward_code                         Int?
+  ward_name                         String?                         @db.VarChar(100)
+  address                           String?                         @db.VarChar(255)
   access_codes                      access_codes[]
   additional_service_branches       additional_service_branches[]
   branch_payos_accounts             branch_payos_accounts?
@@ -331,7 +336,9 @@ model branches {
   @@index([is_active], map: "branches_is_active_index")
   @@index([parent_id], map: "branches_parent_id_index")
   @@index([partner_id], map: "branches_partner_id_index")
+  @@index([province_code], map: "branches_province_code_index")
   @@index([updated_at], map: "branches_updated_at_index")
+  @@index([ward_code], map: "branches_ward_code_index")
 }
 
 model businesses {

@@ -28,6 +28,13 @@ export type Branch = {
   /** "HH:MM" */
   checkinTime: string | null;
   checkoutTime: string | null;
+  /** Tỉnh/Thành phố và Phường/Xã hiện hành (mã theo provinces.open-api.vn v2), tên chụp lại lúc chọn */
+  provinceCode: number | null;
+  provinceName: string | null;
+  wardCode: number | null;
+  wardName: string | null;
+  /** Số nhà, tên đường */
+  address: string | null;
   latitude: number | null;
   longitude: number | null;
   policy: string | null;

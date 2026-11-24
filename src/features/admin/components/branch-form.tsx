@@ -11,6 +11,8 @@ import { fromNumber, toDecimal, toText } from "@/features/admin/format";
 import { cn } from "@/lib/utils";
 import type { Branch, BranchInput } from "@/types/admin";
 import { FormSection, SwitchRow, TextAreaField, TextField } from "./form-fields";
+import { LocationFields } from "./location-fields";
+import type { SearchOption } from "./search-select";
 
 const initialValues = (branch: Branch | null) => ({
   name: branch?.name ?? "",
@@ -19,6 +21,7 @@ const initialValues = (branch: Branch | null) => ({
   description: branch?.description ?? "",
   checkinTime: branch?.checkinTime ?? "14:00",
   checkoutTime: branch?.checkoutTime ?? "12:00",
+  address: branch?.address ?? "",
   latitude: fromNumber(branch?.latitude),
   longitude: fromNumber(branch?.longitude),
   policy: branch?.policy ?? "",
@@ -31,6 +34,16 @@ type Values = ReturnType<typeof initialValues>;
 export function BranchForm({ branch }: { branch: Branch | null }) {
   const router = useRouter();
   const [values, setValues] = useState<Values>(() => initialValues(branch));
+  // Tỉnh/Thành phố và Phường/Xã (đơn vị hành chính hiện hành); lưu cả mã và tên
+  const [location, setLocation] = useState<{
+    province: SearchOption | null;
+    ward: SearchOption | null;
+  }>(() => ({
+    province: branch?.provinceCode
+      ? { code: branch.provinceCode, name: branch.provinceName ?? "" }
+      : null,
+    ward: branch?.wardCode ? { code: branch.wardCode, name: branch.wardName ?? "" } : null,
+  }));
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
@@ -58,6 +71,11 @@ export function BranchForm({ branch }: { branch: Branch | null }) {
       description: toText(values.description),
       checkinTime: values.checkinTime || null,
       checkoutTime: values.checkoutTime || null,
+      provinceCode: location.province?.code ?? null,
+      provinceName: location.province?.name ?? null,
+      wardCode: location.ward?.code ?? null,
+      wardName: location.ward?.name ?? null,
+      address: toText(values.address),
       latitude,
       longitude,
       policy: toText(values.policy),
@@ -118,7 +136,25 @@ export function BranchForm({ branch }: { branch: Branch | null }) {
         </div>
       </FormSection>
 
-      <FormSection title="Vị trí" description="Toạ độ dùng để hiện chi nhánh trên bản đồ.">
+      <FormSection
+        title="Địa chỉ và vị trí"
+        description="Tỉnh/Thành phố và Phường/Xã theo đơn vị hành chính hiện hành (sau sáp nhập 2025). Toạ độ dùng để hiện chi nhánh trên bản đồ."
+      >
+        <LocationFields
+          province={location.province}
+          ward={location.ward}
+          onChange={(next) => {
+            setLocation(next);
+            setSaved(false);
+          }}
+        />
+        <TextField
+          label="Số nhà, tên đường"
+          value={values.address}
+          onChange={set("address")}
+          maxLength={255}
+          placeholder="12 Nguyễn Trãi"
+        />
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField
             label="Vĩ độ"
