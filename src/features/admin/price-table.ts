@@ -125,3 +125,42 @@ export function fromDraft(
   }
   return { table: { columns: names, rows } };
 }
+
+/** Các thứ → chữ ngắn: [1..7] = "T2 - CN", [1,2,3,4,7] = "T2 - T5, CN" (các thứ liền nhau gộp thành khoảng) */
+export function formatWeekdays(days: number[]): string {
+  const sorted = [...new Set(days)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length;) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+    const from = WEEKDAY_LABELS[sorted[i] - 1];
+    const to = WEEKDAY_LABELS[sorted[j] - 1];
+    parts.push(j - i >= 1 ? `${from} - ${to}` : from);
+    i = j + 1;
+  }
+  return parts.join(", ");
+}
+
+/** Phút từ 0 giờ → "6h", "6h30", "24h" (1440 = hết ngày) */
+export function formatHour(minute: number): string {
+  const h = Math.floor(minute / 60);
+  const m = minute % 60;
+  return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, "0")}`;
+}
+
+export type PreviewGroup = { days: string; rows: PriceTable["rows"] };
+
+/** Gom các hàng cùng tập thứ thành một nhóm (cột Thứ gộp ô), hàng trong nhóm xếp theo giờ bắt đầu */
+export function groupByWeekdays(rows: PriceTable["rows"]): PreviewGroup[] {
+  const groups = new Map<string, PreviewGroup>();
+  for (const row of rows) {
+    const days = formatWeekdays(row.weekdays);
+    const group = groups.get(days) ?? { days, rows: [] };
+    group.rows.push(row);
+    groups.set(days, group);
+  }
+  return [...groups.values()].map((group) => ({
+    ...group,
+    rows: [...group.rows].sort((a, b) => a.startMinute - b.startMinute),
+  }));
+}

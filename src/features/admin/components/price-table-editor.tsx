@@ -12,6 +12,7 @@ import {
   type PriceTableDraft,
   WEEKDAY_LABELS,
 } from "../price-table";
+import { PriceTablePreview } from "./price-table-preview";
 
 /** Số cột giá tối đa, khớp backend */
 const MAX_COLUMNS = 8;
@@ -249,6 +250,7 @@ export function PriceTableEditor({
           Giờ kết thúc 00:00 nghĩa là hết ngày. Ô giá trống ở các cột thêm nghĩa là không áp dụng.
         </p>
       </div>
+      <PriceTablePreview title={label} value={value} />
     </div>
   );
 }
