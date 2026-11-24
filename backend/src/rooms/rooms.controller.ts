@@ -50,6 +50,12 @@ const branchBody = z.object({
   managerName: zText(255),
   checkinTime: zTime,
   checkoutTime: zTime,
+  /** Tỉnh/Thành phố, Phường/Xã hiện hành (provinces.open-api.vn v2); bỏ trống khi sửa = giữ nguyên */
+  provinceCode: z.number().int().positive().nullable().optional(),
+  provinceName: zText(100).optional(),
+  wardCode: z.number().int().positive().nullable().optional(),
+  wardName: zText(100).optional(),
+  address: zText(255).optional(),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),
   policy: zText(10_000),

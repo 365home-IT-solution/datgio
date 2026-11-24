@@ -130,10 +130,17 @@ sửa bằng `PATCH` (chỉ gửi trường cần đổi). Chưa có xoá: ẩn 
 | --------------------------------------------- | ------------------------------------------------------------------------------- |
 | `GET/POST /admin/room-types`, `PATCH …/:id`   | Loại phòng (`room_types`), kèm số phòng đang dùng                               |
 | `GET/POST /admin/amenities`, `PATCH …/:id`    | Tiện ích dùng chung (`room_amenities`, `partner_id` rỗng), nhóm theo `type`     |
-| `GET/POST /admin/branches`, `GET/PATCH …/:id` | Chi nhánh (`branches`, chưa xoá), kèm số phòng                                  |
+| `GET/POST /admin/branches`, `GET/PATCH …/:id` | Chi nhánh (`branches`, chưa xoá), kèm số phòng và địa chỉ (xem bên dưới)        |
 | `GET /admin/rooms?q=&branchId=&status=&page=` | Danh sách phòng, lọc theo tên / chi nhánh / `active` \| `hidden`                |
 | `GET /admin/rooms/stats`                      | Số liệu cho trang Tổng quan (thiếu chi nhánh, thiếu giá, đang ẩn…)              |
 | `GET/POST /admin/rooms`, `GET/PATCH …/:id`    | Phòng, ghi luôn tiện ích (`room_amenity_assigns`) và đặc điểm (`room_specials`) |
+
+**Địa chỉ chi nhánh** theo đơn vị hành chính hiện hành (sau sáp nhập 2025: Tỉnh/Thành phố → Phường/Xã, không còn cấp huyện), chọn từ API
+`https://provinces.open-api.vn/api/v2/` (Next.js gọi và cache 24 giờ, backend không gọi API ngoài). Lưu **cột trực tiếp trên `branches`**
+(migration `branch_location`): `province_code` + `province_name`, `ward_code` + `ward_name`, `address` (số nhà, đường); mã để lọc và tìm,
+tên chụp lại để hiển thị không phụ thuộc API. Không dùng các bảng cũ `provinces`, `wards`, `province_branches` (dữ liệu trước sáp nhập).
+Ràng buộc (cả ở API lẫn `CHECK` của database): mã đi kèm tên; có phường thì phải có tỉnh (400 `location_invalid`). Khi sửa: không
+gửi trường địa chỉ = giữ nguyên; đổi tỉnh mà không gửi phường = xoá phường cũ (thuộc tỉnh khác).
 
 Chưa làm: khung giờ và giá theo ngày (`time_slots`, `room_time_slots`, `override_room_prices`, bảng giá),
 ảnh phòng (`media_attachments`), khoá cửa (TTLock).

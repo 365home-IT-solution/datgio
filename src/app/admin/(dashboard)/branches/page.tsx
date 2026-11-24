@@ -104,7 +104,8 @@ export default async function BranchesPage({ searchParams }: PageProps<"/admin/b
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{branch.name}</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {branch.lodgingType ?? "Chưa có loại hình"}
+                    {[branch.wardName, branch.provinceName].filter(Boolean).join(", ") ||
+                      (branch.lodgingType ?? "Chưa có địa chỉ")}
                     <span className="md:hidden"> · {branch.roomCount} phòng</span>
                   </span>
                 </span>
