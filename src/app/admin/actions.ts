@@ -225,6 +225,15 @@ const courtInput = z.object({
   name: z.string().min(1).max(255),
   sportCategoryId: z.number().int().positive(),
   partnerId: z.string().uuid().nullable(),
+  cancellationTiers: z
+    .array(
+      z.object({
+        hoursBefore: z.number().min(0).max(720),
+        refundPercent: z.number().int().min(0).max(100),
+      }),
+    )
+    .max(10)
+    .nullable(),
   shortDescription: text(500),
   description: text(20_000),
   provinceCode: z.number().int().positive().nullable(),
@@ -537,15 +546,58 @@ export async function scanCourtBookingCheckIn(
   return run((token) => adminApi.scanCourtBookingCheckIn(token, parsed.data));
 }
 
-/** Huỷ đơn đặt sân; trả `refundDue` là số tiền đã thu cần hoàn (hoàn tiền xử lý riêng) */
+/**
+ * Huỷ đơn đặt sân trực tiếp. `refundAmount` bỏ trống = tiền hoàn theo chính sách của chi nhánh; trả `refundDue` là
+ * khoản hoàn chờ xử lý (xác nhận đã hoàn ở trang Hoàn tiền).
+ */
 export async function cancelCourtBooking(
   id: number,
   reason: string | null,
+  refundAmount?: number,
 ): Promise<ActionResult<CourtBooking & { refundDue: number }>> {
   await requireAdmin();
   const note = text(255).safeParse(reason?.trim() ? reason.trim() : null);
-  if (!note.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.cancelCourtBooking(token, id, note.data));
+  const refund = z.number().int().min(0).max(1e10).optional().safeParse(refundAmount);
+  if (!note.success || !refund.success || !numericId.safeParse(id).success) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    adminApi.cancelCourtBooking(token, id, { reason: note.data, refundAmount: refund.data }),
+  );
+}
+
+/** Duyệt (huỷ thật, hoàn theo chính sách tại lúc duyệt) hoặc từ chối yêu cầu huỷ của khách */
+export async function reviewCancelRequest(
+  id: number,
+  decision: "approve" | "reject",
+  note: string | null,
+): Promise<ActionResult<CourtBooking & { refundDue?: number }>> {
+  await requireAdmin();
+  const parsed = text(500).safeParse(note?.trim() ? note.trim() : null);
+  if (
+    !parsed.success ||
+    !numericId.safeParse(id).success ||
+    !["approve", "reject"].includes(decision)
+  ) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.reviewCancelRequest(token, id, decision, parsed.data));
+}
+
+const refundComplete = z.object({
+  method: z.enum(["cash", "bank_transfer"]),
+  note: text(255).optional(),
+});
+
+/** Xác nhận đã hoàn tiền cho khách (tiền mặt hoặc chuyển khoản) */
+export async function completeCourtRefund(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<{ id: number; status: "paid" }>> {
+  await requireAdmin();
+  const body = refundComplete.safeParse(input);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.completeCourtRefund(token, id, body.data));
 }
 
 /**

@@ -12,6 +12,7 @@ import type {
   CourtBookingList,
   CourtBookingStatus,
   CourtCalendar,
+  CourtRefundList,
   Partner,
   CourtInput,
   CourtList,
@@ -71,6 +72,8 @@ export type CourtBookingQuery = {
   courtId?: number;
   /** YYYY-MM-DD */
   date?: string;
+  /** Chỉ đơn có yêu cầu huỷ đang chờ duyệt */
+  cancelRequest?: "pending";
   page?: number;
   limit?: number;
 };
@@ -367,9 +370,41 @@ export const adminApi = {
       body: { payload },
       accessToken: token,
     }),
-  cancelCourtBooking: (token: string, id: number, reason: string | null) =>
+  cancelCourtBooking: (
+    token: string,
+    id: number,
+    body: { reason: string | null; refundAmount?: number },
+  ) =>
     backendFetch<CourtBooking & { refundDue: number }>(`/admin/court-bookings/${id}/cancel`, {
-      body: { reason },
+      body,
+      accessToken: token,
+    }),
+  /** Duyệt hoặc từ chối yêu cầu huỷ của khách */
+  reviewCancelRequest: (
+    token: string,
+    id: number,
+    decision: "approve" | "reject",
+    note: string | null,
+  ) =>
+    backendFetch<CourtBooking & { refundDue?: number }>(
+      `/admin/court-bookings/${id}/cancel-request/${decision}`,
+      { body: { note }, accessToken: token },
+    ),
+  courtRefunds: (
+    token: string,
+    params: { status?: "pending" | "done" | "all"; q?: string; page?: number; limit?: number } = {},
+  ) =>
+    backendFetch<CourtRefundList>(`/admin/court-refunds${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  completeCourtRefund: (
+    token: string,
+    id: number,
+    body: { method: "cash" | "bank_transfer"; note?: string | null },
+  ) =>
+    backendFetch<{ id: number; status: "paid" }>(`/admin/court-refunds/${id}/complete`, {
+      body,
       accessToken: token,
     }),
   /** Đối tác cho ô "Đối tác" (đã xác nhận hoặc đang sở hữu sân) */

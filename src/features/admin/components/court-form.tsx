@@ -34,6 +34,12 @@ import {
   type Partner,
   type SportCategory,
 } from "@/types/admin";
+import {
+  CancellationTiersEditor,
+  draftToTiers,
+  tiersToDraft,
+  type TierDraft,
+} from "./cancellation-tiers-editor";
 import { CourtUnitsEditor, newUnitKey, type UnitDraft } from "./court-units-editor";
 import {
   ChoiceField,
@@ -98,6 +104,11 @@ export function CourtForm({
     ),
   );
   const [photos, setPhotos] = useState<RoomPhoto[]>(() => court?.photos.map(photoFromMedia) ?? []);
+  // Chính sách huỷ: mốc hoàn tiền riêng của chi nhánh (tắt = mặc định 70%)
+  const [customTiers, setCustomTiers] = useState(() => !!court?.cancellationTiers?.length);
+  const [tiers, setTiers] = useState<TierDraft[]>(() =>
+    tiersToDraft(court?.cancellationTiers ?? null),
+  );
   // Tỉnh/Thành phố và Phường/Xã (đơn vị hành chính hiện hành); lưu cả mã và tên
   const [location, setLocation] = useState<{
     province: SearchOption | null;
@@ -214,6 +225,13 @@ export function CourtForm({
       return setError("Có ảnh bị lỗi, hãy tải lại hoặc xoá ảnh đó rồi lưu.");
     }
 
+    let cancellationTiers: CourtInput["cancellationTiers"] = null;
+    if (customTiers) {
+      const parsed = draftToTiers(tiers);
+      if (!parsed.ok) return setError(parsed.message);
+      cancellationTiers = parsed.tiers;
+    }
+
     const input: CourtInput = {
       name: values.name.trim(),
       sportCategoryId: Number(values.sportCategoryId),
@@ -230,6 +248,7 @@ export function CourtForm({
       isActive: values.isActive,
       isFeatured: values.isFeatured,
       sortOrder: numbers.sortOrder,
+      cancellationTiers,
       amenityIds: amenityIds.map(Number),
       services: overrides,
       units: unitInputs,
@@ -510,6 +529,18 @@ export function CourtForm({
           />
         </FormSection>
       )}
+
+      <FormSection
+        title="Chính sách huỷ"
+        description="Tiền hoàn cho khách khi huỷ đơn đã thanh toán, tính theo thời gian còn lại tới khung giờ đầu tiên."
+      >
+        <CancellationTiersEditor
+          custom={customTiers}
+          onCustomChange={setCustomTiers}
+          tiers={tiers}
+          onChange={setTiers}
+        />
+      </FormSection>
 
       <FormSection title="Hiển thị">
         <SwitchRow

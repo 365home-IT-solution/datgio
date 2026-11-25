@@ -49,11 +49,20 @@ export default async function CourtBookingsPage({
   const rawDate = one(params.date);
   const date = isDate(rawDate) ? rawDate : undefined;
   const q = one(params.q)?.trim() || undefined;
+  const cancelRequest = one(params.cancelRequest) === "pending";
   const page = Math.max(1, Number(one(params.page)) || 1);
 
   const [list, courts] = await loadAdmin((api, token) =>
     Promise.all([
-      api.courtBookings(token, { status, courtId, date, q, page, limit: PAGE_SIZE }),
+      api.courtBookings(token, {
+        status,
+        courtId,
+        date,
+        q,
+        cancelRequest: cancelRequest ? "pending" : undefined,
+        page,
+        limit: PAGE_SIZE,
+      }),
       api.courts(token, { limit: 100 }),
     ]),
   );
@@ -78,6 +87,7 @@ export default async function CourtBookingsPage({
     if (next.court) search.set("court", next.court);
     if (next.date) search.set("date", next.date);
     if (q) search.set("q", q);
+    if (cancelRequest) search.set("cancelRequest", "pending");
     if (changes.page && changes.page > 1) search.set("page", String(changes.page));
     const text = search.toString();
     return text ? `${routes.adminCourtBookings}?${text}` : routes.adminCourtBookings;
@@ -160,9 +170,23 @@ export default async function CourtBookingsPage({
                   : []),
               ]}
             />
-            <span className="ml-auto">
-              <CourtCheckInScan />
-            </span>
+            <Button
+              asChild
+              variant={cancelRequest ? "default" : "outline"}
+              className="ml-auto h-10 rounded-full px-5 text-sm"
+            >
+              <Link
+                prefetch={false}
+                href={
+                  cancelRequest
+                    ? routes.adminCourtBookings
+                    : `${routes.adminCourtBookings}?cancelRequest=pending`
+                }
+              >
+                Yêu cầu huỷ ({list.cancelRequestsPending})
+              </Link>
+            </Button>
+            <CourtCheckInScan />
             <Button asChild variant="outline" className="h-10 rounded-full px-5 text-sm">
               <Link prefetch={false} href={routes.adminCourtBookingCalendar}>
                 <CalendarDays aria-hidden />
@@ -187,7 +211,7 @@ export default async function CourtBookingsPage({
         />
         {list.items.length === 0 ? (
           <EmptyRows>
-            {status || courtId || date || q
+            {status || courtId || date || q || cancelRequest
               ? "Không có đơn nào khớp bộ lọc."
               : "Chưa có đơn đặt sân nào."}
           </EmptyRows>

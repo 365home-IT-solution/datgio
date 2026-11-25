@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
+import { readTiers, type Tier } from "../bookings/booking-cancellation.js";
 import { apiError } from "../common/errors.js";
-import type { Prisma } from "../generated/prisma/client.js";
+import { Prisma } from "../generated/prisma/client.js";
 import { folderUnder } from "../media/media.constants.js";
 import { type MediaImageDto, MediaService } from "../media/media.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -58,6 +59,8 @@ export type CourtDto = CourtSummaryDto & {
   latitude: number | null;
   longitude: number | null;
   sortOrder: number;
+  /** Mốc hoàn tiền khi khách huỷ; null = mặc định 70% */
+  cancellationTiers: Tier[] | null;
   units: {
     id: number;
     name: string;
@@ -76,6 +79,12 @@ const toData = (input: Partial<CourtInput>) => ({
   sport_category_id:
     input.sportCategoryId === undefined ? undefined : BigInt(input.sportCategoryId),
   partner_id: input.partnerId,
+  cancellation_tiers:
+    input.cancellationTiers === undefined
+      ? undefined
+      : input.cancellationTiers === null
+        ? Prisma.DbNull
+        : input.cancellationTiers,
   short_description: input.shortDescription,
   description: input.description,
   province_code: input.provinceCode,
@@ -275,6 +284,7 @@ export class CourtsService {
       latitude: num(row.latitude),
       longitude: num(row.longitude),
       sortOrder: row.sort_order,
+      cancellationTiers: readTiers(row.cancellation_tiers),
       units: row.court_units.map((unit) => ({
         id: Number(unit.id),
         name: unit.name,

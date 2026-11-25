@@ -9,6 +9,8 @@ import {
   checkInCourtBooking,
   checkOutCourtBooking,
   collectCourtBooking,
+  completeCourtRefund,
+  reviewCancelRequest,
   scanCourtBookingCheckIn,
 } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
@@ -65,10 +67,14 @@ export function CourtBookingStatusActions({
   id,
   status,
   checkedIn,
+  paidAmount,
+  refundPreview,
 }: {
   id: number;
   status: CourtBookingStatus;
   checkedIn: boolean;
+  paidAmount: number;
+  refundPreview: { percent: number; amount: number } | null;
 }) {
   const { pending, setPending, error, setError, run } = useAction();
   const [offerForce, setOfferForce] = useState(false);
@@ -140,7 +146,9 @@ export function CourtBookingStatusActions({
             Trả sân
           </Button>
         )}
-        {(status === "pending" || open) && <CancelCourtBooking id={id} />}
+        {(status === "pending" || open) && (
+          <CancelCourtBooking id={id} paidAmount={paidAmount} preview={refundPreview} />
+        )}
       </div>
       <Alert>{error}</Alert>
       {offerForce && (
@@ -158,16 +166,34 @@ export function CourtBookingStatusActions({
   );
 }
 
-function CancelCourtBooking({ id }: { id: number }) {
+function CancelCourtBooking({
+  id,
+  paidAmount,
+  preview,
+}: {
+  id: number;
+  paidAmount: number;
+  preview: { percent: number; amount: number } | null;
+}) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [refundText, setRefundText] = useState(() => fromNumber(preview?.amount ?? 0));
   const [refund, setRefund] = useState<number | null>(null);
-  const { pending, error, run } = useAction();
+  const { pending, error, setError, run } = useAction();
 
   const confirm = async () => {
+    // Đơn đã thu tiền: nhập số tiền hoàn (gợi ý theo chính sách của chi nhánh), từ 0 đến số đã thu
+    let amount: number | undefined;
+    if (paidAmount > 0) {
+      const value = toAmount(refundText) ?? 0;
+      if (!Number.isInteger(value) || value < 0 || value > paidAmount) {
+        return setError(`Số tiền hoàn phải từ 0 đến ${formatMoney(paidAmount)}.`);
+      }
+      amount = value;
+    }
     let due = 0;
     const done = await run(async () => {
-      const result = await cancelCourtBooking(id, reason);
+      const result = await cancelCourtBooking(id, reason, amount);
       if (result.ok) due = result.data.refundDue;
       return result;
     });
@@ -201,9 +227,23 @@ function CancelCourtBooking({ id }: { id: number }) {
               <DialogTitle>Huỷ đơn đặt sân này?</DialogTitle>
               <DialogDescription>
                 Các khung giờ được trả lại cho khách khác đặt. Đơn được giữ lại với trạng thái đã
-                huỷ; tiền đã thu (nếu có) cần hoàn riêng.
+                huỷ.
               </DialogDescription>
             </DialogHeader>
+            {paidAmount > 0 && (
+              <TextField
+                label="Số tiền hoàn cho khách"
+                suffix="đ"
+                inputMode="numeric"
+                value={refundText}
+                onChange={setRefundText}
+                hint={
+                  preview
+                    ? `Khách đã thanh toán ${formatMoney(paidAmount)}. Theo chính sách huỷ của chi nhánh, huỷ lúc này hoàn ${preview.percent}% = ${formatMoney(preview.amount)}. Sửa được từ 0 đến số đã thanh toán.`
+                    : `Khách đã thanh toán ${formatMoney(paidAmount)}.`
+                }
+              />
+            )}
             <TextField
               label="Lý do huỷ"
               hint="Không bắt buộc, hiện trong chi tiết đơn."
@@ -234,16 +274,16 @@ function CancelCourtBooking({ id }: { id: number }) {
             <DialogHeader>
               <DialogTitle>Đã huỷ đơn</DialogTitle>
               <DialogDescription>
-                Khách đã thanh toán {formatMoney(refund)}. Số tiền này cần được hoàn cho khách (hoàn
-                tiền tự động chưa có, hãy hoàn thủ công).
+                Khoản hoàn {formatMoney(refund)} cho khách đang chờ xử lý. Sau khi hoàn tiền cho
+                khách, xác nhận ở trang Hoàn tiền.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
-              <DialogClose asChild>
-                <Button type="button" className="h-11 rounded-full px-5">
-                  Đã hiểu
-                </Button>
-              </DialogClose>
+              <Button asChild className="h-11 rounded-full px-5">
+                <Link prefetch={false} href={routes.adminCourtRefunds}>
+                  Mở trang Hoàn tiền
+                </Link>
+              </Button>
             </DialogFooter>
           </>
         )}
@@ -454,6 +494,134 @@ export function CourtCheckInScan() {
             </Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Yêu cầu huỷ của khách: chấp nhận (huỷ thật, hoàn theo chính sách tại lúc duyệt, giải phóng giờ) hoặc từ chối
+ * (đơn giữ nguyên, khách được gửi lại). Ghi chú được lưu kèm quyết định.
+ */
+export function CourtCancelRequestPanel({
+  id,
+  preview,
+}: {
+  id: number;
+  preview: { percent: number; amount: number } | null;
+}) {
+  const [note, setNote] = useState("");
+  const { pending, error, run } = useAction();
+  const [acting, setActing] = useState<"approve" | "reject" | null>(null);
+
+  const decide = (decision: "approve" | "reject") => {
+    setActing(decision);
+    void run(() => reviewCancelRequest(id, decision, toText(note))).then(() => setActing(null));
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <TextField
+        label="Ghi chú cho khách (không bắt buộc)"
+        value={note}
+        onChange={setNote}
+        maxLength={500}
+      />
+      <Alert>{error}</Alert>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          disabled={pending}
+          onClick={() => decide("approve")}
+          className="h-11 rounded-full px-5 text-sm"
+        >
+          {pending && acting === "approve" ? (
+            <LoaderCircle aria-hidden className="animate-spin" />
+          ) : (
+            <Check aria-hidden />
+          )}
+          Chấp nhận và huỷ đơn
+          {preview && preview.amount > 0 ? ` (hoàn ${formatMoney(preview.amount)})` : ""}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={() => decide("reject")}
+          className="h-11 rounded-full px-5 text-sm"
+        >
+          {pending && acting === "reject" && <LoaderCircle aria-hidden className="animate-spin" />}
+          Từ chối
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Xác nhận đã hoàn tiền cho khách: chọn hình thức (tiền mặt hoặc chuyển khoản), ghi chú tuỳ chọn */
+export function CourtRefundComplete({ id, amount }: { id: number; amount: number }) {
+  const [open, setOpen] = useState(false);
+  const [method, setMethod] = useState("bank_transfer");
+  const [note, setNote] = useState("");
+  const { pending, error, run } = useAction();
+
+  const confirm = async () => {
+    const done = await run(() =>
+      completeCourtRefund(id, {
+        method: method === "cash" ? "cash" : "bank_transfer",
+        note: toText(note),
+      }),
+    );
+    if (done) setOpen(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button type="button" className="h-9 rounded-full px-4 text-sm">
+          Đã hoàn
+        </Button>
+      </DialogTrigger>
+      <DialogContent className={`${brandFont.className} rounded-3xl`}>
+        <DialogHeader>
+          <DialogTitle>Xác nhận đã hoàn {formatMoney(amount)}?</DialogTitle>
+          <DialogDescription>
+            Chỉ xác nhận sau khi bạn đã chuyển tiền hoặc trả tiền mặt cho khách. Không thể xác nhận
+            lại lần hai.
+          </DialogDescription>
+        </DialogHeader>
+        <ChoiceField
+          label="Hình thức hoàn tiền"
+          value={method}
+          onChange={(value) => value && setMethod(value)}
+          options={[
+            { value: "bank_transfer", label: "Chuyển khoản" },
+            { value: "cash", label: "Tiền mặt" },
+          ]}
+        />
+        <TextField
+          label="Ghi chú (không bắt buộc)"
+          value={note}
+          onChange={setNote}
+          maxLength={255}
+        />
+        <Alert>{error}</Alert>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button" variant="ghost" className="h-11 rounded-full px-5">
+              Chưa
+            </Button>
+          </DialogClose>
+          <Button
+            type="button"
+            onClick={confirm}
+            disabled={pending}
+            className="h-11 rounded-full px-5"
+          >
+            {pending && <LoaderCircle aria-hidden className="animate-spin" />}
+            Xác nhận đã hoàn
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

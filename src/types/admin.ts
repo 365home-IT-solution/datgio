@@ -549,6 +549,8 @@ export type Court = CourtSummary & {
   latitude: number | null;
   longitude: number | null;
   sortOrder: number;
+  /** Mốc hoàn tiền khi khách huỷ; null = mặc định 70% */
+  cancellationTiers: CancellationTier[] | null;
   amenityIds: number[];
   services: { serviceId: number; priceOverride: number | null }[];
   photos: MediaImage[];
@@ -574,6 +576,7 @@ export type CourtInput = {
   isActive: boolean;
   isFeatured: boolean;
   sortOrder: number;
+  cancellationTiers: CancellationTier[] | null;
   amenityIds: number[];
   services: { serviceId: number; priceOverride: number | null }[];
   photos: RoomPhotoInput[];
@@ -622,10 +625,21 @@ export type CourtBooking = {
   checkedOutAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  /** Yêu cầu huỷ của khách (admin duyệt hoặc từ chối); null = chưa từng gửi */
+  cancelRequest: {
+    status: "pending" | "approved" | "rejected";
+    requestedAt: string | null;
+    reason: string | null;
+    reviewedAt: string | null;
+    note: string | null;
+  } | null;
+  /** Tiền hoàn nếu huỷ ngay bây giờ theo chính sách của chi nhánh (đơn đã xác nhận); null = không áp dụng */
+  refundPreview: { percent: number; amount: number } | null;
   payments: {
     id: number;
     kind: "payment" | "refund";
-    method: string;
+    /** Khoản hoàn chờ xử lý chưa có hình thức */
+    method: string | null;
     amount: number;
     status: "pending" | "paid" | "failed" | "cancelled";
     paidAt: string | null;
@@ -640,6 +654,8 @@ export type CourtBookingList = {
   limit: number;
   /** Số đơn theo trạng thái (không tính bộ lọc trạng thái đang chọn) */
   stats: Partial<Record<CourtBookingStatus, number>>;
+  /** Số yêu cầu huỷ đang chờ duyệt trên toàn hệ thống */
+  cancelRequestsPending: number;
 };
 
 export type CourtAvailabilityCell = {
@@ -703,4 +719,32 @@ export type CourtCalendar = {
   columns: { id: number; name: string }[];
   /** `cells[ngày][phút bắt đầu]`; không có ô nghĩa là ngày đó không mở khung giờ này */
   cells: Record<string, Record<string, CourtCalendarCell>>;
+};
+
+/** Mốc hoàn tiền: huỷ trước `hoursBefore` giờ (tới khung giờ đầu tiên) thì hoàn `refundPercent`% */
+export type CancellationTier = { hoursBefore: number; refundPercent: number };
+
+/** Một khoản hoàn tiền của đơn đặt sân (`GET /admin/court-refunds`) */
+export type CourtRefund = {
+  id: number;
+  bookingId: number;
+  code: string;
+  buyer: { name: string; phone: string };
+  court: string;
+  amount: number;
+  status: "pending" | "paid" | "failed" | "cancelled";
+  method: string | null;
+  note: string | null;
+  cancelledAt: string | null;
+  paidAt: string | null;
+};
+
+export type CourtRefundList = {
+  items: CourtRefund[];
+  total: number;
+  page: number;
+  limit: number;
+  /** Tổng các khoản đang chờ hoàn (không phụ thuộc bộ lọc) */
+  pendingCount: number;
+  pendingAmount: number;
 };

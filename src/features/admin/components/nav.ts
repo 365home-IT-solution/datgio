@@ -1,12 +1,16 @@
 import {
   BedDouble,
+  Building2,
   CalendarCheck,
   CalendarDays,
-  Building2,
+  HandCoins,
   House,
   Images,
   LayoutDashboard,
+  ListChecks,
+  MapPinned,
   SearchCheck,
+  Settings2,
   Shapes,
   Tags,
   Trophy,
@@ -14,29 +18,119 @@ import {
 } from "lucide-react";
 import { routes } from "@/constants/routes";
 
-export type AdminNavItem = { href: string; title: string; icon: LucideIcon; external?: boolean };
+/** Một liên kết trong menu admin */
+export type AdminNavLeaf = {
+  href: string;
+  title: string;
+  icon?: LucideIcon;
+  external?: boolean;
+  /** Tên ngắn khi hiện ở thanh dưới cùng của điện thoại; có tên này thì mục được đưa lên thanh dưới */
+  mobileTitle?: string;
+};
 
-/** Menu chính của admin: sidebar (máy tính) và thanh dưới cùng (điện thoại). */
-export const adminNav: AdminNavItem[] = [
-  { href: routes.admin, title: "Tổng quan", icon: LayoutDashboard },
-  { href: routes.adminCourtBookings, title: "Đặt sân", icon: CalendarDays },
-  { href: routes.adminCourts, title: "Sân thể thao", icon: Trophy },
-  { href: routes.adminCourtCatalog, title: "Danh mục sân", icon: Tags },
-  { href: routes.adminBookings, title: "Đặt phòng", icon: CalendarCheck },
-  { href: routes.adminRooms, title: "Phòng", icon: BedDouble },
-  { href: routes.adminBranches, title: "Chi nhánh", icon: Building2 },
-  { href: routes.adminCatalog, title: "Danh mục", icon: Shapes },
-];
+/** Nhóm thu gọn được; `items` có thể chứa nhóm con (nhiều tầng) */
+export type AdminNavGroup = {
+  title: string;
+  icon?: LucideIcon;
+  items: AdminNavNode[];
+  /** Mở sẵn khi chưa có mục nào đang được chọn trong nhóm */
+  defaultOpen?: boolean;
+};
 
-/** Mục phụ ở sidebar (không có trên thanh dưới cùng của điện thoại) */
-export const adminNavTools: AdminNavItem[] = [
-  { href: routes.adminMedia, title: "Thư viện ảnh", icon: Images },
-  { href: routes.adminSeo, title: "Kiểm tra SEO", icon: SearchCheck },
+export type AdminNavNode = AdminNavLeaf | AdminNavGroup;
+
+export const isNavGroup = (node: AdminNavNode): node is AdminNavGroup => "items" in node;
+
+/**
+ * Menu chính của admin (sidebar máy tính). Gom theo nghiệp vụ và thu gọn được để không quá nhiều mục:
+ * mục đang mở tự bung nhóm chứa nó, các nhóm còn lại thu gọn.
+ */
+export const adminNavTree: AdminNavNode[] = [
+  { href: routes.admin, title: "Tổng quan", icon: LayoutDashboard, mobileTitle: "Tổng quan" },
+  {
+    title: "Sân thể thao",
+    icon: Trophy,
+    defaultOpen: true,
+    items: [
+      {
+        title: "Đặt sân",
+        icon: CalendarDays,
+        items: [
+          {
+            href: routes.adminCourtBookings,
+            title: "Đơn đặt sân",
+            icon: ListChecks,
+            mobileTitle: "Đặt sân",
+          },
+          {
+            href: routes.adminCourtBookingCalendar,
+            title: "Lịch sân",
+            icon: CalendarDays,
+            mobileTitle: "Lịch sân",
+          },
+          {
+            href: routes.adminCourtRefunds,
+            title: "Hoàn tiền",
+            icon: HandCoins,
+            mobileTitle: "Hoàn tiền",
+          },
+        ],
+      },
+      {
+        title: "Sân và danh mục",
+        icon: MapPinned,
+        items: [
+          { href: routes.adminCourts, title: "Danh sách sân", icon: Trophy, mobileTitle: "Sân" },
+          { href: routes.adminCourtCatalog, title: "Môn, tiện ích, dịch vụ", icon: Tags },
+        ],
+      },
+    ],
+  },
+  {
+    title: "Chỗ ở",
+    icon: BedDouble,
+    items: [
+      { href: routes.adminBookings, title: "Đặt phòng", icon: CalendarCheck },
+      { href: routes.adminRooms, title: "Phòng", icon: BedDouble },
+      { href: routes.adminBranches, title: "Chi nhánh", icon: Building2 },
+      { href: routes.adminCatalog, title: "Danh mục", icon: Shapes },
+    ],
+  },
+  {
+    title: "Hệ thống",
+    icon: Settings2,
+    items: [
+      { href: routes.adminMedia, title: "Thư viện ảnh", icon: Images },
+      { href: routes.adminSeo, title: "Kiểm tra SEO", icon: SearchCheck },
+    ],
+  },
   { href: routes.home, title: "Xem website", icon: House, external: true },
 ];
 
-/** Trang đang mở có thuộc mục này không (Tổng quan chỉ khớp đúng `/admin/`) */
-export function isAdminNavActive(href: string, pathname: string): boolean {
-  const path = pathname.endsWith("/") ? pathname : `${pathname}/`;
-  return href === routes.admin ? path === routes.admin : path.startsWith(href);
+/** Mọi liên kết của menu, theo thứ tự hiện */
+export function flattenNav(nodes: AdminNavNode[] = adminNavTree): AdminNavLeaf[] {
+  return nodes.flatMap((node) => (isNavGroup(node) ? flattenNav(node.items) : [node]));
 }
+
+/** Các mục hiện ở thanh dưới cùng của điện thoại (những mục có `mobileTitle`) */
+export const adminMobileNav: AdminNavLeaf[] = flattenNav().filter((leaf) => leaf.mobileTitle);
+
+/**
+ * Liên kết đang mở: trong các liên kết nội bộ khớp đầu đường dẫn thì lấy cái dài nhất (vd `/admin/court-bookings/calendar/`
+ * thắng `/admin/court-bookings/`); Tổng quan chỉ khớp đúng `/admin/`.
+ */
+export function activeNavHref(pathname: string): string | null {
+  const path = pathname.endsWith("/") ? pathname : `${pathname}/`;
+  let best: string | null = null;
+  for (const leaf of flattenNav()) {
+    if (leaf.external) continue;
+    const match = leaf.href === routes.admin ? path === routes.admin : path.startsWith(leaf.href);
+    if (match && (best === null || leaf.href.length > best.length)) best = leaf.href;
+  }
+  return best;
+}
+
+/** Nhóm có chứa liên kết `href` ở bất kỳ tầng nào không */
+export const groupContains = (group: AdminNavGroup, href: string | null): boolean =>
+  href !== null &&
+  group.items.some((node) => (isNavGroup(node) ? groupContains(node, href) : node.href === href));

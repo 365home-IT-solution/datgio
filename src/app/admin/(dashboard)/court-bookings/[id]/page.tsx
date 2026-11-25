@@ -15,6 +15,7 @@ import {
   CourtBookingCollect,
   CourtBookingNote,
   CourtBookingStatusActions,
+  CourtCancelRequestPanel,
 } from "@/features/admin/components/court-booking-actions";
 import { StatusPill } from "@/features/admin/components/list-ui";
 import { formatDateTime, formatMoney } from "@/features/admin/format";
@@ -74,12 +75,42 @@ export default async function CourtBookingPage({
             id={booking.id}
             status={booking.status}
             checkedIn={booking.checkedInAt !== null}
+            paidAmount={booking.paidAmount}
+            refundPreview={booking.refundPreview}
           />
         </div>
       </section>
 
       <div className="grid items-start gap-4 @4xl/main:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex flex-col gap-4">
+          {booking.cancelRequest?.status === "pending" && (
+            <section className={CARD} aria-labelledby="cancel-request-heading">
+              <h2 id="cancel-request-heading" className="text-base font-semibold">
+                Khách xin huỷ đơn
+              </h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Gửi lúc {formatDateTime(booking.cancelRequest.requestedAt)}
+                {booking.cancelRequest.reason ? ` · Lý do: ${booking.cancelRequest.reason}` : ""}
+              </p>
+              {booking.refundPreview && (
+                <p className="mt-3 rounded-2xl bg-muted p-4 text-sm">
+                  Nếu chấp nhận ngay bây giờ, khách được hoàn{" "}
+                  <strong>{booking.refundPreview.percent}%</strong> số đã thanh toán ={" "}
+                  <strong>{formatMoney(booking.refundPreview.amount)}</strong> theo chính sách huỷ
+                  của chi nhánh.
+                </p>
+              )}
+              <div className="mt-4">
+                <CourtCancelRequestPanel id={booking.id} preview={booking.refundPreview} />
+              </div>
+            </section>
+          )}
+          {booking.cancelRequest?.status === "rejected" && booking.status !== "cancelled" && (
+            <p className="rounded-3xl bg-muted p-5 text-sm">
+              Yêu cầu huỷ của khách đã bị từ chối {formatDateTime(booking.cancelRequest.reviewedAt)}
+              {booking.cancelRequest.note ? `: ${booking.cancelRequest.note}` : ""}.
+            </p>
+          )}
           <section className={CARD} aria-labelledby="buyer-heading">
             <h2 id="buyer-heading" className="text-base font-semibold">
               Người đặt
@@ -205,10 +236,14 @@ export default async function CourtBookingPage({
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium">
                         {payment.kind === "refund" ? "Hoàn tiền" : "Thu tiền"} ·{" "}
-                        {PAYMENT_METHOD[payment.method] ?? payment.method}
+                        {payment.method
+                          ? (PAYMENT_METHOD[payment.method] ?? payment.method)
+                          : "chưa hoàn"}
                       </span>
                       <span className="block text-xs text-muted-foreground">
-                        {PAYMENT_STATE[payment.status] ?? payment.status}
+                        {payment.kind === "refund" && payment.status === "pending"
+                          ? "Chờ hoàn tiền"
+                          : (PAYMENT_STATE[payment.status] ?? payment.status)}
                         {payment.paidAt ? ` · ${formatDateTime(payment.paidAt)}` : ""}
                       </span>
                     </span>

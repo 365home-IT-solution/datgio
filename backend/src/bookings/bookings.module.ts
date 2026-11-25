@@ -3,12 +3,18 @@ import {
   CourtAvailabilityController,
   CourtBookingsAdminController,
   CourtBookingsController,
+  CourtRefundsAdminController,
 } from "./bookings.controller.js";
 import { BookingsService } from "./bookings.service.js";
 
 /** Đặt sân thể thao: giờ trống, báo giá theo bảng giá, giữ chỗ, đơn đặt sân */
 @Module({
-  controllers: [CourtAvailabilityController, CourtBookingsController, CourtBookingsAdminController],
+  controllers: [
+    CourtAvailabilityController,
+    CourtBookingsController,
+    CourtBookingsAdminController,
+    CourtRefundsAdminController,
+  ],
   providers: [BookingsService],
   exports: [BookingsService],
 })

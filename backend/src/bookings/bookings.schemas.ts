@@ -60,6 +60,25 @@ export const adminCreateBookingBody = z.object({
 
 export const cancelBody = z.object({ reason: zText(255).optional() });
 
+/** Admin huỷ trực tiếp: `refundAmount` bỏ trống = tiền hoàn theo chính sách của chi nhánh */
+export const adminCancelBody = cancelBody.extend({
+  refundAmount: z.number().int().min(0).max(1e10).optional(),
+});
+
+/** Duyệt hoặc từ chối yêu cầu huỷ, kèm ghi chú gửi khách (tuỳ chọn) */
+export const reviewBody = z.object({ note: zText(500).optional() });
+
+export const refundListQuery = zPage.extend({
+  status: z.enum(["pending", "done", "all"]).default("pending"),
+  q: z.string().trim().max(100).optional(),
+});
+
+/** Xác nhận đã hoàn tiền cho khách */
+export const completeRefundBody = z.object({
+  method: z.enum(["cash", "bank_transfer"]),
+  note: zText(255).optional(),
+});
+
 export const adminUpdateBody = z
   .object({
     status: z.enum(["confirmed", "no_show"]),
@@ -87,6 +106,8 @@ export const adminListQuery = zPage.extend({
   status: z.enum(["pending", "confirmed", "completed", "cancelled", "no_show"]).optional(),
   courtId: zId.optional(),
   date: zDate.optional(),
+  /** Chỉ đơn có yêu cầu huỷ đang chờ duyệt */
+  cancelRequest: z.literal("pending").optional(),
 });
 
 export type SlotInput = z.infer<typeof slotBody>;
