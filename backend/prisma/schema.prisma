@@ -2816,6 +2816,7 @@ model partner_subscriptions {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model partners {
+  courts                            courts[]
   id                                String                          @id @db.Uuid
   name                              String                          @db.VarChar(255)
   partner_type                      String                          @default("homestay") @db.VarChar(20)
@@ -4885,6 +4886,7 @@ model courts {
   court_bookings        court_bookings[]
   id                    BigInt                  @id @default(autoincrement())
   sport_category_id     BigInt
+  partner_id            String?                 @db.Uuid
   branch_id             BigInt?
   name                  String                  @db.VarChar(255)
   slug                  String                  @unique(map: "courts_slug_unique") @db.VarChar(255)
@@ -4910,11 +4912,13 @@ model courts {
   court_service_assigns court_service_assigns[]
   court_units           court_units[]
   branches              branches?               @relation(fields: [branch_id], references: [id], onUpdate: NoAction, map: "courts_branch_id_foreign")
+  partners              partners?               @relation(fields: [partner_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "courts_partner_id_foreign")
   sport_categories      sport_categories        @relation(fields: [sport_category_id], references: [id], onUpdate: NoAction, map: "courts_sport_category_id_foreign")
   media_files           media_files?            @relation(fields: [thumbnail_id], references: [id], onUpdate: NoAction, map: "courts_thumbnail_id_foreign")
 
   @@index([is_active, sort_order], map: "courts_active_sort_index")
   @@index([branch_id], map: "courts_branch_id_index")
+  @@index([partner_id], map: "courts_partner_id_index")
   @@index([sport_category_id], map: "courts_sport_category_id_index")
   @@index([province_code], map: "courts_province_code_index")
   @@index([ward_code], map: "courts_ward_code_index")

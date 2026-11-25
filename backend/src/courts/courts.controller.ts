@@ -29,6 +29,12 @@ export class CourtsAdminController {
     private readonly courts: CourtsService,
   ) {}
 
+  @Get("partners")
+  @ApiOperation({ summary: "Đối tác cho ô chọn đối tác (đã xác nhận hoặc đang sở hữu sân)" })
+  partners() {
+    return this.courts.partners();
+  }
+
   /* ---------- Danh mục môn thể thao ---------- */
 
   @Get("sport-categories")

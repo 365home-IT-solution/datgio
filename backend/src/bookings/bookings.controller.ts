@@ -10,6 +10,7 @@ import {
   adminListQuery,
   adminUpdateBody,
   availabilityQuery,
+  calendarQuery,
   cancelBody,
   createBookingBody,
   slotBody,
@@ -40,6 +41,21 @@ export class CourtAvailabilityController {
     @Query(new ZodBody(availabilityQuery)) query: z.infer<typeof availabilityQuery>,
   ) {
     return this.bookings.availability(id, query.date);
+  }
+
+  @Public()
+  @Get(":courtId/units/:unitId/calendar")
+  @ApiOperation({
+    summary: "Lưới ngày × khung giờ (mỗi giờ) của một sân chơi",
+    description:
+      "Mỗi ô có giá và trạng thái free (trống), booked (đã đặt), held (đang giữ chỗ), past (đã qua). Mặc định 14 ngày từ hôm nay.",
+  })
+  calendar(
+    @Param("courtId", new ZodBody(zId)) courtId: number,
+    @Param("unitId", new ZodBody(zId)) unitId: number,
+    @Query(new ZodBody(calendarQuery)) query: z.infer<typeof calendarQuery>,
+  ) {
+    return this.bookings.unitCalendar(courtId, unitId, query.from, query.days);
   }
 
   @Public()

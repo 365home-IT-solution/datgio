@@ -22,6 +22,7 @@ const PHOTO_FOLDERS = ["courts", "other"];
 
 const SUMMARY_INCLUDE = {
   sport_categories: { select: { id: true, name: true } },
+  partners: { select: { id: true, name: true } },
   media_files: true,
   _count: { select: { court_amenity_assigns: true, court_units: true } },
 } satisfies Prisma.courtsInclude;
@@ -34,6 +35,8 @@ export type CourtSummaryDto = {
   name: string;
   slug: string;
   category: { id: number; name: string };
+  /** Đối tác sở hữu sân; null = chưa gán */
+  partner: { id: string; name: string } | null;
   provinceName: string | null;
   wardName: string | null;
   address: string | null;
@@ -72,6 +75,7 @@ const toData = (input: Partial<CourtInput>) => ({
   name: input.name,
   sport_category_id:
     input.sportCategoryId === undefined ? undefined : BigInt(input.sportCategoryId),
+  partner_id: input.partnerId,
   short_description: input.shortDescription,
   description: input.description,
   province_code: input.provinceCode,
@@ -122,6 +126,7 @@ export class CourtsService {
       name: row.name,
       slug: row.slug,
       category: { id: Number(row.sport_categories.id), name: row.sport_categories.name },
+      partner: row.partners ? { id: row.partners.id, name: row.partners.name } : null,
       provinceName: row.province_name,
       wardName: row.ward_name,
       address: row.address,
@@ -135,10 +140,29 @@ export class CourtsService {
     };
   }
 
+  /**
+   * Đối tác cho ô chọn "Đối tác" khi đặt sân và khi gán sân: đối tác đã được xác nhận, cộng thêm đối tác
+   * đang sở hữu sân (kể cả chưa xác nhận) để không mất tên khi mở sân cũ.
+   */
+  async partners() {
+    const rows = await this.prisma.partners.findMany({
+      where: {
+        deleted_at: null,
+        OR: [{ verification_status: "approved" }, { courts: { some: { deleted_at: null } } }],
+      },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+    return rows.map((row) => ({ id: row.id, name: row.name }));
+  }
+
   async list(filter: CourtFilter) {
     const where: Prisma.courtsWhereInput = {
       deleted_at: null,
       ...(filter.categoryId && { sport_category_id: BigInt(filter.categoryId) }),
+      ...(filter.partnerId && {
+        partner_id: filter.partnerId === "none" ? null : filter.partnerId,
+      }),
       ...(filter.status && { is_active: filter.status === "active" }),
       ...(filter.q && {
         OR: [
@@ -274,6 +298,13 @@ export class CourtsService {
         where: { id: BigInt(input.sportCategoryId) },
       });
       if (!found) throw apiError(400, "category_not_found", "Danh mục không tồn tại.");
+    }
+    if (input.partnerId) {
+      const partner = await this.prisma.partners.findFirst({
+        where: { id: input.partnerId, deleted_at: null },
+        select: { id: true },
+      });
+      if (!partner) throw apiError(400, "partner_not_found", "Đối tác không tồn tại.");
     }
     if (input.amenityIds?.length) {
       const ids = [...new Set(input.amenityIds)];
