@@ -305,3 +305,20 @@ export class CourtRefundsAdminController {
     return this.bookings.completeRefund(user, id, body);
   }
 }
+
+/** Số việc cần xử lý cho huy hiệu ở menu admin */
+@ApiTags("admin")
+@ApiBearerAuth()
+@Kinds("admin")
+@Controller("admin/nav-badges")
+export class AdminNavBadgesController {
+  constructor(private readonly bookings: BookingsService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: "Số việc cần xử lý theo mục menu: đơn đặt sân, lịch sân hôm nay, hoàn tiền",
+  })
+  badges() {
+    return this.bookings.navBadges();
+  }
+}

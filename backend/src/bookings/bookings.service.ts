@@ -1025,6 +1025,49 @@ export class BookingsService {
     return this.byId(BigInt(id));
   }
 
+  /**
+   * Số liệu cho huy hiệu ở menu admin. Mỗi mục có `total` (tổng số hiện có) và `attention` (số việc mới cần xử lý,
+   * khác 0 thì menu làm nổi mục đó): Đơn đặt sân = tất cả đơn / đơn chờ thanh toán + yêu cầu huỷ chờ duyệt;
+   * Lịch sân = đơn có lượt chơi hôm nay / trong đó đã xác nhận mà chưa nhận sân; Hoàn tiền = tất cả khoản hoàn /
+   * khoản chờ xử lý; Danh sách sân = số sân.
+   */
+  async navBadges() {
+    const today = dateValue(vietnamNow().date);
+    const [
+      bookings,
+      pendingPayment,
+      cancelRequests,
+      todayBookings,
+      arrivalsToday,
+      refunds,
+      refundsPending,
+      courts,
+    ] = await Promise.all([
+      this.prisma.court_bookings.count(),
+      this.prisma.court_bookings.count({ where: { status: "pending" } }),
+      this.prisma.court_bookings.count({ where: { cancel_request_status: "pending" } }),
+      this.prisma.court_bookings.count({
+        where: { court_booking_slots: { some: { slot_date: today, status: "active" } } },
+      }),
+      this.prisma.court_bookings.count({
+        where: {
+          status: "confirmed",
+          checked_in_at: null,
+          court_booking_slots: { some: { slot_date: today, status: "active" } },
+        },
+      }),
+      this.prisma.court_booking_payments.count({ where: { kind: "refund" } }),
+      this.prisma.court_booking_payments.count({ where: { kind: "refund", status: "pending" } }),
+      this.prisma.courts.count(),
+    ]);
+    return {
+      courtBookings: { total: bookings, attention: pendingPayment + cancelRequests },
+      calendar: { total: todayBookings, attention: arrivalsToday },
+      refunds: { total: refunds, attention: refundsPending },
+      courts: { total: courts, attention: 0 },
+    };
+  }
+
   /** Các khoản hoàn tiền: chờ xử lý, đã hoàn, hoặc tất cả; tìm theo mã đơn, tên, SĐT */
   async refunds(query: {
     status: "pending" | "done" | "all";

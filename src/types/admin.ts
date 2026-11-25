@@ -748,3 +748,13 @@ export type CourtRefundList = {
   pendingCount: number;
   pendingAmount: number;
 };
+
+/** Số liệu huy hiệu của một mục menu: `total` là tổng hiện có, `attention` là số việc mới cần xử lý */
+export type AdminNavCount = { total: number; attention: number };
+
+export type AdminNavBadges = {
+  courtBookings: AdminNavCount;
+  calendar: AdminNavCount;
+  refunds: AdminNavCount;
+  courts: AdminNavCount;
+};
