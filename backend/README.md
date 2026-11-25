@@ -49,6 +49,23 @@ npm run seed:staff -- --email doitac@example.com --password "..." --partner <par
 | `npm run build`     | Build vào `dist/` (`npm start` để chạy)                          |
 | `npm run db:pull`   | Đọc lại cấu trúc database → `prisma/schema.prisma` + sinh client |
 
+### Chuyển giữa database local và database server
+
+Dùng một lệnh thay vì sửa `.env` bằng tay (chạy trong thư mục `backend`):
+
+| Lệnh                                   | Việc làm                                                     |
+| -------------------------------------- | ------------------------------------------------------------ |
+| `npm run db:use -- local`              | Dùng database local                                          |
+| `npm run db:use -- server`             | Dùng database server (**dữ liệu thật**)                      |
+| `npm run db:use -- status`             | Đang dùng cấu hình nào (che mật khẩu)                        |
+| `npm run db:use -- save local\|server` | Lưu cấu hình hiện tại của `.env` thành `local` hoặc `server` |
+
+Mỗi cấu hình là một file `.env.local-db` hoặc `.env.server-db` (git bỏ qua) chỉ giữ 3 khoá: `DATABASE_URL`,
+`DATABASE_SCHEMA`, `MEDIA_PUBLIC_URL`. Chuyển cấu hình chỉ thay 3 khoá này trong `.env`, các khoá khác giữ nguyên.
+Chưa có `.env.local-db` thì lệnh `local` tạo mẫu để bạn điền mật khẩu và tên database. Sau khi chuyển, khởi động lại
+backend. Với `server`: cần tunnel SSH đang mở (cổng tunnel đổi thì sửa `.env.server-db`) và không chạy
+`db:migrate`, `db:baseline` hay script nhập tay trên đó (deploy tự chạy migration).
+
 ## Database và migration
 
 Cấu trúc database do **Prisma Migrate** quản lý (`prisma/migrations/`). Mốc `0_init` là schema 365home v3
