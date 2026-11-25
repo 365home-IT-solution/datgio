@@ -11,6 +11,7 @@ import {
   type PricingTable,
   quoteSlot,
   SLOT_STEP,
+  weekdayOf,
   assertSlotRange,
 } from "./booking-pricing.js";
 import type {
@@ -82,6 +83,18 @@ export type BookingDto = {
 };
 
 const dateText = (value: Date) => value.toISOString().slice(0, 10);
+
+type CalendarState = "free" | "booked" | "held" | "past";
+
+/** 540 → "09:00" */
+const formatClock = (minute: number) =>
+  `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+
+/** Cộng `days` ngày vào "YYYY-MM-DD" */
+const addDaysText = (date: string, days: number) => {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+};
 const dateValue = (text: string) => new Date(`${text}T00:00:00Z`);
 
 /** Giờ Việt Nam hiện tại: ngày (YYYY-MM-DD) và phút từ 0 giờ */
@@ -239,7 +252,7 @@ export class BookingsService {
           for (const span of openSpans(table, date)) {
             for (let start = span.start; start + SLOT_STEP <= span.end; start += SLOT_STEP) {
               const end = start + SLOT_STEP;
-              const past = date < today.date || (date === today.date && start < today.minute);
+              const past = date < today.date || (date === today.date && end <= today.minute);
               const booked = slots.some(
                 (slot) =>
                   slot.unit_id === unit.id &&
@@ -266,6 +279,103 @@ export class BookingsService {
           cells,
         };
       }),
+    };
+  }
+
+  /**
+   * Lưới NGÀY × KHUNG GIỜ của một sân chơi (giống `getTimeslotGridData` của 365sport): mỗi khung giờ dài 1 giờ,
+   * mỗi ô có giá theo bảng giá và trạng thái `free` (trống), `booked` (đã đặt), `held` (đang được giữ chỗ),
+   * `past` (khung giờ đã kết thúc). Khung giờ chỉ có ở những ngày bảng giá mở cửa; ngày không mở thì không có ô.
+   */
+  async unitCalendar(courtId: number, unitId: number, from: string | undefined, days: number) {
+    const now = new Date();
+    await this.sweepExpired(now);
+    const today = vietnamNow(now);
+    const start = from && from > today.date ? from : today.date;
+    this.assertDate(start);
+    const { court, units } = await this.pricingByUnit(BigInt(courtId));
+    const entry = units.get(BigInt(unitId));
+    if (!entry) throw apiError(404, "unit_not_found", "Không tìm thấy sân chơi.");
+
+    const dates = Array.from({ length: days }, (_, index) => addDaysText(start, index));
+    const table = entry.table;
+
+    // Khung giờ 1 giờ của từng ngày (theo các hàng bảng giá áp dụng cho thứ của ngày đó)
+    const perDate = new Map<string, { start: number; end: number }[]>();
+    const rows = new Map<number, { start: number; end: number }>();
+    if (table) {
+      for (const date of dates) {
+        const list: { start: number; end: number }[] = [];
+        for (const span of openSpans(table, date)) {
+          for (let at = span.start; at + 60 <= span.end; at += 60) {
+            const slot = { start: at, end: at + 60 };
+            list.push(slot);
+            rows.set(slot.start, slot);
+          }
+        }
+        perDate.set(date, list);
+      }
+    }
+
+    const range = {
+      slot_date: { gte: dateValue(dates[0]), lte: dateValue(dates[dates.length - 1]) },
+    };
+    const [booked, holds] = await Promise.all([
+      this.prisma.court_booking_slots.findMany({
+        where: { unit_id: entry.unit.id, status: "active", ...range },
+        select: { slot_date: true, start_minute: true, end_minute: true },
+      }),
+      this.prisma.court_slot_holds.findMany({
+        where: { unit_id: entry.unit.id, expires_at: { gte: now }, ...range },
+        select: { slot_date: true, start_minute: true, end_minute: true },
+      }),
+    ]);
+    const overlapsAny = (
+      list: { slot_date: Date; start_minute: number; end_minute: number }[],
+      date: string,
+      slot: { start: number; end: number },
+    ) =>
+      list.some(
+        (item) =>
+          dateText(item.slot_date) === date &&
+          overlaps(slot.start, slot.end, item.start_minute, item.end_minute),
+      );
+
+    const cells: Record<string, Record<number, { price: number; state: CalendarState }>> = {};
+    for (const date of dates) {
+      cells[date] = {};
+      for (const slot of perDate.get(date) ?? []) {
+        if (!table) continue;
+        const state: CalendarState =
+          date < today.date || (date === today.date && slot.end <= today.minute)
+            ? "past"
+            : overlapsAny(booked, date, slot)
+              ? "booked"
+              : overlapsAny(holds, date, slot)
+                ? "held"
+                : "free";
+        cells[date][slot.start] = {
+          price: quoteSlot(table, date, slot.start, slot.end).price,
+          state,
+        };
+      }
+    }
+
+    return {
+      court: { id: Number(court.id), name: court.name },
+      unit: { id: Number(entry.unit.id), name: entry.unit.name },
+      today: today.date,
+      dates: dates.map((date) => ({ date, weekday: weekdayOf(date) })),
+      slots: [...rows.values()]
+        .sort((a, b) => a.start - b.start)
+        .map((slot) => ({
+          start: slot.start,
+          end: slot.end,
+          label: `${formatClock(slot.start)} - ${formatClock(slot.end)}`,
+        })),
+      /** Cột giá (Cố định, Vãng lai…) của bảng giá áp dụng cho sân chơi này */
+      columns: table?.columns.map((column) => ({ id: column.id, name: column.name })) ?? [],
+      cells,
     };
   }
 
@@ -313,7 +423,8 @@ export class BookingsService {
         this.assertDate(slot.date);
         if (
           slot.date < today.date ||
-          (slot.date === today.date && slot.startMinute <= today.minute)
+          // Như bản cũ: chỉ khung giờ đã kết thúc mới là qua giờ; khung đang diễn ra vẫn đặt được
+          (slot.date === today.date && slot.endMinute <= today.minute)
         ) {
           throw apiError(400, "slot_in_past", "Khung giờ đã qua, vui lòng chọn giờ khác.");
         }

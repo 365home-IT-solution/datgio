@@ -44,6 +44,8 @@ const courtPhoto = z.object({
 export const courtBody = z.object({
   name: zName("tên sân"),
   sportCategoryId: zId,
+  /** Đối tác sở hữu sân (chi nhánh); null = chưa gán. Sửa: bỏ trống = giữ nguyên */
+  partnerId: z.string().uuid("Mã đối tác không hợp lệ.").nullable().optional(),
   shortDescription: zText(500),
   description: zText(20_000),
   /** Tỉnh/Thành phố, Phường/Xã hiện hành (provinces.open-api.vn v2); bỏ trống khi sửa = giữ nguyên */
@@ -72,6 +74,8 @@ export const courtBody = z.object({
 export const courtQuery = zPage.extend({
   q: z.string().trim().max(100).optional(),
   categoryId: zId.optional(),
+  /** Lọc theo đối tác; `none` = sân chưa gán đối tác */
+  partnerId: z.union([z.string().uuid(), z.literal("none")]).optional(),
   status: z.enum(["active", "hidden"]).optional(),
 });
 

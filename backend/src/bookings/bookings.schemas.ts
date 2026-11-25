@@ -21,6 +21,12 @@ export const slotBody = z
 
 export const availabilityQuery = z.object({ date: zDate });
 
+/** Lưới ngày × khung giờ của một sân chơi: bắt đầu từ `from` (mặc định hôm nay), `days` ngày (mặc định 14) */
+export const calendarQuery = z.object({
+  from: zDate.optional(),
+  days: z.coerce.number().int().min(1).max(31).default(14),
+});
+
 export const holdBody = slotBody;
 
 const buyer = {
