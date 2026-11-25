@@ -22,7 +22,8 @@
     "db:pull": "prisma db pull && prisma generate",
     "db:use": "node scripts/use-db.mjs",
     "seed:staff": "tsx scripts/seed-staff.ts",
-    "seed:demo": "tsx scripts/seed-demo.ts"
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "seed:sport-demo": "tsx scripts/seed-sport-demo.ts"
   },
   "engines": {
     "node": ">=20"
