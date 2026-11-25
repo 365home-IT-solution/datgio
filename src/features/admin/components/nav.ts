@@ -8,9 +8,7 @@ import {
   Images,
   LayoutDashboard,
   ListChecks,
-  MapPinned,
   SearchCheck,
-  Settings2,
   Shapes,
   Tags,
   Trophy,
@@ -35,6 +33,8 @@ export type AdminNavGroup = {
   items: AdminNavNode[];
   /** Mở sẵn khi chưa có mục nào đang được chọn trong nhóm */
   defaultOpen?: boolean;
+  /** Tiêu đề nhóm nhỏ, các mục luôn hiện (không thu gọn) */
+  heading?: boolean;
 };
 
 export type AdminNavNode = AdminNavLeaf | AdminNavGroup;
@@ -48,60 +48,53 @@ export const isNavGroup = (node: AdminNavNode): node is AdminNavGroup => "items"
 export const adminNavTree: AdminNavNode[] = [
   { href: routes.admin, title: "Tổng quan", icon: LayoutDashboard, mobileTitle: "Tổng quan" },
   {
-    title: "Sân thể thao",
-    icon: Trophy,
-    defaultOpen: true,
+    title: "Đặt sân",
+    heading: true,
     items: [
       {
-        title: "Đặt sân",
-        icon: CalendarDays,
-        items: [
-          {
-            href: routes.adminCourtBookings,
-            title: "Đơn đặt sân",
-            icon: ListChecks,
-            mobileTitle: "Đặt sân",
-          },
-          {
-            href: routes.adminCourtBookingCalendar,
-            title: "Lịch sân",
-            icon: CalendarDays,
-            mobileTitle: "Lịch sân",
-          },
-          {
-            href: routes.adminCourtRefunds,
-            title: "Hoàn tiền",
-            icon: HandCoins,
-            mobileTitle: "Hoàn tiền",
-          },
-        ],
+        href: routes.adminCourtBookings,
+        title: "Đơn đặt sân",
+        icon: ListChecks,
+        mobileTitle: "Đặt sân",
       },
       {
-        title: "Sân và danh mục",
-        icon: MapPinned,
-        items: [
-          { href: routes.adminCourts, title: "Danh sách sân", icon: Trophy, mobileTitle: "Sân" },
-          { href: routes.adminCourtCatalog, title: "Môn, tiện ích, dịch vụ", icon: Tags },
-        ],
+        href: routes.adminCourtBookingCalendar,
+        title: "Lịch sân",
+        icon: CalendarDays,
+        mobileTitle: "Lịch sân",
+      },
+      {
+        href: routes.adminCourtRefunds,
+        title: "Hoàn tiền",
+        icon: HandCoins,
+        mobileTitle: "Hoàn tiền",
       },
     ],
   },
   {
-    title: "Chỗ ở",
+    title: "Sân và danh mục",
+    heading: true,
+    items: [
+      { href: routes.adminCourts, title: "Danh sách sân", icon: Trophy, mobileTitle: "Sân" },
+      { href: routes.adminCourtCatalog, title: "Môn, tiện ích, dịch vụ", icon: Tags },
+    ],
+  },
+  {
+    title: "Hệ thống",
+    heading: true,
+    items: [
+      { href: routes.adminMedia, title: "Thư viện ảnh", icon: Images },
+      { href: routes.adminSeo, title: "Kiểm tra SEO", icon: SearchCheck },
+    ],
+  },
+  {
+    title: "Chỗ ở (cũ)",
     icon: BedDouble,
     items: [
       { href: routes.adminBookings, title: "Đặt phòng", icon: CalendarCheck },
       { href: routes.adminRooms, title: "Phòng", icon: BedDouble },
       { href: routes.adminBranches, title: "Chi nhánh", icon: Building2 },
       { href: routes.adminCatalog, title: "Danh mục", icon: Shapes },
-    ],
-  },
-  {
-    title: "Hệ thống",
-    icon: Settings2,
-    items: [
-      { href: routes.adminMedia, title: "Thư viện ảnh", icon: Images },
-      { href: routes.adminSeo, title: "Kiểm tra SEO", icon: SearchCheck },
     ],
   },
   { href: routes.home, title: "Xem website", icon: House, external: true },
