@@ -525,6 +525,8 @@ export type CourtSummary = {
   name: string;
   slug: string;
   category: { id: number; name: string };
+  /** Đối tác sở hữu sân (chi nhánh); null = chưa gán */
+  partner: { id: string; name: string } | null;
   provinceName: string | null;
   wardName: string | null;
   address: string | null;
@@ -558,6 +560,8 @@ export type Court = CourtSummary & {
 export type CourtInput = {
   name: string;
   sportCategoryId: number;
+  /** Đối tác sở hữu sân; null = chưa gán */
+  partnerId: string | null;
   shortDescription: string | null;
   description: string | null;
   provinceCode: number | null;
@@ -583,4 +587,119 @@ export type CourtList = {
   active: number;
   page: number;
   limit: number;
+};
+
+/* Đặt sân thể thao (`backend/src/bookings`) */
+
+export type CourtBookingStatus = "pending" | "confirmed" | "completed" | "cancelled" | "no_show";
+
+export type CourtBooking = {
+  id: number;
+  code: string;
+  status: CourtBookingStatus;
+  source: "web" | "admin" | "app";
+  court: { id: number; name: string; slug: string };
+  buyer: { name: string; phone: string; email: string | null };
+  slots: {
+    id: number;
+    unitId: number;
+    unitName: string;
+    /** YYYY-MM-DD */
+    date: string;
+    /** Phút từ 0 giờ (6 giờ = 360) */
+    startMinute: number;
+    endMinute: number;
+    price: number;
+    status: "active" | "cancelled";
+  }[];
+  totalAmount: number;
+  depositAmount: number;
+  paidAmount: number;
+  note: string | null;
+  adminNote: string | null;
+  expiresAt: string | null;
+  checkedInAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  payments: {
+    id: number;
+    kind: "payment" | "refund";
+    method: string;
+    amount: number;
+    status: "pending" | "paid" | "failed" | "cancelled";
+    paidAt: string | null;
+  }[];
+  createdAt: string | null;
+};
+
+export type CourtBookingList = {
+  items: CourtBooking[];
+  total: number;
+  page: number;
+  limit: number;
+  /** Số đơn theo trạng thái (không tính bộ lọc trạng thái đang chọn) */
+  stats: Partial<Record<CourtBookingStatus, number>>;
+};
+
+export type CourtAvailabilityCell = {
+  start: number;
+  end: number;
+  /** Giá một giờ (cột gốc) tại ô này; null khi ngoài giờ mở cửa */
+  price: number | null;
+  state: "free" | "booked" | "held" | "past";
+};
+
+export type CourtAvailability = {
+  court: { id: number; name: string };
+  date: string;
+  /** Độ dài mỗi ô, tính bằng phút */
+  step: number;
+  units: {
+    id: number;
+    name: string;
+    columns: { id: number; name: string }[];
+    cells: CourtAvailabilityCell[];
+  }[];
+};
+
+export type CourtBookingSlotInput = {
+  unitId: number;
+  date: string;
+  startMinute: number;
+  endMinute: number;
+  /** Cột giá (Cố định, Vãng lai…); bỏ trống = cột gốc */
+  columnId?: number;
+};
+
+export type CourtBookingInput = {
+  courtId: number;
+  slots: CourtBookingSlotInput[];
+  buyer: { name: string; phone: string; email: string | null };
+  note: string | null;
+  adminNote: string | null;
+  /** Số tiền đã thu ngay (tiền mặt) */
+  paidAmount: number;
+};
+
+/** Đối tác cho ô chọn đối tác khi đặt sân */
+export type Partner = { id: string; name: string };
+
+export type CourtCalendarCell = {
+  /** Giá của khung giờ này (theo bảng giá) */
+  price: number;
+  state: "free" | "booked" | "held" | "past";
+};
+
+/** Lưới ngày × khung giờ (mỗi giờ) của một sân chơi (`GET /courts/:courtId/units/:unitId/calendar`) */
+export type CourtCalendar = {
+  court: { id: number; name: string };
+  unit: { id: number; name: string };
+  /** Hôm nay theo giờ Việt Nam, YYYY-MM-DD */
+  today: string;
+  /** `weekday`: 1 (Thứ 2) đến 7 (Chủ nhật) */
+  dates: { date: string; weekday: number }[];
+  slots: { start: number; end: number; label: string }[];
+  columns: { id: number; name: string }[];
+  /** `cells[ngày][phút bắt đầu]`; không có ô nghĩa là ngày đó không mở khung giờ này */
+  cells: Record<string, Record<string, CourtCalendarCell>>;
 };

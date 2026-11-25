@@ -86,7 +86,7 @@ src/
 │   │   └── [...missing]/       # URL không khớp → hỏi WordPress có redirect không → 404
 │   ├── admin/
 │   │   ├── login/              # Đăng nhập (login-form.tsx đặt cạnh page.tsx)
-│   │   └── (dashboard)/        # Tổng quan, rooms/, branches/, catalog/ (quản lý phòng qua API backend), media/ (thư viện ảnh: tải lên, sửa alt/title/caption, xoá, qua API backend); seo/, ui-kit/ ẩn khỏi menu — cần đăng nhập
+│   │   └── (dashboard)/        # Tổng quan, court-bookings/ (đặt sân: danh sách, tạo đơn tại quầy, chi tiết, lịch sân theo ngày, qua API backend), rooms/, branches/, catalog/ (quản lý phòng qua API backend), media/ (thư viện ảnh: tải lên, sửa alt/title/caption, xoá, qua API backend); seo/, ui-kit/ ẩn khỏi menu — cần đăng nhập
 │   ├── (partner)/              # Khu đối tác — layout riêng, không có header/thanh tìm kiếm của site
 │   │   ├── become-a-partner/   # Đăng chỗ ở từng bước (URL /dang-ky-hop-tac/, xem constants/legacy-paths.ts)
 │   │   └── partner/            # Khu quản lý, không index: today/, calendar/, listings/(/[id]), messages/, account/

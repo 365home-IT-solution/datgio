@@ -1,6 +1,7 @@
 import {
   BedDouble,
   CalendarCheck,
+  CalendarDays,
   Building2,
   House,
   Images,
@@ -18,6 +19,7 @@ export type AdminNavItem = { href: string; title: string; icon: LucideIcon; exte
 /** Menu chính của admin: sidebar (máy tính) và thanh dưới cùng (điện thoại). */
 export const adminNav: AdminNavItem[] = [
   { href: routes.admin, title: "Tổng quan", icon: LayoutDashboard },
+  { href: routes.adminCourtBookings, title: "Đặt sân", icon: CalendarDays },
   { href: routes.adminCourts, title: "Sân thể thao", icon: Trophy },
   { href: routes.adminCourtCatalog, title: "Danh mục sân", icon: Tags },
   { href: routes.adminBookings, title: "Đặt phòng", icon: CalendarCheck },

@@ -16,6 +16,7 @@ import { routes } from "@/constants/routes";
 
 const LIST_TITLES: Record<string, string> = {
   [routes.adminBookings]: "Đặt phòng",
+  [routes.adminCourtBookings]: "Đặt sân",
   [routes.adminRooms]: "Phòng",
   [routes.adminCourts]: "Sân thể thao",
   [routes.adminBranches]: "Chi nhánh",
@@ -44,17 +45,21 @@ export function AdminTopbar({
   const title = LIST_TITLES[pathname];
   const onBookings = pathname === routes.adminBookings;
   const onMedia = pathname === routes.adminMedia;
+  // Khu đặt sân: tìm đơn, không lọc theo chi nhánh (sân có địa chỉ riêng), nút tạo đơn tại quầy
+  const onCourtBookings = pathname.startsWith(routes.adminCourtBookings);
   // Khu sân thể thao: tìm và nút thêm trỏ về danh sách / form sân (sân có địa chỉ riêng nên không lọc theo chi nhánh)
   const onCourts =
     pathname.startsWith(routes.adminCourts) || pathname.startsWith(routes.adminCourtCatalog);
   const listRoute = onCourts ? routes.adminCourts : routes.adminRooms;
   const searchLabel = onBookings
     ? "Tìm đặt phòng"
-    : onMedia
-      ? "Tìm ảnh"
-      : onCourts
-        ? "Tìm sân"
-        : "Tìm phòng";
+    : onCourtBookings
+      ? "Tìm đơn đặt sân"
+      : onMedia
+        ? "Tìm ảnh"
+        : onCourts
+          ? "Tìm sân"
+          : "Tìm phòng";
 
   return (
     <div className="flex flex-wrap items-center gap-3 lg:flex-nowrap">
@@ -74,9 +79,11 @@ export function AdminTopbar({
           const q = query.trim();
           const target = onBookings
             ? routes.adminBookings
-            : onMedia
-              ? routes.adminMedia
-              : listRoute;
+            : onCourtBookings
+              ? routes.adminCourtBookings
+              : onMedia
+                ? routes.adminMedia
+                : listRoute;
           router.push(q ? `${target}?q=${encodeURIComponent(q)}` : target);
         }}
       >
@@ -93,7 +100,7 @@ export function AdminTopbar({
         />
       </form>
 
-      {!onCourts && (
+      {!onCourts && !onCourtBookings && (
         <DropdownMenu>
           <DropdownMenuTrigger className="flex h-12 shrink-0 items-center gap-2 rounded-full bg-background px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <Building2 aria-hidden className="size-4" />
@@ -126,9 +133,18 @@ export function AdminTopbar({
         asChild
         className="hidden h-12 rounded-full bg-foreground px-5 text-sm font-medium text-background hover:bg-foreground/90 sm:flex"
       >
-        <Link prefetch={false} href={onCourts ? routes.adminCourtNew : routes.adminRoomNew}>
+        <Link
+          prefetch={false}
+          href={
+            onCourtBookings
+              ? routes.adminCourtBookingNew
+              : onCourts
+                ? routes.adminCourtNew
+                : routes.adminRoomNew
+          }
+        >
           <Plus aria-hidden />
-          {onCourts ? "Thêm sân" : "Thêm phòng"}
+          {onCourtBookings ? "Tạo đơn" : onCourts ? "Thêm sân" : "Thêm phòng"}
         </Link>
       </Button>
     </div>

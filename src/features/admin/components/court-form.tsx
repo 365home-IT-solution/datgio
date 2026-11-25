@@ -31,6 +31,7 @@ import {
   type CourtAmenity,
   type CourtInput,
   type CourtService,
+  type Partner,
   type SportCategory,
 } from "@/types/admin";
 import { CourtUnitsEditor, newUnitKey, type UnitDraft } from "./court-units-editor";
@@ -55,6 +56,7 @@ function initialValues(court: Court | null) {
   return {
     name: court?.name ?? "",
     sportCategoryId: court ? String(court.category.id) : "",
+    partnerId: court?.partner?.id ?? "",
     shortDescription: court?.shortDescription ?? "",
     description: court?.description ?? "",
     address: court?.address ?? "",
@@ -78,11 +80,13 @@ export function CourtForm({
   categories,
   amenities,
   services,
+  partners,
 }: {
   court: Court | null;
   categories: SportCategory[];
   amenities: CourtAmenity[];
   services: CourtService[];
+  partners: Partner[];
 }) {
   const router = useRouter();
   const [values, setValues] = useState<Values>(() => initialValues(court));
@@ -213,6 +217,7 @@ export function CourtForm({
     const input: CourtInput = {
       name: values.name.trim(),
       sportCategoryId: Number(values.sportCategoryId),
+      partnerId: values.partnerId || null,
       shortDescription: toText(values.shortDescription),
       description: toText(values.description),
       provinceCode: location.province.code,
@@ -287,6 +292,15 @@ export function CourtForm({
 
       <FormSection title="Thông tin cơ bản">
         <TextField label="Tên sân" value={values.name} onChange={set("name")} maxLength={255} />
+        <SelectField
+          label="Đối tác"
+          hint="Đối tác sở hữu chi nhánh này; dùng khi đặt sân (Đối tác, Chi nhánh, Sân). Để trống nếu chưa gán."
+          value={values.partnerId}
+          onChange={set("partnerId")}
+          placeholder="Chưa gán đối tác"
+          clearLabel="Bỏ gán đối tác"
+          options={partners.map((partner) => ({ value: partner.id, label: partner.name }))}
+        />
         {categoryOptions.length > 0 && categoryOptions.length <= 6 ? (
           <ChoiceField
             label="Danh mục (môn thể thao)"

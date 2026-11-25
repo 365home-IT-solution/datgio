@@ -7,6 +7,12 @@ import type {
   Court,
   CourtAmenity,
   CourtAmenityInput,
+  CourtBooking,
+  CourtBookingInput,
+  CourtBookingList,
+  CourtBookingStatus,
+  CourtCalendar,
+  Partner,
   CourtInput,
   CourtList,
   CourtService,
@@ -52,7 +58,19 @@ export type RoomQuery = {
 export type CourtQuery = {
   q?: string;
   categoryId?: number;
+  /** Mã đối tác, hoặc `none` = sân chưa gán đối tác */
+  partnerId?: string;
   status?: "active" | "hidden";
+  page?: number;
+  limit?: number;
+};
+
+export type CourtBookingQuery = {
+  q?: string;
+  status?: CourtBookingStatus;
+  courtId?: number;
+  /** YYYY-MM-DD */
+  date?: string;
   page?: number;
   limit?: number;
 };
@@ -300,4 +318,51 @@ export const adminApi = {
       body,
       accessToken: token,
     }),
+
+  /* Đặt sân (`backend/src/bookings/bookings.controller.ts`) */
+  courtBookings: (token: string, params: CourtBookingQuery = {}) =>
+    backendFetch<CourtBookingList>(`/admin/court-bookings${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  courtBooking: (token: string, id: number) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  createCourtBooking: (token: string, body: CourtBookingInput) =>
+    backendFetch<CourtBooking>("/admin/court-bookings", { body, accessToken: token }),
+  updateCourtBooking: (
+    token: string,
+    id: number,
+    body: { status?: "confirmed" | "completed" | "no_show"; adminNote?: string | null },
+  ) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+  collectCourtBooking: (
+    token: string,
+    id: number,
+    body: { amount: number; method: "cash" | "bank_transfer"; note?: string | null },
+  ) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}/collect`, {
+      body,
+      accessToken: token,
+    }),
+  cancelCourtBooking: (token: string, id: number, reason: string | null) =>
+    backendFetch<CourtBooking & { refundDue: number }>(`/admin/court-bookings/${id}/cancel`, {
+      body: { reason },
+      accessToken: token,
+    }),
+  /** Đối tác cho ô "Đối tác" (đã xác nhận hoặc đang sở hữu sân) */
+  partners: (token: string) =>
+    backendFetch<Partner[]>("/admin/partners", { method: "GET", accessToken: token }),
+  /** Lưới ngày × khung giờ (mỗi giờ) của một sân chơi (API công khai, không cần token) */
+  courtCalendar: (courtId: number, unitId: number, from?: string, days?: number) =>
+    backendFetch<CourtCalendar>(
+      `/courts/${courtId}/units/${unitId}/calendar${query({ from, days })}`,
+      { method: "GET" },
+    ),
 };
