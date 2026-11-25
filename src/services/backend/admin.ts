@@ -7,6 +7,11 @@ import type {
   Court,
   CourtAmenity,
   CourtAmenityInput,
+  CourtAvailability,
+  CourtBooking,
+  CourtBookingInput,
+  CourtBookingList,
+  CourtBookingStatus,
   CourtInput,
   CourtList,
   CourtService,
@@ -53,6 +58,16 @@ export type CourtQuery = {
   q?: string;
   categoryId?: number;
   status?: "active" | "hidden";
+  page?: number;
+  limit?: number;
+};
+
+export type CourtBookingQuery = {
+  q?: string;
+  status?: CourtBookingStatus;
+  courtId?: number;
+  /** YYYY-MM-DD */
+  date?: string;
   page?: number;
   limit?: number;
 };
@@ -299,5 +314,48 @@ export const adminApi = {
       method: "PATCH",
       body,
       accessToken: token,
+    }),
+
+  /* Đặt sân (`backend/src/bookings/bookings.controller.ts`) */
+  courtBookings: (token: string, params: CourtBookingQuery = {}) =>
+    backendFetch<CourtBookingList>(`/admin/court-bookings${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  courtBooking: (token: string, id: number) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  createCourtBooking: (token: string, body: CourtBookingInput) =>
+    backendFetch<CourtBooking>("/admin/court-bookings", { body, accessToken: token }),
+  updateCourtBooking: (
+    token: string,
+    id: number,
+    body: { status?: "confirmed" | "completed" | "no_show"; adminNote?: string | null },
+  ) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+  collectCourtBooking: (
+    token: string,
+    id: number,
+    body: { amount: number; method: "cash" | "bank_transfer"; note?: string | null },
+  ) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}/collect`, {
+      body,
+      accessToken: token,
+    }),
+  cancelCourtBooking: (token: string, id: number, reason: string | null) =>
+    backendFetch<CourtBooking & { refundDue: number }>(`/admin/court-bookings/${id}/cancel`, {
+      body: { reason },
+      accessToken: token,
+    }),
+  /** Lưới giờ trống của một sân trong một ngày (API công khai, không cần token) */
+  courtAvailability: (courtId: number, date: string) =>
+    backendFetch<CourtAvailability>(`/courts/${courtId}/availability${query({ date })}`, {
+      method: "GET",
     }),
 };

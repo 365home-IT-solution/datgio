@@ -1,0 +1,210 @@
+import { ChevronLeft } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { routes } from "@/constants/routes";
+import { loadAdmin } from "@/features/admin/admin-api";
+import {
+  COURT_BOOKING_SOURCE,
+  COURT_BOOKING_STATUS,
+  formatDay,
+  formatRange,
+  PAYMENT_METHOD,
+} from "@/features/admin/court-booking";
+import {
+  CourtBookingCollect,
+  CourtBookingNote,
+  CourtBookingStatusActions,
+} from "@/features/admin/components/court-booking-actions";
+import { StatusPill } from "@/features/admin/components/list-ui";
+import { formatDateTime, formatMoney } from "@/features/admin/format";
+
+export const metadata: Metadata = { title: "Chi tiết đơn đặt sân" };
+
+const CARD = "rounded-3xl bg-background p-5";
+
+const PAYMENT_STATE: Record<string, string> = {
+  pending: "Đang xử lý",
+  paid: "Đã thanh toán",
+  failed: "Thất bại",
+  cancelled: "Đã huỷ",
+};
+
+/** Chi tiết một đơn đặt sân: người đặt, khung giờ, thanh toán, thao tác của nhân viên */
+export default async function CourtBookingPage({
+  params,
+}: PageProps<"/admin/court-bookings/[id]">) {
+  const { id: rawId } = await params;
+  const id = Number(rawId);
+  if (!Number.isInteger(id) || id <= 0) notFound();
+  const booking = await loadAdmin((api, token) => api.courtBooking(token, id));
+
+  const stage = COURT_BOOKING_STATUS[booking.status];
+  const remaining = Math.max(0, booking.totalAmount - booking.paidAmount);
+  const activeSlots = booking.slots.filter((slot) => slot.status === "active");
+  const slots = activeSlots.length > 0 ? activeSlots : booking.slots;
+  const canCollect =
+    (booking.status === "pending" || booking.status === "confirmed") && remaining > 0;
+
+  return (
+    <>
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-background p-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            prefetch={false}
+            href={routes.adminCourtBookings}
+            aria-label="Về danh sách đặt sân"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
+          >
+            <ChevronLeft aria-hidden className="size-5" />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-semibold">Đơn {booking.code}</h1>
+            <p className="truncate text-sm text-muted-foreground">
+              {booking.court.name} · {COURT_BOOKING_SOURCE[booking.source]} · tạo{" "}
+              {formatDateTime(booking.createdAt)}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-start justify-end gap-3">
+          <StatusPill tone={stage.tone} className="mt-2.5">
+            {stage.label}
+          </StatusPill>
+          <CourtBookingStatusActions id={booking.id} status={booking.status} />
+        </div>
+      </section>
+
+      <div className="grid items-start gap-4 @4xl/main:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex flex-col gap-4">
+          <section className={CARD} aria-labelledby="buyer-heading">
+            <h2 id="buyer-heading" className="text-base font-semibold">
+              Người đặt
+            </h2>
+            <dl className="mt-3 grid gap-4 sm:grid-cols-3">
+              <div>
+                <dt className="text-xs text-muted-foreground">Họ tên</dt>
+                <dd className="mt-0.5 text-sm font-medium">{booking.buyer.name}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Số điện thoại</dt>
+                <dd className="mt-0.5 text-sm font-medium tabular-nums">{booking.buyer.phone}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Email</dt>
+                <dd className="mt-0.5 truncate text-sm font-medium">
+                  {booking.buyer.email ?? "—"}
+                </dd>
+              </div>
+            </dl>
+            {booking.note && (
+              <p className="mt-4 rounded-2xl bg-muted p-4 text-sm">
+                <span className="mb-1 block text-xs text-muted-foreground">Ghi chú của khách</span>
+                {booking.note}
+              </p>
+            )}
+            {booking.status === "cancelled" && (
+              <p className="mt-4 rounded-2xl bg-destructive/10 p-4 text-sm text-destructive">
+                Đã huỷ {formatDateTime(booking.cancelledAt)}
+                {booking.cancelReason ? `: ${booking.cancelReason}` : ""}
+              </p>
+            )}
+          </section>
+
+          <section className={CARD} aria-labelledby="slots-heading">
+            <h2 id="slots-heading" className="text-base font-semibold">
+              Khung giờ
+            </h2>
+            <ul className="mt-3 flex flex-col divide-y">
+              {slots.map((slot) => (
+                <li key={slot.id} className="flex items-center gap-3 py-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium tabular-nums">
+                      {formatRange(slot.startMinute, slot.endMinute)}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {formatDay(slot.date)} · {slot.unitName}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-sm tabular-nums">{formatMoney(slot.price)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className={CARD} aria-labelledby="note-heading">
+            <h2 id="note-heading" className="sr-only">
+              Ghi chú nội bộ
+            </h2>
+            <CourtBookingNote id={booking.id} initial={booking.adminNote} />
+          </section>
+        </div>
+
+        <aside className="flex flex-col gap-4 @4xl/main:sticky @4xl/main:top-20">
+          <section className="rounded-3xl bg-primary p-5 text-primary-foreground">
+            <p className="text-xs tracking-wide uppercase opacity-80">Tổng tiền</p>
+            <p className="mt-2 text-4xl leading-none font-medium tabular-nums">
+              {formatMoney(booking.totalAmount)}
+            </p>
+            <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <dt className="opacity-80">Đã thu</dt>
+                <dd className="mt-0.5 font-medium tabular-nums">
+                  {formatMoney(booking.paidAmount)}
+                </dd>
+              </div>
+              <div>
+                <dt className="opacity-80">Còn lại</dt>
+                <dd className="mt-0.5 font-medium tabular-nums">{formatMoney(remaining)}</dd>
+              </div>
+            </dl>
+            {booking.status === "pending" && (
+              <p className="mt-4 text-sm opacity-90">
+                Cọc cần thu {formatMoney(booking.depositAmount)}
+                {booking.expiresAt ? `, tự huỷ lúc ${formatDateTime(booking.expiresAt)}` : ""}.
+              </p>
+            )}
+          </section>
+
+          {canCollect && (
+            <section className={CARD} aria-labelledby="collect-heading">
+              <h2 id="collect-heading" className="mb-4 text-base font-semibold">
+                Thu tiền
+              </h2>
+              <CourtBookingCollect id={booking.id} remaining={remaining} />
+            </section>
+          )}
+
+          <section className={CARD} aria-labelledby="payments-heading">
+            <h2 id="payments-heading" className="text-base font-semibold">
+              Giao dịch
+            </h2>
+            {booking.payments.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">Chưa có giao dịch nào.</p>
+            ) : (
+              <ul className="mt-3 flex flex-col divide-y">
+                {booking.payments.map((payment) => (
+                  <li key={payment.id} className="flex items-center gap-3 py-2.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">
+                        {payment.kind === "refund" ? "Hoàn tiền" : "Thu tiền"} ·{" "}
+                        {PAYMENT_METHOD[payment.method] ?? payment.method}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {PAYMENT_STATE[payment.status] ?? payment.status}
+                        {payment.paidAt ? ` · ${formatDateTime(payment.paidAt)}` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-sm tabular-nums">
+                      {payment.kind === "refund" ? "-" : ""}
+                      {formatMoney(payment.amount)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </aside>
+      </div>
+    </>
+  );
+}

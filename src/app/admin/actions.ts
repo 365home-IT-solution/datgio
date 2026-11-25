@@ -14,6 +14,8 @@ import type {
   Branch,
   Court,
   CourtAmenity,
+  CourtAvailability,
+  CourtBooking,
   CourtService,
   SportCategory,
   CustomerHit,
@@ -433,6 +435,101 @@ export async function cancelOrder(id: string): Promise<ActionResult<OrderDetail>
   await requireAdmin();
   if (!orderId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.cancelOrder(token, id));
+}
+
+/* ------------------------------------------------------------------ */
+/* Đặt sân thể thao                                                    */
+/* ------------------------------------------------------------------ */
+
+const courtBookingInput = z.object({
+  courtId: z.number().int().positive(),
+  slots: z
+    .array(
+      z.object({
+        unitId: z.number().int().positive(),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        startMinute: z.number().int().min(0).max(1439),
+        endMinute: z.number().int().min(1).max(1440),
+        columnId: z.number().int().positive().optional(),
+      }),
+    )
+    .min(1)
+    .max(50),
+  buyer: z.object({
+    name: z.string().min(2).max(255),
+    phone: z.string().min(9).max(20),
+    email: z.string().email().max(255).nullable(),
+  }),
+  note: text(1000),
+  adminNote: text(1000),
+  paidAmount: z.number().int().min(0).max(1e10),
+});
+
+/** Tạo đơn đặt sân tại quầy; backend kiểm tra giờ trống, giờ mở cửa và tính giá theo bảng giá */
+export async function saveCourtBooking(input: unknown): Promise<ActionResult<CourtBooking>> {
+  await requireAdmin();
+  const body = courtBookingInput.safeParse(input);
+  if (!body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.createCourtBooking(token, body.data));
+}
+
+const courtBookingPatch = z.object({
+  status: z.enum(["confirmed", "completed", "no_show"]).optional(),
+  adminNote: text(1000).optional(),
+});
+
+/** Đổi trạng thái đơn đặt sân (xác nhận, hoàn thành, vắng mặt) hoặc sửa ghi chú nội bộ */
+export async function changeCourtBooking(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<CourtBooking>> {
+  await requireAdmin();
+  const body = courtBookingPatch.safeParse(input);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.updateCourtBooking(token, id, body.data));
+}
+
+const courtBookingCollect = z.object({
+  amount: z.number().int().positive().max(1e10),
+  method: z.enum(["cash", "bank_transfer"]),
+  note: text(255).optional(),
+});
+
+/** Ghi nhận thu tiền tại quầy; đủ tiền cọc thì đơn chờ thanh toán thành đã xác nhận */
+export async function collectCourtBooking(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<CourtBooking>> {
+  await requireAdmin();
+  const body = courtBookingCollect.safeParse(input);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.collectCourtBooking(token, id, body.data));
+}
+
+/** Huỷ đơn đặt sân; trả `refundDue` là số tiền đã thu cần hoàn (hoàn tiền xử lý riêng) */
+export async function cancelCourtBooking(
+  id: number,
+  reason: string | null,
+): Promise<ActionResult<CourtBooking & { refundDue: number }>> {
+  await requireAdmin();
+  const note = text(255).safeParse(reason?.trim() ? reason.trim() : null);
+  if (!note.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.cancelCourtBooking(token, id, note.data));
+}
+
+/** Lưới giờ trống của một sân trong một ngày (chỉ đọc, không làm mới trang) cho form tạo đơn */
+export async function loadCourtAvailability(
+  courtId: number,
+  date: string,
+): Promise<CourtAvailability | null> {
+  await adminToken();
+  if (!numericId.safeParse(courtId).success || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  try {
+    return await adminApi.courtAvailability(courtId, date);
+  } catch (error) {
+    if (error instanceof BackendError) return null;
+    throw error;
+  }
 }
 
 export async function saveRoom(id: string | null, input: unknown): Promise<ActionResult<Room>> {

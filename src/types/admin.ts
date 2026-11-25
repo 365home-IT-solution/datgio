@@ -584,3 +584,95 @@ export type CourtList = {
   page: number;
   limit: number;
 };
+
+/* Đặt sân thể thao (`backend/src/bookings`) */
+
+export type CourtBookingStatus = "pending" | "confirmed" | "completed" | "cancelled" | "no_show";
+
+export type CourtBooking = {
+  id: number;
+  code: string;
+  status: CourtBookingStatus;
+  source: "web" | "admin" | "app";
+  court: { id: number; name: string; slug: string };
+  buyer: { name: string; phone: string; email: string | null };
+  slots: {
+    id: number;
+    unitId: number;
+    unitName: string;
+    /** YYYY-MM-DD */
+    date: string;
+    /** Phút từ 0 giờ (6 giờ = 360) */
+    startMinute: number;
+    endMinute: number;
+    price: number;
+    status: "active" | "cancelled";
+  }[];
+  totalAmount: number;
+  depositAmount: number;
+  paidAmount: number;
+  note: string | null;
+  adminNote: string | null;
+  expiresAt: string | null;
+  checkedInAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  payments: {
+    id: number;
+    kind: "payment" | "refund";
+    method: string;
+    amount: number;
+    status: "pending" | "paid" | "failed" | "cancelled";
+    paidAt: string | null;
+  }[];
+  createdAt: string | null;
+};
+
+export type CourtBookingList = {
+  items: CourtBooking[];
+  total: number;
+  page: number;
+  limit: number;
+  /** Số đơn theo trạng thái (không tính bộ lọc trạng thái đang chọn) */
+  stats: Partial<Record<CourtBookingStatus, number>>;
+};
+
+export type CourtAvailabilityCell = {
+  start: number;
+  end: number;
+  /** Giá một giờ (cột gốc) tại ô này; null khi ngoài giờ mở cửa */
+  price: number | null;
+  state: "free" | "booked" | "held" | "past";
+};
+
+export type CourtAvailability = {
+  court: { id: number; name: string };
+  date: string;
+  /** Độ dài mỗi ô, tính bằng phút */
+  step: number;
+  units: {
+    id: number;
+    name: string;
+    columns: { id: number; name: string }[];
+    cells: CourtAvailabilityCell[];
+  }[];
+};
+
+export type CourtBookingSlotInput = {
+  unitId: number;
+  date: string;
+  startMinute: number;
+  endMinute: number;
+  /** Cột giá (Cố định, Vãng lai…); bỏ trống = cột gốc */
+  columnId?: number;
+};
+
+export type CourtBookingInput = {
+  courtId: number;
+  slots: CourtBookingSlotInput[];
+  buyer: { name: string; phone: string; email: string | null };
+  note: string | null;
+  adminNote: string | null;
+  /** Số tiền đã thu ngay (tiền mặt) */
+  paidAmount: number;
+};
