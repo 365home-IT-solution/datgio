@@ -41,6 +41,14 @@ npm run seed:staff -- --email admin@365home.local --password "mat-khau-dai" --ro
 npm run seed:staff -- --email doitac@example.com --password "..." --partner <partner-uuid>
 ```
 
+Dữ liệu mẫu cho luồng đặt sân (3 đối tác, 6 chi nhánh, mỗi chi nhánh 2 sân chơi và bảng giá, dịch vụ đi kèm, theo bộ mẫu của
+365sport). Chạy lại không tạo trùng, chỉ thêm; **từ chối chạy vào database server** (cấu hình `.env.server-db`) nếu không có
+`--allow-server`:
+
+```bash
+npm run seed:sport-demo
+```
+
 | Lệnh                | Việc làm                                                         |
 | ------------------- | ---------------------------------------------------------------- |
 | `npm run start:dev` | Chạy API (cổng 4000), tự build lại khi sửa                       |
