@@ -25,7 +25,7 @@ export type AdminNavLeaf = {
   external?: boolean;
   /** Tên ngắn khi hiện ở thanh dưới cùng của điện thoại; có tên này thì mục được đưa lên thanh dưới */
   mobileTitle?: string;
-  /** Khoá trong `AdminNavBadges`: số việc cần xử lý hiện cạnh mục (chữ số, mục đậm hơn khi > 0) */
+  /** Khoá trong `AdminNavBadges`: tổng số hiện cạnh mục; có việc mới cần xử lý thì mục được làm nổi bật */
   badge?: keyof AdminNavBadges;
 };
 
@@ -81,7 +81,13 @@ export const adminNavTree: AdminNavNode[] = [
     title: "Sân và danh mục",
     heading: true,
     items: [
-      { href: routes.adminCourts, title: "Danh sách sân", icon: Trophy, mobileTitle: "Sân" },
+      {
+        href: routes.adminCourts,
+        title: "Danh sách sân",
+        icon: Trophy,
+        mobileTitle: "Sân",
+        badge: "courts",
+      },
       { href: routes.adminCourtCatalog, title: "Môn, tiện ích, dịch vụ", icon: Tags },
     ],
   },

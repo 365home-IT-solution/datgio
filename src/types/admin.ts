@@ -749,11 +749,12 @@ export type CourtRefundList = {
   pendingAmount: number;
 };
 
-/** Số việc cần xử lý hiện ở huy hiệu của menu admin */
+/** Số liệu huy hiệu của một mục menu: `total` là tổng hiện có, `attention` là số việc mới cần xử lý */
+export type AdminNavCount = { total: number; attention: number };
+
 export type AdminNavBadges = {
-  courtBookings: number;
-  pendingPayment: number;
-  cancelRequests: number;
-  calendar: number;
-  refunds: number;
+  courtBookings: AdminNavCount;
+  calendar: AdminNavCount;
+  refunds: AdminNavCount;
+  courts: AdminNavCount;
 };

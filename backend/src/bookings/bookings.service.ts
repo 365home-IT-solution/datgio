@@ -1026,14 +1026,29 @@ export class BookingsService {
   }
 
   /**
-   * Số việc cần xử lý cho huy hiệu ở menu admin: đơn chờ thanh toán và yêu cầu huỷ chờ duyệt (Đơn đặt sân),
-   * đơn đã xác nhận có lượt chơi hôm nay mà chưa nhận sân (Lịch sân), khoản hoàn tiền chờ xử lý (Hoàn tiền).
+   * Số liệu cho huy hiệu ở menu admin. Mỗi mục có `total` (tổng số hiện có) và `attention` (số việc mới cần xử lý,
+   * khác 0 thì menu làm nổi mục đó): Đơn đặt sân = tất cả đơn / đơn chờ thanh toán + yêu cầu huỷ chờ duyệt;
+   * Lịch sân = đơn có lượt chơi hôm nay / trong đó đã xác nhận mà chưa nhận sân; Hoàn tiền = tất cả khoản hoàn /
+   * khoản chờ xử lý; Danh sách sân = số sân.
    */
   async navBadges() {
     const today = dateValue(vietnamNow().date);
-    const [pendingPayment, cancelRequests, arrivalsToday, refunds] = await Promise.all([
+    const [
+      bookings,
+      pendingPayment,
+      cancelRequests,
+      todayBookings,
+      arrivalsToday,
+      refunds,
+      refundsPending,
+      courts,
+    ] = await Promise.all([
+      this.prisma.court_bookings.count(),
       this.prisma.court_bookings.count({ where: { status: "pending" } }),
       this.prisma.court_bookings.count({ where: { cancel_request_status: "pending" } }),
+      this.prisma.court_bookings.count({
+        where: { court_booking_slots: { some: { slot_date: today, status: "active" } } },
+      }),
       this.prisma.court_bookings.count({
         where: {
           status: "confirmed",
@@ -1041,14 +1056,15 @@ export class BookingsService {
           court_booking_slots: { some: { slot_date: today, status: "active" } },
         },
       }),
+      this.prisma.court_booking_payments.count({ where: { kind: "refund" } }),
       this.prisma.court_booking_payments.count({ where: { kind: "refund", status: "pending" } }),
+      this.prisma.courts.count(),
     ]);
     return {
-      courtBookings: pendingPayment + cancelRequests,
-      pendingPayment,
-      cancelRequests,
-      calendar: arrivalsToday,
-      refunds,
+      courtBookings: { total: bookings, attention: pendingPayment + cancelRequests },
+      calendar: { total: todayBookings, attention: arrivalsToday },
+      refunds: { total: refunds, attention: refundsPending },
+      courts: { total: courts, attention: 0 },
     };
   }
 

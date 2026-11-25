@@ -52,21 +52,29 @@ function useNavBadges(enabled: boolean, pathname: string) {
   return badges;
 }
 
-/** Tổng số việc của mọi mục (ở mọi tầng) trong một nhóm */
-const groupCount = (group: AdminNavGroup, badges: AdminNavBadges | null): number =>
+/** Tổng số việc mới cần xử lý của mọi mục (ở mọi tầng) trong một nhóm */
+const groupAttention = (group: AdminNavGroup, badges: AdminNavBadges | null): number =>
   group.items.reduce(
     (sum, node) =>
       sum +
-      (isNavGroup(node) ? groupCount(node, badges) : node.badge ? (badges?.[node.badge] ?? 0) : 0),
+      (isNavGroup(node)
+        ? groupAttention(node, badges)
+        : node.badge
+          ? (badges?.[node.badge].attention ?? 0)
+          : 0),
     0,
   );
 
-function CountBadge({ count }: { count: number }) {
+/** Tổng số hiện có; có việc mới (`highlight`) thì đổi sang màu chủ đạo, không thì xám nhạt */
+function CountBadge({ count, highlight }: { count: number; highlight: boolean }) {
   if (count <= 0) return null;
   return (
     <span
-      aria-label={`${count} việc cần xử lý`}
-      className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] leading-none font-semibold text-primary-foreground tabular-nums"
+      aria-label={highlight ? `${count}, có việc mới cần xử lý` : String(count)}
+      className={cn(
+        "ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] leading-none font-semibold tabular-nums",
+        highlight ? "bg-primary text-primary-foreground" : "bg-foreground/8 text-muted-foreground",
+      )}
     >
       {count > 99 ? "99+" : count}
     </span>
@@ -117,7 +125,8 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
   const renderLeaf = (leaf: AdminNavLeaf) => {
     const current = !leaf.external && leaf.href === active;
     const Icon = leaf.icon;
-    const count = leaf.badge ? (badges?.[leaf.badge] ?? 0) : 0;
+    const count = leaf.badge ? (badges?.[leaf.badge].total ?? 0) : 0;
+    const fresh = leaf.badge ? (badges?.[leaf.badge].attention ?? 0) > 0 : false;
     return (
       <Link
         prefetch={false}
@@ -128,13 +137,13 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
         className={cn(
           "flex items-center gap-2.5 rounded-full px-3 text-[13px] font-medium text-foreground/80 transition-colors hover:bg-foreground/5 hover:text-foreground",
           "h-9",
-          count > 0 && "font-bold text-foreground",
+          fresh && "font-bold text-foreground",
           current && "bg-foreground text-background hover:bg-foreground hover:text-background",
         )}
       >
         {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
         <span className="truncate">{leaf.title}</span>
-        <CountBadge count={count} />
+        <CountBadge count={count} highlight={fresh} />
       </Link>
     );
   };
@@ -151,7 +160,7 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
       );
     }
     const contains = groupContains(group, active);
-    const groupTotal = groupCount(group, badges);
+    const groupFresh = groupAttention(group, badges);
     const open = openMap[path] ?? (contains || (!activeInGroup && !!group.defaultOpen));
     const Icon = group.icon;
     return (
@@ -171,7 +180,7 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
           >
             {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
             <span className="flex-1 truncate text-left">{group.title}</span>
-            {!open && <CountBadge count={groupTotal} />}
+            {!open && <CountBadge count={groupFresh} highlight />}
             <ChevronRight
               aria-hidden
               className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90"
