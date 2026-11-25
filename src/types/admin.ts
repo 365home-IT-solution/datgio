@@ -525,6 +525,8 @@ export type CourtSummary = {
   name: string;
   slug: string;
   category: { id: number; name: string };
+  /** Đối tác sở hữu sân (chi nhánh); null = chưa gán */
+  partner: { id: string; name: string } | null;
   provinceName: string | null;
   wardName: string | null;
   address: string | null;
@@ -558,6 +560,8 @@ export type Court = CourtSummary & {
 export type CourtInput = {
   name: string;
   sportCategoryId: number;
+  /** Đối tác sở hữu sân; null = chưa gán */
+  partnerId: string | null;
   shortDescription: string | null;
   description: string | null;
   provinceCode: number | null;
@@ -675,4 +679,27 @@ export type CourtBookingInput = {
   adminNote: string | null;
   /** Số tiền đã thu ngay (tiền mặt) */
   paidAmount: number;
+};
+
+/** Đối tác cho ô chọn đối tác khi đặt sân */
+export type Partner = { id: string; name: string };
+
+export type CourtCalendarCell = {
+  /** Giá của khung giờ này (theo bảng giá) */
+  price: number;
+  state: "free" | "booked" | "held" | "past";
+};
+
+/** Lưới ngày × khung giờ (mỗi giờ) của một sân chơi (`GET /courts/:courtId/units/:unitId/calendar`) */
+export type CourtCalendar = {
+  court: { id: number; name: string };
+  unit: { id: number; name: string };
+  /** Hôm nay theo giờ Việt Nam, YYYY-MM-DD */
+  today: string;
+  /** `weekday`: 1 (Thứ 2) đến 7 (Chủ nhật) */
+  dates: { date: string; weekday: number }[];
+  slots: { start: number; end: number; label: string }[];
+  columns: { id: number; name: string }[];
+  /** `cells[ngày][phút bắt đầu]`; không có ô nghĩa là ngày đó không mở khung giờ này */
+  cells: Record<string, Record<string, CourtCalendarCell>>;
 };

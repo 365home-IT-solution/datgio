@@ -14,8 +14,8 @@ import type {
   Branch,
   Court,
   CourtAmenity,
-  CourtAvailability,
   CourtBooking,
+  CourtCalendar,
   CourtService,
   SportCategory,
   CustomerHit,
@@ -221,6 +221,7 @@ const priceTableInput = z.object({
 const courtInput = z.object({
   name: z.string().min(1).max(255),
   sportCategoryId: z.number().int().positive(),
+  partnerId: z.string().uuid().nullable(),
   shortDescription: text(500),
   description: text(20_000),
   provinceCode: z.number().int().positive().nullable(),
@@ -517,17 +518,35 @@ export async function cancelCourtBooking(
   return run((token) => adminApi.cancelCourtBooking(token, id, note.data));
 }
 
-/** Lưới giờ trống của một sân trong một ngày (chỉ đọc, không làm mới trang) cho form tạo đơn */
-export async function loadCourtAvailability(
+/**
+ * Lưới NGÀY × KHUNG GIỜ của một sân chơi (chỉ đọc, không làm mới trang) cho form tạo đơn: 14 ngày từ `from`
+ * (mặc định hôm nay), mỗi ô có giá và trạng thái trống, đã đặt, đang giữ, đã qua.
+ */
+export async function loadCourtCalendar(
   courtId: number,
-  date: string,
-): Promise<CourtAvailability | null> {
+  unitId: number,
+  from?: string,
+): Promise<CourtCalendar | null> {
   await adminToken();
-  if (!numericId.safeParse(courtId).success || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  if (!numericId.safeParse(courtId).success || !numericId.safeParse(unitId).success) return null;
+  if (from !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(from)) return null;
   try {
-    return await adminApi.courtAvailability(courtId, date);
+    return await adminApi.courtCalendar(courtId, unitId, from);
   } catch (error) {
     if (error instanceof BackendError) return null;
+    throw error;
+  }
+}
+
+/** Sân chơi (Sân 1 … Sân N) của một chi nhánh, cho ô "Chọn sân" (chỉ đọc) */
+export async function loadCourtUnits(courtId: number): Promise<{ id: number; name: string }[]> {
+  const token = await adminToken();
+  if (!numericId.safeParse(courtId).success) return [];
+  try {
+    const court = await adminApi.court(token, courtId);
+    return court.units.map((unit) => ({ id: unit.id, name: unit.name }));
+  } catch (error) {
+    if (error instanceof BackendError) return [];
     throw error;
   }
 }

@@ -11,12 +11,13 @@ export default async function EditCourtPage({ params }: PageProps<"/admin/courts
   const { id: rawId } = await params;
   const id = Number(rawId);
   if (!Number.isInteger(id) || id <= 0) notFound();
-  const [court, categories, amenities, services] = await loadAdmin((api, token) =>
+  const [court, categories, amenities, services, partners] = await loadAdmin((api, token) =>
     Promise.all([
       api.court(token, id),
       api.sportCategories(token),
       api.courtAmenities(token),
       api.courtServices(token),
+      api.partners(token),
     ]),
   );
 
@@ -31,7 +32,13 @@ export default async function EditCourtPage({ params }: PageProps<"/admin/courts
           />
         </div>
       </div>
-      <CourtForm court={court} categories={categories} amenities={amenities} services={services} />
+      <CourtForm
+        court={court}
+        categories={categories}
+        amenities={amenities}
+        services={services}
+        partners={partners}
+      />
     </>
   );
 }

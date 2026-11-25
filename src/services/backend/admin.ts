@@ -7,11 +7,12 @@ import type {
   Court,
   CourtAmenity,
   CourtAmenityInput,
-  CourtAvailability,
   CourtBooking,
   CourtBookingInput,
   CourtBookingList,
   CourtBookingStatus,
+  CourtCalendar,
+  Partner,
   CourtInput,
   CourtList,
   CourtService,
@@ -57,6 +58,8 @@ export type RoomQuery = {
 export type CourtQuery = {
   q?: string;
   categoryId?: number;
+  /** Mã đối tác, hoặc `none` = sân chưa gán đối tác */
+  partnerId?: string;
   status?: "active" | "hidden";
   page?: number;
   limit?: number;
@@ -353,9 +356,13 @@ export const adminApi = {
       body: { reason },
       accessToken: token,
     }),
-  /** Lưới giờ trống của một sân trong một ngày (API công khai, không cần token) */
-  courtAvailability: (courtId: number, date: string) =>
-    backendFetch<CourtAvailability>(`/courts/${courtId}/availability${query({ date })}`, {
-      method: "GET",
-    }),
+  /** Đối tác cho ô "Đối tác" (đã xác nhận hoặc đang sở hữu sân) */
+  partners: (token: string) =>
+    backendFetch<Partner[]>("/admin/partners", { method: "GET", accessToken: token }),
+  /** Lưới ngày × khung giờ (mỗi giờ) của một sân chơi (API công khai, không cần token) */
+  courtCalendar: (courtId: number, unitId: number, from?: string, days?: number) =>
+    backendFetch<CourtCalendar>(
+      `/courts/${courtId}/units/${unitId}/calendar${query({ from, days })}`,
+      { method: "GET" },
+    ),
 };

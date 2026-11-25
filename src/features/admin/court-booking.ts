@@ -74,3 +74,6 @@ export function bookingDays(booking: CourtBooking): { first: string; last: strin
   const days = booking.slots.map((slot) => slot.date).sort();
   return days.length ? { first: days[0], last: days[days.length - 1] } : null;
 }
+
+/** Khoá của một ô giờ đã chọn trong lưới: `<ngày>|<phút bắt đầu>` */
+export const cellKey = (date: string, start: number) => `${date}|${start}`;

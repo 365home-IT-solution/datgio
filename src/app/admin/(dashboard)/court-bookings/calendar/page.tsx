@@ -56,13 +56,29 @@ export default async function CourtCalendarPage({
     return `${routes.adminCourtBookingCalendar}?${search.toString()}`;
   };
 
+  // Mỗi sân chơi một lưới theo giờ của ngày đang xem (API lưới ngày × khung giờ)
   const [availability, bookings] = court
-    ? await loadAdmin((api, token) =>
-        Promise.all([
-          api.courtAvailability(court.id, date),
+    ? await loadAdmin(async (api, token) => {
+        const detail = await api.court(token, court.id);
+        const [calendars, bookings] = await Promise.all([
+          Promise.all(detail.units.map((unit) => api.courtCalendar(court.id, unit.id, date, 1))),
           api.courtBookings(token, { courtId: court.id, date, limit: 100 }),
-        ]),
-      )
+        ]);
+        const availability = {
+          step: 60,
+          units: calendars.map((calendar) => ({
+            id: calendar.unit.id,
+            name: calendar.unit.name,
+            cells: calendar.slots.flatMap((slot) => {
+              const cell = calendar.cells[date]?.[String(slot.start)];
+              return cell
+                ? [{ start: slot.start, end: slot.end, price: cell.price, state: cell.state }]
+                : [];
+            }),
+          })),
+        };
+        return [availability, bookings] as const;
+      })
     : [null, null];
 
   const slots =
@@ -73,7 +89,7 @@ export default async function CourtCalendarPage({
     ) ?? [];
 
   // Trục giờ chung của mọi sân chơi (mỗi sân có thể mở cửa khác giờ)
-  const step = availability?.step ?? 30;
+  const step = availability?.step ?? 60;
   const cells = availability?.units.flatMap((unit) => unit.cells) ?? [];
   const from = cells.length ? Math.min(...cells.map((cell) => cell.start)) : 0;
   const to = cells.length ? Math.max(...cells.map((cell) => cell.end)) : 0;

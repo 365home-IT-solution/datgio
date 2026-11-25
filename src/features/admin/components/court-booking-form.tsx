@@ -3,83 +3,84 @@
 import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { loadCourtAvailability, saveCourtBooking } from "@/app/admin/actions";
+import { loadCourtCalendar, loadCourtUnits, saveCourtBooking } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
-import { formatMinute, formatRange } from "@/features/admin/court-booking";
+import { cellKey, formatDay, formatRange } from "@/features/admin/court-booking";
 import { formatMoney, toAmount, toText } from "@/features/admin/format";
 import { cn } from "@/lib/utils";
-import type { CourtAvailability, CourtBookingSlotInput } from "@/types/admin";
+import type { CourtBookingSlotInput, CourtCalendar, CustomerHit, Partner } from "@/types/admin";
+import { CourtSlotGrid } from "./court-slot-grid";
+import { CustomerLookup } from "./customer-lookup";
 import { ChoiceField, FormSection, SelectField, TextAreaField, TextField } from "./form-fields";
 
-type CourtOption = { id: number; name: string; category: string };
+/** Giá trị của ô "Đối tác" cho các chi nhánh chưa gán đối tác */
+const NO_PARTNER = "none";
 
-const MIN_MINUTES = 60;
-const MAX_MINUTES = 8 * 60;
+export type BookingCourt = {
+  id: number;
+  name: string;
+  /** null = chưa gán đối tác */
+  partnerId: string | null;
+  category: string;
+};
 
-type Range = { unitId: number; unitName: string; start: number; end: number; price: number };
+type Unit = { id: number; name: string };
 
-/** Gộp các ô 30 phút đã chọn thành khung giờ liền nhau theo từng sân chơi */
-function toRanges(availability: CourtAvailability | null, selected: Set<string>): Range[] {
-  if (!availability) return [];
-  const ranges: Range[] = [];
-  for (const unit of availability.units) {
-    const cells = unit.cells
-      .filter((cell) => selected.has(`${unit.id}:${cell.start}`))
-      .sort((a, b) => a.start - b.start);
-    for (const cell of cells) {
-      // Tiền một ô = giá một giờ × số giờ của ô (giá chính thức do backend tính khi tạo đơn)
-      const price = ((cell.price ?? 0) * (cell.end - cell.start)) / 60;
-      const last = ranges.at(-1);
-      if (last && last.unitId === unit.id && last.end === cell.start) {
-        last.end = cell.end;
+type Picked = { date: string; start: number; end: number; price: number };
+
+/** Gộp các ô giờ liền nhau trong cùng một ngày thành một khung để hiển thị */
+function toGroups(calendar: CourtCalendar | null, selected: Set<string>) {
+  if (!calendar) return [] as Picked[];
+  const groups: Picked[] = [];
+  for (const day of calendar.dates) {
+    for (const slot of calendar.slots) {
+      if (!selected.has(cellKey(day.date, slot.start))) continue;
+      const price = calendar.cells[day.date]?.[String(slot.start)]?.price ?? 0;
+      const last = groups.at(-1);
+      if (last && last.date === day.date && last.end === slot.start) {
+        last.end = slot.end;
         last.price += price;
       } else {
-        ranges.push({
-          unitId: unit.id,
-          unitName: unit.name,
-          start: cell.start,
-          end: cell.end,
-          price,
-        });
+        groups.push({ date: day.date, start: slot.start, end: slot.end, price });
       }
     }
   }
-  return ranges;
+  return groups;
 }
 
-const toNumber = (value: string) => {
-  const amount = toAmount(value);
-  return amount === null ? 0 : amount;
-};
-
 /**
- * Tạo đơn đặt sân tại quầy: chọn sân và ngày, bấm các ô giờ trống của từng sân chơi (các ô liền nhau gộp thành một
- * khung giờ), nhập người đặt và số tiền đã thu. Giá chính thức do backend tính từ bảng giá của sân.
+ * Tạo đơn đặt sân tại quầy, theo luồng của 365sport: chọn Đối tác, rồi Chi nhánh, rồi Sân, rồi bấm các ô trong lưới
+ * Ngày × Khung giờ (nhiều ô, nhiều ngày; mỗi đơn chỉ một sân), sau đó nhập thông tin khách và tiền đã thu.
+ * Đổi sân thì xoá các khung giờ đã chọn. Giá chính thức do backend tính từ bảng giá của sân.
  */
 export function CourtBookingForm({
+  partners,
   courts,
-  initialCourtId,
-  initialDate,
-  initialAvailability,
-  initialCells,
-  today,
+  initial,
 }: {
-  courts: CourtOption[];
-  initialCourtId: number | null;
-  initialDate: string;
-  initialAvailability: CourtAvailability | null;
-  /** Ô chọn sẵn, dạng `<sân chơi>:<phút bắt đầu>` (từ lịch sân) */
-  initialCells: string[];
-  today: string;
+  partners: Partner[];
+  courts: BookingCourt[];
+  initial: {
+    partnerId: string;
+    courtId: string;
+    unitId: string;
+    units: Unit[];
+    calendar: CourtCalendar | null;
+    /** Ô chọn sẵn (từ lịch sân), dạng `<ngày>|<phút bắt đầu>` */
+    cells: string[];
+  };
 }) {
   const router = useRouter();
-  const [courtId, setCourtId] = useState(initialCourtId ? String(initialCourtId) : "");
-  const [date, setDate] = useState(initialDate);
-  const [availability, setAvailability] = useState(initialAvailability);
+  const [partnerId, setPartnerId] = useState(initial.partnerId);
+  const [courtId, setCourtId] = useState(initial.courtId);
+  const [units, setUnits] = useState<Unit[]>(initial.units);
+  const [unitId, setUnitId] = useState(initial.unitId);
+  const [calendar, setCalendar] = useState(initial.calendar);
   const [loading, setLoading] = useState(false);
-  const [selected, setSelected] = useState(() => new Set(initialCells));
+  const [selected, setSelected] = useState(() => new Set(initial.cells));
   const [priceType, setPriceType] = useState("");
+  const [member, setMember] = useState<CustomerHit | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -90,62 +91,102 @@ export function CourtBookingForm({
   const [saving, setSaving] = useState(false);
   const request = useRef(0);
 
-  const reload = async (nextCourt: string, nextDate: string) => {
+  const hasUnassigned = courts.some((court) => court.partnerId === null);
+  const partnerOptions = [
+    ...partners.map((partner) => ({ value: partner.id, label: partner.name })),
+    ...(hasUnassigned ? [{ value: NO_PARTNER, label: "Chưa gán đối tác" }] : []),
+  ];
+  const courtOptions = courts
+    .filter((court) =>
+      partnerId === NO_PARTNER ? court.partnerId === null : court.partnerId === partnerId,
+    )
+    .map((court) => ({ value: String(court.id), label: `${court.name} (${court.category})` }));
+
+  const loadCalendar = async (nextCourt: string, nextUnit: string) => {
     const id = ++request.current;
     setSelected(new Set());
     setError("");
-    if (!nextCourt || !nextDate) return setAvailability(null);
+    if (!nextCourt || !nextUnit) return setCalendar(null);
     setLoading(true);
-    const result = await loadCourtAvailability(Number(nextCourt), nextDate).catch(() => null);
+    const result = await loadCourtCalendar(Number(nextCourt), Number(nextUnit)).catch(() => null);
     if (id !== request.current) return; // đã có lần chọn mới hơn
     setLoading(false);
-    setAvailability(result);
-    if (!result) setError("Không tải được giờ trống của sân. Vui lòng thử lại.");
+    setCalendar(result);
+    if (!result) setError("Không tải được lịch của sân này. Vui lòng thử lại.");
   };
 
-  const toggle = (key: string) =>
+  const pickPartner = (value: string) => {
+    request.current += 1;
+    setPartnerId(value);
+    setCourtId("");
+    setUnits([]);
+    setUnitId("");
+    setCalendar(null);
+    setSelected(new Set());
+  };
+
+  const pickCourt = async (value: string) => {
+    setCourtId(value);
+    setUnitId("");
+    setUnits([]);
+    void loadCalendar("", "");
+    if (!value) return;
+    const list = await loadCourtUnits(Number(value)).catch(() => []);
+    setUnits(list);
+    // Chi nhánh chỉ có một sân thì chọn luôn
+    if (list.length === 1) {
+      setUnitId(String(list[0].id));
+      void loadCalendar(value, String(list[0].id));
+    }
+  };
+
+  const pickUnit = (value: string) => {
+    setUnitId(value);
+    void loadCalendar(courtId, value);
+  };
+
+  const toggle = (date: string, start: number) =>
     setSelected((current) => {
+      const key = cellKey(date, start);
       const next = new Set(current);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
 
-  const ranges = toRanges(availability, selected);
-  const total = ranges.reduce((sum, range) => sum + range.price, 0);
-  const columnNames = availability?.units[0]?.columns.map((column) => column.name) ?? [];
+  const groups = toGroups(calendar, selected);
+  const total = groups.reduce((sum, group) => sum + group.price, 0);
+  const columnNames = calendar?.columns.map((column) => column.name) ?? [];
   const baseName = columnNames[0] ?? "";
   const chosenType = priceType || baseName;
-  const hasPriceTypes = columnNames.length > 1;
 
   const submit = async () => {
-    if (!courtId || !availability) return setError("Vui lòng chọn sân và ngày.");
-    if (ranges.length === 0) return setError("Vui lòng chọn ít nhất một khung giờ.");
-    const short = ranges.find((range) => range.end - range.start < MIN_MINUTES);
-    if (short) {
-      return setError(`${short.unitName}: mỗi khung giờ tối thiểu ${MIN_MINUTES / 60} giờ.`);
-    }
-    const long = ranges.find((range) => range.end - range.start > MAX_MINUTES);
-    if (long) return setError(`${long.unitName}: mỗi khung giờ tối đa ${MAX_MINUTES / 60} giờ.`);
-    if (name.trim().length < 2) return setError("Vui lòng nhập họ tên người đặt.");
+    if (!partnerId) return setError("Vui lòng chọn đối tác.");
+    if (!courtId) return setError("Vui lòng chọn chi nhánh.");
+    if (!unitId || !calendar) return setError("Vui lòng chọn sân.");
+    if (selected.size === 0) return setError("Vui lòng chọn ít nhất một khung giờ.");
+    if (name.trim().length < 2) return setError("Vui lòng nhập tên khách hàng.");
     if (!/^(0|\+?84)\d{9}$/.test(phone.trim())) return setError("Số điện thoại chưa đúng.");
     const paidAmount = toAmount(paid) ?? 0;
     if (!Number.isInteger(paidAmount) || paidAmount < 0) {
       return setError("Số tiền đã thu chưa đúng, ví dụ 350000.");
     }
 
-    const slots: CourtBookingSlotInput[] = ranges.map((range) => {
-      const unit = availability.units.find((candidate) => candidate.id === range.unitId);
-      const column = unit?.columns.find((candidate) => candidate.name === chosenType);
-      return {
-        unitId: range.unitId,
-        date,
-        startMinute: range.start,
-        endMinute: range.end,
-        // Cột gốc để backend tự chọn; chỉ gửi id khi chọn loại giá khác
-        ...(column && column.name !== baseName ? { columnId: column.id } : {}),
-      };
-    });
+    const column = calendar.columns.find((candidate) => candidate.name === chosenType);
+    const slots: CourtBookingSlotInput[] = [];
+    for (const day of calendar.dates) {
+      for (const slot of calendar.slots) {
+        if (!selected.has(cellKey(day.date, slot.start))) continue;
+        slots.push({
+          unitId: Number(unitId),
+          date: day.date,
+          startMinute: slot.start,
+          endMinute: slot.end,
+          // Cột gốc để backend tự chọn; chỉ gửi id khi chọn loại giá khác
+          ...(column && column.name !== baseName ? { columnId: column.id } : {}),
+        });
+      }
+    }
 
     setSaving(true);
     setError("");
@@ -161,7 +202,7 @@ export function CourtBookingForm({
     if (!result) return setError("Không tạo được đơn. Vui lòng thử lại.");
     if (!result.ok) {
       // Giờ vừa có người khác đặt: tải lại lưới để thấy ô đã kín
-      if (/đã có người|người khác/.test(result.message)) void reload(courtId, date);
+      if (/đã có người|người khác/.test(result.message)) void loadCalendar(courtId, unitId);
       return setError(result.message);
     }
     router.replace(routes.adminCourtBooking(result.data.id));
@@ -176,107 +217,76 @@ export function CourtBookingForm({
       }}
     >
       <div className="rounded-3xl bg-background p-5 md:p-8">
-        <FormSection title="Sân và ngày chơi">
+        <FormSection title="Chọn sân">
           <div className="grid gap-5 md:grid-cols-2">
             <SelectField
-              label="Sân thể thao"
-              value={courtId}
-              placeholder="Chọn sân"
-              onChange={(value) => {
-                setCourtId(value);
-                void reload(value, date);
-              }}
-              options={courts.map((court) => ({
-                value: String(court.id),
-                label: `${court.name} (${court.category})`,
-              }))}
+              label="Đối tác"
+              value={partnerId}
+              placeholder="Chọn đối tác"
+              onChange={pickPartner}
+              options={partnerOptions}
+              hint={partnerOptions.length === 0 ? "Chưa có đối tác nào." : undefined}
             />
-            <TextField
-              label="Ngày chơi"
-              type="date"
-              min={today}
-              value={date}
-              onChange={(value) => {
-                setDate(value);
-                void reload(courtId, value);
-              }}
+            <SelectField
+              label="Chi nhánh"
+              value={courtId}
+              placeholder={partnerId ? "Chọn chi nhánh" : "Chọn đối tác trước"}
+              onChange={(value) => void pickCourt(value)}
+              options={courtOptions}
+              hint={
+                partnerId && courtOptions.length === 0
+                  ? "Đối tác này chưa có chi nhánh."
+                  : undefined
+              }
             />
           </div>
+          {courtId && units.length > 0 && (
+            <ChoiceField
+              label="Chọn sân"
+              value={unitId}
+              onChange={(value) => value && pickUnit(value)}
+              options={units.map((unit) => ({ value: String(unit.id), label: unit.name }))}
+              hint="Mỗi đơn đặt một sân. Đổi sân thì các khung giờ đã chọn được bỏ."
+            />
+          )}
         </FormSection>
 
         <FormSection
-          title="Chọn giờ"
-          description="Bấm các ô giờ trống của từng sân chơi; các ô liền nhau gộp thành một khung giờ (tối thiểu 1 giờ)."
+          title="Chọn ngày và khung giờ"
+          description="Bấm các ô còn trống (chọn được nhiều ô, nhiều ngày). Giá hiển thị là giá của từng khung giờ."
         >
           {loading ? (
             <p className="flex items-center gap-2 text-muted-foreground">
               <LoaderCircle aria-hidden className="size-4 animate-spin" />
-              Đang tải giờ trống…
+              Đang tải lịch…
             </p>
-          ) : !availability ? (
-            <p className="text-muted-foreground">Chọn sân và ngày để xem giờ trống.</p>
-          ) : availability.units.length === 0 ? (
-            <p className="text-muted-foreground">Sân này chưa có sân chơi nào đang bật.</p>
+          ) : !calendar ? (
+            <p className="rounded-2xl border border-dashed p-6 text-center text-muted-foreground">
+              Chọn đối tác, chi nhánh và sân để xem lưới khung giờ.
+            </p>
           ) : (
-            <div className="flex flex-col gap-6">
-              {availability.units.map((unit) => (
-                <div key={unit.id} className="flex flex-col gap-3">
-                  <h3 className="text-base font-semibold">{unit.name}</h3>
-                  {unit.cells.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      Không có giờ mở cửa vào ngày này hoặc chưa có bảng giá.
-                    </p>
-                  ) : (
-                    <ul className="flex flex-wrap gap-2">
-                      {unit.cells.map((cell) => {
-                        const key = `${unit.id}:${cell.start}`;
-                        const on = selected.has(key);
-                        const free = cell.state === "free";
-                        return (
-                          <li key={key}>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              disabled={!free}
-                              aria-pressed={on}
-                              aria-label={`${unit.name} ${formatRange(cell.start, cell.end)}${
-                                free ? "" : `, ${STATE_LABEL[cell.state]}`
-                              }`}
-                              onClick={() => toggle(key)}
-                              className={cn(
-                                "h-14 min-w-20 flex-col gap-0 rounded-xl px-3 text-sm tabular-nums",
-                                on &&
-                                  "border-foreground bg-foreground text-background hover:bg-foreground/90 hover:text-background",
-                                cell.state === "booked" && "bg-muted line-through",
-                                cell.state === "held" && "bg-warning/20",
-                              )}
-                            >
-                              <span className="font-medium">{formatMinute(cell.start)}</span>
-                              <span
-                                className={cn(
-                                  "text-[11px] font-normal",
-                                  on ? "text-background/70" : "text-muted-foreground",
-                                )}
-                              >
-                                {free
-                                  ? `${Math.round((cell.price ?? 0) / 1000)}k/giờ`
-                                  : STATE_LABEL[cell.state]}
-                              </span>
-                            </Button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-              ))}
-            </div>
+            <CourtSlotGrid
+              key={`${calendar.unit.id}-${calendar.today}`}
+              calendar={calendar}
+              selected={selected}
+              onToggle={toggle}
+            />
           )}
         </FormSection>
 
-        <FormSection title="Người đặt" description="Khách gọi điện hoặc đặt trực tiếp tại quầy.">
+        <FormSection title="Khách hàng" description="Khách gọi điện hoặc đặt trực tiếp tại quầy.">
+          <CustomerLookup
+            selected={member}
+            onSelect={(customer) => {
+              setMember(customer);
+              if (customer) {
+                setName(customer.name);
+                setPhone(customer.phone);
+              }
+            }}
+          />
           <div className="grid gap-5 md:grid-cols-2">
-            <TextField label="Họ tên" value={name} onChange={setName} maxLength={255} />
+            <TextField label="Tên khách hàng" value={name} onChange={setName} maxLength={255} />
             <TextField
               label="Số điện thoại"
               type="tel"
@@ -319,48 +329,33 @@ export function CourtBookingForm({
             {formatMoney(total)}
           </p>
           <p className="mt-3 text-sm opacity-80">
-            {ranges.length} khung giờ. Giá chính thức do hệ thống tính từ bảng giá khi tạo đơn.
+            {selected.size} khung giờ. Giá chính thức do hệ thống tính từ bảng giá khi tạo đơn.
           </p>
         </section>
 
         <section className="flex flex-col gap-4 rounded-3xl bg-background p-5">
           <h2 className="text-base font-semibold">Khung giờ đã chọn</h2>
-          {ranges.length === 0 ? (
+          {groups.length === 0 ? (
             <p className="text-sm text-muted-foreground">Chưa chọn ô giờ nào.</p>
           ) : (
             <ul className="flex flex-col divide-y">
-              {ranges.map((range) => {
-                const bad =
-                  range.end - range.start < MIN_MINUTES || range.end - range.start > MAX_MINUTES;
-                return (
-                  <li
-                    key={`${range.unitId}-${range.start}`}
-                    className="flex items-center gap-3 py-2.5"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium tabular-nums">
-                        {formatRange(range.start, range.end)}
-                      </span>
-                      <span
-                        className={cn(
-                          "block text-xs",
-                          bad ? "text-destructive" : "text-muted-foreground",
-                        )}
-                      >
-                        {range.unitName}
-                        {bad ? ` · cần từ ${MIN_MINUTES / 60} đến ${MAX_MINUTES / 60} giờ` : ""}
-                      </span>
+              {groups.map((group) => (
+                <li key={`${group.date}-${group.start}`} className="flex items-center gap-3 py-2.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium tabular-nums">
+                      {formatRange(group.start, group.end)}
                     </span>
-                    <span className="shrink-0 text-sm tabular-nums">
-                      {formatMoney(range.price)}
+                    <span className="block text-xs text-muted-foreground">
+                      {formatDay(group.date)} · {calendar?.unit.name}
                     </span>
-                  </li>
-                );
-              })}
+                  </span>
+                  <span className="shrink-0 text-sm tabular-nums">{formatMoney(group.price)}</span>
+                </li>
+              ))}
             </ul>
           )}
 
-          {hasPriceTypes && (
+          {columnNames.length > 1 && (
             <ChoiceField
               label="Loại giá"
               hint={
@@ -393,13 +388,13 @@ export function CourtBookingForm({
           </Button>
 
           {error && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className={cn("text-sm text-destructive")}>
               {error}
             </p>
           )}
           <Button
             type="submit"
-            disabled={saving || ranges.length === 0 || toNumber(paid) < 0}
+            disabled={saving || selected.size === 0}
             className="h-12 rounded-xl text-base"
           >
             {saving && <LoaderCircle aria-hidden className="animate-spin" />}
@@ -410,10 +405,3 @@ export function CourtBookingForm({
     </form>
   );
 }
-
-const STATE_LABEL = {
-  free: "Trống",
-  booked: "Đã đặt",
-  held: "Đang giữ",
-  past: "Đã qua",
-} as const;

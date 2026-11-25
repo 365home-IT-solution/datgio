@@ -4,40 +4,48 @@ import Link from "next/link";
 import { routes } from "@/constants/routes";
 import { loadAdmin } from "@/features/admin/admin-api";
 import { CourtBookingForm } from "@/features/admin/components/court-booking-form";
-import { isDate, todayVietnam } from "@/features/admin/court-booking";
+import { cellKey, isDate, todayVietnam } from "@/features/admin/court-booking";
 
 export const metadata: Metadata = { title: "Tạo đơn đặt sân" };
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
 /**
- * Tạo đơn đặt sân tại quầy. Lịch sân dẫn tới đây kèm `?court=&date=&unit=&start=` để chọn sẵn sân, ngày
- * và ô giờ đã bấm.
+ * Tạo đơn đặt sân tại quầy theo luồng của 365sport: Đối tác, Chi nhánh, Sân, lưới ngày × khung giờ.
+ * Lịch sân dẫn tới đây kèm `?court=&unit=&date=&start=` để chọn sẵn chi nhánh, sân và ô giờ đã bấm.
  */
 export default async function NewCourtBookingPage({
   searchParams,
 }: PageProps<"/admin/court-bookings/new">) {
   const params = await searchParams;
-  const today = todayVietnam();
-  const rawDate = one(params.date);
-  const date = isDate(rawDate) && rawDate >= today ? rawDate : today;
   const courtId = Number(one(params.court)) || null;
-  const unitId = Number(one(params.unit)) || null;
+  const requestedUnit = Number(one(params.unit)) || null;
+  const rawDate = one(params.date);
+  const date = isDate(rawDate) && rawDate >= todayVietnam() ? rawDate : undefined;
   const start = Number(one(params.start));
 
-  const [courts, availability] = await loadAdmin((api, token) =>
-    Promise.all([
+  const { partners, courts, units, calendar, partnerId } = await loadAdmin(async (api, token) => {
+    const [partners, courts] = await Promise.all([
+      api.partners(token),
       api.courts(token, { status: "active", limit: 100 }),
-      courtId ? api.courtAvailability(courtId, date) : Promise.resolve(null),
-    ]),
-  );
+    ]);
+    const court = courtId ? courts.items.find((item) => item.id === courtId) : undefined;
+    if (!court) return { partners, courts, units: [], calendar: null, partnerId: "" };
+
+    const detail = await api.court(token, court.id);
+    const units = detail.units.map((unit) => ({ id: unit.id, name: unit.name }));
+    // Chi nhánh chỉ có một sân thì chọn luôn
+    const unitId = requestedUnit ?? (units.length === 1 ? units[0].id : null);
+    const calendar =
+      unitId && units.some((unit) => unit.id === unitId)
+        ? await api.courtCalendar(court.id, unitId, date)
+        : null;
+    // "none" là giá trị ô "Đối tác" cho chi nhánh chưa gán đối tác (khớp NO_PARTNER trong form)
+    return { partners, courts, units, calendar, partnerId: court.partner?.id ?? "none" };
+  });
 
   // Chỉ chọn sẵn ô còn trống
-  const cell = unitId
-    ? availability?.units
-        .find((unit) => unit.id === unitId)
-        ?.cells.find((candidate) => candidate.start === start && candidate.state === "free")
-    : undefined;
+  const cell = calendar && date ? calendar.cells[date]?.[String(start)] : undefined;
 
   return (
     <>
@@ -53,21 +61,26 @@ export default async function NewCourtBookingPage({
         <div className="min-w-0">
           <h1 className="text-xl font-semibold">Tạo đơn đặt sân</h1>
           <p className="text-sm text-muted-foreground">
-            Nhập đơn cho khách gọi điện hoặc đặt trực tiếp tại quầy.
+            Chọn đối tác, chi nhánh, sân rồi bấm các khung giờ cho khách gọi điện hoặc đặt tại quầy.
           </p>
         </div>
       </section>
       <CourtBookingForm
+        partners={partners}
         courts={courts.items.map((court) => ({
           id: court.id,
           name: court.name,
+          partnerId: court.partner?.id ?? null,
           category: court.category.name,
         }))}
-        initialCourtId={courtId}
-        initialDate={date}
-        initialAvailability={availability}
-        initialCells={cell && unitId ? [`${unitId}:${cell.start}`] : []}
-        today={today}
+        initial={{
+          partnerId,
+          courtId: courtId && partnerId ? String(courtId) : "",
+          unitId: calendar ? String(calendar.unit.id) : "",
+          units,
+          calendar,
+          cells: cell?.state === "free" && date ? [cellKey(date, start)] : [],
+        }}
       />
     </>
   );
