@@ -65,7 +65,7 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
     (node) => isNavGroup(node) && groupContains(node, active),
   );
 
-  const renderLeaf = (leaf: AdminNavLeaf, depth: number) => {
+  const renderLeaf = (leaf: AdminNavLeaf) => {
     const current = !leaf.external && leaf.href === active;
     const Icon = leaf.icon;
     return (
@@ -77,7 +77,7 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
         aria-current={current ? "page" : undefined}
         className={cn(
           "flex items-center gap-2.5 rounded-full px-3 text-[13px] font-medium text-foreground/80 transition-colors hover:bg-foreground/5 hover:text-foreground",
-          depth === 0 ? "h-10" : "h-9",
+          "h-9",
           current && "bg-foreground text-background hover:bg-foreground hover:text-background",
         )}
       >
@@ -88,6 +88,16 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
   };
 
   const renderGroup = (group: AdminNavGroup, depth: number, path: string) => {
+    if (group.heading) {
+      return (
+        <div key={path} className="mt-3 flex flex-col gap-0.5">
+          <p className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            {group.title}
+          </p>
+          {group.items.map((node) => renderNode(node, depth + 1, path))}
+        </div>
+      );
+    }
     const contains = groupContains(group, active);
     const open = openMap[path] ?? (contains || (!activeInGroup && !!group.defaultOpen));
     const Icon = group.icon;
@@ -102,8 +112,7 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
             type="button"
             variant="ghost"
             className={cn(
-              "group h-10 w-full justify-start gap-2.5 rounded-full px-3 text-[13px] font-medium text-foreground/80 hover:bg-foreground/5 hover:text-foreground",
-              depth > 0 && "h-9",
+              "group h-9 w-full justify-start gap-2.5 rounded-full px-3 text-[13px] font-medium text-foreground/80 hover:bg-foreground/5 hover:text-foreground",
               contains && "font-semibold text-foreground",
             )}
           >
@@ -127,11 +136,11 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
   function renderNode(node: AdminNavNode, depth: number, parent: string): React.ReactNode {
     return isNavGroup(node)
       ? renderGroup(node, depth, `${parent}/${node.title}`)
-      : renderLeaf(node, depth);
+      : renderLeaf(node);
   }
 
   return (
-    <nav aria-label="Quản trị" className="flex flex-col gap-1">
+    <nav aria-label="Quản trị" className="flex flex-col gap-0.5">
       {adminNavTree.map((node) => renderNode(node, 0, ""))}
     </nav>
   );
