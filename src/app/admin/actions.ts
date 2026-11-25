@@ -45,7 +45,8 @@ export async function purgeWordPressCache() {
 /* Quản lý phòng: gọi API quản trị của backend (backend kiểm tra đầy đủ) */
 /* ------------------------------------------------------------------ */
 
-export type ActionResult<T> = { ok: true; data: T } | { ok: false; message: string };
+/** `code` là mã lỗi ổn định của backend (vd `too_early`) để giao diện phản ứng riêng */
+export type ActionResult<T> = { ok: true; data: T } | { ok: false; message: string; code?: string };
 
 const INVALID = "Dữ liệu chưa hợp lệ. Vui lòng kiểm tra lại.";
 
@@ -57,7 +58,9 @@ async function run<T>(call: (token: string) => Promise<T>): Promise<ActionResult
     refresh();
     return { ok: true, data };
   } catch (error) {
-    if (error instanceof BackendError) return { ok: false, message: error.message };
+    if (error instanceof BackendError) {
+      return { ok: false, message: error.message, code: error.code };
+    }
     throw error;
   }
 }
@@ -475,7 +478,7 @@ export async function saveCourtBooking(input: unknown): Promise<ActionResult<Cou
 }
 
 const courtBookingPatch = z.object({
-  status: z.enum(["confirmed", "completed", "no_show"]).optional(),
+  status: z.enum(["confirmed", "no_show"]).optional(),
   adminNote: text(1000).optional(),
 });
 
@@ -505,6 +508,33 @@ export async function collectCourtBooking(
   const body = courtBookingCollect.safeParse(input);
   if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.collectCourtBooking(token, id, body.data));
+}
+
+/** Nhận sân (đơn đã xác nhận, từ 30 phút trước giờ chơi đến hết giờ); `force` bỏ qua khung giờ để sửa sai sót */
+export async function checkInCourtBooking(
+  id: number,
+  force: boolean,
+): Promise<ActionResult<CourtBooking>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.checkInCourtBooking(token, id, { force }));
+}
+
+/** Trả sân (phải nhận sân trước); đơn chuyển sang hoàn thành */
+export async function checkOutCourtBooking(id: number): Promise<ActionResult<CourtBooking>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.checkOutCourtBooking(token, id));
+}
+
+/** Nhận sân bằng nội dung mã QR của khách (máy quét mã gõ vào ô, hoặc nhập tay) */
+export async function scanCourtBookingCheckIn(
+  payload: string,
+): Promise<ActionResult<CourtBooking>> {
+  await requireAdmin();
+  const parsed = z.string().trim().min(1).max(100).safeParse(payload);
+  if (!parsed.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.scanCourtBookingCheckIn(token, parsed.data));
 }
 
 /** Huỷ đơn đặt sân; trả `refundDue` là số tiền đã thu cần hoàn (hoàn tiền xử lý riêng) */

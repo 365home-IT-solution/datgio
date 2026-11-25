@@ -1,8 +1,10 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
+import type { Env } from "../config/env.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import {
   openSpans,
@@ -31,6 +33,9 @@ const MAX_DAYS_AHEAD = 90;
 const CUSTOMER_CANCEL_BEFORE_MINUTES = 24 * 60;
 /** Phần trăm tiền cọc cần trả để giữ chỗ (100 = trả đủ). Cấu hình theo sân sẽ làm sau cùng với thanh toán. */
 const DEPOSIT_PERCENT = 100;
+
+/** Nhận sân được từ chừng này phút trước giờ chơi đầu tiên */
+const CHECKIN_EARLY_MINUTES = 30;
 
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
@@ -69,6 +74,7 @@ export type BookingDto = {
   adminNote: string | null;
   expiresAt: string | null;
   checkedInAt: string | null;
+  checkedOutAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
   payments: {
@@ -135,7 +141,10 @@ type PreparedSlot = {
  */
 @Injectable()
 export class BookingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
 
   /* ---------- Bảng giá và dọn dẹp ---------- */
 
@@ -715,6 +724,7 @@ export class BookingsService {
       adminNote: row.admin_note,
       expiresAt: row.expires_at?.toISOString() ?? null,
       checkedInAt: row.checked_in_at?.toISOString() ?? null,
+      checkedOutAt: row.checked_out_at?.toISOString() ?? null,
       cancelledAt: row.cancelled_at?.toISOString() ?? null,
       cancelReason: row.cancel_reason,
       payments: row.court_booking_payments.map((payment) => ({
@@ -865,19 +875,174 @@ export class BookingsService {
   async adminUpdate(id: number, input: { status?: string; adminNote?: string | null }) {
     const row = await this.prisma.court_bookings.findUnique({ where: { id: BigInt(id) } });
     if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
-    if (input.status && ["cancelled"].includes(row.status)) {
+    if (input.status && row.status === "cancelled") {
       throw apiError(409, "already_cancelled", "Đơn đã huỷ, không đổi trạng thái được.");
+    }
+    if (input.status === "completed") {
+      throw apiError(400, "use_check_out", "Hoàn thành đơn bằng thao tác Trả sân.");
+    }
+    if (input.status === "no_show") {
+      if (row.checked_in_at || row.status === "completed") {
+        throw apiError(409, "already_checked_in", "Đơn đã nhận sân, không đánh dấu vắng mặt được.");
+      }
+      if (row.status === "no_show") {
+        throw apiError(409, "booking_no_show", "Đơn này đã được đánh dấu vắng mặt.");
+      }
+    }
+    if (input.status === "confirmed" && row.status !== "pending") {
+      throw apiError(409, "not_pending", "Chỉ đơn chờ thanh toán mới xác nhận được.");
     }
     const now = new Date();
     await this.prisma.court_bookings.update({
       where: { id: row.id },
       data: {
         ...(input.status && { status: input.status, expires_at: null }),
-        ...(input.status === "completed" && { checked_in_at: row.checked_in_at ?? now }),
         ...(input.adminNote !== undefined && { admin_note: input.adminNote }),
         updated_at: now,
       },
     });
+    return this.byId(row.id);
+  }
+
+  /* ---------- Nhận sân, trả sân, mã QR (như OrderLifecycleService của 365sport) ---------- */
+
+  /** Mã nhận sân 8 ký tự (HMAC theo mã đơn): chỉ khách sở hữu đơn lấy được, nhân viên quét hoặc nhập để nhận sân */
+  private checkInCode(code: string): string {
+    const secret = this.config.get("JWT_SECRET", { infer: true });
+    return createHmac("sha256", secret).update(code).digest("hex").slice(0, 8).toUpperCase();
+  }
+
+  private codeMatches(code: string, given: string): boolean {
+    const expected = Buffer.from(this.checkInCode(code));
+    const actual = Buffer.from(given.trim().toUpperCase());
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+  }
+
+  /** Cửa sổ nhận sân: từ 30 phút trước giờ chơi đầu tiên đến hết khung giờ cuối (chỉ tính khung còn hiệu lực) */
+  private checkInWindow(
+    slots: { slot_date: Date; start_minute: number; end_minute: number; status: string }[],
+  ): { from: Date; until: Date } | null {
+    const active = slots.filter((slot) => slot.status === "active");
+    if (active.length === 0) return null;
+    const starts = active.map((slot) => slotInstant(dateText(slot.slot_date), slot.start_minute));
+    const ends = active.map((slot) => slotInstant(dateText(slot.slot_date), slot.end_minute));
+    return {
+      from: new Date(Math.min(...starts.map((d) => d.getTime())) - CHECKIN_EARLY_MINUTES * 60_000),
+      until: new Date(Math.max(...ends.map((d) => d.getTime()))),
+    };
+  }
+
+  /** Mã nhận sân và QR của đơn cho khách sở hữu đơn (chỉ đơn đã xác nhận, chưa huỷ) */
+  async checkInCodeFor(user: AuthUser, code: string) {
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { code },
+      include: { court_booking_slots: true },
+    });
+    if (!row || row.customer_id !== user.id) {
+      throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    }
+    if (row.status !== "confirmed") {
+      throw apiError(
+        422,
+        "check_in_code_unavailable",
+        "Chỉ đơn đã thanh toán và còn hiệu lực mới có mã nhận sân.",
+      );
+    }
+    const window = this.checkInWindow(row.court_booking_slots);
+    return {
+      code: row.code,
+      checkInCode: this.checkInCode(row.code),
+      qrPayload: `SPORT365:${row.code}:${this.checkInCode(row.code)}`,
+      checkedInAt: row.checked_in_at?.toISOString() ?? null,
+      validFrom: window?.from.toISOString() ?? null,
+      validUntil: window?.until.toISOString() ?? null,
+    };
+  }
+
+  /**
+   * Nhận sân. Chỉ đơn đã xác nhận (đã thanh toán), chưa huỷ, chưa vắng mặt, chưa nhận sân. Phải trong cửa sổ từ 30 phút
+   * trước giờ chơi đầu tiên đến hết giờ cuối; nhân viên có thể ép (`force`) để sửa sai sót, khách quét mã thì không.
+   */
+  async checkIn(
+    user: AuthUser,
+    key: { id?: number; code?: string },
+    options: { code?: string; force?: boolean } = {},
+  ) {
+    const row = await this.prisma.court_bookings.findUnique({
+      where: key.code ? { code: key.code } : { id: BigInt(key.id ?? 0) },
+      include: { court_booking_slots: true },
+    });
+    if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    if (options.code && !this.codeMatches(row.code, options.code)) {
+      throw apiError(422, "check_in_code_invalid", "Mã nhận sân không khớp với đơn này.");
+    }
+    if (row.status === "cancelled") throw apiError(409, "booking_cancelled", "Đơn này đã bị huỷ.");
+    if (row.status === "no_show") {
+      throw apiError(409, "booking_no_show", "Đơn này đã được đánh dấu vắng mặt.");
+    }
+    if (row.status === "pending") {
+      throw apiError(409, "not_paid", "Chỉ đơn đã thanh toán mới nhận sân được.");
+    }
+    if (row.checked_out_at || row.status === "completed") {
+      throw apiError(409, "already_checked_out", "Đơn này đã trả sân.");
+    }
+    if (row.checked_in_at) throw apiError(409, "already_checked_in", "Đơn này đã nhận sân.");
+
+    if (!options.force) {
+      const window = this.checkInWindow(row.court_booking_slots);
+      const now = Date.now();
+      if (window && now < window.from.getTime()) {
+        throw apiError(
+          409,
+          "too_early",
+          `Chỉ nhận sân được từ ${CHECKIN_EARLY_MINUTES} phút trước giờ chơi.`,
+        );
+      }
+      if (window && now > window.until.getTime()) {
+        throw apiError(409, "too_late", "Đã quá giờ chơi của đơn này.");
+      }
+    }
+
+    const now = new Date();
+    // Điều kiện trong `where` để hai lần bấm cùng lúc chỉ một lần ghi được
+    const done = await this.prisma.court_bookings.updateMany({
+      where: { id: row.id, status: "confirmed", checked_in_at: null },
+      data: { checked_in_at: now, checked_in_by: user.id, updated_at: now },
+    });
+    if (done.count === 0) throw apiError(409, "already_checked_in", "Đơn này đã nhận sân.");
+    return this.byId(row.id);
+  }
+
+  /** Nhận sân bằng nội dung mã QR của khách (`SPORT365:<mã đơn>:<mã>`); luôn phải trong khung giờ */
+  async checkInScan(user: AuthUser, payload: string) {
+    const match = /^SPORT365:([A-Za-z0-9]+):([A-Za-z0-9]{8})$/.exec(payload.trim());
+    if (!match) throw apiError(422, "qr_invalid", "Đây không phải mã nhận sân hợp lệ.");
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { code: match[1].toUpperCase() },
+      select: { id: true, code: true },
+    });
+    if (!row || !this.codeMatches(row.code, match[2])) {
+      throw apiError(404, "booking_not_found", "Không tìm thấy đơn hoặc mã không khớp.");
+    }
+    return this.checkIn(user, { id: Number(row.id) });
+  }
+
+  /** Trả sân: chỉ sau khi đã nhận sân; đơn chuyển sang hoàn thành */
+  async checkOut(user: AuthUser, id: number) {
+    const row = await this.prisma.court_bookings.findUnique({ where: { id: BigInt(id) } });
+    if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    if (row.checked_out_at || row.status === "completed") {
+      throw apiError(409, "already_checked_out", "Đơn này đã trả sân.");
+    }
+    if (row.status !== "confirmed" || !row.checked_in_at) {
+      throw apiError(409, "not_checked_in", "Đơn phải nhận sân trước khi trả sân.");
+    }
+    const now = new Date();
+    const done = await this.prisma.court_bookings.updateMany({
+      where: { id: row.id, status: "confirmed", checked_out_at: null },
+      data: { status: "completed", checked_out_at: now, checked_out_by: user.id, updated_at: now },
+    });
+    if (done.count === 0) throw apiError(409, "already_checked_out", "Đơn này đã trả sân.");
     return this.byId(row.id);
   }
 

@@ -70,7 +70,11 @@ export default async function CourtBookingPage({
           <StatusPill tone={stage.tone} className="mt-2.5">
             {stage.label}
           </StatusPill>
-          <CourtBookingStatusActions id={booking.id} status={booking.status} />
+          <CourtBookingStatusActions
+            id={booking.id}
+            status={booking.status}
+            checkedIn={booking.checkedInAt !== null}
+          />
         </div>
       </section>
 
@@ -93,6 +97,20 @@ export default async function CourtBookingPage({
                 <dt className="text-xs text-muted-foreground">Email</dt>
                 <dd className="mt-0.5 truncate text-sm font-medium">
                   {booking.buyer.email ?? "—"}
+                </dd>
+              </div>
+            </dl>
+            <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-muted-foreground">Nhận sân</dt>
+                <dd className="mt-0.5 text-sm font-medium tabular-nums">
+                  {booking.checkedInAt ? formatDateTime(booking.checkedInAt) : "Chưa nhận sân"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Trả sân</dt>
+                <dd className="mt-0.5 text-sm font-medium tabular-nums">
+                  {booking.checkedOutAt ? formatDateTime(booking.checkedOutAt) : "Chưa trả sân"}
                 </dd>
               </div>
             </dl>

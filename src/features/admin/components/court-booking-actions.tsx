@@ -1,8 +1,16 @@
 "use client";
 
-import { Ban, Check, LoaderCircle, UserX, Wallet } from "lucide-react";
+import { Ban, Check, LoaderCircle, LogIn, LogOut, QrCode, UserX, Wallet } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
-import { cancelCourtBooking, changeCourtBooking, collectCourtBooking } from "@/app/admin/actions";
+import {
+  cancelCourtBooking,
+  changeCourtBooking,
+  checkInCourtBooking,
+  checkOutCourtBooking,
+  collectCourtBooking,
+  scanCourtBookingCheckIn,
+} from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,6 +23,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { brandFont } from "@/config/fonts";
+import { routes } from "@/constants/routes";
 import { formatMoney, fromNumber, toAmount, toText } from "@/features/admin/format";
 import type { CourtBookingStatus } from "@/types/admin";
 import { ChoiceField, TextAreaField, TextField } from "./form-fields";
@@ -38,7 +47,7 @@ function useAction() {
     }
     return true;
   };
-  return { pending, error, setError, run };
+  return { pending, setPending, error, setError, run };
 }
 
 const Alert = ({ children }: { children: string }) =>
@@ -48,17 +57,40 @@ const Alert = ({ children }: { children: string }) =>
     </p>
   ) : null;
 
-/** Nút ở đầu trang chi tiết: xác nhận, hoàn thành, vắng mặt, huỷ đơn (tuỳ trạng thái hiện tại) */
+/**
+ * Nút ở đầu trang chi tiết theo trạng thái đơn: xác nhận (chờ thanh toán), nhận sân và vắng mặt (đã xác nhận, chưa nhận),
+ * trả sân (đã nhận sân), huỷ đơn. Nhận sân ngoài khung giờ bị từ chối; nhân viên có thể bấm "Nhận sân (bỏ qua giờ)".
+ */
 export function CourtBookingStatusActions({
   id,
   status,
+  checkedIn,
 }: {
   id: number;
   status: CourtBookingStatus;
+  checkedIn: boolean;
 }) {
-  const { pending, error, run } = useAction();
-  const move = (next: "confirmed" | "completed" | "no_show") =>
+  const { pending, setPending, error, setError, run } = useAction();
+  const [offerForce, setOfferForce] = useState(false);
+  const move = (next: "confirmed" | "no_show") =>
     run(() => changeCourtBooking(id, { status: next }));
+
+  const checkIn = async (force: boolean) => {
+    setOfferForce(false);
+    setPending(true);
+    setError("");
+    const result = await checkInCourtBooking(id, force).catch(() => null);
+    setPending(false);
+    if (!result) return setError("Không thực hiện được. Vui lòng thử lại.");
+    if (!result.ok) {
+      setError(result.message);
+      // Ngoài khung giờ: nhân viên được phép ép để sửa sai sót
+      if (result.code === "too_early" || result.code === "too_late") setOfferForce(true);
+    }
+  };
+
+  const spinner = <LoaderCircle aria-hidden className="animate-spin" />;
+  const open = status === "confirmed" && !checkedIn;
 
   return (
     <div className="flex flex-col items-end gap-2">
@@ -70,28 +102,20 @@ export function CourtBookingStatusActions({
             onClick={() => move("confirmed")}
             className="h-11 rounded-full px-5 text-sm"
           >
-            {pending ? (
-              <LoaderCircle aria-hidden className="animate-spin" />
-            ) : (
-              <Check aria-hidden />
-            )}
+            {pending ? spinner : <Check aria-hidden />}
             Xác nhận đơn
           </Button>
         )}
-        {status === "confirmed" && (
+        {open && (
           <>
             <Button
               type="button"
               disabled={pending}
-              onClick={() => move("completed")}
+              onClick={() => void checkIn(false)}
               className="h-11 rounded-full px-5 text-sm"
             >
-              {pending ? (
-                <LoaderCircle aria-hidden className="animate-spin" />
-              ) : (
-                <Check aria-hidden />
-              )}
-              Hoàn thành
+              {pending ? spinner : <LogIn aria-hidden />}
+              Nhận sân
             </Button>
             <Button
               type="button"
@@ -105,9 +129,31 @@ export function CourtBookingStatusActions({
             </Button>
           </>
         )}
-        {(status === "pending" || status === "confirmed") && <CancelCourtBooking id={id} />}
+        {status === "confirmed" && checkedIn && (
+          <Button
+            type="button"
+            disabled={pending}
+            onClick={() => run(() => checkOutCourtBooking(id))}
+            className="h-11 rounded-full px-5 text-sm"
+          >
+            {pending ? spinner : <LogOut aria-hidden />}
+            Trả sân
+          </Button>
+        )}
+        {(status === "pending" || open) && <CancelCourtBooking id={id} />}
       </div>
       <Alert>{error}</Alert>
+      {offerForce && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={() => void checkIn(true)}
+          className="h-10 rounded-full px-4 text-sm"
+        >
+          Nhận sân (bỏ qua giờ)
+        </Button>
+      )}
     </div>
   );
 }
@@ -309,5 +355,106 @@ export function CourtBookingNote({ id, initial }: { id: number; initial: string 
         {saved && <span className="text-sm text-primary">Đã lưu.</span>}
       </div>
     </form>
+  );
+}
+
+/**
+ * Nhận sân bằng mã: nhân viên quét QR trên điện thoại của khách bằng máy quét mã (máy tự gõ nội dung vào ô rồi nhấn
+ * Enter) hoặc dán nội dung mã (`SPORT365:<mã đơn>:<mã>`). Luôn phải trong khung giờ nhận sân.
+ */
+export function CourtCheckInScan() {
+  const [open, setOpen] = useState(false);
+  const [payload, setPayload] = useState("");
+  const [done, setDone] = useState<{ id: number; code: string; name: string } | null>(null);
+  const { pending, error, setError, run } = useAction();
+
+  const submit = async () => {
+    setDone(null);
+    if (!payload.trim()) return setError("Nhập hoặc quét mã nhận sân của khách.");
+    let found: { id: number; code: string; name: string } | null = null;
+    const ok = await run(async () => {
+      const result = await scanCourtBookingCheckIn(payload);
+      if (result.ok) {
+        found = { id: result.data.id, code: result.data.code, name: result.data.buyer.name };
+      }
+      return result;
+    });
+    if (ok && found) {
+      setDone(found);
+      setPayload("");
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) {
+          setDone(null);
+          setError("");
+        }
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" className="h-10 rounded-full px-5 text-sm">
+          <QrCode aria-hidden />
+          Nhận sân bằng mã
+        </Button>
+      </DialogTrigger>
+      <DialogContent className={`${brandFont.className} rounded-3xl`}>
+        <DialogHeader>
+          <DialogTitle>Nhận sân bằng mã</DialogTitle>
+          <DialogDescription>
+            Quét mã QR trên điện thoại của khách (hoặc dán nội dung mã) rồi nhấn Enter. Chỉ nhận sân
+            được từ 30 phút trước giờ chơi đến hết giờ.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <TextField
+            label="Nội dung mã QR"
+            placeholder="SPORT365:S261125ABCDE:1A2B3C4D"
+            autoFocus
+            autoComplete="off"
+            value={payload}
+            onChange={(value) => {
+              setDone(null);
+              setPayload(value);
+            }}
+            maxLength={100}
+          />
+          <Alert>{error}</Alert>
+          {done && (
+            <p className="rounded-2xl bg-primary/10 p-4 text-sm text-primary">
+              Đã nhận sân cho {done.name} (đơn {done.code}).{" "}
+              <Link
+                prefetch={false}
+                href={routes.adminCourtBooking(done.id)}
+                className="font-medium underline"
+              >
+                Xem đơn
+              </Link>
+            </p>
+          )}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="ghost" className="h-11 rounded-full px-5">
+                Đóng
+              </Button>
+            </DialogClose>
+            <Button type="submit" disabled={pending} className="h-11 rounded-full px-5">
+              {pending && <LoaderCircle aria-hidden className="animate-spin" />}
+              Nhận sân
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

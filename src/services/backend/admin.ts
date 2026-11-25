@@ -351,6 +351,22 @@ export const adminApi = {
       body,
       accessToken: token,
     }),
+  checkInCourtBooking: (token: string, id: number, body: { force: boolean }) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}/check-in`, {
+      body,
+      accessToken: token,
+    }),
+  checkOutCourtBooking: (token: string, id: number) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}/check-out`, {
+      body: {},
+      accessToken: token,
+    }),
+  /** Nhận sân bằng nội dung mã QR của khách (`SPORT365:<mã đơn>:<mã>`) */
+  scanCourtBookingCheckIn: (token: string, payload: string) =>
+    backendFetch<CourtBooking>("/admin/court-bookings/check-in-scan", {
+      body: { payload },
+      accessToken: token,
+    }),
   cancelCourtBooking: (token: string, id: number, reason: string | null) =>
     backendFetch<CourtBooking & { refundDue: number }>(`/admin/court-bookings/${id}/cancel`, {
       body: { reason },

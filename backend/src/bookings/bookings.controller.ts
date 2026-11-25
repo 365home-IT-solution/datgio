@@ -12,6 +12,8 @@ import {
   availabilityQuery,
   calendarQuery,
   cancelBody,
+  checkInBody,
+  checkInScanBody,
   createBookingBody,
   slotBody,
 } from "./bookings.schemas.js";
@@ -113,6 +115,16 @@ export class CourtBookingsController {
     return this.bookings.mine(user, query.page, query.limit);
   }
 
+  @Get(":code/check-in-code")
+  @ApiOperation({
+    summary: "Mã nhận sân và nội dung QR của đơn (đơn đã thanh toán)",
+    description:
+      "Nhân viên quét QR hoặc nhập mã để nhận sân; hợp lệ từ 30 phút trước giờ chơi đến hết giờ.",
+  })
+  checkInCode(@CurrentUser() user: AuthUser, @Param("code") code: string) {
+    return this.bookings.checkInCodeFor(user, code);
+  }
+
   @Get(":code")
   @ApiOperation({ summary: "Chi tiết một đơn của tôi" })
   detail(@CurrentUser() user: AuthUser, @Param("code") code: string) {
@@ -155,6 +167,37 @@ export class CourtBookingsAdminController {
     return this.bookings.createForAdmin(user, body);
   }
 
+  @Post("check-in-scan")
+  @ApiBody(doc(checkInScanBody))
+  @ApiOperation({ summary: "Nhận sân bằng nội dung mã QR của khách (luôn phải trong khung giờ)" })
+  checkInScan(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(checkInScanBody)) body: z.infer<typeof checkInScanBody>,
+  ) {
+    return this.bookings.checkInScan(user, body.payload);
+  }
+
+  @Post(":id/check-in")
+  @ApiBody(doc(checkInBody))
+  @ApiOperation({
+    summary: "Nhận sân",
+    description:
+      "Đơn đã xác nhận, từ 30 phút trước giờ chơi đến hết giờ. `force` bỏ qua khung giờ.",
+  })
+  checkIn(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(checkInBody)) body: z.infer<typeof checkInBody>,
+  ) {
+    return this.bookings.checkIn(user, { id }, body);
+  }
+
+  @Post(":id/check-out")
+  @ApiOperation({ summary: "Trả sân (phải nhận sân trước); đơn chuyển sang hoàn thành" })
+  checkOut(@CurrentUser() user: AuthUser, @Param("id", new ZodBody(zId)) id: number) {
+    return this.bookings.checkOut(user, id);
+  }
+
   @Get(":id")
   detail(@Param("id", new ZodBody(zId)) id: number) {
     return this.bookings.adminDetail(id);
@@ -162,7 +205,9 @@ export class CourtBookingsAdminController {
 
   @Patch(":id")
   @ApiBody(doc(adminUpdateBody))
-  @ApiOperation({ summary: "Đổi trạng thái (confirmed, completed, no_show) và ghi chú nội bộ" })
+  @ApiOperation({
+    summary: "Đổi trạng thái (confirmed, no_show) và ghi chú nội bộ; hoàn thành qua Trả sân",
+  })
   update(
     @Param("id", new ZodBody(zId)) id: number,
     @Body(new ZodBody(adminUpdateBody)) body: z.infer<typeof adminUpdateBody>,
