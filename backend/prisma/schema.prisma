@@ -1242,6 +1242,8 @@ model customer_membership_logs {
 }
 
 model customers {
+  court_bookings                             court_bookings[]
+  court_slot_holds                           court_slot_holds[]
   id                                         String                        @id @db.Uuid
   full_name                                  String?                       @db.VarChar(255)
   date_of_birth                              DateTime?                     @db.Date
@@ -4420,6 +4422,8 @@ model user_data_scopes {
 }
 
 model users {
+  court_bookings                                                                court_bookings[]
+  court_booking_payments                                                        court_booking_payments[]
   id                                                                            String                       @id @db.Uuid
   full_name                                                                     String?                      @db.VarChar(255)
   date_of_birth                                                                 DateTime?                    @db.Date
@@ -4878,6 +4882,7 @@ model court_service_assigns {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model courts {
+  court_bookings        court_bookings[]
   id                    BigInt                  @id @default(autoincrement())
   sport_category_id     BigInt
   branch_id             BigInt?
@@ -4936,16 +4941,18 @@ model sport_categories {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model court_units {
-  id                 BigInt               @id @default(autoincrement())
-  court_id           BigInt
-  name               String               @db.VarChar(255)
-  price_mode         String               @default("shared") @db.VarChar(10)
-  is_active          Boolean              @default(true)
-  sort_order         Int                  @default(0)
-  created_at         DateTime?            @db.Timestamptz(6)
-  updated_at         DateTime?            @db.Timestamptz(6)
-  court_price_tables court_price_tables[]
-  courts             courts               @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_units_court_id_foreign")
+  court_booking_slots court_booking_slots[]
+  court_slot_holds    court_slot_holds[]
+  id                  BigInt                @id @default(autoincrement())
+  court_id            BigInt
+  name                String                @db.VarChar(255)
+  price_mode          String                @default("shared") @db.VarChar(10)
+  is_active           Boolean               @default(true)
+  sort_order          Int                   @default(0)
+  created_at          DateTime?             @db.Timestamptz(6)
+  updated_at          DateTime?             @db.Timestamptz(6)
+  court_price_tables  court_price_tables[]
+  courts              courts                @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_units_court_id_foreign")
 
   @@index([court_id], map: "court_units_court_id_index")
 }
@@ -4965,13 +4972,14 @@ model court_price_tables {
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model court_price_columns {
-  id                 BigInt              @id @default(autoincrement())
-  table_id           BigInt
-  name               String              @db.VarChar(100)
-  is_base            Boolean             @default(false)
-  sort_order         Int                 @default(0)
-  court_price_cells  court_price_cells[]
-  court_price_tables court_price_tables  @relation(fields: [table_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_price_columns_table_id_foreign")
+  court_booking_slots court_booking_slots[]
+  id                  BigInt                @id @default(autoincrement())
+  table_id            BigInt
+  name                String                @db.VarChar(100)
+  is_base             Boolean               @default(false)
+  sort_order          Int                   @default(0)
+  court_price_cells   court_price_cells[]
+  court_price_tables  court_price_tables    @relation(fields: [table_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_price_columns_table_id_foreign")
 
   @@index([table_id], map: "court_price_columns_table_id_index")
 }
@@ -5002,4 +5010,93 @@ model court_price_cells {
 
   @@id([row_id, column_id])
   @@index([column_id], map: "court_price_cells_column_id_index")
+}
+
+model court_booking_payments {
+  id             BigInt         @id @default(autoincrement())
+  booking_id     BigInt
+  kind           String         @default("payment") @db.VarChar(10)
+  method         String         @db.VarChar(15)
+  amount         BigInt
+  status         String         @default("pending") @db.VarChar(10)
+  provider_ref   String?        @db.VarChar(100)
+  note           String?        @db.VarChar(255)
+  raw            Json?
+  paid_at        DateTime?      @db.Timestamptz(6)
+  created_by     String?        @db.Uuid
+  created_at     DateTime?      @db.Timestamptz(6)
+  updated_at     DateTime?      @db.Timestamptz(6)
+  court_bookings court_bookings @relation(fields: [booking_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_booking_payments_booking_id_foreign")
+  users          users?         @relation(fields: [created_by], references: [id], onUpdate: NoAction, map: "court_booking_payments_created_by_foreign")
+
+  @@index([booking_id], map: "court_booking_payments_booking_id_index")
+  @@index([provider_ref], map: "court_booking_payments_provider_ref_index")
+}
+
+model court_booking_slots {
+  id                  BigInt               @id @default(autoincrement())
+  booking_id          BigInt
+  unit_id             BigInt
+  slot_date           DateTime             @db.Date
+  start_minute        Int                  @db.SmallInt
+  end_minute          Int                  @db.SmallInt
+  price               BigInt
+  price_column_id     BigInt?
+  status              String               @default("active") @db.VarChar(10)
+  court_bookings      court_bookings       @relation(fields: [booking_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_booking_slots_booking_id_foreign")
+  court_price_columns court_price_columns? @relation(fields: [price_column_id], references: [id], onUpdate: NoAction, map: "court_booking_slots_column_id_foreign")
+  court_units         court_units          @relation(fields: [unit_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "court_booking_slots_unit_id_foreign")
+
+  @@index([booking_id], map: "court_booking_slots_booking_id_index")
+  @@index([unit_id, slot_date], map: "court_booking_slots_unit_date_index")
+}
+
+model court_bookings {
+  id                     BigInt                   @id @default(autoincrement())
+  code                   String                   @unique(map: "court_bookings_code_unique") @db.VarChar(20)
+  court_id               BigInt
+  customer_id            String?                  @db.Uuid
+  created_by             String?                  @db.Uuid
+  buyer_name             String                   @db.VarChar(255)
+  buyer_phone            String                   @db.VarChar(20)
+  buyer_email            String?                  @db.VarChar(255)
+  source                 String                   @default("web") @db.VarChar(10)
+  status                 String                   @default("pending") @db.VarChar(12)
+  total_amount           BigInt                   @default(0)
+  deposit_amount         BigInt                   @default(0)
+  paid_amount            BigInt                   @default(0)
+  note                   String?
+  admin_note             String?
+  expires_at             DateTime?                @db.Timestamptz(6)
+  checked_in_at          DateTime?                @db.Timestamptz(6)
+  cancelled_at           DateTime?                @db.Timestamptz(6)
+  cancel_reason          String?                  @db.VarChar(255)
+  created_at             DateTime?                @db.Timestamptz(6)
+  updated_at             DateTime?                @db.Timestamptz(6)
+  court_booking_payments court_booking_payments[]
+  court_booking_slots    court_booking_slots[]
+  courts                 courts                   @relation(fields: [court_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "court_bookings_court_id_foreign")
+  users                  users?                   @relation(fields: [created_by], references: [id], onUpdate: NoAction, map: "court_bookings_created_by_foreign")
+  customers              customers?               @relation(fields: [customer_id], references: [id], onUpdate: NoAction, map: "court_bookings_customer_id_foreign")
+
+  @@index([court_id], map: "court_bookings_court_id_index")
+  @@index([customer_id], map: "court_bookings_customer_id_index")
+  @@index([status, created_at], map: "court_bookings_status_index")
+}
+
+model court_slot_holds {
+  id           BigInt      @id @default(autoincrement())
+  unit_id      BigInt
+  slot_date    DateTime    @db.Date
+  start_minute Int         @db.SmallInt
+  end_minute   Int         @db.SmallInt
+  customer_id  String?     @db.Uuid
+  holder_key   String      @db.VarChar(64)
+  expires_at   DateTime    @db.Timestamptz(6)
+  created_at   DateTime?   @db.Timestamptz(6)
+  customers    customers?  @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_slot_holds_customer_id_foreign")
+  court_units  court_units @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_slot_holds_unit_id_foreign")
+
+  @@index([expires_at], map: "court_slot_holds_expires_at_index")
+  @@index([holder_key], map: "court_slot_holds_holder_key_index")
 }

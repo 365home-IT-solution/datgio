@@ -1,0 +1,80 @@
+import { z } from "zod";
+import { zId, zPage, zText } from "../rooms/values.js";
+
+export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày có dạng YYYY-MM-DD.");
+const zMinute = z.number().int().min(0).max(1440);
+
+/** Một khung giờ ở một sân chơi (Sân 1 … Sân N) */
+export const slotBody = z
+  .object({
+    unitId: zId,
+    date: zDate,
+    startMinute: zMinute,
+    endMinute: zMinute,
+    /** Cột giá (Cố định, Vãng lai…); bỏ trống = cột gốc. Khách đặt web luôn dùng cột gốc. */
+    columnId: zId.optional(),
+  })
+  .refine((slot) => slot.startMinute < slot.endMinute, {
+    message: "Giờ kết thúc phải sau giờ bắt đầu.",
+    path: ["endMinute"],
+  });
+
+export const availabilityQuery = z.object({ date: zDate });
+
+export const holdBody = slotBody;
+
+const buyer = {
+  name: z.string().trim().min(2, "Nhập họ tên.").max(255),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^(0|\+?84)\d{9}$/, "Số điện thoại không hợp lệ."),
+  email: z.string().trim().email("Email không hợp lệ.").max(255).nullable().optional(),
+};
+
+/** Khách đặt sân trên website */
+export const createBookingBody = z.object({
+  courtId: zId,
+  slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
+  note: zText(1000).optional(),
+  /** Bỏ trống thì lấy từ hồ sơ khách */
+  buyer: z.object(buyer).partial().optional(),
+});
+
+/** Admin tạo đơn tại quầy: nhập thông tin người đặt, có thể đã thu tiền */
+export const adminCreateBookingBody = z.object({
+  courtId: zId,
+  slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(50),
+  buyer: z.object(buyer),
+  note: zText(1000).optional(),
+  adminNote: zText(1000).optional(),
+  /** Số tiền đã thu ngay (tiền mặt) */
+  paidAmount: z.number().int().min(0).max(1e10).default(0),
+});
+
+export const cancelBody = z.object({ reason: zText(255).optional() });
+
+export const adminUpdateBody = z
+  .object({
+    status: z.enum(["confirmed", "completed", "no_show"]),
+    adminNote: zText(1000),
+  })
+  .partial();
+
+export const adminCollectBody = z.object({
+  amount: z.number().int().positive().max(1e10),
+  method: z.enum(["cash", "bank_transfer"]).default("cash"),
+  note: zText(255).optional(),
+});
+
+export const adminListQuery = zPage.extend({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(["pending", "confirmed", "completed", "cancelled", "no_show"]).optional(),
+  courtId: zId.optional(),
+  date: zDate.optional(),
+});
+
+export type SlotInput = z.infer<typeof slotBody>;
+export type CreateBookingInput = z.infer<typeof createBookingBody>;
+export type AdminCreateBookingInput = z.infer<typeof adminCreateBookingBody>;
+export type AdminListQuery = z.infer<typeof adminListQuery>;

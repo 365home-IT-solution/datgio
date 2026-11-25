@@ -1,0 +1,178 @@
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { z } from "zod";
+import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
+import { ZodBody } from "../common/zod-body.pipe.js";
+import { zId, zPage } from "../rooms/values.js";
+import {
+  adminCollectBody,
+  adminCreateBookingBody,
+  adminListQuery,
+  adminUpdateBody,
+  availabilityQuery,
+  cancelBody,
+  createBookingBody,
+  slotBody,
+} from "./bookings.schemas.js";
+import { BookingsService } from "./bookings.service.js";
+
+type BodySchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>["schema"];
+
+const doc = (schema: z.ZodType) => ({
+  schema: z.toJSONSchema(schema, { io: "input" }) as BodySchema,
+});
+
+/** Giờ trống và báo giá: công khai, không cần đăng nhập */
+@ApiTags("courts")
+@Controller("courts")
+export class CourtAvailabilityController {
+  constructor(private readonly bookings: BookingsService) {}
+
+  @Public()
+  @Get(":id/availability")
+  @ApiOperation({
+    summary: "Lưới giờ của các sân chơi trong một ngày",
+    description:
+      "Mỗi ô 30 phút: free (trống), booked (đã đặt), held (đang giữ), past (đã qua), kèm giá.",
+  })
+  availability(
+    @Param("id", new ZodBody(zId)) id: number,
+    @Query(new ZodBody(availabilityQuery)) query: z.infer<typeof availabilityQuery>,
+  ) {
+    return this.bookings.availability(id, query.date);
+  }
+
+  @Public()
+  @Post(":id/quote")
+  @ApiBody(doc(slotBody))
+  @ApiOperation({ summary: "Báo giá một khung giờ theo bảng giá (không giữ chỗ)" })
+  quote(
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(slotBody)) body: z.infer<typeof slotBody>,
+  ) {
+    return this.bookings.quote(id, body);
+  }
+}
+
+/** Khách đặt sân: giữ chỗ tạm, tạo đơn, xem và huỷ đơn của mình */
+@ApiTags("court-bookings")
+@ApiBearerAuth()
+@Kinds("customer")
+@Controller("court-bookings")
+export class CourtBookingsController {
+  constructor(private readonly bookings: BookingsService) {}
+
+  @Post("holds/:courtId")
+  @ApiBody(doc(slotBody))
+  @ApiOperation({ summary: "Giữ chỗ tạm 15 phút cho một khung giờ" })
+  hold(
+    @CurrentUser() user: AuthUser,
+    @Param("courtId", new ZodBody(zId)) courtId: number,
+    @Body(new ZodBody(slotBody)) body: z.infer<typeof slotBody>,
+  ) {
+    return this.bookings.hold(user, courtId, body);
+  }
+
+  @Delete("holds/:holdId")
+  @ApiOperation({ summary: "Bỏ giữ chỗ" })
+  release(@CurrentUser() user: AuthUser, @Param("holdId", new ZodBody(zId)) holdId: number) {
+    return this.bookings.releaseHold(user, holdId);
+  }
+
+  @Post()
+  @ApiBody(doc(createBookingBody))
+  @ApiOperation({
+    summary: "Đặt sân: tạo đơn chờ thanh toán (tự huỷ sau 15 phút nếu chưa trả cọc)",
+  })
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(createBookingBody)) body: z.infer<typeof createBookingBody>,
+  ) {
+    return this.bookings.createForCustomer(user, body);
+  }
+
+  @Get()
+  @ApiOperation({ summary: "Đơn đặt sân của tôi" })
+  mine(@CurrentUser() user: AuthUser, @Query(new ZodBody(zPage)) query: z.infer<typeof zPage>) {
+    return this.bookings.mine(user, query.page, query.limit);
+  }
+
+  @Get(":code")
+  @ApiOperation({ summary: "Chi tiết một đơn của tôi" })
+  detail(@CurrentUser() user: AuthUser, @Param("code") code: string) {
+    return this.bookings.detailByCode(user, code);
+  }
+
+  @Post(":code/cancel")
+  @ApiBody(doc(cancelBody))
+  @ApiOperation({ summary: "Huỷ đơn (đơn đã xác nhận: trước giờ chơi ≥ 24 giờ)" })
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param("code") code: string,
+    @Body(new ZodBody(cancelBody)) body: z.infer<typeof cancelBody>,
+  ) {
+    return this.bookings.cancel(user, { code }, body.reason);
+  }
+}
+
+/** Quản lý đơn đặt sân (chỉ admin) */
+@ApiTags("admin")
+@ApiBearerAuth()
+@Kinds("admin")
+@Controller("admin/court-bookings")
+export class CourtBookingsAdminController {
+  constructor(private readonly bookings: BookingsService) {}
+
+  @Get()
+  @ApiOperation({ summary: "Danh sách đơn đặt sân, kèm số đơn theo trạng thái" })
+  list(@Query(new ZodBody(adminListQuery)) query: z.infer<typeof adminListQuery>) {
+    return this.bookings.adminList(query);
+  }
+
+  @Post()
+  @ApiBody(doc(adminCreateBookingBody))
+  @ApiOperation({ summary: "Tạo đơn tại quầy (xác nhận ngay, có thể ghi nhận tiền đã thu)" })
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(adminCreateBookingBody)) body: z.infer<typeof adminCreateBookingBody>,
+  ) {
+    return this.bookings.createForAdmin(user, body);
+  }
+
+  @Get(":id")
+  detail(@Param("id", new ZodBody(zId)) id: number) {
+    return this.bookings.adminDetail(id);
+  }
+
+  @Patch(":id")
+  @ApiBody(doc(adminUpdateBody))
+  @ApiOperation({ summary: "Đổi trạng thái (confirmed, completed, no_show) và ghi chú nội bộ" })
+  update(
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(adminUpdateBody)) body: z.infer<typeof adminUpdateBody>,
+  ) {
+    return this.bookings.adminUpdate(id, body);
+  }
+
+  @Post(":id/collect")
+  @ApiBody(doc(adminCollectBody))
+  @ApiOperation({ summary: "Ghi nhận thu tiền tại quầy" })
+  collect(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(adminCollectBody)) body: z.infer<typeof adminCollectBody>,
+  ) {
+    return this.bookings.adminCollect(user, id, body);
+  }
+
+  @Post(":id/cancel")
+  @ApiBody(doc(cancelBody))
+  @ApiOperation({ summary: "Huỷ đơn (trả về số tiền cần hoàn `refundDue`)" })
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(cancelBody)) body: z.infer<typeof cancelBody>,
+  ) {
+    return this.bookings.cancel(user, { id }, body.reason);
+  }
+}
