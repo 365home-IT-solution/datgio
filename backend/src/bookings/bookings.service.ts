@@ -16,6 +16,12 @@ import {
   weekdayOf,
   assertSlotRange,
 } from "./booking-pricing.js";
+import {
+  DEFAULT_REFUND_PERCENT,
+  readTiers,
+  refundAmountFor,
+  refundPercentFor,
+} from "./booking-cancellation.js";
 import type {
   AdminCreateBookingInput,
   AdminListQuery,
@@ -29,8 +35,6 @@ const VN_OFFSET_MS = 7 * 3600_000;
 export const HOLD_MINUTES = 15;
 /** Đặt trước tối đa 90 ngày */
 const MAX_DAYS_AHEAD = 90;
-/** Khách chỉ tự huỷ đơn đã xác nhận khi còn ít nhất 24 giờ tới giờ chơi */
-const CUSTOMER_CANCEL_BEFORE_MINUTES = 24 * 60;
 /** Phần trăm tiền cọc cần trả để giữ chỗ (100 = trả đủ). Cấu hình theo sân sẽ làm sau cùng với thanh toán. */
 const DEPOSIT_PERCENT = 100;
 
@@ -40,7 +44,7 @@ const CHECKIN_EARLY_MINUTES = 30;
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
 const BOOKING_INCLUDE = {
-  courts: { select: { id: true, name: true, slug: true } },
+  courts: { select: { id: true, name: true, slug: true, cancellation_tiers: true } },
   court_booking_slots: {
     orderBy: [{ slot_date: "asc" }, { start_minute: "asc" }],
     include: { court_units: { select: { id: true, name: true } } },
@@ -77,10 +81,20 @@ export type BookingDto = {
   checkedOutAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  /** Yêu cầu huỷ của khách (admin duyệt hoặc từ chối); null = chưa từng gửi */
+  cancelRequest: {
+    status: "pending" | "approved" | "rejected";
+    requestedAt: string | null;
+    reason: string | null;
+    reviewedAt: string | null;
+    note: string | null;
+  } | null;
+  /** Tiền hoàn nếu huỷ ngay bây giờ (đơn đã xác nhận); null = không áp dụng */
+  refundPreview: { percent: number; amount: number } | null;
   payments: {
     id: number;
     kind: string;
-    method: string;
+    method: string | null;
     amount: number;
     status: string;
     paidAt: string | null;
@@ -727,6 +741,16 @@ export class BookingsService {
       checkedOutAt: row.checked_out_at?.toISOString() ?? null,
       cancelledAt: row.cancelled_at?.toISOString() ?? null,
       cancelReason: row.cancel_reason,
+      cancelRequest: row.cancel_request_status
+        ? {
+            status: row.cancel_request_status as "pending" | "approved" | "rejected",
+            requestedAt: row.cancel_requested_at?.toISOString() ?? null,
+            reason: row.cancel_request_reason,
+            reviewedAt: row.cancel_request_reviewed_at?.toISOString() ?? null,
+            note: row.cancel_request_note,
+          }
+        : null,
+      refundPreview: row.status === "confirmed" ? this.refundOf(row) : null,
       payments: row.court_booking_payments.map((payment) => ({
         id: Number(payment.id),
         kind: payment.kind,
@@ -778,11 +802,84 @@ export class BookingsService {
     return this.toDto(row);
   }
 
+  /* ---------- Huỷ đơn, yêu cầu huỷ, hoàn tiền (như OrderCancelRequestService của 365sport) ---------- */
+
+  /** Giờ bắt đầu khung giờ đầu tiên còn hiệu lực của đơn */
+  private firstStart(row: BookingRow): Date | null {
+    const active = row.court_booking_slots.filter((slot) => slot.status === "active");
+    if (active.length === 0) return null;
+    const starts = active.map((slot) =>
+      slotInstant(dateText(slot.slot_date), slot.start_minute).getTime(),
+    );
+    return new Date(Math.min(...starts));
+  }
+
+  /** Tiền hoàn nếu huỷ NGAY BÂY GIỜ: số đã thu × phần trăm theo mốc giờ của chi nhánh */
+  private refundOf(row: BookingRow): { percent: number; amount: number } {
+    const start = this.firstStart(row);
+    const hoursLeft = start ? (start.getTime() - Date.now()) / 3_600_000 : 0;
+    const percent = refundPercentFor(readTiers(row.courts.cancellation_tiers), hoursLeft);
+    return { percent, amount: refundAmountFor(Number(row.paid_amount), percent) };
+  }
+
   /**
-   * Huỷ đơn. Khách: đơn chờ thanh toán huỷ được ngay; đơn đã xác nhận chỉ huỷ khi còn ≥ 24 giờ tới giờ chơi đầu
-   * tiên. Admin huỷ được mọi đơn chưa kết thúc. Hoàn tiền xử lý ở bước thanh toán; ở đây trả `refundDue`.
+   * Huỷ thật: trả các khung giờ, ghi khoản hoàn chờ xử lý (nếu có) và đóng yêu cầu huỷ đang chờ (nếu có).
+   * Hoàn tiền thực hiện ngoài hệ thống; nhân viên xác nhận ở trang Hoàn tiền.
    */
-  async cancel(user: AuthUser, key: { code?: string; id?: number }, reason?: string | null) {
+  private async doCancel(
+    row: BookingRow,
+    options: { reason: string; refundAmount: number; actorId: string | null; note?: string | null },
+  ) {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.court_booking_slots.updateMany({
+        where: { booking_id: row.id },
+        data: { status: "cancelled" },
+      });
+      await tx.court_bookings.update({
+        where: { id: row.id },
+        data: {
+          status: "cancelled",
+          cancelled_at: now,
+          cancel_reason: options.reason,
+          updated_at: now,
+          ...(row.cancel_request_status === "pending" && {
+            cancel_request_status: "approved",
+            cancel_request_reviewed_at: now,
+            cancel_request_reviewed_by: options.actorId,
+            cancel_request_note: options.note ?? null,
+          }),
+        },
+      });
+      if (options.refundAmount > 0) {
+        await tx.court_booking_payments.create({
+          data: {
+            booking_id: row.id,
+            kind: "refund",
+            method: null,
+            amount: options.refundAmount,
+            status: "pending",
+            note: "Hoàn tiền do huỷ đơn",
+            created_by: options.actorId,
+            created_at: now,
+            updated_at: now,
+          },
+        });
+      }
+    });
+    return { ...(await this.byId(row.id)), refundDue: options.refundAmount };
+  }
+
+  /**
+   * Huỷ đơn. Admin: huỷ trực tiếp, tiền hoàn gợi ý theo chính sách của chi nhánh và sửa được trong khoảng 0 đến số
+   * đã thu. Khách: đơn chưa thanh toán huỷ ngay (không có tiền để hoàn); đơn đã thanh toán chỉ **gửi yêu cầu huỷ** để
+   * admin duyệt, khi khung giờ đầu tiên chưa bắt đầu.
+   */
+  async cancel(
+    user: AuthUser,
+    key: { code?: string; id?: number },
+    input: { reason?: string | null; refundAmount?: number } = {},
+  ): Promise<BookingDto & { refundDue: number; requested?: boolean }> {
     const row = await this.prisma.court_bookings.findUnique({
       where: key.code ? { code: key.code } : { id: BigInt(key.id ?? 0) },
       include: BOOKING_INCLUDE,
@@ -797,36 +894,233 @@ export class BookingsService {
     if (row.status === "completed" || row.status === "no_show") {
       throw apiError(409, "booking_closed", "Đơn đã kết thúc, không thể huỷ.");
     }
-    if (!isAdmin && row.status === "confirmed") {
-      const first = row.court_booking_slots.find((slot) => slot.status === "active");
-      if (first) {
-        const start = slotInstant(dateText(first.slot_date), first.start_minute).getTime();
-        if (start - Date.now() < CUSTOMER_CANCEL_BEFORE_MINUTES * 60_000) {
-          throw apiError(
-            409,
-            "cancel_too_late",
-            "Chỉ huỷ được trước giờ chơi ít nhất 24 giờ. Vui lòng liên hệ sân.",
-          );
-        }
+
+    if (isAdmin) {
+      const refundAmount = input.refundAmount ?? this.refundOf(row).amount;
+      if (refundAmount > Number(row.paid_amount)) {
+        throw apiError(400, "refund_too_much", "Số tiền hoàn lớn hơn số đã thu.");
       }
+      return this.doCancel(row, {
+        reason: input.reason ?? "Admin huỷ",
+        refundAmount,
+        actorId: user.id,
+      });
+    }
+
+    if (row.status === "pending") {
+      return this.doCancel(row, {
+        reason: input.reason ?? "Khách huỷ",
+        refundAmount: 0,
+        actorId: null,
+      });
+    }
+    if (row.cancel_request_status === "pending") {
+      throw apiError(
+        409,
+        "cancel_request_pending",
+        "Yêu cầu huỷ của bạn đang chờ duyệt, vui lòng đợi phản hồi.",
+      );
+    }
+    const start = this.firstStart(row);
+    if (!start || start.getTime() <= Date.now()) {
+      throw apiError(
+        409,
+        "cancel_not_allowed",
+        "Đã tới hoặc qua giờ chơi, không thể gửi yêu cầu huỷ.",
+      );
     }
     const now = new Date();
-    await this.prisma.$transaction([
-      this.prisma.court_booking_slots.updateMany({
-        where: { booking_id: row.id },
-        data: { status: "cancelled" },
-      }),
-      this.prisma.court_bookings.update({
-        where: { id: row.id },
-        data: {
-          status: "cancelled",
-          cancelled_at: now,
-          cancel_reason: reason ?? (isAdmin ? "Admin huỷ" : "Khách huỷ"),
-          updated_at: now,
+    await this.prisma.court_bookings.update({
+      where: { id: row.id },
+      data: {
+        cancel_request_status: "pending",
+        cancel_requested_at: now,
+        cancel_request_reason: input.reason ?? null,
+        cancel_request_reviewed_at: null,
+        cancel_request_reviewed_by: null,
+        cancel_request_note: null,
+        updated_at: now,
+      },
+    });
+    return { ...(await this.byId(row.id)), refundDue: 0, requested: true };
+  }
+
+  /** Khách xem trước: huỷ bây giờ có được không, hoàn bao nhiêu, chính sách của chi nhánh */
+  async cancelPreview(user: AuthUser, code: string) {
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { code },
+      include: BOOKING_INCLUDE,
+    });
+    if (!row || row.customer_id !== user.id) {
+      throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    }
+    const start = this.firstStart(row);
+    let reason: string | null = null;
+    if (row.status === "cancelled") reason = "Đơn này đã được huỷ.";
+    else if (row.status === "completed" || row.status === "no_show") {
+      reason = "Đơn đã kết thúc, không thể huỷ.";
+    } else if (row.status === "confirmed" && row.cancel_request_status === "pending") {
+      reason = "Yêu cầu huỷ của bạn đang chờ duyệt.";
+    } else if (row.status === "confirmed" && (!start || start.getTime() <= Date.now())) {
+      reason = "Đã tới hoặc qua giờ chơi, không thể huỷ.";
+    }
+    const canCancel = reason === null;
+    const refund = canCancel && row.status === "confirmed" ? this.refundOf(row) : null;
+    const tiers = readTiers(row.courts.cancellation_tiers);
+    return {
+      code: row.code,
+      canCancel,
+      /** true = đơn chưa thanh toán, huỷ ngay; false = gửi yêu cầu để admin duyệt */
+      immediate: row.status === "pending",
+      refundPercent: refund?.percent ?? 0,
+      refundAmount: refund?.amount ?? 0,
+      requestStatus: row.cancel_request_status,
+      policy: { tiers, defaultPercent: tiers ? null : DEFAULT_REFUND_PERCENT },
+      reason,
+    };
+  }
+
+  /** Admin duyệt yêu cầu huỷ: huỷ thật, hoàn theo chính sách tại thời điểm duyệt */
+  async approveCancelRequest(user: AuthUser, id: number, note: string | null) {
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { id: BigInt(id) },
+      include: BOOKING_INCLUDE,
+    });
+    if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    if (row.cancel_request_status !== "pending" || row.status !== "confirmed") {
+      throw apiError(409, "no_cancel_request", "Đơn này không có yêu cầu huỷ nào đang chờ duyệt.");
+    }
+    const start = this.firstStart(row);
+    if (!start || start.getTime() <= Date.now()) {
+      throw apiError(
+        409,
+        "cancel_not_allowed",
+        "Đã tới hoặc qua giờ chơi, không huỷ theo yêu cầu được nữa. Hãy từ chối yêu cầu.",
+      );
+    }
+    return this.doCancel(row, {
+      reason: row.cancel_request_reason ?? "Khách huỷ",
+      refundAmount: this.refundOf(row).amount,
+      actorId: user.id,
+      note,
+    });
+  }
+
+  /** Admin từ chối yêu cầu huỷ: đơn giữ nguyên, khách được gửi lại yêu cầu mới */
+  async rejectCancelRequest(user: AuthUser, id: number, note: string | null) {
+    const now = new Date();
+    const done = await this.prisma.court_bookings.updateMany({
+      where: { id: BigInt(id), cancel_request_status: "pending" },
+      data: {
+        cancel_request_status: "rejected",
+        cancel_request_reviewed_at: now,
+        cancel_request_reviewed_by: user.id,
+        cancel_request_note: note,
+        updated_at: now,
+      },
+    });
+    if (done.count === 0) {
+      throw apiError(409, "no_cancel_request", "Đơn này không có yêu cầu huỷ nào đang chờ duyệt.");
+    }
+    return this.byId(BigInt(id));
+  }
+
+  /** Các khoản hoàn tiền: chờ xử lý, đã hoàn, hoặc tất cả; tìm theo mã đơn, tên, SĐT */
+  async refunds(query: {
+    status: "pending" | "done" | "all";
+    q?: string;
+    page: number;
+    limit: number;
+  }) {
+    const where: Prisma.court_booking_paymentsWhereInput = {
+      kind: "refund",
+      ...(query.status === "pending" && { status: "pending" }),
+      ...(query.status === "done" && { status: "paid" }),
+      ...(query.q && {
+        court_bookings: {
+          OR: [
+            { code: { contains: query.q.toUpperCase() } },
+            { buyer_name: { contains: query.q, mode: "insensitive" } },
+            { buyer_phone: { contains: query.q } },
+          ],
         },
       }),
+    };
+    const [rows, total, pending] = await Promise.all([
+      this.prisma.court_booking_payments.findMany({
+        where,
+        include: {
+          court_bookings: {
+            select: {
+              id: true,
+              code: true,
+              buyer_name: true,
+              buyer_phone: true,
+              cancelled_at: true,
+              courts: { select: { name: true } },
+            },
+          },
+        },
+        orderBy: { id: "desc" },
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+      this.prisma.court_booking_payments.count({ where }),
+      this.prisma.court_booking_payments.aggregate({
+        where: { kind: "refund", status: "pending" },
+        _count: { _all: true },
+        _sum: { amount: true },
+      }),
     ]);
-    return { ...(await this.byId(row.id)), refundDue: Number(row.paid_amount) };
+    return {
+      items: rows.map((row) => ({
+        id: Number(row.id),
+        bookingId: Number(row.court_bookings.id),
+        code: row.court_bookings.code,
+        buyer: { name: row.court_bookings.buyer_name, phone: row.court_bookings.buyer_phone },
+        court: row.court_bookings.courts.name,
+        amount: Number(row.amount),
+        status: row.status,
+        method: row.method,
+        note: row.note,
+        cancelledAt: row.court_bookings.cancelled_at?.toISOString() ?? null,
+        paidAt: row.paid_at?.toISOString() ?? null,
+      })),
+      total,
+      page: query.page,
+      limit: query.limit,
+      pendingCount: pending._count._all,
+      pendingAmount: Number(pending._sum.amount ?? 0),
+    };
+  }
+
+  /** Nhân viên xác nhận đã hoàn tiền cho khách (tiền mặt hoặc chuyển khoản); không xử lý trùng */
+  async completeRefund(
+    user: AuthUser,
+    id: number,
+    input: { method: "cash" | "bank_transfer"; note?: string | null },
+  ) {
+    const row = await this.prisma.court_booking_payments.findUnique({ where: { id: BigInt(id) } });
+    if (!row || row.kind !== "refund") {
+      throw apiError(404, "refund_not_found", "Không tìm thấy khoản hoàn tiền.");
+    }
+    const now = new Date();
+    // Điều kiện trong `where` để hai lần bấm cùng lúc chỉ một lần ghi được
+    const done = await this.prisma.court_booking_payments.updateMany({
+      where: { id: row.id, status: "pending" },
+      data: {
+        status: "paid",
+        method: input.method,
+        paid_at: now,
+        updated_at: now,
+        ...(input.note ? { note: input.note } : {}),
+        raw: { completedBy: user.id },
+      },
+    });
+    if (done.count === 0) {
+      throw apiError(409, "refund_already_done", "Khoản hoàn tiền này đã được xử lý trước đó.");
+    }
+    return { id, status: "paid" as const, method: input.method, paidAt: now.toISOString() };
   }
 
   /* ---------- Admin ---------- */
@@ -835,6 +1129,7 @@ export class BookingsService {
     await this.sweepExpired();
     const base: Prisma.court_bookingsWhereInput = {
       ...(query.courtId && { court_id: BigInt(query.courtId) }),
+      ...(query.cancelRequest && { cancel_request_status: "pending" }),
       ...(query.date && {
         court_booking_slots: { some: { slot_date: dateValue(query.date), status: "active" } },
       }),
@@ -847,7 +1142,7 @@ export class BookingsService {
       }),
     };
     const where = { ...base, ...(query.status && { status: query.status }) };
-    const [rows, total, groups] = await Promise.all([
+    const [rows, total, groups, cancelRequestsPending] = await Promise.all([
       this.prisma.court_bookings.findMany({
         where,
         include: BOOKING_INCLUDE,
@@ -857,6 +1152,7 @@ export class BookingsService {
       }),
       this.prisma.court_bookings.count({ where }),
       this.prisma.court_bookings.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
+      this.prisma.court_bookings.count({ where: { cancel_request_status: "pending" } }),
     ]);
     return {
       items: rows.map((row) => this.toDto(row)),
@@ -864,6 +1160,7 @@ export class BookingsService {
       page: query.page,
       limit: query.limit,
       stats: Object.fromEntries(groups.map((group) => [group.status, group._count._all])),
+      cancelRequestsPending,
     };
   }
 

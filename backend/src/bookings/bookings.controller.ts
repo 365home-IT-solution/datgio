@@ -5,6 +5,7 @@ import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { zId, zPage } from "../rooms/values.js";
 import {
+  adminCancelBody,
   adminCollectBody,
   adminCreateBookingBody,
   adminListQuery,
@@ -13,8 +14,11 @@ import {
   calendarQuery,
   cancelBody,
   checkInBody,
+  completeRefundBody,
   checkInScanBody,
   createBookingBody,
+  refundListQuery,
+  reviewBody,
   slotBody,
 } from "./bookings.schemas.js";
 import { BookingsService } from "./bookings.service.js";
@@ -131,15 +135,27 @@ export class CourtBookingsController {
     return this.bookings.detailByCode(user, code);
   }
 
+  @Get(":code/cancel-preview")
+  @ApiOperation({
+    summary: "Xem trước huỷ đơn: có huỷ được không, hoàn bao nhiêu, chính sách của chi nhánh",
+  })
+  cancelPreview(@CurrentUser() user: AuthUser, @Param("code") code: string) {
+    return this.bookings.cancelPreview(user, code);
+  }
+
   @Post(":code/cancel")
   @ApiBody(doc(cancelBody))
-  @ApiOperation({ summary: "Huỷ đơn (đơn đã xác nhận: trước giờ chơi ≥ 24 giờ)" })
+  @ApiOperation({
+    summary: "Huỷ đơn",
+    description:
+      "Đơn chưa thanh toán huỷ ngay. Đơn đã thanh toán: gửi yêu cầu huỷ (requested = true) để admin duyệt; tiền hoàn theo mốc giờ của chi nhánh.",
+  })
   cancel(
     @CurrentUser() user: AuthUser,
     @Param("code") code: string,
     @Body(new ZodBody(cancelBody)) body: z.infer<typeof cancelBody>,
   ) {
-    return this.bookings.cancel(user, { code }, body.reason);
+    return this.bookings.cancel(user, { code }, { reason: body.reason });
   }
 }
 
@@ -226,14 +242,66 @@ export class CourtBookingsAdminController {
     return this.bookings.adminCollect(user, id, body);
   }
 
+  @Post(":id/cancel-request/approve")
+  @ApiBody(doc(reviewBody))
+  @ApiOperation({ summary: "Duyệt yêu cầu huỷ: huỷ thật, hoàn theo chính sách tại lúc duyệt" })
+  approveCancel(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(reviewBody)) body: z.infer<typeof reviewBody>,
+  ) {
+    return this.bookings.approveCancelRequest(user, id, body.note ?? null);
+  }
+
+  @Post(":id/cancel-request/reject")
+  @ApiBody(doc(reviewBody))
+  @ApiOperation({ summary: "Từ chối yêu cầu huỷ: đơn giữ nguyên, khách được gửi lại" })
+  rejectCancel(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(reviewBody)) body: z.infer<typeof reviewBody>,
+  ) {
+    return this.bookings.rejectCancelRequest(user, id, body.note ?? null);
+  }
+
   @Post(":id/cancel")
-  @ApiBody(doc(cancelBody))
-  @ApiOperation({ summary: "Huỷ đơn (trả về số tiền cần hoàn `refundDue`)" })
+  @ApiBody(doc(adminCancelBody))
+  @ApiOperation({
+    summary: "Huỷ đơn trực tiếp",
+    description:
+      "`refundAmount` bỏ trống = tiền hoàn theo chính sách của chi nhánh (sửa được từ 0 đến số đã thu). Trả `refundDue` là khoản hoàn chờ xử lý.",
+  })
   cancel(
     @CurrentUser() user: AuthUser,
     @Param("id", new ZodBody(zId)) id: number,
-    @Body(new ZodBody(cancelBody)) body: z.infer<typeof cancelBody>,
+    @Body(new ZodBody(adminCancelBody)) body: z.infer<typeof adminCancelBody>,
   ) {
-    return this.bookings.cancel(user, { id }, body.reason);
+    return this.bookings.cancel(user, { id }, body);
+  }
+}
+
+/** Hoàn tiền cho khách khi huỷ đơn (chỉ admin): danh sách chờ xử lý / đã hoàn và xác nhận đã hoàn */
+@ApiTags("admin")
+@ApiBearerAuth()
+@Kinds("admin")
+@Controller("admin/court-refunds")
+export class CourtRefundsAdminController {
+  constructor(private readonly bookings: BookingsService) {}
+
+  @Get()
+  @ApiOperation({ summary: "Các khoản hoàn tiền (mặc định chờ xử lý), kèm tổng chờ hoàn" })
+  list(@Query(new ZodBody(refundListQuery)) query: z.infer<typeof refundListQuery>) {
+    return this.bookings.refunds(query);
+  }
+
+  @Post(":id/complete")
+  @ApiBody(doc(completeRefundBody))
+  @ApiOperation({ summary: "Xác nhận đã hoàn tiền cho khách (tiền mặt hoặc chuyển khoản)" })
+  complete(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(completeRefundBody)) body: z.infer<typeof completeRefundBody>,
+  ) {
+    return this.bookings.completeRefund(user, id, body);
   }
 }

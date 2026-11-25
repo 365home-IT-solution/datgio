@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zId, zPage, zText } from "../rooms/values.js";
+import { tiersSchema } from "../bookings/booking-cancellation.js";
 import { MAX_UNITS, priceTableSchema, unitSchema } from "./court-pricing.js";
 
 const zName = (label: string) =>
@@ -46,6 +47,8 @@ export const courtBody = z.object({
   sportCategoryId: zId,
   /** Đối tác sở hữu sân (chi nhánh); null = chưa gán. Sửa: bỏ trống = giữ nguyên */
   partnerId: z.string().uuid("Mã đối tác không hợp lệ.").nullable().optional(),
+  /** Mốc hoàn tiền khi khách huỷ: [{hoursBefore, refundPercent}]; null = mặc định 70%. Sửa: bỏ trống = giữ nguyên */
+  cancellationTiers: tiersSchema.nullable().optional(),
   shortDescription: zText(500),
   description: zText(20_000),
   /** Tỉnh/Thành phố, Phường/Xã hiện hành (provinces.open-api.vn v2); bỏ trống khi sửa = giữ nguyên */
