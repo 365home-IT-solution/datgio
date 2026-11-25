@@ -748,3 +748,12 @@ export type CourtRefundList = {
   pendingCount: number;
   pendingAmount: number;
 };
+
+/** Số việc cần xử lý hiện ở huy hiệu của menu admin */
+export type AdminNavBadges = {
+  courtBookings: number;
+  pendingPayment: number;
+  cancelRequests: number;
+  calendar: number;
+  refunds: number;
+};

@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { routes } from "@/constants/routes";
+import type { AdminNavBadges } from "@/types/admin";
 
 /** Một liên kết trong menu admin */
 export type AdminNavLeaf = {
@@ -24,6 +25,8 @@ export type AdminNavLeaf = {
   external?: boolean;
   /** Tên ngắn khi hiện ở thanh dưới cùng của điện thoại; có tên này thì mục được đưa lên thanh dưới */
   mobileTitle?: string;
+  /** Khoá trong `AdminNavBadges`: số việc cần xử lý hiện cạnh mục (chữ số, mục đậm hơn khi > 0) */
+  badge?: keyof AdminNavBadges;
 };
 
 /** Nhóm thu gọn được; `items` có thể chứa nhóm con (nhiều tầng) */
@@ -53,18 +56,21 @@ export const adminNavTree: AdminNavNode[] = [
     items: [
       {
         href: routes.adminCourtBookings,
+        badge: "courtBookings",
         title: "Đơn đặt sân",
         icon: ListChecks,
         mobileTitle: "Đặt sân",
       },
       {
         href: routes.adminCourtBookingCalendar,
+        badge: "calendar",
         title: "Lịch sân",
         icon: CalendarDays,
         mobileTitle: "Lịch sân",
       },
       {
         href: routes.adminCourtRefunds,
+        badge: "refunds",
         title: "Hoàn tiền",
         icon: HandCoins,
         mobileTitle: "Hoàn tiền",

@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import {
+  AdminNavBadgesController,
   CourtAvailabilityController,
   CourtBookingsAdminController,
   CourtBookingsController,
@@ -14,6 +15,7 @@ import { BookingsService } from "./bookings.service.js";
     CourtBookingsController,
     CourtBookingsAdminController,
     CourtRefundsAdminController,
+    AdminNavBadgesController,
   ],
   providers: [BookingsService],
   exports: [BookingsService],

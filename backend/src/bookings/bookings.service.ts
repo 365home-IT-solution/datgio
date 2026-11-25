@@ -1025,6 +1025,33 @@ export class BookingsService {
     return this.byId(BigInt(id));
   }
 
+  /**
+   * Số việc cần xử lý cho huy hiệu ở menu admin: đơn chờ thanh toán và yêu cầu huỷ chờ duyệt (Đơn đặt sân),
+   * đơn đã xác nhận có lượt chơi hôm nay mà chưa nhận sân (Lịch sân), khoản hoàn tiền chờ xử lý (Hoàn tiền).
+   */
+  async navBadges() {
+    const today = dateValue(vietnamNow().date);
+    const [pendingPayment, cancelRequests, arrivalsToday, refunds] = await Promise.all([
+      this.prisma.court_bookings.count({ where: { status: "pending" } }),
+      this.prisma.court_bookings.count({ where: { cancel_request_status: "pending" } }),
+      this.prisma.court_bookings.count({
+        where: {
+          status: "confirmed",
+          checked_in_at: null,
+          court_booking_slots: { some: { slot_date: today, status: "active" } },
+        },
+      }),
+      this.prisma.court_booking_payments.count({ where: { kind: "refund", status: "pending" } }),
+    ]);
+    return {
+      courtBookings: pendingPayment + cancelRequests,
+      pendingPayment,
+      cancelRequests,
+      calendar: arrivalsToday,
+      refunds,
+    };
+  }
+
   /** Các khoản hoàn tiền: chờ xử lý, đã hoàn, hoặc tất cả; tìm theo mã đơn, tên, SĐT */
   async refunds(query: {
     status: "pending" | "done" | "all";

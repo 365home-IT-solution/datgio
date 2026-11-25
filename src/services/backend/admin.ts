@@ -7,6 +7,7 @@ import type {
   Court,
   CourtAmenity,
   CourtAmenityInput,
+  AdminNavBadges,
   CourtBooking,
   CourtBookingInput,
   CourtBookingList,
@@ -323,6 +324,8 @@ export const adminApi = {
     }),
 
   /* Đặt sân (`backend/src/bookings/bookings.controller.ts`) */
+  navBadges: (token: string) =>
+    backendFetch<AdminNavBadges>("/admin/nav-badges", { method: "GET", accessToken: token }),
   courtBookings: (token: string, params: CourtBookingQuery = {}) =>
     backendFetch<CourtBookingList>(`/admin/court-bookings${query(params)}`, {
       method: "GET",
