@@ -4,6 +4,7 @@ import { APP_GUARD } from "@nestjs/core";
 import { TerminusModule } from "@nestjs/terminus";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AuthModule } from "./auth/auth.module.js";
+import { BookingsModule } from "./bookings/bookings.module.js";
 import { JwtAuthGuard, KindsGuard } from "./common/access.js";
 import { loggerModule } from "./common/logger.js";
 import { validateEnv } from "./config/env.js";
@@ -27,6 +28,7 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     AuthModule,
     RoomsModule,
     CourtsModule,
+    BookingsModule,
     MediaModule,
   ],
   controllers: [HealthController],

@@ -1,0 +1,124 @@
+import { apiError } from "../common/errors.js";
+import type { PriceTableInput } from "../courts/court-pricing.js";
+
+/** Bước đặt giờ: mọi khung giờ bắt đầu / kết thúc ở bội số của 30 phút */
+export const SLOT_STEP = 30;
+/** Thời lượng tối thiểu và tối đa của một khung giờ đặt */
+export const MIN_DURATION = 60;
+export const MAX_DURATION = 8 * 60;
+
+/** "2026-11-29" → thứ 1..7 (Thứ 2 … Chủ nhật), tính theo lịch, không phụ thuộc múi giờ máy chủ */
+export function weekdayOf(date: string): number {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+/** Bảng giá đã đọc từ DB, kèm id cột để chốt `price_column_id` vào khung giờ đã đặt */
+export type PricingTable = {
+  columns: { id: number; name: string; isBase: boolean }[];
+  rows: {
+    weekdays: number[];
+    startMinute: number;
+    endMinute: number;
+    /** Giá theo id cột; cột không có ô thì vắng mặt */
+    prices: Map<number, number>;
+  }[];
+};
+
+export type SlotQuote = {
+  price: number;
+  columnId: number;
+  columnName: string;
+};
+
+/** Khoảng giờ đặt hợp lệ: bội số 30 phút, 1 đến 8 giờ, trong một ngày */
+export function assertSlotRange(startMinute: number, endMinute: number) {
+  if (startMinute % SLOT_STEP !== 0 || endMinute % SLOT_STEP !== 0) {
+    throw apiError(400, "slot_step_invalid", `Giờ đặt phải tròn ${SLOT_STEP} phút.`);
+  }
+  const duration = endMinute - startMinute;
+  if (duration < MIN_DURATION) {
+    throw apiError(400, "slot_too_short", `Mỗi lần đặt tối thiểu ${MIN_DURATION / 60} giờ.`);
+  }
+  if (duration > MAX_DURATION) {
+    throw apiError(400, "slot_too_long", `Mỗi khung giờ tối đa ${MAX_DURATION / 60} giờ.`);
+  }
+}
+
+/**
+ * Giá một khung giờ theo bảng giá: với mỗi hàng áp dụng cho thứ của ngày đặt, lấy giá (VND/giờ) của cột được chọn
+ * nhân số phút giao nhau rồi cộng lại. Ô trống ở cột phụ thì dùng giá cột gốc ("Cố định") của hàng đó.
+ * Khung giờ phải nằm trọn trong các hàng của bảng giá (ngoài giờ mở cửa thì báo lỗi). Kết quả làm tròn đến đồng.
+ */
+export function quoteSlot(
+  table: PricingTable,
+  date: string,
+  startMinute: number,
+  endMinute: number,
+  columnId?: number | null,
+): SlotQuote {
+  assertSlotRange(startMinute, endMinute);
+  const base = table.columns.find((column) => column.isBase);
+  if (!base) throw apiError(500, "price_table_invalid", "Bảng giá chưa có cột giá gốc.");
+  const column = columnId ? table.columns.find((c) => c.id === columnId) : base;
+  if (!column) throw apiError(400, "price_column_invalid", "Cột giá không thuộc bảng giá của sân.");
+
+  const weekday = weekdayOf(date);
+  const rows = table.rows
+    .filter((row) => row.weekdays.includes(weekday))
+    .sort((a, b) => a.startMinute - b.startMinute);
+
+  let covered = startMinute;
+  let total = 0;
+  for (const row of rows) {
+    const from = Math.max(row.startMinute, startMinute);
+    const to = Math.min(row.endMinute, endMinute);
+    if (from >= to) continue;
+    // Các hàng không chồng nhau; khoảng trống giữa hai hàng nghĩa là ngoài giờ mở cửa
+    if (from !== covered) break;
+    const perHour = row.prices.get(column.id) ?? row.prices.get(base.id);
+    if (perHour === undefined) break;
+    total += (perHour * (to - from)) / 60;
+    covered = to;
+  }
+  if (covered !== endMinute) {
+    throw apiError(
+      400,
+      "outside_open_hours",
+      "Khung giờ nằm ngoài giờ mở cửa hoặc chưa có giá của sân.",
+    );
+  }
+  return { price: Math.round(total), columnId: column.id, columnName: column.name };
+}
+
+/** Các khoảng giờ có giá (giờ mở cửa) của một ngày, đã gộp hàng liền kề; dùng để dựng lưới giờ trống */
+export function openSpans(table: PricingTable, date: string): { start: number; end: number }[] {
+  const weekday = weekdayOf(date);
+  const rows = table.rows
+    .filter((row) => row.weekdays.includes(weekday))
+    .sort((a, b) => a.startMinute - b.startMinute);
+  const spans: { start: number; end: number }[] = [];
+  for (const row of rows) {
+    const last = spans.at(-1);
+    if (last && last.end === row.startMinute) last.end = row.endMinute;
+    else spans.push({ start: row.startMinute, end: row.endMinute });
+  }
+  return spans;
+}
+
+/** Giá một giờ (cột gốc) tại phút `minute` của ngày `date`; null khi ngoài giờ mở cửa */
+export function priceAt(table: PricingTable, date: string, minute: number): number | null {
+  const base = table.columns.find((column) => column.isBase);
+  if (!base) return null;
+  const weekday = weekdayOf(date);
+  const row = table.rows.find(
+    (r) => r.weekdays.includes(weekday) && r.startMinute <= minute && minute < r.endMinute,
+  );
+  return row?.prices.get(base.id) ?? null;
+}
+
+/** Hai khoảng [a1, a2) và [b1, b2) có giao nhau không */
+export const overlaps = (a1: number, a2: number, b1: number, b2: number) => a1 < b2 && b1 < a2;
+
+/** Phép trừ giá trị `PriceTableInput` không dùng ở đây; giữ kiểu để gọi nơi khác */
+export type { PriceTableInput };

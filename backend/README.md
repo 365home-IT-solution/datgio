@@ -183,6 +183,38 @@ dựng lại. Migration `court_units_and_pricing` chuyển sân cũ thành một
 Ảnh của danh mục (`sport_categories.image_id`, tuỳ chọn): chọn từ thư viện, nhận ảnh công khai đã xử lý xong và chưa xoá ở bất kỳ thư mục nào. Thêm: bỏ trống `imageId` = không có ảnh; sửa: bỏ trống = giữ ảnh, `null` = bỏ ảnh. Ảnh đang làm ảnh danh mục tính là "đang dùng" (không bị dọn rác, không xoá được), hiện ở "nơi đang dùng" (loại `category`, khoá `category-image:<id>`) và gỡ được bằng `detach`.
 Mặt sân (`surface`): `artificial_grass`, `natural_grass`, `hard`, `carpet`, `concrete`, `wood`, `clay`, `sand`, `other`.
 
+## Đặt sân thể thao
+
+Đặt giờ theo **sân chơi** (`court_units`, Sân 1 … Sân N) và tính giá từ **bảng giá** của sân (`court_price_*`). Thời gian lưu
+bằng ngày + phút từ 0 giờ (giống bảng giá), múi giờ Việt Nam. Bước đặt 30 phút, mỗi khung giờ 1 đến 8 giờ, đặt trước tối đa 90 ngày.
+
+| Bảng                     | Nội dung                                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `court_bookings`         | Đơn đặt sân: mã đơn, người đặt, trạng thái, tổng tiền, cọc, đã thu, hạn thanh toán                      |
+| `court_booking_slots`    | Từng khung giờ của đơn, **giá chốt lúc đặt**; ràng buộc loại trừ chặn hai đơn trùng giờ ở cùng sân chơi |
+| `court_slot_holds`       | Giữ chỗ tạm 15 phút (cũng có ràng buộc loại trừ); hết hạn thì xoá khi có người xem giờ hoặc đặt         |
+| `court_booking_payments` | Lần thu / hoàn tiền (`payos`, `sepay`, `bank_transfer`, `cash`...); cổng thanh toán nối ở bước sau      |
+
+Giá một khung giờ = với mỗi hàng bảng giá áp dụng cho thứ của ngày đặt: giá (VND/giờ) của cột được chọn × số phút giao nhau.
+Ô trống ở cột phụ dùng giá cột gốc ("Cố định") của hàng đó; khung giờ phải nằm trọn trong các hàng (ngoài giờ mở cửa → 400
+`outside_open_hours`). Sân chơi `price_mode = own` dùng bảng riêng, ngược lại dùng bảng chung của sân.
+
+| Route                                    | Ai gọi    | Việc làm                                                                                     |
+| ---------------------------------------- | --------- | -------------------------------------------------------------------------------------------- |
+| `GET /courts/:id/availability?date=`     | công khai | Lưới 30 phút của từng sân chơi: `free`, `booked`, `held`, `past`, kèm giá                    |
+| `POST /courts/:id/quote`                 | công khai | Báo giá một khung giờ (`columnId` tuỳ chọn)                                                  |
+| `POST /court-bookings/holds/:courtId`    | khách     | Giữ chỗ 15 phút; `DELETE /court-bookings/holds/:holdId` để bỏ                                |
+| `POST /court-bookings`                   | khách     | Tạo đơn chờ thanh toán (tự huỷ sau 15 phút nếu chưa trả cọc); khách chỉ dùng cột gốc         |
+| `GET /court-bookings`, `GET …/:code`     | khách     | Đơn của tôi                                                                                  |
+| `POST /court-bookings/:code/cancel`      | khách     | Huỷ: đơn chờ thanh toán huỷ được ngay, đơn đã xác nhận cần còn ≥ 24 giờ tới giờ chơi         |
+| `GET/POST /admin/court-bookings`         | admin     | Danh sách (kèm số đơn theo trạng thái), tạo đơn tại quầy (chọn cột giá, cho phép giờ đã qua) |
+| `GET/PATCH /admin/court-bookings/:id`    | admin     | Chi tiết; đổi trạng thái `confirmed` / `completed` / `no_show`, ghi chú nội bộ               |
+| `POST /admin/court-bookings/:id/collect` | admin     | Ghi nhận thu tiền; đủ cọc thì đơn chuyển sang `confirmed`                                    |
+| `POST /admin/court-bookings/:id/cancel`  | admin     | Huỷ, trả `refundDue` (số đã thu cần hoàn; hoàn tiền thực hiện ở bước thanh toán)             |
+
+Mã lỗi hay gặp: `slot_taken` (đã có người đặt), `slot_held` (người khác đang giữ), `slot_in_past`, `outside_open_hours`,
+`cancel_too_late`. Cọc hiện là 100% tổng tiền (`DEPOSIT_PERCENT`), cấu hình theo sân sẽ làm cùng bước thanh toán.
+
 ## Upload ảnh và tài liệu (đang làm)
 
 Bảng `media_files` là nơi lưu metadata của mọi tệp (ảnh, video, tài liệu); gắn tệp vào phòng, bài viết…

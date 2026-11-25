@@ -1,0 +1,816 @@
+import { randomBytes } from "node:crypto";
+import { Injectable } from "@nestjs/common";
+import type { AuthUser } from "../common/access.js";
+import { apiError } from "../common/errors.js";
+import type { Prisma } from "../generated/prisma/client.js";
+import { PrismaService } from "../prisma/prisma.service.js";
+import {
+  openSpans,
+  overlaps,
+  priceAt,
+  type PricingTable,
+  quoteSlot,
+  SLOT_STEP,
+  assertSlotRange,
+} from "./booking-pricing.js";
+import type {
+  AdminCreateBookingInput,
+  AdminListQuery,
+  CreateBookingInput,
+  SlotInput,
+} from "./bookings.schemas.js";
+
+/** Múi giờ nghiệp vụ: giờ Việt Nam (UTC+7, không có giờ mùa hè) */
+const VN_OFFSET_MS = 7 * 3600_000;
+/** Giữ chỗ tạm và hạn thanh toán của đơn chờ: 15 phút */
+export const HOLD_MINUTES = 15;
+/** Đặt trước tối đa 90 ngày */
+const MAX_DAYS_AHEAD = 90;
+/** Khách chỉ tự huỷ đơn đã xác nhận khi còn ít nhất 24 giờ tới giờ chơi */
+const CUSTOMER_CANCEL_BEFORE_MINUTES = 24 * 60;
+/** Phần trăm tiền cọc cần trả để giữ chỗ (100 = trả đủ). Cấu hình theo sân sẽ làm sau cùng với thanh toán. */
+const DEPOSIT_PERCENT = 100;
+
+const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+const BOOKING_INCLUDE = {
+  courts: { select: { id: true, name: true, slug: true } },
+  court_booking_slots: {
+    orderBy: [{ slot_date: "asc" }, { start_minute: "asc" }],
+    include: { court_units: { select: { id: true, name: true } } },
+  },
+  court_booking_payments: { orderBy: { id: "asc" } },
+} satisfies Prisma.court_bookingsInclude;
+
+type BookingRow = Prisma.court_bookingsGetPayload<{ include: typeof BOOKING_INCLUDE }>;
+
+export type BookingDto = {
+  id: number;
+  code: string;
+  status: string;
+  source: string;
+  court: { id: number; name: string; slug: string };
+  buyer: { name: string; phone: string; email: string | null };
+  slots: {
+    id: number;
+    unitId: number;
+    unitName: string;
+    date: string;
+    startMinute: number;
+    endMinute: number;
+    price: number;
+    status: string;
+  }[];
+  totalAmount: number;
+  depositAmount: number;
+  paidAmount: number;
+  note: string | null;
+  adminNote: string | null;
+  expiresAt: string | null;
+  checkedInAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  payments: {
+    id: number;
+    kind: string;
+    method: string;
+    amount: number;
+    status: string;
+    paidAt: string | null;
+  }[];
+  createdAt: string | null;
+};
+
+const dateText = (value: Date) => value.toISOString().slice(0, 10);
+const dateValue = (text: string) => new Date(`${text}T00:00:00Z`);
+
+/** Giờ Việt Nam hiện tại: ngày (YYYY-MM-DD) và phút từ 0 giờ */
+export function vietnamNow(now = new Date()) {
+  const local = new Date(now.getTime() + VN_OFFSET_MS);
+  return {
+    date: local.toISOString().slice(0, 10),
+    minute: local.getUTCHours() * 60 + local.getUTCMinutes(),
+  };
+}
+
+/** Thời điểm (UTC) của `minute` trong ngày `date` theo giờ Việt Nam */
+const slotInstant = (date: string, minute: number) =>
+  new Date(dateValue(date).getTime() + minute * 60_000 - VN_OFFSET_MS);
+
+/** Lỗi vi phạm ràng buộc loại trừ của database: hai người cùng đặt một khung giờ */
+function isOverlapError(error: unknown): boolean {
+  const text = error instanceof Error ? `${error.message} ${JSON.stringify(error)}` : String(error);
+  return /no_overlap|23P01|exclusion constraint/i.test(text);
+}
+
+const newCode = (date: string) =>
+  `S${date.slice(2).replaceAll("-", "")}${Array.from(randomBytes(5), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("")}`;
+
+type PreparedSlot = {
+  unitId: bigint;
+  date: string;
+  startMinute: number;
+  endMinute: number;
+  price: number;
+  columnId: bigint;
+};
+
+/**
+ * Đặt sân: giờ trống, báo giá theo bảng giá, giữ chỗ tạm, tạo / huỷ đơn.
+ * Chống đặt trùng ở hai lớp: kiểm tra trong transaction (để báo lỗi rõ) và ràng buộc loại trừ của database
+ * (`court_booking_slots_no_overlap`, `court_slot_holds_no_overlap`) cho trường hợp hai yêu cầu chạy cùng lúc.
+ */
+@Injectable()
+export class BookingsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /* ---------- Bảng giá và dọn dẹp ---------- */
+
+  /** Bảng giá hiệu lực của từng sân chơi đang bật: riêng nếu `price_mode = own`, ngược lại dùng bảng chung */
+  private async pricingByUnit(courtId: bigint) {
+    const court = await this.prisma.courts.findFirst({
+      where: { id: courtId, deleted_at: null, is_active: true },
+      select: { id: true, name: true },
+    });
+    if (!court) throw apiError(404, "court_not_found", "Không tìm thấy sân.");
+
+    const [units, tables] = await Promise.all([
+      this.prisma.court_units.findMany({
+        where: { court_id: courtId, is_active: true },
+        orderBy: [{ sort_order: "asc" }, { id: "asc" }],
+      }),
+      this.prisma.court_price_tables.findMany({
+        where: { court_id: courtId },
+        include: {
+          court_price_columns: { orderBy: { sort_order: "asc" } },
+          court_price_rows: {
+            orderBy: { sort_order: "asc" },
+            include: { court_price_cells: true },
+          },
+        },
+      }),
+    ]);
+    const toPricing = (table: (typeof tables)[number]): PricingTable => ({
+      columns: table.court_price_columns.map((column) => ({
+        id: Number(column.id),
+        name: column.name,
+        isBase: column.is_base,
+      })),
+      rows: table.court_price_rows.map((row) => ({
+        weekdays: [1, 2, 3, 4, 5, 6, 7].filter((day) => row.weekdays & (1 << (day - 1))),
+        startMinute: row.start_minute,
+        endMinute: row.end_minute,
+        prices: new Map(
+          row.court_price_cells.map((cell) => [Number(cell.column_id), Number(cell.price)]),
+        ),
+      })),
+    });
+    const common = tables.find((table) => table.unit_id === null);
+    const result = new Map<bigint, { unit: (typeof units)[number]; table: PricingTable | null }>();
+    for (const unit of units) {
+      const own = tables.find((table) => table.unit_id === unit.id);
+      const table = unit.price_mode === "own" ? own : common;
+      result.set(unit.id, { unit, table: table ? toPricing(table) : null });
+    }
+    return { court, units: result };
+  }
+
+  /** Huỷ đơn chờ thanh toán đã quá hạn và xoá giữ chỗ hết hạn (làm lười, mỗi lần có người xem giờ hoặc đặt) */
+  async sweepExpired(now = new Date()) {
+    await this.prisma.court_slot_holds.deleteMany({ where: { expires_at: { lt: now } } });
+    const expired = await this.prisma.court_bookings.findMany({
+      where: { status: "pending", expires_at: { lt: now } },
+      select: { id: true },
+    });
+    if (expired.length === 0) return;
+    const ids = expired.map((row) => row.id);
+    await this.prisma.$transaction([
+      this.prisma.court_booking_slots.updateMany({
+        where: { booking_id: { in: ids } },
+        data: { status: "cancelled" },
+      }),
+      this.prisma.court_bookings.updateMany({
+        where: { id: { in: ids }, status: "pending" },
+        data: {
+          status: "cancelled",
+          cancelled_at: now,
+          cancel_reason: "Quá hạn thanh toán",
+          updated_at: now,
+        },
+      }),
+    ]);
+  }
+
+  /* ---------- Giờ trống và báo giá ---------- */
+
+  /** Lưới giờ (bước 30 phút) của từng sân chơi trong một ngày: trống / đã đặt / đang giữ / đã qua */
+  async availability(courtId: number, date: string) {
+    const now = new Date();
+    await this.sweepExpired(now);
+    this.assertDate(date);
+    const { court, units } = await this.pricingByUnit(BigInt(courtId));
+    const unitIds = [...units.keys()];
+    const day = dateValue(date);
+
+    const [slots, holds] = await Promise.all([
+      this.prisma.court_booking_slots.findMany({
+        where: { unit_id: { in: unitIds }, slot_date: day, status: "active" },
+        select: { unit_id: true, start_minute: true, end_minute: true },
+      }),
+      this.prisma.court_slot_holds.findMany({
+        where: { unit_id: { in: unitIds }, slot_date: day, expires_at: { gte: now } },
+        select: { unit_id: true, start_minute: true, end_minute: true },
+      }),
+    ]);
+    const today = vietnamNow(now);
+
+    return {
+      court: { id: Number(court.id), name: court.name },
+      date,
+      step: SLOT_STEP,
+      units: [...units.values()].map(({ unit, table }) => {
+        const cells: {
+          start: number;
+          end: number;
+          price: number | null;
+          state: "free" | "booked" | "held" | "past";
+        }[] = [];
+        if (table) {
+          for (const span of openSpans(table, date)) {
+            for (let start = span.start; start + SLOT_STEP <= span.end; start += SLOT_STEP) {
+              const end = start + SLOT_STEP;
+              const past = date < today.date || (date === today.date && start < today.minute);
+              const booked = slots.some(
+                (slot) =>
+                  slot.unit_id === unit.id &&
+                  overlaps(start, end, slot.start_minute, slot.end_minute),
+              );
+              const held = holds.some(
+                (hold) =>
+                  hold.unit_id === unit.id &&
+                  overlaps(start, end, hold.start_minute, hold.end_minute),
+              );
+              cells.push({
+                start,
+                end,
+                price: priceAt(table, date, start),
+                state: past ? "past" : booked ? "booked" : held ? "held" : "free",
+              });
+            }
+          }
+        }
+        return {
+          id: Number(unit.id),
+          name: unit.name,
+          columns: table?.columns.map((column) => ({ id: column.id, name: column.name })) ?? [],
+          cells,
+        };
+      }),
+    };
+  }
+
+  /** Báo giá một khung giờ (không giữ chỗ) */
+  async quote(courtId: number, slot: SlotInput) {
+    const { units } = await this.pricingByUnit(BigInt(courtId));
+    const entry = units.get(BigInt(slot.unitId));
+    if (!entry?.table) {
+      throw apiError(404, "unit_not_found", "Không tìm thấy sân chơi hoặc sân chưa có bảng giá.");
+    }
+    const quote = quoteSlot(
+      entry.table,
+      slot.date,
+      slot.startMinute,
+      slot.endMinute,
+      slot.columnId,
+    );
+    return { ...quote, unitId: slot.unitId, date: slot.date };
+  }
+
+  private assertDate(date: string) {
+    const today = vietnamNow().date;
+    const days = (dateValue(date).getTime() - dateValue(today).getTime()) / 86_400_000;
+    if (Number.isNaN(days)) throw apiError(400, "date_invalid", "Ngày không hợp lệ.");
+    if (days > MAX_DAYS_AHEAD) {
+      throw apiError(400, "date_too_far", `Chỉ đặt trước tối đa ${MAX_DAYS_AHEAD} ngày.`);
+    }
+  }
+
+  /**
+   * Kiểm tra các khung giờ yêu cầu và tính giá: sân chơi thuộc sân và đang bật, không ở quá khứ (trừ khi admin
+   * `allowPast`), không chồng nhau, nằm trong giờ mở cửa. Khách web chỉ dùng cột giá gốc.
+   */
+  private async prepare(
+    courtId: number,
+    slots: SlotInput[],
+    options: { allowPast: boolean; allowColumn: boolean },
+  ): Promise<PreparedSlot[]> {
+    const { units } = await this.pricingByUnit(BigInt(courtId));
+    const today = vietnamNow();
+    const prepared: PreparedSlot[] = [];
+    for (const slot of slots) {
+      assertSlotRange(slot.startMinute, slot.endMinute);
+      if (!options.allowPast) {
+        this.assertDate(slot.date);
+        if (
+          slot.date < today.date ||
+          (slot.date === today.date && slot.startMinute <= today.minute)
+        ) {
+          throw apiError(400, "slot_in_past", "Khung giờ đã qua, vui lòng chọn giờ khác.");
+        }
+      }
+      const entry = units.get(BigInt(slot.unitId));
+      if (!entry) throw apiError(404, "unit_not_found", "Sân chơi không còn nhận đặt.");
+      if (!entry.table) {
+        throw apiError(409, "price_table_missing", `${entry.unit.name} chưa có bảng giá.`);
+      }
+      const quote = quoteSlot(
+        entry.table,
+        slot.date,
+        slot.startMinute,
+        slot.endMinute,
+        options.allowColumn ? slot.columnId : undefined,
+      );
+      prepared.push({
+        unitId: entry.unit.id,
+        date: slot.date,
+        startMinute: slot.startMinute,
+        endMinute: slot.endMinute,
+        price: quote.price,
+        columnId: BigInt(quote.columnId),
+      });
+    }
+    for (let i = 0; i < prepared.length; i++) {
+      for (let j = i + 1; j < prepared.length; j++) {
+        const a = prepared[i];
+        const b = prepared[j];
+        if (
+          a.unitId === b.unitId &&
+          a.date === b.date &&
+          overlaps(a.startMinute, a.endMinute, b.startMinute, b.endMinute)
+        ) {
+          throw apiError(400, "slots_overlap", "Hai khung giờ đã chọn bị chồng lên nhau.");
+        }
+      }
+    }
+    return prepared;
+  }
+
+  /* ---------- Giữ chỗ tạm ---------- */
+
+  /** Giữ chỗ một khung giờ trong 15 phút; giữ lại cùng khung giờ của chính mình thì làm mới hạn */
+  async hold(user: AuthUser, courtId: number, slot: SlotInput) {
+    await this.sweepExpired();
+    const [prepared] = await this.prepare(courtId, [slot], {
+      allowPast: false,
+      allowColumn: false,
+    });
+    const holderKey = `${user.kind}:${user.id}`;
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + HOLD_MINUTES * 60_000);
+    try {
+      const hold = await this.prisma.$transaction(async (tx) => {
+        await this.assertSlotsFree(tx, [prepared], holderKey);
+        return tx.court_slot_holds.create({
+          data: {
+            unit_id: prepared.unitId,
+            slot_date: dateValue(prepared.date),
+            start_minute: prepared.startMinute,
+            end_minute: prepared.endMinute,
+            customer_id: user.kind === "customer" ? user.id : null,
+            holder_key: holderKey,
+            expires_at: expiresAt,
+            created_at: now,
+          },
+        });
+      });
+      return { id: Number(hold.id), expiresAt: expiresAt.toISOString(), price: prepared.price };
+    } catch (error) {
+      if (isOverlapError(error)) {
+        throw apiError(409, "slot_held", "Khung giờ này vừa có người khác chọn.");
+      }
+      throw error;
+    }
+  }
+
+  async releaseHold(user: AuthUser, id: number) {
+    await this.prisma.court_slot_holds.deleteMany({
+      where: { id: BigInt(id), holder_key: `${user.kind}:${user.id}` },
+    });
+    return { ok: true };
+  }
+
+  /**
+   * Trong transaction: xoá giữ chỗ hết hạn và giữ chỗ cũ của chính người đặt ở các khung giờ này, rồi báo lỗi nếu
+   * còn đơn đã đặt (`slot_taken`) hoặc giữ chỗ của người khác (`slot_held`) chồng lên.
+   */
+  private async assertSlotsFree(
+    tx: Prisma.TransactionClient,
+    slots: PreparedSlot[],
+    holderKey: string,
+  ) {
+    await tx.court_slot_holds.deleteMany({ where: { expires_at: { lt: new Date() } } });
+    for (const slot of slots) {
+      const range = {
+        unit_id: slot.unitId,
+        slot_date: dateValue(slot.date),
+        start_minute: { lt: slot.endMinute },
+        end_minute: { gt: slot.startMinute },
+      };
+      await tx.court_slot_holds.deleteMany({ where: { ...range, holder_key: holderKey } });
+      const taken = await tx.court_booking_slots.findFirst({
+        where: { ...range, status: "active" },
+        select: { id: true },
+      });
+      if (taken) throw apiError(409, "slot_taken", "Khung giờ này đã có người đặt.");
+      const held = await tx.court_slot_holds.findFirst({
+        where: { ...range, holder_key: { not: holderKey } },
+        select: { id: true },
+      });
+      if (held) throw apiError(409, "slot_held", "Khung giờ này vừa có người khác chọn.");
+    }
+  }
+
+  /* ---------- Tạo đơn ---------- */
+
+  /** Khách đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc */
+  async createForCustomer(user: AuthUser, input: CreateBookingInput) {
+    if (user.kind !== "customer") {
+      throw apiError(403, "forbidden", "Chỉ khách hàng mới đặt sân trên website.");
+    }
+    await this.sweepExpired();
+    const customer = await this.prisma.customers.findFirst({
+      where: { id: user.id, deleted_at: null },
+      select: { id: true, full_name: true, phone: true },
+    });
+    if (!customer) throw apiError(401, "unauthorized", "Phiên đăng nhập không còn hiệu lực.");
+
+    const name = input.buyer?.name ?? customer.full_name ?? "";
+    const phone = input.buyer?.phone ?? customer.phone;
+    if (name.trim().length < 2) throw apiError(400, "buyer_required", "Nhập họ tên người đặt.");
+
+    const slots = await this.prepare(input.courtId, input.slots, {
+      allowPast: false,
+      allowColumn: false,
+    });
+    const total = slots.reduce((sum, slot) => sum + slot.price, 0);
+    const now = new Date();
+    return this.insert({
+      courtId: BigInt(input.courtId),
+      holderKey: `customer:${user.id}`,
+      slots,
+      data: {
+        customer_id: customer.id,
+        buyer_name: name,
+        buyer_phone: phone,
+        buyer_email: input.buyer?.email ?? null,
+        source: "web",
+        status: "pending",
+        total_amount: total,
+        deposit_amount: Math.round((total * DEPOSIT_PERCENT) / 100),
+        note: input.note ?? null,
+        expires_at: new Date(now.getTime() + HOLD_MINUTES * 60_000),
+      },
+    });
+  }
+
+  /** Admin tạo đơn tại quầy: xác nhận ngay, có thể ghi nhận tiền đã thu; cho phép chọn cột giá và giờ đã qua */
+  async createForAdmin(user: AuthUser, input: AdminCreateBookingInput) {
+    await this.sweepExpired();
+    const slots = await this.prepare(input.courtId, input.slots, {
+      allowPast: true,
+      allowColumn: true,
+    });
+    const total = slots.reduce((sum, slot) => sum + slot.price, 0);
+    if (input.paidAmount > total) {
+      throw apiError(400, "paid_too_much", "Số tiền đã thu lớn hơn tổng tiền của đơn.");
+    }
+    const customer = await this.prisma.customers.findFirst({
+      where: { phone: input.buyer.phone, deleted_at: null },
+      select: { id: true },
+    });
+    return this.insert({
+      courtId: BigInt(input.courtId),
+      holderKey: `admin:${user.id}`,
+      slots,
+      paidCash: input.paidAmount,
+      createdBy: user.id,
+      data: {
+        customer_id: customer?.id ?? null,
+        buyer_name: input.buyer.name,
+        buyer_phone: input.buyer.phone,
+        buyer_email: input.buyer.email ?? null,
+        source: "admin",
+        status: "confirmed",
+        total_amount: total,
+        deposit_amount: 0,
+        paid_amount: input.paidAmount,
+        note: input.note ?? null,
+        admin_note: input.adminNote ?? null,
+      },
+    });
+  }
+
+  private async insert(args: {
+    courtId: bigint;
+    holderKey: string;
+    slots: PreparedSlot[];
+    paidCash?: number;
+    createdBy?: string;
+    data: Omit<
+      Prisma.court_bookingsUncheckedCreateInput,
+      "code" | "court_id" | "created_at" | "updated_at" | "created_by"
+    >;
+  }): Promise<BookingDto> {
+    const now = new Date();
+    try {
+      const id = await this.prisma.$transaction(async (tx) => {
+        await this.assertSlotsFree(tx, args.slots, args.holderKey);
+        const booking = await tx.court_bookings.create({
+          data: {
+            ...args.data,
+            code: newCode(vietnamNow(now).date),
+            court_id: args.courtId,
+            created_by: args.createdBy ?? null,
+            created_at: now,
+            updated_at: now,
+            court_booking_slots: {
+              create: args.slots.map((slot) => ({
+                unit_id: slot.unitId,
+                slot_date: dateValue(slot.date),
+                start_minute: slot.startMinute,
+                end_minute: slot.endMinute,
+                price: slot.price,
+                price_column_id: slot.columnId,
+              })),
+            },
+            ...(args.paidCash
+              ? {
+                  court_booking_payments: {
+                    create: {
+                      kind: "payment",
+                      method: "cash",
+                      amount: args.paidCash,
+                      status: "paid",
+                      paid_at: now,
+                      created_by: args.createdBy ?? null,
+                      created_at: now,
+                      updated_at: now,
+                    },
+                  },
+                }
+              : {}),
+          },
+          select: { id: true },
+        });
+        return booking.id;
+      });
+      return this.byId(id);
+    } catch (error) {
+      if (isOverlapError(error)) {
+        throw apiError(
+          409,
+          "slot_taken",
+          "Khung giờ này vừa có người đặt, vui lòng chọn giờ khác.",
+        );
+      }
+      throw error;
+    }
+  }
+
+  /* ---------- Đọc, huỷ ---------- */
+
+  private toDto(row: BookingRow): BookingDto {
+    return {
+      id: Number(row.id),
+      code: row.code,
+      status: row.status,
+      source: row.source,
+      court: { id: Number(row.courts.id), name: row.courts.name, slug: row.courts.slug },
+      buyer: { name: row.buyer_name, phone: row.buyer_phone, email: row.buyer_email },
+      slots: row.court_booking_slots.map((slot) => ({
+        id: Number(slot.id),
+        unitId: Number(slot.unit_id),
+        unitName: slot.court_units.name,
+        date: dateText(slot.slot_date),
+        startMinute: slot.start_minute,
+        endMinute: slot.end_minute,
+        price: Number(slot.price),
+        status: slot.status,
+      })),
+      totalAmount: Number(row.total_amount),
+      depositAmount: Number(row.deposit_amount),
+      paidAmount: Number(row.paid_amount),
+      note: row.note,
+      adminNote: row.admin_note,
+      expiresAt: row.expires_at?.toISOString() ?? null,
+      checkedInAt: row.checked_in_at?.toISOString() ?? null,
+      cancelledAt: row.cancelled_at?.toISOString() ?? null,
+      cancelReason: row.cancel_reason,
+      payments: row.court_booking_payments.map((payment) => ({
+        id: Number(payment.id),
+        kind: payment.kind,
+        method: payment.method,
+        amount: Number(payment.amount),
+        status: payment.status,
+        paidAt: payment.paid_at?.toISOString() ?? null,
+      })),
+      createdAt: row.created_at?.toISOString() ?? null,
+    };
+  }
+
+  private async byId(id: bigint): Promise<BookingDto> {
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { id },
+      include: BOOKING_INCLUDE,
+    });
+    if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    return this.toDto(row);
+  }
+
+  /** Đơn của khách đang đăng nhập (mới nhất trước) */
+  async mine(user: AuthUser, page: number, limit: number) {
+    await this.sweepExpired();
+    const where: Prisma.court_bookingsWhereInput = { customer_id: user.id };
+    const [rows, total] = await Promise.all([
+      this.prisma.court_bookings.findMany({
+        where,
+        include: BOOKING_INCLUDE,
+        orderBy: { id: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.court_bookings.count({ where }),
+    ]);
+    return { items: rows.map((row) => this.toDto(row)), total, page, limit };
+  }
+
+  /** Chi tiết đơn theo mã; khách chỉ xem được đơn của mình */
+  async detailByCode(user: AuthUser, code: string) {
+    await this.sweepExpired();
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { code },
+      include: BOOKING_INCLUDE,
+    });
+    if (!row || row.customer_id !== user.id) {
+      throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    }
+    return this.toDto(row);
+  }
+
+  /**
+   * Huỷ đơn. Khách: đơn chờ thanh toán huỷ được ngay; đơn đã xác nhận chỉ huỷ khi còn ≥ 24 giờ tới giờ chơi đầu
+   * tiên. Admin huỷ được mọi đơn chưa kết thúc. Hoàn tiền xử lý ở bước thanh toán; ở đây trả `refundDue`.
+   */
+  async cancel(user: AuthUser, key: { code?: string; id?: number }, reason?: string | null) {
+    const row = await this.prisma.court_bookings.findUnique({
+      where: key.code ? { code: key.code } : { id: BigInt(key.id ?? 0) },
+      include: BOOKING_INCLUDE,
+    });
+    const isAdmin = user.kind === "admin";
+    if (!row || (!isAdmin && row.customer_id !== user.id)) {
+      throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    }
+    if (row.status === "cancelled") {
+      throw apiError(409, "already_cancelled", "Đơn này đã được huỷ.");
+    }
+    if (row.status === "completed" || row.status === "no_show") {
+      throw apiError(409, "booking_closed", "Đơn đã kết thúc, không thể huỷ.");
+    }
+    if (!isAdmin && row.status === "confirmed") {
+      const first = row.court_booking_slots.find((slot) => slot.status === "active");
+      if (first) {
+        const start = slotInstant(dateText(first.slot_date), first.start_minute).getTime();
+        if (start - Date.now() < CUSTOMER_CANCEL_BEFORE_MINUTES * 60_000) {
+          throw apiError(
+            409,
+            "cancel_too_late",
+            "Chỉ huỷ được trước giờ chơi ít nhất 24 giờ. Vui lòng liên hệ sân.",
+          );
+        }
+      }
+    }
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.court_booking_slots.updateMany({
+        where: { booking_id: row.id },
+        data: { status: "cancelled" },
+      }),
+      this.prisma.court_bookings.update({
+        where: { id: row.id },
+        data: {
+          status: "cancelled",
+          cancelled_at: now,
+          cancel_reason: reason ?? (isAdmin ? "Admin huỷ" : "Khách huỷ"),
+          updated_at: now,
+        },
+      }),
+    ]);
+    return { ...(await this.byId(row.id)), refundDue: Number(row.paid_amount) };
+  }
+
+  /* ---------- Admin ---------- */
+
+  async adminList(query: AdminListQuery) {
+    await this.sweepExpired();
+    const base: Prisma.court_bookingsWhereInput = {
+      ...(query.courtId && { court_id: BigInt(query.courtId) }),
+      ...(query.date && {
+        court_booking_slots: { some: { slot_date: dateValue(query.date), status: "active" } },
+      }),
+      ...(query.q && {
+        OR: [
+          { code: { contains: query.q.toUpperCase() } },
+          { buyer_name: { contains: query.q, mode: "insensitive" } },
+          { buyer_phone: { contains: query.q } },
+        ],
+      }),
+    };
+    const where = { ...base, ...(query.status && { status: query.status }) };
+    const [rows, total, groups] = await Promise.all([
+      this.prisma.court_bookings.findMany({
+        where,
+        include: BOOKING_INCLUDE,
+        orderBy: { id: "desc" },
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+      this.prisma.court_bookings.count({ where }),
+      this.prisma.court_bookings.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
+    ]);
+    return {
+      items: rows.map((row) => this.toDto(row)),
+      total,
+      page: query.page,
+      limit: query.limit,
+      stats: Object.fromEntries(groups.map((group) => [group.status, group._count._all])),
+    };
+  }
+
+  adminDetail(id: number) {
+    return this.byId(BigInt(id));
+  }
+
+  /** Đổi trạng thái (xác nhận, hoàn thành, vắng mặt) và ghi chú nội bộ */
+  async adminUpdate(id: number, input: { status?: string; adminNote?: string | null }) {
+    const row = await this.prisma.court_bookings.findUnique({ where: { id: BigInt(id) } });
+    if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    if (input.status && ["cancelled"].includes(row.status)) {
+      throw apiError(409, "already_cancelled", "Đơn đã huỷ, không đổi trạng thái được.");
+    }
+    const now = new Date();
+    await this.prisma.court_bookings.update({
+      where: { id: row.id },
+      data: {
+        ...(input.status && { status: input.status, expires_at: null }),
+        ...(input.status === "completed" && { checked_in_at: row.checked_in_at ?? now }),
+        ...(input.adminNote !== undefined && { admin_note: input.adminNote }),
+        updated_at: now,
+      },
+    });
+    return this.byId(row.id);
+  }
+
+  /** Ghi nhận thu tiền tại quầy; đủ cọc thì đơn chờ thanh toán chuyển thành đã xác nhận */
+  async adminCollect(
+    user: AuthUser,
+    id: number,
+    input: { amount: number; method: "cash" | "bank_transfer"; note?: string | null },
+  ) {
+    const row = await this.prisma.court_bookings.findUnique({ where: { id: BigInt(id) } });
+    if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    if (row.status === "cancelled") {
+      throw apiError(409, "already_cancelled", "Đơn đã huỷ, không thu tiền được.");
+    }
+    const paid = Number(row.paid_amount) + input.amount;
+    if (paid > Number(row.total_amount)) {
+      throw apiError(400, "paid_too_much", "Số tiền thu vượt quá tổng tiền của đơn.");
+    }
+    const now = new Date();
+    const confirm = row.status === "pending" && paid >= Number(row.deposit_amount);
+    await this.prisma.$transaction([
+      this.prisma.court_booking_payments.create({
+        data: {
+          booking_id: row.id,
+          kind: "payment",
+          method: input.method,
+          amount: input.amount,
+          status: "paid",
+          note: input.note ?? null,
+          paid_at: now,
+          created_by: user.id,
+          created_at: now,
+          updated_at: now,
+        },
+      }),
+      this.prisma.court_bookings.update({
+        where: { id: row.id },
+        data: {
+          paid_amount: paid,
+          ...(confirm && { status: "confirmed", expires_at: null }),
+          updated_at: now,
+        },
+      }),
+    ]);
+    return this.byId(row.id);
+  }
+}
