@@ -15,6 +15,7 @@ import {
   todayVietnam,
   addDays,
 } from "@/features/admin/court-booking";
+import { CourtCheckInScan } from "@/features/admin/components/court-booking-actions";
 import { FilterPill } from "@/features/admin/components/filter-pill";
 import {
   EmptyRows,
@@ -159,7 +160,10 @@ export default async function CourtBookingsPage({
                   : []),
               ]}
             />
-            <Button asChild variant="outline" className="ml-auto h-10 rounded-full px-5 text-sm">
+            <span className="ml-auto">
+              <CourtCheckInScan />
+            </span>
+            <Button asChild variant="outline" className="h-10 rounded-full px-5 text-sm">
               <Link prefetch={false} href={routes.adminCourtBookingCalendar}>
                 <CalendarDays aria-hidden />
                 Lịch sân

@@ -619,6 +619,7 @@ export type CourtBooking = {
   adminNote: string | null;
   expiresAt: string | null;
   checkedInAt: string | null;
+  checkedOutAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
   payments: {

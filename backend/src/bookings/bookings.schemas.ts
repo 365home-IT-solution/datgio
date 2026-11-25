@@ -62,10 +62,19 @@ export const cancelBody = z.object({ reason: zText(255).optional() });
 
 export const adminUpdateBody = z
   .object({
-    status: z.enum(["confirmed", "completed", "no_show"]),
+    status: z.enum(["confirmed", "no_show"]),
     adminNote: zText(1000),
   })
   .partial();
+
+/** Nhận sân: `code` (mã nhận sân của khách, tuỳ chọn) và `force` (nhân viên bỏ qua khung giờ để sửa sai sót) */
+export const checkInBody = z.object({
+  code: z.string().trim().max(40).optional(),
+  force: z.boolean().default(false),
+});
+
+/** Nội dung mã QR của khách: `SPORT365:<mã đơn>:<mã>` */
+export const checkInScanBody = z.object({ payload: z.string().trim().min(1).max(100) });
 
 export const adminCollectBody = z.object({
   amount: z.number().int().positive().max(1e10),
