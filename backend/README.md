@@ -188,12 +188,12 @@ Mặt sân (`surface`): `artificial_grass`, `natural_grass`, `hard`, `carpet`, `
 Đặt giờ theo **sân chơi** (`court_units`, Sân 1 … Sân N) và tính giá từ **bảng giá** của sân (`court_price_*`). Thời gian lưu
 bằng ngày + phút từ 0 giờ (giống bảng giá), múi giờ Việt Nam. Bước đặt 30 phút, mỗi khung giờ 1 đến 8 giờ, đặt trước tối đa 90 ngày.
 
-| Bảng                     | Nội dung                                                                                                |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `court_bookings`         | Đơn đặt sân: mã đơn, người đặt, trạng thái, tổng tiền, cọc, đã thu, hạn thanh toán                      |
-| `court_booking_slots`    | Từng khung giờ của đơn, **giá chốt lúc đặt**; ràng buộc loại trừ chặn hai đơn trùng giờ ở cùng sân chơi |
-| `court_slot_holds`       | Giữ chỗ tạm 15 phút (cũng có ràng buộc loại trừ); hết hạn thì xoá khi có người xem giờ hoặc đặt         |
-| `court_booking_payments` | Lần thu / hoàn tiền (`payos`, `sepay`, `bank_transfer`, `cash`...); cổng thanh toán nối ở bước sau      |
+| Bảng                     | Nội dung                                                                                                                                  |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `court_bookings`         | Đơn đặt sân: mã đơn, người đặt, trạng thái, tổng tiền, cọc, đã thu, hạn thanh toán                                                        |
+| `court_booking_slots`    | Từng khung giờ của đơn, **giá chốt lúc đặt**; ràng buộc loại trừ (kiểu range, không cần extension) chặn hai đơn trùng giờ ở cùng sân chơi |
+| `court_slot_holds`       | Giữ chỗ tạm 15 phút (cũng có ràng buộc loại trừ); hết hạn thì xoá khi có người xem giờ hoặc đặt                                           |
+| `court_booking_payments` | Lần thu / hoàn tiền (`payos`, `sepay`, `bank_transfer`, `cash`...); cổng thanh toán nối ở bước sau                                        |
 
 Giá một khung giờ = với mỗi hàng bảng giá áp dụng cho thứ của ngày đặt: giá (VND/giờ) của cột được chọn × số phút giao nhau.
 Ô trống ở cột phụ dùng giá cột gốc ("Cố định") của hàng đó; khung giờ phải nằm trọn trong các hàng (ngoài giờ mở cửa → 400
