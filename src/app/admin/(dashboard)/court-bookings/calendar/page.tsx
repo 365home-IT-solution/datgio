@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { loadAdmin } from "@/features/admin/admin-api";
+import { CourtBlockPanel } from "@/features/admin/components/court-block-panel";
 import { FilterPill } from "@/features/admin/components/filter-pill";
 import {
   addDays,
@@ -57,12 +58,13 @@ export default async function CourtCalendarPage({
   };
 
   // Mỗi sân chơi một lưới theo giờ của ngày đang xem (API lưới ngày × khung giờ)
-  const [availability, bookings] = court
+  const [availability, bookings, blocks, units] = court
     ? await loadAdmin(async (api, token) => {
         const detail = await api.court(token, court.id);
-        const [calendars, bookings] = await Promise.all([
+        const [calendars, bookings, blocks] = await Promise.all([
           Promise.all(detail.units.map((unit) => api.courtCalendar(court.id, unit.id, date, 1))),
           api.courtBookings(token, { courtId: court.id, date, limit: 100 }),
+          api.courtBlocks(token, { courtId: court.id }),
         ]);
         const availability = {
           step: 60,
@@ -77,9 +79,14 @@ export default async function CourtCalendarPage({
             }),
           })),
         };
-        return [availability, bookings] as const;
+        return [
+          availability,
+          bookings,
+          blocks.items,
+          detail.units.map((unit) => ({ id: unit.id, name: unit.name })),
+        ] as const;
       })
-    : [null, null];
+    : [null, null, null, null];
 
   const slots =
     bookings?.items.flatMap((booking) =>
@@ -268,6 +275,16 @@ export default async function CourtCalendarPage({
         )}
         <Legend />
       </section>
+
+      {court && units && blocks && (
+        <CourtBlockPanel
+          courtId={court.id}
+          units={units}
+          blocks={blocks}
+          today={today}
+          defaultDate={date}
+        />
+      )}
     </>
   );
 }
@@ -308,8 +325,15 @@ function FreeOrOther({ cell, href }: { cell: CourtAvailabilityCell; href: string
     );
   }
   return (
-    <span className={cn(CELL, cell.state === "held" ? "bg-warning/20" : "bg-muted/60 opacity-60")}>
-      {cell.state === "held" ? "Đang giữ" : "Đã qua"}
+    <span
+      className={cn(
+        CELL,
+        cell.state === "held" && "bg-warning/20",
+        cell.state === "blocked" && "bg-foreground/15",
+        cell.state === "past" && "bg-muted/60 opacity-60",
+      )}
+    >
+      {cell.state === "held" ? "Đang giữ" : cell.state === "blocked" ? "Đã khoá" : "Đã qua"}
     </span>
   );
 }
@@ -321,6 +345,7 @@ function Legend() {
     [CHIP.confirmed, "Đã xác nhận"],
     [CHIP.completed, "Hoàn thành"],
     ["bg-warning/20", "Đang giữ chỗ"],
+    ["bg-foreground/15", "Đã khoá (bảo trì)"],
   ] as const;
   return (
     <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">

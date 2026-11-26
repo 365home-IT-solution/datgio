@@ -110,6 +110,39 @@ export const adminListQuery = zPage.extend({
   cancelRequest: z.literal("pending").optional(),
 });
 
+/** Lọc danh sách khoá khung giờ đang có (ngày kết thúc từ hôm nay), tuỳ chọn theo cơ sở */
+export const blockListQuery = z.object({ courtId: zId.optional() });
+
+/** Khoá một khoảng giờ của một sân chơi (hoặc mọi sân chơi của cơ sở nếu bỏ `unitId`) trong một khoảng ngày */
+export const blockBody = z
+  .object({
+    courtId: zId,
+    unitId: zId.nullable().optional(),
+    dateFrom: zDate,
+    dateTo: zDate,
+    startMinute: zMinute.default(0),
+    endMinute: zMinute.default(1440),
+    reason: zText(255).optional(),
+  })
+  .refine((block) => block.dateFrom <= block.dateTo, {
+    message: "Ngày kết thúc phải từ ngày bắt đầu trở đi.",
+    path: ["dateTo"],
+  })
+  .refine((block) => block.startMinute < block.endMinute, {
+    message: "Giờ kết thúc phải sau giờ bắt đầu.",
+    path: ["endMinute"],
+  })
+  .refine(
+    (block) =>
+      (new Date(`${block.dateTo}T00:00:00Z`).getTime() -
+        new Date(`${block.dateFrom}T00:00:00Z`).getTime()) /
+        86_400_000 <=
+      365,
+    { message: "Chỉ khoá tối đa 366 ngày một lần.", path: ["dateTo"] },
+  );
+
+export type BlockBody = z.infer<typeof blockBody>;
+export type BlockListQuery = z.infer<typeof blockListQuery>;
 export type SlotInput = z.infer<typeof slotBody>;
 export type CreateBookingInput = z.infer<typeof createBookingBody>;
 export type AdminCreateBookingInput = z.infer<typeof adminCreateBookingBody>;

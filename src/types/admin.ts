@@ -663,7 +663,7 @@ export type CourtAvailabilityCell = {
   end: number;
   /** Giá một giờ (cột gốc) tại ô này; null khi ngoài giờ mở cửa */
   price: number | null;
-  state: "free" | "booked" | "held" | "past";
+  state: "free" | "booked" | "held" | "blocked" | "past";
 };
 
 export type CourtAvailability = {
@@ -704,7 +704,7 @@ export type Partner = { id: string; name: string };
 export type CourtCalendarCell = {
   /** Giá của khung giờ này (theo bảng giá) */
   price: number;
-  state: "free" | "booked" | "held" | "past";
+  state: "free" | "booked" | "held" | "blocked" | "past";
 };
 
 /** Lưới ngày × khung giờ (mỗi giờ) của một sân chơi (`GET /courts/:courtId/units/:unitId/calendar`) */
@@ -738,6 +738,37 @@ export type CourtRefund = {
   cancelledAt: string | null;
   paidAt: string | null;
 };
+
+/** Khoá khung giờ / đóng sân tạm (`GET /admin/court-blocks`) */
+export type CourtBlock = {
+  id: number;
+  courtId: number;
+  courtName: string;
+  /** Rỗng = mọi sân chơi của cơ sở */
+  unitId: number | null;
+  unitName: string | null;
+  dateFrom: string;
+  dateTo: string;
+  startMinute: number;
+  endMinute: number;
+  reason: string | null;
+  createdAt: string | null;
+};
+
+export type CourtBlockList = { items: CourtBlock[] };
+
+export type CourtBlockInput = {
+  courtId: number;
+  unitId: number | null;
+  dateFrom: string;
+  dateTo: string;
+  startMinute: number;
+  endMinute: number;
+  reason: string | null;
+};
+
+/** Kết quả tạo khoá: kèm số đơn đã đặt nằm trong khoảng khoá (không bị huỷ) */
+export type CourtBlockCreated = CourtBlock & { affectedBookings: number };
 
 export type CourtRefundList = {
   items: CourtRefund[];

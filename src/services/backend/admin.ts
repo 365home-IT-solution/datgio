@@ -13,6 +13,9 @@ import type {
   CourtBookingStatus,
   CourtCalendar,
   CourtRefundList,
+  CourtBlockCreated,
+  CourtBlockInput,
+  CourtBlockList,
   AdminCustomerDetail,
   AdminCustomerList,
   Partner,
@@ -425,6 +428,23 @@ export const adminApi = {
     }),
   unblockCustomer: (token: string, id: string, courtId: number) =>
     backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}/blocks/${courtId}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  /* Khoá khung giờ / đóng sân tạm (`backend/src/bookings/court-blocks.controller.ts`) */
+  courtBlocks: (token: string, params: { courtId?: number } = {}) =>
+    backendFetch<CourtBlockList>(`/admin/court-blocks${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  createCourtBlock: (token: string, body: CourtBlockInput) =>
+    backendFetch<CourtBlockCreated>("/admin/court-blocks", {
+      method: "POST",
+      accessToken: token,
+      body,
+    }),
+  deleteCourtBlock: (token: string, id: number) =>
+    backendFetch<{ ok: true }>(`/admin/court-blocks/${id}`, {
       method: "DELETE",
       accessToken: token,
     }),
