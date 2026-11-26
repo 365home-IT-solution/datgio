@@ -135,8 +135,9 @@ export const adminPricingBody = z.object({
 });
 
 /**
- * Admin tạo đơn tại quầy: nhập thông tin người đặt. `status` confirmed = xác nhận ngay; pending = chờ cọc (cần
- * `depositAmount`), tự xác nhận khi số đã thu đạt tiền cọc.
+ * Admin tạo đơn tại quầy: nhập thông tin người đặt. Như bản cũ, `status` mặc định pending (chờ thanh toán); chọn
+ * confirmed (đã thanh toán) để xác nhận ngay. `depositAmount` không bắt buộc; đã thu đủ cọc (hoặc đã thu tiền khi không
+ * có cọc) thì đơn tự xác nhận.
  */
 export const adminCreateBookingBody = adminPricingBody.extend({
   buyer: z.object(buyer),
@@ -144,7 +145,7 @@ export const adminCreateBookingBody = adminPricingBody.extend({
   adminNote: zText(1000).optional(),
   teamName: zText(255).optional(),
   description: zText(2000).optional(),
-  status: z.enum(["confirmed", "pending"]).default("confirmed"),
+  status: z.enum(["confirmed", "pending"]).default("pending"),
   depositAmount: z.number().int().min(0).max(1e10).default(0),
   /** Số tiền đã thu ngay */
   paidAmount: z.number().int().min(0).max(1e10).default(0),

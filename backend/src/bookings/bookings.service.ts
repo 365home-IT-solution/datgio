@@ -824,13 +824,11 @@ export class BookingsService {
     if (input.depositAmount > total) {
       throw apiError(400, "deposit_too_much", "Tiền cọc lớn hơn tổng tiền của đơn.");
     }
-    if (input.status === "pending" && input.depositAmount <= 0) {
-      throw apiError(400, "deposit_required", "Đơn chờ cọc cần nhập số tiền cọc.");
-    }
-    // Đơn chờ cọc mà đã thu đủ cọc thì xác nhận luôn
+    // Như bản cũ: đơn tiền mặt mặc định "chờ thanh toán", admin có thể chọn "đã thanh toán"; đã thu đủ cọc (hoặc đã
+    // thu tiền khi không có cọc) thì xác nhận luôn, giống thao tác thu tiền sau đó
     const confirmed =
       input.status === "confirmed" ||
-      (input.depositAmount > 0 && input.paidAmount >= input.depositAmount);
+      (input.paidAmount > 0 && input.paidAmount >= input.depositAmount);
     const customer = await this.prisma.customers.findFirst({
       where: { phone: input.buyer.phone, deleted_at: null },
       select: { id: true },
@@ -1051,7 +1049,8 @@ export class BookingsService {
         })),
         input,
       );
-    const options = { allowPast: actor === "admin", allowColumn: true };
+    // Như bản cũ: giờ mới phải ở tương lai, kể cả khi admin đổi
+    const options = { allowPast: false, allowColumn: true };
     let prepared: PreparedSlot[];
     try {
       prepared = await this.prepare(courtId, shiftWith(true), options);
@@ -1984,7 +1983,7 @@ export class BookingsService {
     return {
       id: Number(row.id),
       code: row.code,
-      status: row.status,
+      status: row.status === "confirmed" && row.no_show_at ? "no_show" : row.status,
       source: row.source,
       court: { id: Number(row.courts.id), name: row.courts.name, slug: row.courts.slug },
       buyer: { name: row.buyer_name, phone: row.buyer_phone, email: row.buyer_email },
@@ -2180,7 +2179,7 @@ export class BookingsService {
     if (row.status === "cancelled") {
       throw apiError(409, "already_cancelled", "Đơn này đã được huỷ.");
     }
-    if (row.status === "completed" || row.status === "no_show") {
+    if (row.status === "completed" || row.no_show_at) {
       throw apiError(409, "booking_closed", "Đơn đã kết thúc, không thể huỷ.");
     }
 
@@ -2246,7 +2245,7 @@ export class BookingsService {
     const start = this.firstStart(row);
     let reason: string | null = null;
     if (row.status === "cancelled") reason = "Đơn này đã được huỷ.";
-    else if (row.status === "completed" || row.status === "no_show") {
+    else if (row.status === "completed" || row.no_show_at) {
       reason = "Đơn đã kết thúc, không thể huỷ.";
     } else if (row.status === "confirmed" && row.cancel_request_status === "pending") {
       reason = "Yêu cầu huỷ của bạn đang chờ duyệt.";
@@ -2440,11 +2439,22 @@ export class BookingsService {
     };
   }
 
+  /**
+   * Bộ lọc theo trạng thái hiển thị: "no_show" là đơn đã xác nhận có `no_show_at` (bản cũ không đổi `status` khi vắng
+   * mặt), "confirmed" là đơn đã xác nhận chưa vắng mặt.
+   */
+  private statusWhere(status?: string): Prisma.court_bookingsWhereInput {
+    if (!status) return {};
+    if (status === "no_show") return { status: "confirmed", no_show_at: { not: null } };
+    if (status === "confirmed") return { status: "confirmed", no_show_at: null };
+    return { status };
+  }
+
   async adminList(query: AdminListQuery) {
     await this.sweepExpired();
     const base = this.adminBase(query);
-    const where = { ...base, ...(query.status && { status: query.status }) };
-    const [rows, total, groups, cancelRequestsPending] = await Promise.all([
+    const where = { ...base, ...this.statusWhere(query.status) };
+    const [rows, total, groups, noShows, cancelRequestsPending] = await Promise.all([
       this.prisma.court_bookings.findMany({
         where,
         include: BOOKING_INCLUDE,
@@ -2454,6 +2464,7 @@ export class BookingsService {
       }),
       this.prisma.court_bookings.count({ where }),
       this.prisma.court_bookings.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
+      this.prisma.court_bookings.count({ where: { ...base, ...this.statusWhere("no_show") } }),
       this.prisma.court_bookings.count({ where: { cancel_request_status: "pending" } }),
     ]);
     return {
@@ -2461,7 +2472,13 @@ export class BookingsService {
       total,
       page: query.page,
       limit: query.limit,
-      stats: Object.fromEntries(groups.map((group) => [group.status, group._count._all])),
+      stats: {
+        ...Object.fromEntries(groups.map((group) => [group.status, group._count._all])),
+        // Đơn vắng mặt vẫn là "confirmed" trong database nhưng tính riêng ở thẻ "Vắng mặt"
+        confirmed:
+          (groups.find((group) => group.status === "confirmed")?._count._all ?? 0) - noShows,
+        no_show: noShows,
+      },
       cancelRequestsPending,
     };
   }
@@ -2475,7 +2492,7 @@ export class BookingsService {
   async adminExport(query: AdminExportQuery) {
     const where = {
       ...this.adminBase(query),
-      ...(query.status && { status: query.status }),
+      ...this.statusWhere(query.status),
     };
     const rows = await this.prisma.court_bookings.findMany({
       where,
@@ -2518,6 +2535,45 @@ export class BookingsService {
     };
   }
 
+  /**
+   * Đánh dấu khách đã đặt (đã xác nhận, tức đã thanh toán hoặc cọc) mà không đến, như `Order::markNoShow` của 365sport:
+   * chỉ ghi nhãn `no_show_at` và cộng `customers.no_show_count`; KHÔNG đổi `status`, không giải phóng khung giờ, không
+   * hoàn tiền. Chỉ đánh dấu một lần (cập nhật có điều kiện nên bấm đúp không cộng hai lần).
+   */
+  private async markNoShow(row: { id: bigint; status: string; checked_in_at: Date | null }) {
+    if (row.checked_in_at || row.status === "completed") {
+      throw apiError(409, "already_checked_in", "Đơn đã nhận sân, không đánh dấu vắng mặt được.");
+    }
+    if (row.status !== "confirmed") {
+      throw apiError(
+        409,
+        "not_payable",
+        "Chỉ đơn đã thanh toán (đã xác nhận) mới đánh dấu vắng mặt được.",
+      );
+    }
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const done = await tx.court_bookings.updateMany({
+        where: { id: row.id, status: "confirmed", no_show_at: null, checked_in_at: null },
+        data: { no_show_at: now, updated_at: now },
+      });
+      if (done.count === 0) {
+        throw apiError(409, "booking_no_show", "Đơn này đã được đánh dấu vắng mặt.");
+      }
+      const booking = await tx.court_bookings.findUnique({
+        where: { id: row.id },
+        select: { customer_id: true },
+      });
+      if (booking?.customer_id) {
+        await tx.customers.update({
+          where: { id: booking.customer_id },
+          data: { no_show_count: { increment: 1 } },
+        });
+      }
+    });
+    return this.byId(row.id);
+  }
+
   async adminUpdate(id: number, input: { status?: string; adminNote?: string | null }) {
     const row = await this.prisma.court_bookings.findUnique({ where: { id: BigInt(id) } });
     if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
@@ -2527,14 +2583,7 @@ export class BookingsService {
     if (input.status === "completed") {
       throw apiError(400, "use_check_out", "Hoàn thành đơn bằng thao tác Trả sân.");
     }
-    if (input.status === "no_show") {
-      if (row.checked_in_at || row.status === "completed") {
-        throw apiError(409, "already_checked_in", "Đơn đã nhận sân, không đánh dấu vắng mặt được.");
-      }
-      if (row.status === "no_show") {
-        throw apiError(409, "booking_no_show", "Đơn này đã được đánh dấu vắng mặt.");
-      }
-    }
+    if (input.status === "no_show") return this.markNoShow(row);
     if (input.status === "confirmed" && row.status !== "pending") {
       throw apiError(409, "not_pending", "Chỉ đơn chờ thanh toán mới xác nhận được.");
     }
@@ -2631,7 +2680,7 @@ export class BookingsService {
           : "Đơn này đã bị huỷ.",
       );
     }
-    if (row.status === "no_show") {
+    if (row.no_show_at) {
       throw apiError(409, "booking_no_show", "Đơn này đã được đánh dấu vắng mặt.");
     }
     if (row.status === "pending") {

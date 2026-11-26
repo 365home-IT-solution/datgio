@@ -103,7 +103,7 @@ export function CourtBookingForm({
   const [teamName, setTeamName] = useState("");
   const [description, setDescription] = useState("");
   const [commission, setCommission] = useState("");
-  const [status, setStatus] = useState<"confirmed" | "pending">("confirmed");
+  const [status, setStatus] = useState<"confirmed" | "pending">("pending");
   const [deposit, setDeposit] = useState("");
   const [method, setMethod] = useState<"cash" | "bank_transfer">("cash");
   const [totalOverride, setTotalOverride] = useState("");
@@ -284,9 +284,6 @@ export function CourtBookingForm({
     const depositAmount = status === "pending" ? (toAmount(deposit) ?? 0) : 0;
     if (!Number.isInteger(depositAmount) || depositAmount < 0) {
       return setError("Tiền cọc chưa đúng, ví dụ 100000.");
-    }
-    if (status === "pending" && depositAmount <= 0) {
-      return setError("Đơn chờ cọc cần nhập số tiền cọc.");
     }
     if (overrideValue === null || (overrideValue !== undefined && overrideValue < 0)) {
       return setError("Tổng tiền sửa tay chưa đúng, ví dụ 350000.");
@@ -641,13 +638,13 @@ export function CourtBookingForm({
             value={status}
             onChange={(value) => value && setStatus(value === "pending" ? "pending" : "confirmed")}
             options={[
-              { value: "confirmed", label: "Xác nhận ngay" },
-              { value: "pending", label: "Chờ cọc" },
+              { value: "pending", label: "Chờ thanh toán" },
+              { value: "confirmed", label: "Đã thanh toán" },
             ]}
           />
           {status === "pending" && (
             <TextField
-              label="Tiền cọc"
+              label="Tiền cọc (không bắt buộc)"
               suffix="đ"
               inputMode="numeric"
               hint="Thu đủ cọc thì đơn tự xác nhận."

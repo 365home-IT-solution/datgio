@@ -1260,6 +1260,7 @@ model customers {
   cccd_qr_image                              String?                       @db.VarChar(255)
   cccd_data                                  Json?
   created_at                                 DateTime?                     @db.Timestamptz(6)
+  no_show_count                              Int                           @default(0)
   updated_at                                 DateTime?                     @db.Timestamptz(6)
   deleted_at                                 DateTime?                     @db.Timestamptz(6)
   membership_tier_id                         BigInt?
@@ -5117,6 +5118,7 @@ model court_bookings {
   customers                  customers?               @relation(fields: [customer_id], references: [id], onUpdate: NoAction, map: "court_bookings_customer_id_foreign")
 
   guest_device_token   String?                @db.VarChar(255)
+  no_show_at           DateTime?              @db.Timestamptz(6)
   extra_amount         BigInt                 @default(0)
   team_name            String?                @db.VarChar(255)
   description          String?
