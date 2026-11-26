@@ -13,6 +13,8 @@ import type {
   CourtBookingStatus,
   CourtCalendar,
   CourtRefundList,
+  AdminCustomerDetail,
+  AdminCustomerList,
   Partner,
   CourtInput,
   CourtList,
@@ -390,6 +392,42 @@ export const adminApi = {
       `/admin/court-bookings/${id}/cancel-request/${decision}`,
       { body: { note }, accessToken: token },
     ),
+  /* Khách hàng (`backend/src/customers/customers.controller.ts`) */
+  customerList: (
+    token: string,
+    params: {
+      q?: string;
+      status?: "all" | "active" | "inactive" | "blocked";
+      page?: number;
+      limit?: number;
+    } = {},
+  ) =>
+    backendFetch<AdminCustomerList>(`/admin/customer-accounts${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  customer: (token: string, id: string) =>
+    backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  setCustomerStatus: (token: string, id: string, status: "active" | "inactive") =>
+    backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}/status`, {
+      method: "PATCH",
+      accessToken: token,
+      body: { status },
+    }),
+  blockCustomer: (token: string, id: string, courtId: number, reason: string | null) =>
+    backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}/blocks/${courtId}`, {
+      method: "POST",
+      accessToken: token,
+      body: { reason },
+    }),
+  unblockCustomer: (token: string, id: string, courtId: number) =>
+    backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}/blocks/${courtId}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
   courtRefunds: (
     token: string,
     params: { status?: "pending" | "done" | "all"; q?: string; page?: number; limit?: number } = {},

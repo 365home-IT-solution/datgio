@@ -748,3 +748,58 @@ export type CourtRefundList = {
   pendingCount: number;
   pendingAmount: number;
 };
+
+/** Một khách ở danh sách (`GET /admin/customer-accounts`) */
+export type AdminCustomer = {
+  id: string;
+  name: string | null;
+  phone: string;
+  status: string;
+  totalSpending: number;
+  bookingCount: number;
+  blockedCourtCount: number;
+  createdAt: string | null;
+};
+
+export type AdminCustomerList = {
+  items: AdminCustomer[];
+  total: number;
+  page: number;
+  limit: number;
+  counts: { all: number; inactive: number; blocked: number };
+};
+
+/** Hồ sơ một khách (`GET /admin/customer-accounts/:id`); không có ảnh CCCD, chỉ cho biết đã có giấy tờ hay chưa */
+export type AdminCustomerDetail = {
+  id: string;
+  name: string | null;
+  phone: string;
+  phoneVerified: boolean;
+  status: string;
+  dateOfBirth: string | null;
+  province: string | null;
+  membershipTier: string | null;
+  totalSpending: number;
+  hasCccd: boolean;
+  createdAt: string | null;
+  bookingCount: number;
+  companions: { id: number; name: string | null; hasCccd: boolean }[];
+  blocks: {
+    id: number;
+    courtId: number;
+    courtName: string;
+    reason: string | null;
+    createdAt: string | null;
+  }[];
+  bookings: {
+    id: number;
+    code: string;
+    court: string;
+    status: CourtBookingStatus;
+    totalAmount: number;
+    paidAmount: number;
+    createdAt: string | null;
+  }[];
+  /** Sân thể thao khách chưa bị chặn: các lựa chọn để chặn */
+  blockableCourts: { id: number; name: string }[];
+};

@@ -9,6 +9,7 @@ import { JwtAuthGuard, KindsGuard } from "./common/access.js";
 import { loggerModule } from "./common/logger.js";
 import { validateEnv } from "./config/env.js";
 import { CourtsModule } from "./courts/courts.module.js";
+import { CustomersModule } from "./customers/customers.module.js";
 import { HealthController } from "./health.controller.js";
 import { MediaModule } from "./media/media.module.js";
 import { PrismaModule } from "./prisma/prisma.service.js";
@@ -29,6 +30,7 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     RoomsModule,
     CourtsModule,
     BookingsModule,
+    CustomersModule,
     MediaModule,
   ],
   controllers: [HealthController],

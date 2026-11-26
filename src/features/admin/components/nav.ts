@@ -12,6 +12,7 @@ import {
   Shapes,
   Tags,
   Trophy,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import { routes } from "@/constants/routes";
@@ -69,6 +70,7 @@ export const adminNavTree: AdminNavNode[] = [
         icon: HandCoins,
         mobileTitle: "Hoàn tiền",
       },
+      { href: routes.adminCustomers, title: "Khách hàng", icon: Users },
     ],
   },
   {
