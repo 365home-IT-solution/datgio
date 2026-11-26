@@ -23,11 +23,17 @@ import {
   refundAmountFor,
   refundPercentFor,
 } from "./booking-cancellation.js";
+import {
+  CUSTOMER_MAX_RESCHEDULES,
+  CUSTOMER_MIN_LEAD_MINUTES,
+  shiftSlots,
+} from "./booking-reschedule.js";
 import { isBlocked } from "./court-blocks.js";
 import type {
   AdminCreateBookingInput,
   AdminListQuery,
   CreateBookingInput,
+  RescheduleInput,
   SlotInput,
 } from "./bookings.schemas.js";
 
@@ -83,6 +89,8 @@ export type BookingDto = {
   checkedOutAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  rescheduleCount: number;
+  rescheduledAt: string | null;
   /** Yêu cầu huỷ của khách (admin duyệt hoặc từ chối); null = chưa từng gửi */
   cancelRequest: {
     status: "pending" | "approved" | "rejected";
@@ -140,6 +148,9 @@ function isOverlapError(error: unknown): boolean {
 
 const newCode = (date: string) =>
   `S${date.slice(2).replaceAll("-", "")}${Array.from(randomBytes(5), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("")}`;
+
+/** Dùng để huỷ (rollback) transaction khi chỉ xem trước đổi giờ */
+class DryRunDone extends Error {}
 
 type PreparedSlot = {
   unitId: bigint;
@@ -771,6 +782,251 @@ export class BookingsService {
     }
   }
 
+  /* ---------- Đổi giờ, đổi sân ---------- */
+
+  /**
+   * Khách tự đổi giờ / đổi sân đơn của mình. Quy tắc chặt hơn admin: đơn đã thanh toán, chưa nhận sân, tối đa 1 lần,
+   * trước giờ chơi ít nhất 6 giờ và khung mới không đắt hơn.
+   */
+  async rescheduleForCustomer(user: AuthUser, code: string, input: RescheduleInput) {
+    if (user.kind !== "customer") {
+      throw apiError(403, "forbidden", "Chỉ khách hàng mới tự đổi giờ trên website.");
+    }
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { code },
+      select: { id: true, customer_id: true },
+    });
+    if (!row || row.customer_id !== user.id) {
+      throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    }
+    return this.reschedule(row.id, input, "customer", user.id);
+  }
+
+  /** Admin đổi giờ / đổi sân: không giới hạn số lần hay thời gian, cho phép chênh giá (đắt hơn thì thu thêm, rẻ hơn thì hoàn) */
+  rescheduleForAdmin(user: AuthUser, id: number, input: RescheduleInput) {
+    return this.reschedule(BigInt(id), input, "admin", user.id);
+  }
+
+  /**
+   * Dịch cả đơn (giữ độ dài từng khung giờ), có thể chuyển sang sân chơi khác của cùng cơ sở. Khung giờ cũ chuyển
+   * `cancelled`, khung giờ mới thêm vào cùng đơn, trong một transaction nên không bao giờ đặt trùng. Tổng tiền tính lại
+   * theo bảng giá hiện hành; khoản đã thu dư ra thành khoản hoàn chờ xử lý. `dryRun` chỉ tính và kiểm tra, không lưu.
+   */
+  private async reschedule(
+    bookingId: bigint,
+    input: RescheduleInput,
+    actor: "admin" | "customer",
+    actorId: string,
+  ) {
+    await this.sweepExpired();
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { id: bookingId },
+      include: {
+        court_booking_slots: {
+          where: { status: "active" },
+          orderBy: [{ slot_date: "asc" }, { start_minute: "asc" }],
+        },
+      },
+    });
+    if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    const allowed = actor === "admin" ? ["pending", "confirmed"] : ["confirmed"];
+    if (!allowed.includes(row.status)) {
+      throw apiError(
+        409,
+        "reschedule_not_allowed",
+        actor === "admin"
+          ? "Chỉ đổi giờ được đơn đang chờ thanh toán hoặc đã xác nhận."
+          : "Chỉ đơn đã thanh toán và chưa diễn ra mới đổi giờ được.",
+      );
+    }
+    if (row.checked_in_at) {
+      throw apiError(409, "reschedule_checked_in", "Đơn đã nhận sân, không đổi giờ được.");
+    }
+    const oldSlots = row.court_booking_slots;
+    if (oldSlots.length === 0) {
+      throw apiError(409, "reschedule_no_slots", "Đơn không còn khung giờ nào để đổi.");
+    }
+
+    const now = new Date();
+    if (actor === "customer") {
+      if (row.cancel_request_status === "pending") {
+        throw apiError(
+          409,
+          "reschedule_cancel_pending",
+          "Đơn đang có yêu cầu huỷ chờ duyệt, không đổi giờ được.",
+        );
+      }
+      if (row.reschedule_count >= CUSTOMER_MAX_RESCHEDULES) {
+        throw apiError(
+          409,
+          "reschedule_limit",
+          `Mỗi đơn chỉ được tự đổi giờ ${CUSTOMER_MAX_RESCHEDULES} lần. Liên hệ chi nhánh nếu cần đổi tiếp.`,
+        );
+      }
+      const lead =
+        slotInstant(dateText(oldSlots[0].slot_date), oldSlots[0].start_minute).getTime() -
+        now.getTime();
+      if (lead < CUSTOMER_MIN_LEAD_MINUTES * 60_000) {
+        throw apiError(
+          409,
+          "reschedule_too_late",
+          `Chỉ đổi giờ được trước giờ chơi ít nhất ${CUSTOMER_MIN_LEAD_MINUTES / 60} giờ.`,
+        );
+      }
+    }
+
+    const courtId = Number(row.court_id);
+    const shiftWith = (keepColumn: boolean) =>
+      shiftSlots(
+        oldSlots.map((slot) => ({
+          unitId: input.unitId ?? Number(slot.unit_id),
+          date: dateText(slot.slot_date),
+          startMinute: slot.start_minute,
+          endMinute: slot.end_minute,
+          columnId:
+            keepColumn && slot.price_column_id !== null ? Number(slot.price_column_id) : undefined,
+        })),
+        input,
+      );
+    const options = { allowPast: actor === "admin", allowColumn: true };
+    let prepared: PreparedSlot[];
+    try {
+      prepared = await this.prepare(courtId, shiftWith(true), options);
+    } catch (error) {
+      // Sân chơi mới có bảng giá riêng không có cột giá cũ: dùng cột giá gốc của bảng đó
+      const code = (error as { getResponse?: () => { code?: string } }).getResponse?.().code;
+      if (input.unitId === undefined || code !== "price_column_invalid") throw error;
+      prepared = await this.prepare(courtId, shiftWith(false), options);
+    }
+
+    const unchanged = prepared.every(
+      (slot, index) =>
+        slot.unitId === oldSlots[index].unit_id &&
+        slot.date === dateText(oldSlots[index].slot_date) &&
+        slot.startMinute === oldSlots[index].start_minute,
+    );
+    if (unchanged) {
+      throw apiError(400, "reschedule_unchanged", "Khung giờ mới trùng với khung giờ hiện tại.");
+    }
+
+    const oldTotal = Number(row.total_amount);
+    const newTotal = prepared.reduce((sum, slot) => sum + slot.price, 0);
+    if (actor === "customer" && newTotal > oldTotal) {
+      throw apiError(
+        409,
+        "reschedule_more_expensive",
+        "Khung giờ mới đắt hơn đơn hiện tại. Chọn khung giờ có giá bằng hoặc rẻ hơn, hoặc liên hệ chi nhánh.",
+        { oldTotal, newTotal },
+      );
+    }
+    const paid = Number(row.paid_amount);
+    const refundDue = Math.max(0, paid - newTotal);
+
+    const units = await this.prisma.court_units.findMany({
+      where: { id: { in: [...new Set(prepared.map((slot) => slot.unitId))] } },
+      select: { id: true, name: true },
+    });
+    const unitName = new Map(units.map((unit) => [unit.id, unit.name]));
+    const summary = {
+      oldTotal,
+      newTotal,
+      refundDue,
+      slots: prepared.map((slot) => ({
+        unitId: Number(slot.unitId),
+        unitName: unitName.get(slot.unitId) ?? "",
+        date: slot.date,
+        startMinute: slot.startMinute,
+        endMinute: slot.endMinute,
+        price: slot.price,
+      })),
+    };
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const fresh = await tx.court_bookings.findUnique({
+          where: { id: bookingId },
+          select: {
+            status: true,
+            checked_in_at: true,
+            reschedule_count: true,
+            court_booking_slots: { where: { status: "active" }, select: { id: true } },
+          },
+        });
+        const sameSlots =
+          fresh !== null &&
+          fresh.court_booking_slots.length === oldSlots.length &&
+          fresh.court_booking_slots.every((slot) => oldSlots.some((old) => old.id === slot.id));
+        if (
+          !fresh ||
+          !sameSlots ||
+          fresh.status !== row.status ||
+          fresh.checked_in_at !== null ||
+          fresh.reschedule_count !== row.reschedule_count
+        ) {
+          throw apiError(
+            409,
+            "booking_changed",
+            "Đơn vừa được cập nhật, vui lòng tải lại rồi thử lại.",
+          );
+        }
+        await tx.court_booking_slots.updateMany({
+          where: { booking_id: bookingId, status: "active" },
+          data: { status: "cancelled" },
+        });
+        await this.assertSlotsFree(tx, row.court_id, prepared, `reschedule:${bookingId}`);
+        await tx.court_booking_slots.createMany({
+          data: prepared.map((slot) => ({
+            booking_id: bookingId,
+            unit_id: slot.unitId,
+            slot_date: dateValue(slot.date),
+            start_minute: slot.startMinute,
+            end_minute: slot.endMinute,
+            price: slot.price,
+            price_column_id: slot.columnId,
+          })),
+        });
+        await tx.court_bookings.update({
+          where: { id: bookingId },
+          data: {
+            total_amount: newTotal,
+            paid_amount: Math.min(paid, newTotal),
+            deposit_amount: Math.min(Number(row.deposit_amount), newTotal),
+            reschedule_count: { increment: 1 },
+            rescheduled_at: now,
+            updated_at: now,
+          },
+        });
+        if (refundDue > 0) {
+          await tx.court_booking_payments.create({
+            data: {
+              booking_id: bookingId,
+              kind: "refund",
+              method: null,
+              amount: refundDue,
+              status: "pending",
+              note: "Hoàn chênh lệch do đổi giờ",
+              created_by: actorId,
+              created_at: now,
+              updated_at: now,
+            },
+          });
+        }
+        if (input.dryRun) throw new DryRunDone();
+      });
+    } catch (error) {
+      if (error instanceof DryRunDone) return { dryRun: true as const, ...summary, booking: null };
+      if (isOverlapError(error)) {
+        throw apiError(
+          409,
+          "slot_taken",
+          "Khung giờ mới vừa có người đặt, vui lòng chọn giờ khác.",
+        );
+      }
+      throw error;
+    }
+    return { dryRun: false as const, ...summary, booking: await this.byId(bookingId) };
+  }
+
   /* ---------- Đọc, huỷ ---------- */
 
   private toDto(row: BookingRow): BookingDto {
@@ -801,6 +1057,8 @@ export class BookingsService {
       checkedOutAt: row.checked_out_at?.toISOString() ?? null,
       cancelledAt: row.cancelled_at?.toISOString() ?? null,
       cancelReason: row.cancel_reason,
+      rescheduleCount: row.reschedule_count,
+      rescheduledAt: row.rescheduled_at?.toISOString() ?? null,
       cancelRequest: row.cancel_request_status
         ? {
             status: row.cancel_request_status as "pending" | "approved" | "rejected",

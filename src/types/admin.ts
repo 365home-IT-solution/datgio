@@ -627,6 +627,9 @@ export type CourtBooking = {
   checkedOutAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  /** Số lần đơn đã được đổi giờ hoặc đổi sân */
+  rescheduleCount: number;
+  rescheduledAt: string | null;
   /** Yêu cầu huỷ của khách (admin duyệt hoặc từ chối); null = chưa từng gửi */
   cancelRequest: {
     status: "pending" | "approved" | "rejected";
@@ -775,6 +778,26 @@ export type CourtBlockInput = {
 
 /** Kết quả tạo khoá: kèm số đơn đã đặt nằm trong khoảng khoá (không bị huỷ) */
 export type CourtBlockCreated = CourtBlock & { affectedBookings: number };
+
+export type CourtRescheduleSlot = {
+  unitId: number;
+  unitName: string;
+  date: string;
+  startMinute: number;
+  endMinute: number;
+  price: number;
+};
+
+/** Kết quả đổi giờ / đổi sân (`POST /admin/court-bookings/:id/reschedule`); `dryRun` chỉ xem trước nên `booking` rỗng */
+export type CourtRescheduleResult = {
+  dryRun: boolean;
+  oldTotal: number;
+  newTotal: number;
+  /** Khoản đã thu dư ra sau khi tính lại giá, thành khoản hoàn chờ xử lý */
+  refundDue: number;
+  slots: CourtRescheduleSlot[];
+  booking: CourtBooking | null;
+};
 
 export type CourtRefundList = {
   items: CourtRefund[];

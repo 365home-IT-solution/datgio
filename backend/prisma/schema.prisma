@@ -5092,6 +5092,8 @@ model court_bookings {
   cancel_request_note        String?                  @db.VarChar(500)
   cancelled_at               DateTime?                @db.Timestamptz(6)
   cancel_reason              String?                  @db.VarChar(255)
+  reschedule_count           Int                      @default(0) @db.SmallInt
+  rescheduled_at             DateTime?                @db.Timestamptz(6)
   created_at                 DateTime?                @db.Timestamptz(6)
   updated_at                 DateTime?                @db.Timestamptz(6)
   court_booking_payments     court_booking_payments[]

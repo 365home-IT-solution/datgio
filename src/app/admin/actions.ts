@@ -17,6 +17,7 @@ import type {
   CourtAmenity,
   CourtBlockCreated,
   CourtBooking,
+  CourtRescheduleResult,
   CourtCalendar,
   CourtService,
   SportCategory,
@@ -605,6 +606,41 @@ export async function saveCourtBlock(input: unknown): Promise<ActionResult<Court
   const body = courtBlockInput.safeParse(input);
   if (!body.success) return { ok: false, message: INVALID };
   return run((token) => adminApi.createCourtBlock(token, body.data));
+}
+
+const rescheduleInput = z.object({
+  date: dateText,
+  startMinute: z.number().int().min(0).max(1439),
+  unitId: z.number().int().positive().nullable(),
+  dryRun: z.boolean(),
+});
+
+/**
+ * Đổi giờ / đổi sân của đơn: dịch cả đơn sao cho khung giờ sớm nhất bắt đầu ở `date` lúc `startMinute`, tuỳ chọn sang
+ * sân chơi khác. `dryRun` chỉ tính giá mới và kiểm tra, không lưu (không làm mới trang).
+ */
+export async function rescheduleCourtBooking(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<CourtRescheduleResult>> {
+  await requireAdmin();
+  const body = rescheduleInput.safeParse(input);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const { unitId, ...rest } = body.data;
+  const call = (token: string) =>
+    adminApi.rescheduleCourtBooking(token, id, { ...rest, ...(unitId ? { unitId } : {}) });
+  if (rest.dryRun) {
+    const token = await adminToken();
+    try {
+      return { ok: true, data: await call(token) };
+    } catch (error) {
+      if (error instanceof BackendError) {
+        return { ok: false, message: error.message, code: error.code };
+      }
+      throw error;
+    }
+  }
+  return run(call);
 }
 
 /** Mở lại: xoá khoá khung giờ */
