@@ -257,7 +257,7 @@ export class BookingsService {
   }
 
   /** Huỷ đơn chờ thanh toán đã quá hạn và xoá giữ chỗ hết hạn (làm lười, mỗi lần có người xem giờ hoặc đặt) */
-  async sweepExpired(now = new Date()) {
+  async sweepExpired(now = new Date()): Promise<number> {
     await this.prisma.court_slot_holds.deleteMany({ where: { expires_at: { lt: now } } });
     // Khoá khung giờ có ngày kết thúc đã qua thì tự dọn
     await this.prisma.court_slot_blocks.deleteMany({
@@ -267,7 +267,7 @@ export class BookingsService {
       where: { status: "pending", expires_at: { lt: now } },
       select: { id: true },
     });
-    if (expired.length === 0) return;
+    if (expired.length === 0) return 0;
     const ids = expired.map((row) => row.id);
     await this.prisma.$transaction([
       this.prisma.court_booking_slots.updateMany({
@@ -284,6 +284,7 @@ export class BookingsService {
         },
       }),
     ]);
+    return expired.length;
   }
 
   /* ---------- Giờ trống và báo giá ---------- */
