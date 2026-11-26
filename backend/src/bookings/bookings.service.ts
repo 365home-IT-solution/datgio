@@ -34,6 +34,8 @@ import type {
   AdminCreateBookingInput,
   AdminListQuery,
   CreateBookingInput,
+  GuestCreateInput,
+  GuestUpdateInput,
   RescheduleInput,
   SeriesCreateInput,
   SeriesListQuery,
@@ -50,6 +52,8 @@ export const HOLD_MINUTES = 15;
 const MAX_DAYS_AHEAD = 90;
 /** Phần trăm tiền cọc cần trả để giữ chỗ (100 = trả đủ). Cấu hình theo sân sẽ làm sau cùng với thanh toán. */
 const DEPOSIT_PERCENT = 100;
+/** Mỗi số điện thoại của khách vãng lai giữ tối đa chừng này đơn chờ thanh toán cùng lúc */
+const GUEST_MAX_PENDING = 3;
 
 /** Nhận sân được từ chừng này phút trước giờ chơi đầu tiên */
 const CHECKIN_EARLY_MINUTES = 30;
@@ -1674,6 +1678,166 @@ export class BookingsService {
       refundDue,
       series: await this.seriesDetail(row.id),
     };
+  }
+
+  /* ---------- Khách vãng lai (không đăng nhập) ---------- */
+
+  /** Chỉ những gì khách vãng lai cần thấy: không có ghi chú nội bộ, người tạo hay các khoản thu chi tiết */
+  private toGuestDto(row: BookingRow) {
+    const dto = this.toDto(row);
+    const remaining = Math.max(0, dto.totalAmount - dto.paidAmount);
+    const state =
+      dto.status === "cancelled"
+        ? "cancelled"
+        : dto.paidAmount >= dto.totalAmount
+          ? "paid"
+          : dto.paidAmount >= dto.depositAmount && dto.paidAmount > 0
+            ? "deposit_paid"
+            : dto.paidAmount > 0
+              ? "partial"
+              : "unpaid";
+    return {
+      code: dto.code,
+      status: dto.status,
+      court: dto.court,
+      slots: dto.slots.filter((slot) => slot.status === "active"),
+      buyer: dto.buyer,
+      note: dto.note,
+      checkedInAt: dto.checkedInAt,
+      cancelledAt: dto.cancelledAt,
+      cancelReason: dto.cancelReason,
+      payment: {
+        state,
+        total: dto.totalAmount,
+        deposit: dto.depositAmount,
+        paid: dto.paidAmount,
+        remaining,
+        /** Hạn thanh toán của đơn chờ: quá hạn thì đơn tự huỷ */
+        dueBy: dto.status === "pending" ? dto.expiresAt : null,
+      },
+    };
+  }
+
+  /**
+   * Đơn của khách vãng lai theo mã đơn và số điện thoại. Mã sai, số điện thoại sai hay đơn của khách đã đăng ký đều trả
+   * cùng một lỗi không tìm thấy để không lộ đơn của người khác.
+   */
+  private async guestRow(code: string, phoneInput: string) {
+    await this.sweepExpired();
+    const phone = normalizePhone(phoneInput);
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { code: code.trim().toUpperCase() },
+      include: BOOKING_INCLUDE,
+    });
+    const owner = row ? (normalizePhone(row.buyer_phone) ?? row.buyer_phone) : null;
+    if (!row || !phone || row.customer_id !== null || owner !== phone) {
+      throw apiError(
+        404,
+        "booking_not_found",
+        "Không tìm thấy đơn đặt sân. Kiểm tra lại mã đơn và số điện thoại.",
+      );
+    }
+    return row;
+  }
+
+  /**
+   * Khách vãng lai đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc, không gắn tài khoản. Từ chối khi số
+   * điện thoại thuộc khách đã đăng ký đang bị chặn ở sân này; mỗi số điện thoại giữ tối đa 3 đơn chờ cùng lúc.
+   */
+  async createForGuest(input: GuestCreateInput) {
+    await this.sweepExpired();
+    const phone = normalizePhone(input.buyer.phone);
+    if (!phone) throw apiError(400, "phone_invalid", "Số điện thoại không hợp lệ.");
+    const registered = await this.prisma.customers.findFirst({
+      where: { phone, deleted_at: null },
+      select: { id: true },
+    });
+    if (registered) await this.assertNotBlocked(registered.id, input.courtId);
+
+    const now = new Date();
+    const pending = await this.prisma.court_bookings.count({
+      where: { buyer_phone: phone, customer_id: null, status: "pending", expires_at: { gt: now } },
+    });
+    if (pending >= GUEST_MAX_PENDING) {
+      throw apiError(
+        429,
+        "guest_too_many_pending",
+        `Số điện thoại này đang giữ ${GUEST_MAX_PENDING} đơn chờ thanh toán. Thanh toán hoặc huỷ bớt rồi đặt tiếp.`,
+      );
+    }
+
+    const slots = await this.prepare(input.courtId, input.slots, {
+      allowPast: false,
+      allowColumn: false,
+    });
+    const total = slots.reduce((sum, slot) => sum + slot.price, 0);
+    const created = await this.insert({
+      courtId: BigInt(input.courtId),
+      holderKey: `guest:${phone}`,
+      slots,
+      data: {
+        customer_id: null,
+        buyer_name: input.buyer.name,
+        buyer_phone: phone,
+        buyer_email: input.buyer.email ?? null,
+        source: "web",
+        status: "pending",
+        total_amount: total,
+        deposit_amount: Math.round((total * DEPOSIT_PERCENT) / 100),
+        note: input.note ?? null,
+        guest_device_token: input.deviceToken ?? null,
+        expires_at: new Date(now.getTime() + HOLD_MINUTES * 60_000),
+      },
+    });
+    return this.guestLookup(created.code, phone);
+  }
+
+  /** Tra cứu đơn: khung giờ, trạng thái và trạng thái thanh toán (số còn lại, hạn thanh toán) */
+  async guestLookup(code: string, phone: string) {
+    return this.toGuestDto(await this.guestRow(code, phone));
+  }
+
+  /** Cập nhật thông tin liên hệ của đơn đang chờ hoặc đã xác nhận (chưa nhận sân) */
+  async guestUpdate(code: string, input: GuestUpdateInput) {
+    const row = await this.guestRow(code, input.phone);
+    if ((row.status !== "pending" && row.status !== "confirmed") || row.checked_in_at !== null) {
+      throw apiError(409, "guest_update_closed", "Đơn này không còn cập nhật được.");
+    }
+    await this.prisma.court_bookings.update({
+      where: { id: row.id },
+      data: {
+        ...(input.name !== undefined && { buyer_name: input.name }),
+        ...(input.email !== undefined && { buyer_email: input.email }),
+        ...(input.note !== undefined && { note: input.note }),
+        ...(input.deviceToken !== undefined && { guest_device_token: input.deviceToken }),
+        updated_at: new Date(),
+      },
+    });
+    return this.guestLookup(code, input.phone);
+  }
+
+  /**
+   * Khách vãng lai tự huỷ đơn chưa thanh toán (chưa có khoản thu nào). Đơn đã thanh toán hoặc đã trả một phần cần liên
+   * hệ cơ sở để huỷ và hoàn tiền.
+   */
+  async guestCancel(code: string, phone: string, reason: string | null) {
+    const row = await this.guestRow(code, phone);
+    if (row.status === "cancelled") {
+      throw apiError(409, "already_cancelled", "Đơn này đã được huỷ.");
+    }
+    if (row.status !== "pending" || Number(row.paid_amount) > 0) {
+      throw apiError(
+        409,
+        "guest_cancel_contact",
+        "Đơn đã thanh toán hoặc đã diễn ra, vui lòng liên hệ cơ sở để huỷ và hoàn tiền.",
+      );
+    }
+    await this.doCancel(row, {
+      reason: reason ?? "Khách huỷ",
+      refundAmount: 0,
+      actorId: null,
+    });
+    return this.guestLookup(code, phone);
   }
 
   /* ---------- Đọc, huỷ ---------- */

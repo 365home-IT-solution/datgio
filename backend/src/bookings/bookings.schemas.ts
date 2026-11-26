@@ -38,6 +38,36 @@ const buyer = {
   email: z.string().trim().email("Email không hợp lệ.").max(255).nullable().optional(),
 };
 
+/**
+ * Khách vãng lai đặt sân không cần đăng nhập: họ tên và số điện thoại bắt buộc (số điện thoại cũng là "mật khẩu" để tra
+ * cứu đơn về sau), `deviceToken` là token thiết bị để gửi thông báo ở bước thông báo đa kênh.
+ */
+export const guestCreateBody = z.object({
+  courtId: zId,
+  slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
+  buyer: z.object(buyer),
+  note: zText(1000).optional(),
+  deviceToken: z.string().trim().min(1).max(255).optional(),
+});
+
+const guestPhone = z.string().trim().min(9, "Nhập số điện thoại của đơn.").max(20);
+
+/** Tra cứu đơn của khách vãng lai: mã đơn (trên đường dẫn) kèm số điện thoại đã đặt */
+export const guestLookupQuery = z.object({ phone: guestPhone });
+
+export const guestUpdateBody = z.object({
+  phone: guestPhone,
+  name: z.string().trim().min(2, "Nhập họ tên.").max(255).optional(),
+  email: z.string().trim().email("Email không hợp lệ.").max(255).nullable().optional(),
+  note: zText(1000).optional(),
+  deviceToken: z.string().trim().min(1).max(255).optional(),
+});
+
+export const guestCancelBody = z.object({ phone: guestPhone, reason: zText(255).optional() });
+
+export type GuestCreateInput = z.infer<typeof guestCreateBody>;
+export type GuestUpdateInput = z.infer<typeof guestUpdateBody>;
+
 /** Khách đặt sân trên website */
 export const createBookingBody = z.object({
   courtId: zId,

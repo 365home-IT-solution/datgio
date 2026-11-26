@@ -5110,6 +5110,7 @@ model court_bookings {
   users                      users?                   @relation(fields: [created_by], references: [id], onUpdate: NoAction, map: "court_bookings_created_by_foreign")
   customers                  customers?               @relation(fields: [customer_id], references: [id], onUpdate: NoAction, map: "court_bookings_customer_id_foreign")
 
+  guest_device_token         String?                  @db.VarChar(255)
   series_id                  BigInt?
   court_booking_series       court_booking_series?    @relation(fields: [series_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_bookings_series_id_foreign")
 
