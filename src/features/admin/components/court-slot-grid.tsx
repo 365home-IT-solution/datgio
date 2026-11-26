@@ -155,7 +155,8 @@ export function CourtSlotGrid({
                   variant="outline"
                   disabled={!free}
                   aria-pressed={free ? on : undefined}
-                  aria-label={`${WEEKDAY[day.weekday]} ${shortDate(day.date)} ${slot.label}, ${
+                  title={cell.label ?? undefined}
+                  aria-label={`${WEEKDAY[day.weekday]} ${shortDate(day.date)} ${slot.label}${cell.label ? ` (${cell.label})` : ""}, ${
                     free ? `${money.format(cell.price)} đồng` : STATE_LABEL[cell.state]
                   }`}
                   onClick={() => onToggle(day.date, slot.start)}

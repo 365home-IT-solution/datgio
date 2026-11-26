@@ -74,7 +74,15 @@ export default async function CourtCalendarPage({
             cells: calendar.slots.flatMap((slot) => {
               const cell = calendar.cells[date]?.[String(slot.start)];
               return cell
-                ? [{ start: slot.start, end: slot.end, price: cell.price, state: cell.state }]
+                ? [
+                    {
+                      start: slot.start,
+                      end: slot.end,
+                      price: cell.price,
+                      state: cell.state,
+                      label: cell.label,
+                    },
+                  ]
                 : [];
             }),
           })),

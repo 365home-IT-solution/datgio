@@ -219,17 +219,27 @@ export function PriceTableEditor({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <TimeSelect
-                  value={row.start}
-                  onChange={(start) => patchRow(row.key, { start })}
-                  label={`Từ giờ, khung giờ ${rowIndex + 1}`}
-                />
-                <span aria-hidden>–</span>
-                <TimeSelect
-                  value={row.end}
-                  onChange={(end) => patchRow(row.key, { end })}
-                  label={`Đến giờ, khung giờ ${rowIndex + 1}`}
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <TimeSelect
+                    value={row.start}
+                    onChange={(start) => patchRow(row.key, { start })}
+                    label={`Từ giờ, khung giờ ${rowIndex + 1}`}
+                  />
+                  <span aria-hidden>–</span>
+                  <TimeSelect
+                    value={row.end}
+                    onChange={(end) => patchRow(row.key, { end })}
+                    label={`Đến giờ, khung giờ ${rowIndex + 1}`}
+                  />
+                </div>
+                <Input
+                  value={row.label}
+                  onChange={(event) => patchRow(row.key, { label: event.target.value })}
+                  maxLength={100}
+                  placeholder="Nhãn, vd Ca sáng"
+                  aria-label={`Nhãn khung giờ ${rowIndex + 1}`}
+                  className={CELL}
                 />
               </div>
 

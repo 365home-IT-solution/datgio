@@ -20,6 +20,8 @@ export type PricingTable = {
     weekdays: number[];
     startMinute: number;
     endMinute: number;
+    /** Nhãn khung giờ (vd "Ca sáng"), rỗng nếu chưa đặt */
+    label: string | null;
     /** Giá theo id cột; cột không có ô thì vắng mặt */
     prices: Map<number, number>;
   }[];
@@ -115,6 +117,15 @@ export function priceAt(table: PricingTable, date: string, minute: number): numb
     (r) => r.weekdays.includes(weekday) && r.startMinute <= minute && minute < r.endMinute,
   );
   return row?.prices.get(base.id) ?? null;
+}
+
+/** Nhãn khung giờ của hàng bảng giá chứa phút `minute` của ngày `date`; null khi chưa đặt nhãn hoặc ngoài giờ mở cửa */
+export function labelAt(table: PricingTable, date: string, minute: number): string | null {
+  const weekday = weekdayOf(date);
+  const row = table.rows.find(
+    (r) => r.weekdays.includes(weekday) && r.startMinute <= minute && minute < r.endMinute,
+  );
+  return row?.label ?? null;
 }
 
 /** Hai khoảng [a1, a2) và [b1, b2) có giao nhau không */

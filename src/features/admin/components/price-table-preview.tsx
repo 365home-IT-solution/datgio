@@ -47,6 +47,11 @@ export function PriceTablePreview({ title, value }: { title: string; value: Pric
                   )}
                   <td className={CELL}>
                     {formatHour(row.startMinute)} - {formatHour(row.endMinute)}
+                    {row.label && (
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {row.label}
+                      </span>
+                    )}
                   </td>
                   {columns.map((name, column) => (
                     <td key={name} className={`${CELL} tabular-nums`}>
