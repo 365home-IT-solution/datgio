@@ -1,0 +1,88 @@
+import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { Throttle } from "@nestjs/throttler";
+import { z } from "zod";
+import { Public } from "../common/access.js";
+import { ZodBody } from "../common/zod-body.pipe.js";
+import {
+  guestCancelBody,
+  guestCreateBody,
+  guestLookupQuery,
+  guestUpdateBody,
+} from "./bookings.schemas.js";
+import { BookingsService } from "./bookings.service.js";
+
+type BodySchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>["schema"];
+
+const doc = (schema: z.ZodType) => ({
+  schema: z.toJSONSchema(schema, { io: "input" }) as BodySchema,
+});
+
+/** Giới hạn theo IP chặt hơn mặc định: các route này công khai, không cần đăng nhập */
+const GUEST_THROTTLE = { default: { limit: 20, ttl: 60_000 } };
+
+/**
+ * Đặt sân không cần đăng nhập (khách vãng lai). Đơn không gắn tài khoản; mã đơn kèm số điện thoại là cách tra cứu, sai
+ * một trong hai đều báo không tìm thấy. Đơn của khách đã đăng ký không tra cứu được ở đây.
+ */
+@ApiTags("guest")
+@Controller("guest/court-bookings")
+export class GuestBookingsController {
+  constructor(private readonly bookings: BookingsService) {}
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Post()
+  @ApiBody(doc(guestCreateBody))
+  @ApiOperation({
+    summary: "Khách vãng lai đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc",
+    description:
+      "Mỗi số điện thoại giữ tối đa 3 đơn chờ cùng lúc (429 `guest_too_many_pending`). Số điện thoại thuộc khách đã đăng ký đang bị chặn ở sân thì bị từ chối.",
+  })
+  create(@Body(new ZodBody(guestCreateBody)) body: z.infer<typeof guestCreateBody>) {
+    return this.bookings.createForGuest(body);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Get(":code")
+  @ApiOperation({
+    summary: "Tra cứu đơn bằng mã đơn và số điện thoại, kèm trạng thái thanh toán",
+  })
+  lookup(
+    @Param("code") code: string,
+    @Query(new ZodBody(guestLookupQuery)) query: z.infer<typeof guestLookupQuery>,
+  ) {
+    return this.bookings.guestLookup(code, query.phone);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Patch(":code")
+  @ApiBody(doc(guestUpdateBody))
+  @ApiOperation({
+    summary: "Cập nhật tên, email, ghi chú hoặc token thiết bị của đơn đang chờ hoặc đã xác nhận",
+  })
+  update(
+    @Param("code") code: string,
+    @Body(new ZodBody(guestUpdateBody)) body: z.infer<typeof guestUpdateBody>,
+  ) {
+    return this.bookings.guestUpdate(code, body);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Post(":code/cancel")
+  @ApiBody(doc(guestCancelBody))
+  @ApiOperation({
+    summary: "Huỷ đơn chưa thanh toán",
+    description:
+      "Đơn đã thanh toán (hoặc đã trả một phần) trả 409 `guest_cancel_contact`: liên hệ cơ sở để huỷ và hoàn tiền.",
+  })
+  cancel(
+    @Param("code") code: string,
+    @Body(new ZodBody(guestCancelBody)) body: z.infer<typeof guestCancelBody>,
+  ) {
+    return this.bookings.guestCancel(code, body.phone, body.reason ?? null);
+  }
+}
