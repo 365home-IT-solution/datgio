@@ -25,6 +25,7 @@ import type {
   CourtBookingExtra,
   CourtBookingService,
   CourtBookingWeather,
+  CourtCleaningUnit,
   CourtWeatherEvent,
   CourtWeatherInput,
   CourtWeatherList,
@@ -480,6 +481,17 @@ export const adminApi = {
       accessToken: token,
     }),
   /* Đặt định kỳ (`backend/src/bookings/court-series.controller.ts`) */
+  /* Dọn sân (`backend/src/bookings/court-cleaning.controller.ts`) */
+  courtCleaningList: (token: string, params: { status?: "dirty" | "all"; courtId?: number } = {}) =>
+    backendFetch<{ items: CourtCleaningUnit[]; dirty: number }>(
+      `/admin/court-cleaning${query(params)}`,
+      { method: "GET", accessToken: token },
+    ),
+  setCourtCleaning: (token: string, unitId: number, status: "clean" | "dirty") =>
+    backendFetch<{ unitId: number; status: "clean" | "dirty" }>(
+      `/admin/court-cleaning/${unitId}/${status === "clean" ? "clean" : "dirty"}`,
+      { body: {}, accessToken: token },
+    ),
   /* Chính sách thời tiết (`backend/src/bookings/court-weather.controller.ts`) */
   courtWeatherList: (
     token: string,

@@ -70,21 +70,25 @@ export class BookingLifecycleService implements OnModuleInit, OnModuleDestroy {
    */
   async autoCheckOut(now = new Date()) {
     const today = vietnamNow(now);
-    const result = await this.prisma.court_bookings.updateMany({
-      where: {
-        status: "confirmed",
-        checked_in_at: { not: null },
-        checked_out_at: null,
-        court_booking_slots: {
-          none: {
-            status: "active",
-            OR: [
-              { slot_date: { gt: dateValue(today.date) } },
-              { slot_date: dateValue(today.date), end_minute: { gt: today.minute } },
-            ],
-          },
+    const where = {
+      status: "confirmed",
+      checked_in_at: { not: null },
+      checked_out_at: null,
+      court_booking_slots: {
+        none: {
+          status: "active",
+          OR: [
+            { slot_date: { gt: dateValue(today.date) } },
+            { slot_date: dateValue(today.date), end_minute: { gt: today.minute } },
+          ],
         },
       },
+    };
+    const due = await this.prisma.court_bookings.findMany({ where, select: { id: true } });
+    if (due.length === 0) return 0;
+    const ids = due.map((row) => row.id);
+    const result = await this.prisma.court_bookings.updateMany({
+      where: { ...where, id: { in: ids } },
       data: {
         status: "completed",
         checked_out_at: now,
@@ -92,6 +96,8 @@ export class BookingLifecycleService implements OnModuleInit, OnModuleDestroy {
         updated_at: now,
       },
     });
+    // Sân chơi của các đơn vừa trả sân cần dọn
+    await this.bookings.markUnitsDirty(ids, now);
     return result.count;
   }
 }

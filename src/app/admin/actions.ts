@@ -713,6 +713,18 @@ export async function saveCourtWeather(
   return run((token) => adminApi.createCourtWeather(token, body.data));
 }
 
+/** Xác nhận đã dọn xong sân chơi, hoặc đánh dấu sân chơi cần dọn */
+export async function setCourtCleaning(
+  unitId: number,
+  status: "clean" | "dirty",
+): Promise<ActionResult<{ unitId: number; status: "clean" | "dirty" }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(unitId).success || (status !== "clean" && status !== "dirty")) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.setCourtCleaning(token, unitId, status));
+}
+
 /** Kết thúc sớm sự kiện thời tiết */
 export async function endCourtWeather(id: number): Promise<ActionResult<CourtWeatherEvent>> {
   await requireAdmin();
