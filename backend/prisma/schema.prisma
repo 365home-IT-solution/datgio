@@ -1242,6 +1242,7 @@ model customer_membership_logs {
 }
 
 model customers {
+  court_booking_series                       court_booking_series[]
   court_customer_blocks                      court_customer_blocks[]
   court_bookings                             court_bookings[]
   court_slot_holds                           court_slot_holds[]
@@ -4424,7 +4425,8 @@ model user_data_scopes {
 }
 
 model users {
-  court_slot_blocks                                                             court_slot_blocks[]
+  court_booking_series                                                          court_booking_series[]
+  court_slot_blocks                                                            court_slot_blocks[]
   court_customer_blocks                                                        court_customer_blocks[]
   court_bookings                                                               court_bookings[]
   court_booking_payments                                                        court_booking_payments[]
@@ -4886,6 +4888,7 @@ model court_service_assigns {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model courts {
+  court_booking_series  court_booking_series[]
   court_slot_blocks     court_slot_blocks[]
   court_customer_blocks court_customer_blocks[]
   court_bookings        court_bookings[]
@@ -4951,6 +4954,7 @@ model sport_categories {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model court_units {
+  court_booking_series court_booking_series[]
   court_slot_blocks   court_slot_blocks[]
   court_booking_slots court_booking_slots[]
   court_slot_holds    court_slot_holds[]
@@ -5102,6 +5106,10 @@ model court_bookings {
   users                      users?                   @relation(fields: [created_by], references: [id], onUpdate: NoAction, map: "court_bookings_created_by_foreign")
   customers                  customers?               @relation(fields: [customer_id], references: [id], onUpdate: NoAction, map: "court_bookings_customer_id_foreign")
 
+  series_id                  BigInt?
+  court_booking_series       court_booking_series?    @relation(fields: [series_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_bookings_series_id_foreign")
+
+  @@index([series_id], map: "court_bookings_series_id_index")
   @@index([court_id], map: "court_bookings_court_id_index")
   @@index([customer_id], map: "court_bookings_customer_id_index")
   @@index([status, created_at], map: "court_bookings_status_index")
@@ -5143,6 +5151,36 @@ model court_slot_blocks {
 
   @@index([court_id, date_to], map: "court_slot_blocks_court_date_index")
   @@index([unit_id], map: "court_slot_blocks_unit_id_index")
+}
+
+/// Chuỗi đặt định kỳ theo tuần: cùng sân chơi, cùng khung giờ, mỗi tuần một đơn `court_bookings`
+model court_booking_series {
+  id             BigInt           @id @default(autoincrement())
+  court_id       BigInt
+  unit_id        BigInt
+  weekday        Int              @db.SmallInt
+  start_minute   Int              @db.SmallInt
+  end_minute     Int              @db.SmallInt
+  date_from      DateTime         @db.Date
+  date_to        DateTime         @db.Date
+  buyer_name     String           @db.VarChar(255)
+  buyer_phone    String           @db.VarChar(20)
+  buyer_email    String?          @db.VarChar(255)
+  customer_id    String?          @db.Uuid
+  note           String?
+  created_by     String?          @db.Uuid
+  cancelled_at   DateTime?        @db.Timestamptz(6)
+  cancel_reason  String?          @db.VarChar(255)
+  created_at     DateTime?        @db.Timestamptz(6)
+  updated_at     DateTime?        @db.Timestamptz(6)
+  court_bookings court_bookings[]
+  courts         courts           @relation(fields: [court_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "court_booking_series_court_id_foreign")
+  court_units    court_units      @relation(fields: [unit_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "court_booking_series_unit_id_foreign")
+  customers      customers?       @relation(fields: [customer_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_booking_series_customer_id_foreign")
+  users          users?           @relation(fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_booking_series_created_by_foreign")
+
+  @@index([court_id], map: "court_booking_series_court_id_index")
+  @@index([customer_id], map: "court_booking_series_customer_id_index")
 }
 
 model court_slot_holds {

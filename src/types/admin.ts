@@ -630,6 +630,8 @@ export type CourtBooking = {
   /** Số lần đơn đã được đổi giờ hoặc đổi sân */
   rescheduleCount: number;
   rescheduledAt: string | null;
+  /** Chuỗi đặt định kỳ mà đơn thuộc về, nếu có */
+  seriesId: number | null;
   /** Yêu cầu huỷ của khách (admin duyệt hoặc từ chối); null = chưa từng gửi */
   cancelRequest: {
     status: "pending" | "approved" | "rejected";
@@ -798,6 +800,68 @@ export type CourtRescheduleResult = {
   slots: CourtRescheduleSlot[];
   booking: CourtBooking | null;
 };
+
+/** Một buổi của chuỗi đặt định kỳ (mỗi buổi là một đơn đặt sân) */
+export type CourtSeriesBooking = {
+  id: number;
+  code: string;
+  date: string;
+  startMinute: number;
+  endMinute: number;
+  status: CourtBookingStatus;
+  totalAmount: number;
+  paidAmount: number;
+  checkedIn: boolean;
+};
+
+/** Chuỗi đặt định kỳ (`GET /admin/court-series`); danh sách không kèm `bookings` */
+export type CourtSeries = {
+  id: number;
+  court: { id: number; name: string };
+  unit: { id: number; name: string };
+  /** 1 = Thứ 2 … 7 = Chủ nhật */
+  weekday: number;
+  startMinute: number;
+  endMinute: number;
+  dateFrom: string;
+  dateTo: string;
+  buyer: { name: string; phone: string; email: string | null };
+  note: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  createdAt: string | null;
+  counts: { total: number; upcoming: number; cancelled: number };
+  nextDate: string | null;
+  bookings?: CourtSeriesBooking[];
+};
+
+export type CourtSeriesList = { items: CourtSeries[]; total: number; page: number; limit: number };
+
+export type CourtSeriesInput = {
+  courtId: number;
+  unitId: number;
+  startDate: string;
+  weeks: number;
+  startMinute: number;
+  endMinute: number;
+  buyer: { name: string; phone: string; email: string | null };
+  note: string | null;
+  skipUnavailable: boolean;
+  dryRun: boolean;
+};
+
+/** Kết quả tạo / xem trước chuỗi: từng ngày đặt được (kèm giá) hoặc không (kèm lý do) */
+export type CourtSeriesPlan = {
+  dryRun: boolean;
+  weeks: number;
+  available: number;
+  unavailable: number;
+  total: number;
+  dates: { date: string; price: number | null; issue: { code: string; message: string } | null }[];
+  series: CourtSeries | null;
+};
+
+export type CourtSeriesCancelResult = { cancelled: number; refundDue: number; series: CourtSeries };
 
 export type CourtRefundList = {
   items: CourtRefund[];

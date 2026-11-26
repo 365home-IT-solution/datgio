@@ -63,6 +63,8 @@ export const routes = {
   adminCourtBookingNew: "/admin/court-bookings/new/",
   adminCourtBookingCalendar: "/admin/court-bookings/calendar/",
   adminCourtRefunds: "/admin/court-refunds/",
+  adminCourtSeries: "/admin/court-series/",
+  adminCourtSeriesDetail: (id: number) => `/admin/court-series/${id}/`,
   adminCustomers: "/admin/customers/",
   adminCustomer: (id: string) => `/admin/customers/${id}/`,
   adminCourtBooking: (id: number) => `/admin/court-bookings/${id}/`,
