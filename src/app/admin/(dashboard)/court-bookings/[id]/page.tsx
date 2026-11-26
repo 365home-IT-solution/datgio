@@ -10,7 +10,9 @@ import {
   formatDay,
   formatRange,
   PAYMENT_METHOD,
+  todayVietnam,
 } from "@/features/admin/court-booking";
+import { CourtBookingReschedule } from "@/features/admin/components/court-booking-reschedule";
 import {
   CourtBookingCollect,
   CourtBookingNote,
@@ -44,8 +46,19 @@ export default async function CourtBookingPage({
   const remaining = Math.max(0, booking.totalAmount - booking.paidAmount);
   const activeSlots = booking.slots.filter((slot) => slot.status === "active");
   const slots = activeSlots.length > 0 ? activeSlots : booking.slots;
-  const canCollect =
-    (booking.status === "pending" || booking.status === "confirmed") && remaining > 0;
+  const open = booking.status === "pending" || booking.status === "confirmed";
+  const canCollect = open && remaining > 0;
+  const first = [...activeSlots].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.startMinute - b.startMinute,
+  )[0];
+  const canReschedule = open && booking.checkedInAt === null && first !== undefined;
+  const units = canReschedule
+    ? (await loadAdmin((api, token) => api.court(token, booking.court.id))).units.map((unit) => ({
+        id: unit.id,
+        name: unit.name,
+      }))
+    : [];
+  const today = todayVietnam();
 
   return (
     <>
@@ -64,6 +77,7 @@ export default async function CourtBookingPage({
             <p className="truncate text-sm text-muted-foreground">
               {booking.court.name} · {COURT_BOOKING_SOURCE[booking.source]} · tạo{" "}
               {formatDateTime(booking.createdAt)}
+              {booking.rescheduleCount > 0 && ` · đã đổi giờ ${booking.rescheduleCount} lần`}
             </p>
           </div>
         </div>
@@ -71,6 +85,14 @@ export default async function CourtBookingPage({
           <StatusPill tone={stage.tone} className="mt-2.5">
             {stage.label}
           </StatusPill>
+          {canReschedule && (
+            <CourtBookingReschedule
+              id={booking.id}
+              first={{ date: first.date, startMinute: first.startMinute, unitId: first.unitId }}
+              units={units}
+              today={today}
+            />
+          )}
           <CourtBookingStatusActions
             id={booking.id}
             status={booking.status}

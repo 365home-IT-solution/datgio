@@ -16,6 +16,7 @@ import type {
   CourtBlockCreated,
   CourtBlockInput,
   CourtBlockList,
+  CourtRescheduleResult,
   AdminCustomerDetail,
   AdminCustomerList,
   Partner,
@@ -381,6 +382,16 @@ export const adminApi = {
     body: { reason: string | null; refundAmount?: number },
   ) =>
     backendFetch<CourtBooking & { refundDue: number }>(`/admin/court-bookings/${id}/cancel`, {
+      body,
+      accessToken: token,
+    }),
+  /** Đổi giờ / đổi sân của đơn; `dryRun` chỉ xem giá mới, không lưu */
+  rescheduleCourtBooking: (
+    token: string,
+    id: number,
+    body: { date: string; startMinute: number; unitId?: number; dryRun: boolean },
+  ) =>
+    backendFetch<CourtRescheduleResult>(`/admin/court-bookings/${id}/reschedule`, {
       body,
       accessToken: token,
     }),

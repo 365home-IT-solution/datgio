@@ -110,6 +110,19 @@ export const adminListQuery = zPage.extend({
   cancelRequest: z.literal("pending").optional(),
 });
 
+/**
+ * Đổi giờ / đổi sân: dịch cả đơn sao cho khung giờ sớm nhất bắt đầu ở `date` lúc `startMinute`; `unitId` chuyển mọi
+ * khung giờ sang sân chơi khác của cùng cơ sở (bỏ trống = giữ nguyên). `dryRun`: chỉ xem trước giá, không lưu.
+ */
+export const rescheduleBody = z.object({
+  date: zDate,
+  startMinute: zMinute.refine((minute) => minute < 1440, "Giờ bắt đầu không hợp lệ."),
+  unitId: zId.optional(),
+  dryRun: z.boolean().default(false),
+});
+
+export type RescheduleInput = z.infer<typeof rescheduleBody>;
+
 /** Lọc danh sách khoá khung giờ đang có (ngày kết thúc từ hôm nay), tuỳ chọn theo cơ sở */
 export const blockListQuery = z.object({ courtId: zId.optional() });
 

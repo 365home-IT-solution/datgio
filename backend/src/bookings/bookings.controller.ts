@@ -18,6 +18,7 @@ import {
   checkInScanBody,
   createBookingBody,
   refundListQuery,
+  rescheduleBody,
   reviewBody,
   slotBody,
 } from "./bookings.schemas.js";
@@ -157,6 +158,21 @@ export class CourtBookingsController {
   ) {
     return this.bookings.cancel(user, { code }, { reason: body.reason });
   }
+
+  @Post(":code/reschedule")
+  @ApiBody(doc(rescheduleBody))
+  @ApiOperation({
+    summary: "Đổi giờ / đổi sân của đơn mình",
+    description:
+      "Dịch cả đơn sao cho khung giờ sớm nhất bắt đầu ở `date` lúc `startMinute` (giữ độ dài từng khung), `unitId` chuyển sang sân chơi khác của cơ sở. Chỉ đơn đã thanh toán, đổi tối đa 1 lần, trước giờ chơi ít nhất 6 giờ, khung mới không đắt hơn. `dryRun = true` chỉ xem trước.",
+  })
+  reschedule(
+    @CurrentUser() user: AuthUser,
+    @Param("code") code: string,
+    @Body(new ZodBody(rescheduleBody)) body: z.infer<typeof rescheduleBody>,
+  ) {
+    return this.bookings.rescheduleForCustomer(user, code, body);
+  }
 }
 
 /** Quản lý đơn đặt sân (chỉ admin) */
@@ -277,6 +293,21 @@ export class CourtBookingsAdminController {
     @Body(new ZodBody(adminCancelBody)) body: z.infer<typeof adminCancelBody>,
   ) {
     return this.bookings.cancel(user, { id }, body);
+  }
+
+  @Post(":id/reschedule")
+  @ApiBody(doc(rescheduleBody))
+  @ApiOperation({
+    summary: "Đổi giờ / đổi sân của đơn",
+    description:
+      "Không giới hạn số lần hay thời gian; cho phép khung giờ đắt hơn hoặc rẻ hơn. Giá và tiền còn phải thu tính lại; khoản đã thu dư ra thành khoản hoàn chờ xử lý (`refundDue`). `dryRun = true` chỉ xem giá mới, không lưu.",
+  })
+  reschedule(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(rescheduleBody)) body: z.infer<typeof rescheduleBody>,
+  ) {
+    return this.bookings.rescheduleForAdmin(user, id, body);
   }
 }
 
