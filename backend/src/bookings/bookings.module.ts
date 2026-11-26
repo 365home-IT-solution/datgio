@@ -6,6 +6,8 @@ import {
   CourtRefundsAdminController,
 } from "./bookings.controller.js";
 import { BookingsService } from "./bookings.service.js";
+import { CourtBlocksAdminController } from "./court-blocks.controller.js";
+import { CourtBlocksService } from "./court-blocks.service.js";
 
 /** Đặt sân thể thao: giờ trống, báo giá theo bảng giá, giữ chỗ, đơn đặt sân */
 @Module({
@@ -14,8 +16,9 @@ import { BookingsService } from "./bookings.service.js";
     CourtBookingsController,
     CourtBookingsAdminController,
     CourtRefundsAdminController,
+    CourtBlocksAdminController,
   ],
-  providers: [BookingsService],
+  providers: [BookingsService, CourtBlocksService],
   exports: [BookingsService],
 })
 export class BookingsModule {}

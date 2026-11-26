@@ -15,6 +15,7 @@ import type {
   Branch,
   Court,
   CourtAmenity,
+  CourtBlockCreated,
   CourtBooking,
   CourtCalendar,
   CourtService,
@@ -583,6 +584,33 @@ export async function reviewCancelRequest(
     return { ok: false, message: INVALID };
   }
   return run((token) => adminApi.reviewCancelRequest(token, id, decision, parsed.data));
+}
+
+const dateText = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+const courtBlockInput = z.object({
+  courtId: z.number().int().positive(),
+  unitId: z.number().int().positive().nullable(),
+  dateFrom: dateText,
+  dateTo: dateText,
+  startMinute: z.number().int().min(0).max(1439),
+  endMinute: z.number().int().min(1).max(1440),
+  reason: text(255),
+});
+
+/** Khoá một khoảng giờ của một sân chơi (hoặc cả cơ sở) trong một khoảng ngày; đơn đã đặt không bị huỷ */
+export async function saveCourtBlock(input: unknown): Promise<ActionResult<CourtBlockCreated>> {
+  await requireAdmin();
+  const body = courtBlockInput.safeParse(input);
+  if (!body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.createCourtBlock(token, body.data));
+}
+
+/** Mở lại: xoá khoá khung giờ */
+export async function removeCourtBlock(id: number): Promise<ActionResult<{ ok: true }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteCourtBlock(token, id));
 }
 
 const refundComplete = z.object({

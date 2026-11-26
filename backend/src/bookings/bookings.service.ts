@@ -22,6 +22,7 @@ import {
   refundAmountFor,
   refundPercentFor,
 } from "./booking-cancellation.js";
+import { isBlocked } from "./court-blocks.js";
 import type {
   AdminCreateBookingInput,
   AdminListQuery,
@@ -104,7 +105,7 @@ export type BookingDto = {
 
 const dateText = (value: Date) => value.toISOString().slice(0, 10);
 
-type CalendarState = "free" | "booked" | "held" | "past";
+type CalendarState = "free" | "booked" | "held" | "blocked" | "past";
 
 /** 540 → "09:00" */
 const formatClock = (minute: number) =>
@@ -214,6 +215,10 @@ export class BookingsService {
   /** Huỷ đơn chờ thanh toán đã quá hạn và xoá giữ chỗ hết hạn (làm lười, mỗi lần có người xem giờ hoặc đặt) */
   async sweepExpired(now = new Date()) {
     await this.prisma.court_slot_holds.deleteMany({ where: { expires_at: { lt: now } } });
+    // Khoá khung giờ có ngày kết thúc đã qua thì tự dọn
+    await this.prisma.court_slot_blocks.deleteMany({
+      where: { date_to: { lt: dateValue(vietnamNow(now).date) } },
+    });
     const expired = await this.prisma.court_bookings.findMany({
       where: { status: "pending", expires_at: { lt: now } },
       select: { id: true },
@@ -248,7 +253,7 @@ export class BookingsService {
     const unitIds = [...units.keys()];
     const day = dateValue(date);
 
-    const [slots, holds] = await Promise.all([
+    const [slots, holds, blocks] = await Promise.all([
       this.prisma.court_booking_slots.findMany({
         where: { unit_id: { in: unitIds }, slot_date: day, status: "active" },
         select: { unit_id: true, start_minute: true, end_minute: true },
@@ -256,6 +261,9 @@ export class BookingsService {
       this.prisma.court_slot_holds.findMany({
         where: { unit_id: { in: unitIds }, slot_date: day, expires_at: { gte: now } },
         select: { unit_id: true, start_minute: true, end_minute: true },
+      }),
+      this.prisma.court_slot_blocks.findMany({
+        where: { court_id: BigInt(courtId), date_from: { lte: day }, date_to: { gte: day } },
       }),
     ]);
     const today = vietnamNow(now);
@@ -269,7 +277,7 @@ export class BookingsService {
           start: number;
           end: number;
           price: number | null;
-          state: "free" | "booked" | "held" | "past";
+          state: CalendarState;
         }[] = [];
         if (table) {
           for (const span of openSpans(table, date)) {
@@ -286,11 +294,20 @@ export class BookingsService {
                   hold.unit_id === unit.id &&
                   overlaps(start, end, hold.start_minute, hold.end_minute),
               );
+              const blocked = isBlocked(blocks, unit.id, date, start, end);
               cells.push({
                 start,
                 end,
                 price: priceAt(table, date, start),
-                state: past ? "past" : booked ? "booked" : held ? "held" : "free",
+                state: past
+                  ? "past"
+                  : booked
+                    ? "booked"
+                    : blocked
+                      ? "blocked"
+                      : held
+                        ? "held"
+                        : "free",
               });
             }
           }
@@ -343,7 +360,7 @@ export class BookingsService {
     const range = {
       slot_date: { gte: dateValue(dates[0]), lte: dateValue(dates[dates.length - 1]) },
     };
-    const [booked, holds] = await Promise.all([
+    const [booked, holds, blocks] = await Promise.all([
       this.prisma.court_booking_slots.findMany({
         where: { unit_id: entry.unit.id, status: "active", ...range },
         select: { slot_date: true, start_minute: true, end_minute: true },
@@ -351,6 +368,14 @@ export class BookingsService {
       this.prisma.court_slot_holds.findMany({
         where: { unit_id: entry.unit.id, expires_at: { gte: now }, ...range },
         select: { slot_date: true, start_minute: true, end_minute: true },
+      }),
+      this.prisma.court_slot_blocks.findMany({
+        where: {
+          court_id: BigInt(courtId),
+          OR: [{ unit_id: null }, { unit_id: entry.unit.id }],
+          date_from: { lte: dateValue(dates[dates.length - 1]) },
+          date_to: { gte: dateValue(dates[0]) },
+        },
       }),
     ]);
     const overlapsAny = (
@@ -374,9 +399,11 @@ export class BookingsService {
             ? "past"
             : overlapsAny(booked, date, slot)
               ? "booked"
-              : overlapsAny(holds, date, slot)
-                ? "held"
-                : "free";
+              : isBlocked(blocks, entry.unit.id, date, slot.start, slot.end)
+                ? "blocked"
+                : overlapsAny(holds, date, slot)
+                  ? "held"
+                  : "free";
         cells[date][slot.start] = {
           price: quoteSlot(table, date, slot.start, slot.end).price,
           state,
@@ -503,7 +530,7 @@ export class BookingsService {
     const expiresAt = new Date(now.getTime() + HOLD_MINUTES * 60_000);
     try {
       const hold = await this.prisma.$transaction(async (tx) => {
-        await this.assertSlotsFree(tx, [prepared], holderKey);
+        await this.assertSlotsFree(tx, BigInt(courtId), [prepared], holderKey);
         return tx.court_slot_holds.create({
           data: {
             unit_id: prepared.unitId,
@@ -539,11 +566,16 @@ export class BookingsService {
    */
   private async assertSlotsFree(
     tx: Prisma.TransactionClient,
+    courtId: bigint,
     slots: PreparedSlot[],
     holderKey: string,
   ) {
     await tx.court_slot_holds.deleteMany({ where: { expires_at: { lt: new Date() } } });
+    const blocks = await tx.court_slot_blocks.findMany({ where: { court_id: courtId } });
     for (const slot of slots) {
+      if (isBlocked(blocks, slot.unitId, slot.date, slot.startMinute, slot.endMinute)) {
+        throw apiError(409, "slot_blocked", "Khung giờ này đang tạm đóng, vui lòng chọn giờ khác.");
+      }
       const range = {
         unit_id: slot.unitId,
         slot_date: dateValue(slot.date),
@@ -678,7 +710,7 @@ export class BookingsService {
     const now = new Date();
     try {
       const id = await this.prisma.$transaction(async (tx) => {
-        await this.assertSlotsFree(tx, args.slots, args.holderKey);
+        await this.assertSlotsFree(tx, args.courtId, args.slots, args.holderKey);
         const booking = await tx.court_bookings.create({
           data: {
             ...args.data,

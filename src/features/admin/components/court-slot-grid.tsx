@@ -19,6 +19,7 @@ const STATE_LABEL: Record<CourtCalendarCell["state"], string> = {
   free: "còn trống",
   booked: "đã đặt",
   held: "đang được giữ chỗ",
+  blocked: "đã khoá",
   past: "đã qua giờ",
 };
 
@@ -168,6 +169,8 @@ export function CourtSlotGrid({
                     cell.state === "booked" &&
                       "border-destructive/20 bg-destructive/10 text-destructive",
                     cell.state === "held" && "border-warning/40 bg-warning/20 text-foreground",
+                    cell.state === "blocked" &&
+                      "border-transparent bg-foreground/15 text-muted-foreground",
                     cell.state === "past" &&
                       "border-transparent bg-muted-foreground/45 text-background",
                   )}
@@ -176,6 +179,8 @@ export function CourtSlotGrid({
                     <Lock aria-hidden className="size-3.5" />
                   ) : cell.state === "booked" ? (
                     <span className="text-[11px]">Đã đặt</span>
+                  ) : cell.state === "blocked" ? (
+                    <span className="text-[11px]">Đã khoá</span>
                   ) : cell.state === "held" ? (
                     <span className="text-[11px]">Đang giữ</span>
                   ) : (
@@ -195,6 +200,7 @@ export function CourtSlotGrid({
             ["bg-primary", "Đã chọn"],
             ["bg-destructive/15", "Đã đặt"],
             ["bg-warning/30", "Đang giữ chỗ"],
+            ["bg-foreground/15", "Đã khoá (bảo trì)"],
             ["bg-muted-foreground/45", "Đã qua giờ"],
           ] as const
         ).map(([swatch, label]) => (

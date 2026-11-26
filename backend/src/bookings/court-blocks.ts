@@ -1,0 +1,32 @@
+import { overlaps } from "./booking-pricing.js";
+
+/** Một khoá khung giờ như lưu trong `court_slot_blocks` (chỉ các cột dùng để kiểm tra) */
+export type BlockRow = {
+  unit_id: bigint | null;
+  date_from: Date;
+  date_to: Date;
+  start_minute: number;
+  end_minute: number;
+};
+
+const dayText = (value: Date) => value.toISOString().slice(0, 10);
+
+/**
+ * Khung giờ `[start, end)` của sân chơi `unitId` vào ngày `date` (YYYY-MM-DD) có nằm trong một khoá không.
+ * Khoá không có `unit_id` áp dụng cho mọi sân chơi của cơ sở.
+ */
+export function isBlocked(
+  blocks: BlockRow[],
+  unitId: bigint,
+  date: string,
+  start: number,
+  end: number,
+): boolean {
+  return blocks.some(
+    (block) =>
+      (block.unit_id === null || block.unit_id === unitId) &&
+      dayText(block.date_from) <= date &&
+      date <= dayText(block.date_to) &&
+      overlaps(start, end, block.start_minute, block.end_minute),
+  );
+}
