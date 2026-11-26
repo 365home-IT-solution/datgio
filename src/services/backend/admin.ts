@@ -22,6 +22,10 @@ import type {
   CourtSeriesInput,
   CourtSeriesList,
   CourtSeriesPlan,
+  CourtBookingWeather,
+  CourtWeatherEvent,
+  CourtWeatherInput,
+  CourtWeatherList,
   AdminCustomerDetail,
   AdminCustomerList,
   Partner,
@@ -465,6 +469,45 @@ export const adminApi = {
       accessToken: token,
     }),
   /* Đặt định kỳ (`backend/src/bookings/court-series.controller.ts`) */
+  /* Chính sách thời tiết (`backend/src/bookings/court-weather.controller.ts`) */
+  courtWeatherList: (
+    token: string,
+    params: {
+      status?: "active" | "ended" | "all";
+      courtId?: number;
+      page?: number;
+      limit?: number;
+    } = {},
+  ) =>
+    backendFetch<CourtWeatherList>(`/admin/court-weather${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  createCourtWeather: (token: string, body: CourtWeatherInput) =>
+    backendFetch<CourtWeatherEvent & { affectedBookings: number }>("/admin/court-weather", {
+      body,
+      accessToken: token,
+    }),
+  endCourtWeather: (token: string, id: number) =>
+    backendFetch<CourtWeatherEvent>(`/admin/court-weather/${id}/end`, {
+      method: "POST",
+      accessToken: token,
+    }),
+  refundAllCourtWeather: (token: string, id: number) =>
+    backendFetch<{ refunded: number; refundDue: number }>(`/admin/court-weather/${id}/refund-all`, {
+      method: "POST",
+      accessToken: token,
+    }),
+  courtBookingWeather: (token: string, id: number) =>
+    backendFetch<CourtBookingWeather>(`/admin/court-bookings/${id}/weather`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  weatherRefundCourtBooking: (token: string, id: number) =>
+    backendFetch<CourtBooking & { refundDue: number }>(
+      `/admin/court-bookings/${id}/weather-refund`,
+      { method: "POST", accessToken: token },
+    ),
   courtSeriesList: (
     token: string,
     params: {

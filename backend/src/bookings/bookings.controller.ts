@@ -159,6 +159,39 @@ export class CourtBookingsController {
     return this.bookings.cancel(user, { code }, { reason: body.reason });
   }
 
+  @Get(":code/weather")
+  @ApiOperation({
+    summary: "Đơn có bị ảnh hưởng bởi thời tiết xấu không, số tiền được hoàn và sự kiện liên quan",
+  })
+  weather(@CurrentUser() user: AuthUser, @Param("code") code: string) {
+    return this.bookings.weatherStatusOf(user, { code });
+  }
+
+  @Post(":code/weather-refund")
+  @ApiOperation({
+    summary: "Hoàn tiền 100% do thời tiết xấu",
+    description:
+      "Chỉ đơn bị ảnh hưởng và chưa xử lý. Đơn bị huỷ, số đã thu thành khoản hoàn chờ xử lý (`refundDue`); đơn đã hoàn không nhận sân được.",
+  })
+  weatherRefund(@CurrentUser() user: AuthUser, @Param("code") code: string) {
+    return this.bookings.weatherRefund(user, { code });
+  }
+
+  @Post(":code/weather-reschedule")
+  @ApiBody(doc(rescheduleBody))
+  @ApiOperation({
+    summary: "Đổi lịch miễn phí do thời tiết xấu",
+    description:
+      "Như đổi giờ nhưng không tính vào giới hạn đổi giờ và không ràng buộc 6 giờ; khung mới không được rơi vào thời gian thời tiết xấu và không đắt hơn. `dryRun = true` chỉ xem trước.",
+  })
+  weatherReschedule(
+    @CurrentUser() user: AuthUser,
+    @Param("code") code: string,
+    @Body(new ZodBody(rescheduleBody)) body: z.infer<typeof rescheduleBody>,
+  ) {
+    return this.bookings.weatherRescheduleForCustomer(user, code, body);
+  }
+
   @Post(":code/reschedule")
   @ApiBody(doc(rescheduleBody))
   @ApiOperation({
@@ -293,6 +326,22 @@ export class CourtBookingsAdminController {
     @Body(new ZodBody(adminCancelBody)) body: z.infer<typeof adminCancelBody>,
   ) {
     return this.bookings.cancel(user, { id }, body);
+  }
+
+  @Get(":id/weather")
+  @ApiOperation({ summary: "Đơn có bị ảnh hưởng bởi thời tiết xấu không" })
+  weather(@Param("id", new ZodBody(zId)) id: number, @CurrentUser() user: AuthUser) {
+    return this.bookings.weatherStatusOf(user, { id });
+  }
+
+  @Post(":id/weather-refund")
+  @ApiOperation({
+    summary: "Hoàn tiền 100% do thời tiết xấu cho một đơn bị ảnh hưởng",
+    description:
+      "Đơn bị huỷ, số đã thu thành khoản hoàn chờ xử lý; đơn chưa thanh toán chỉ bị huỷ.",
+  })
+  weatherRefund(@CurrentUser() user: AuthUser, @Param("id", new ZodBody(zId)) id: number) {
+    return this.bookings.weatherRefund(user, { id });
   }
 
   @Post(":id/reschedule")
