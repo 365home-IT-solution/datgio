@@ -8,6 +8,7 @@ import {
   adminCancelBody,
   adminCollectBody,
   adminCreateBookingBody,
+  adminPricingBody,
   adminListQuery,
   adminUpdateBody,
   availabilityQuery,
@@ -222,9 +223,21 @@ export class CourtBookingsAdminController {
     return this.bookings.adminList(query);
   }
 
+  @Post("preview")
+  @ApiBody(doc(adminPricingBody))
+  @ApiOperation({
+    summary: "Xem trước giá đơn tại quầy: từng khung giờ, dịch vụ, phụ thu và tổng (không lưu)",
+  })
+  preview(@Body(new ZodBody(adminPricingBody)) body: z.infer<typeof adminPricingBody>) {
+    return this.bookings.previewForAdmin(body);
+  }
+
   @Post()
   @ApiBody(doc(adminCreateBookingBody))
-  @ApiOperation({ summary: "Tạo đơn tại quầy (xác nhận ngay, có thể ghi nhận tiền đã thu)" })
+  @ApiOperation({
+    summary:
+      "Tạo đơn tại quầy (xác nhận ngay hoặc chờ cọc, ghi nhận tiền đã thu, dịch vụ, phụ thu)",
+  })
   create(
     @CurrentUser() user: AuthUser,
     @Body(new ZodBody(adminCreateBookingBody)) body: z.infer<typeof adminCreateBookingBody>,

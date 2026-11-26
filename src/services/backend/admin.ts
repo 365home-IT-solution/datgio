@@ -24,6 +24,7 @@ import type {
   CourtSeriesPlan,
   CourtBookingExtra,
   CourtBookingService,
+  CourtPricePreview,
   CourtBookingWeather,
   CourtWeatherEvent,
   CourtWeatherInput,
@@ -352,6 +353,16 @@ export const adminApi = {
     }),
   createCourtBooking: (token: string, body: CourtBookingInput) =>
     backendFetch<CourtBooking>("/admin/court-bookings", { body, accessToken: token }),
+  previewCourtBooking: (token: string, body: Record<string, unknown>) =>
+    backendFetch<CourtPricePreview>("/admin/court-bookings/preview", {
+      body,
+      accessToken: token,
+    }),
+  courtServiceOptions: (token: string, courtId: number) =>
+    backendFetch<CourtBookingService[]>(`/admin/court-services/${courtId}`, {
+      method: "GET",
+      accessToken: token,
+    }),
   updateCourtBooking: (
     token: string,
     id: number,

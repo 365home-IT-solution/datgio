@@ -105,15 +105,55 @@ export const createBookingBody = z.object({
 });
 
 /** Admin tạo đơn tại quầy: nhập thông tin người đặt, có thể đã thu tiền */
-export const adminCreateBookingBody = z.object({
+/**
+ * Phần tính giá của đơn tạo tại quầy, dùng chung cho xem trước giá và tạo đơn: khung giờ, dịch vụ của sân, phụ thu /
+ * giảm giá và tổng tiền sửa tay (chênh lệch so với tổng tính được ghi thành một khoản điều chỉnh).
+ */
+export const adminPricingBody = z.object({
   courtId: zId,
   slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(50),
+  services: z
+    .array(
+      z.object({
+        serviceId: zId,
+        quantity: z.number().int().min(1).max(100).default(1),
+      }),
+    )
+    .max(20)
+    .default([]),
+  adjustments: z
+    .array(
+      z.object({
+        kind: z.enum(["surcharge", "discount"]),
+        label: z.string().trim().min(2, "Nhập nội dung khoản này.").max(255),
+        amount: z.number().int().min(1).max(1e10),
+      }),
+    )
+    .max(20)
+    .default([]),
+  totalOverride: z.number().int().min(0).max(1e10).optional(),
+});
+
+/**
+ * Admin tạo đơn tại quầy: nhập thông tin người đặt. `status` confirmed = xác nhận ngay; pending = chờ cọc (cần
+ * `depositAmount`), tự xác nhận khi số đã thu đạt tiền cọc.
+ */
+export const adminCreateBookingBody = adminPricingBody.extend({
   buyer: z.object(buyer),
   note: zText(1000).optional(),
   adminNote: zText(1000).optional(),
-  /** Số tiền đã thu ngay (tiền mặt) */
+  teamName: zText(255).optional(),
+  description: zText(2000).optional(),
+  status: z.enum(["confirmed", "pending"]).default("confirmed"),
+  depositAmount: z.number().int().min(0).max(1e10).default(0),
+  /** Số tiền đã thu ngay */
   paidAmount: z.number().int().min(0).max(1e10).default(0),
+  paymentMethod: z.enum(["cash", "bank_transfer"]).default("cash"),
+  /** Hoa hồng cho người giới thiệu, phần trăm của tổng tiền */
+  commissionPercent: z.number().int().min(0).max(100).optional(),
 });
+
+export type AdminPricingInput = z.infer<typeof adminPricingBody>;
 
 export const cancelBody = z.object({ reason: zText(255).optional() });
 

@@ -32,6 +32,7 @@ import {
 import { isBlocked } from "./court-blocks.js";
 import type {
   AdminCreateBookingInput,
+  AdminPricingInput,
   AdminListQuery,
   CreateBookingInput,
   GuestCreateInput,
@@ -100,6 +101,10 @@ export type BookingDto = {
   cancelReason: string | null;
   /** Tổng khoản phát sinh (dịch vụ, phụ thu, giảm giá), đã nằm trong totalAmount */
   extraAmount: number;
+  teamName: string | null;
+  description: string | null;
+  /** Hoa hồng cho người giới thiệu: phần trăm và số tiền theo tổng tiền hiện tại */
+  commission: { percent: number; amount: number } | null;
   rescheduleCount: number;
   rescheduledAt: string | null;
   /** Cách xử lý do thời tiết (refund hoặc reschedule), nếu có */
@@ -703,27 +708,135 @@ export class BookingsService {
     });
   }
 
-  /** Admin tạo đơn tại quầy: xác nhận ngay, có thể ghi nhận tiền đã thu; cho phép chọn cột giá và giờ đã qua */
-  async createForAdmin(user: AuthUser, input: AdminCreateBookingInput) {
-    await this.sweepExpired();
+  /**
+   * Tính giá đơn tạo tại quầy: khung giờ theo bảng giá (chọn được cột giá), dịch vụ của sân, phụ thu / giảm giá và tổng
+   * sửa tay. Tổng sửa tay khác tổng tính được thì phần chênh ghi thành một khoản điều chỉnh để vẫn xem và gỡ được.
+   */
+  private async planAdmin(input: AdminPricingInput) {
     const slots = await this.prepare(input.courtId, input.slots, {
       allowPast: true,
       allowColumn: true,
     });
-    const total = slots.reduce((sum, slot) => sum + slot.price, 0);
+    const slotsTotal = slots.reduce((sum, slot) => sum + slot.price, 0);
+
+    const extras: {
+      kind: string;
+      service_id: bigint | null;
+      label: string;
+      quantity: number;
+      unit_price: number;
+      amount: number;
+    }[] = [];
+    if (input.services.length > 0) {
+      const assigns = await this.prisma.court_service_assigns.findMany({
+        where: {
+          court_id: BigInt(input.courtId),
+          service_id: { in: input.services.map((item) => BigInt(item.serviceId)) },
+          court_services: { is_active: true },
+        },
+        include: { court_services: true },
+      });
+      for (const item of input.services) {
+        const assign = assigns.find((candidate) => Number(candidate.service_id) === item.serviceId);
+        if (!assign) {
+          throw apiError(404, "service_not_found", "Dịch vụ này không có ở sân đã chọn.");
+        }
+        const unit = Math.round(Number(assign.price_override ?? assign.court_services.price));
+        extras.push({
+          kind: "service",
+          service_id: assign.service_id,
+          label: assign.court_services.name,
+          quantity: item.quantity,
+          unit_price: unit,
+          amount: unit * item.quantity,
+        });
+      }
+    }
+    for (const item of input.adjustments) {
+      extras.push({
+        kind: item.kind,
+        service_id: null,
+        label: item.label,
+        quantity: 1,
+        unit_price: item.amount,
+        amount: (item.kind === "discount" ? -1 : 1) * item.amount,
+      });
+    }
+    const computed = slotsTotal + extras.reduce((sum, extra) => sum + extra.amount, 0);
+    if (computed < 0) throw apiError(400, "extra_negative", "Giảm giá lớn hơn tổng tiền của đơn.");
+    if (input.totalOverride !== undefined && input.totalOverride !== computed) {
+      const diff = input.totalOverride - computed;
+      extras.push({
+        kind: diff > 0 ? "surcharge" : "discount",
+        service_id: null,
+        label: "Điều chỉnh tổng tiền",
+        quantity: 1,
+        unit_price: Math.abs(diff),
+        amount: diff,
+      });
+    }
+    const extraTotal = extras.reduce((sum, extra) => sum + extra.amount, 0);
+    return { slots, extras, slotsTotal, extraTotal, total: slotsTotal + extraTotal };
+  }
+
+  /** Xem trước giá của đơn tạo tại quầy (không giữ chỗ, không lưu): từng khung giờ, khoản phát sinh và tổng */
+  async previewForAdmin(input: AdminPricingInput) {
+    await this.sweepExpired();
+    const plan = await this.planAdmin(input);
+    return {
+      slots: plan.slots.map((slot) => ({
+        unitId: Number(slot.unitId),
+        date: slot.date,
+        startMinute: slot.startMinute,
+        endMinute: slot.endMinute,
+        price: slot.price,
+      })),
+      extras: plan.extras.map((extra) => ({
+        kind: extra.kind,
+        label: extra.label,
+        quantity: extra.quantity,
+        unitPrice: extra.unit_price,
+        amount: extra.amount,
+      })),
+      slotsTotal: plan.slotsTotal,
+      extraTotal: plan.extraTotal,
+      total: plan.total,
+    };
+  }
+
+  /**
+   * Admin tạo đơn tại quầy: xác nhận ngay hoặc chờ cọc, ghi nhận tiền đã thu (tiền mặt hoặc chuyển khoản), kèm dịch vụ,
+   * phụ thu và tổng sửa tay; cho phép chọn cột giá và giờ đã qua.
+   */
+  async createForAdmin(user: AuthUser, input: AdminCreateBookingInput) {
+    await this.sweepExpired();
+    const plan = await this.planAdmin(input);
+    const { total } = plan;
     if (input.paidAmount > total) {
       throw apiError(400, "paid_too_much", "Số tiền đã thu lớn hơn tổng tiền của đơn.");
     }
+    if (input.depositAmount > total) {
+      throw apiError(400, "deposit_too_much", "Tiền cọc lớn hơn tổng tiền của đơn.");
+    }
+    if (input.status === "pending" && input.depositAmount <= 0) {
+      throw apiError(400, "deposit_required", "Đơn chờ cọc cần nhập số tiền cọc.");
+    }
+    // Đơn chờ cọc mà đã thu đủ cọc thì xác nhận luôn
+    const confirmed =
+      input.status === "confirmed" ||
+      (input.depositAmount > 0 && input.paidAmount >= input.depositAmount);
     const customer = await this.prisma.customers.findFirst({
       where: { phone: input.buyer.phone, deleted_at: null },
       select: { id: true },
     });
     if (customer) await this.assertNotBlocked(customer.id, input.courtId);
+    const now = new Date();
     return this.insert({
       courtId: BigInt(input.courtId),
       holderKey: `admin:${user.id}`,
-      slots,
+      slots: plan.slots,
       paidCash: input.paidAmount,
+      paidMethod: input.paymentMethod,
       createdBy: user.id,
       data: {
         customer_id: customer?.id ?? null,
@@ -731,12 +844,27 @@ export class BookingsService {
         buyer_phone: input.buyer.phone,
         buyer_email: input.buyer.email ?? null,
         source: "admin",
-        status: "confirmed",
+        status: confirmed ? "confirmed" : "pending",
         total_amount: total,
-        deposit_amount: 0,
+        extra_amount: plan.extraTotal,
+        deposit_amount: input.depositAmount,
         paid_amount: input.paidAmount,
         note: input.note ?? null,
         admin_note: input.adminNote ?? null,
+        team_name: input.teamName ?? null,
+        description: input.description ?? null,
+        commission_percent: input.commissionPercent ?? null,
+        ...(plan.extras.length > 0
+          ? {
+              court_booking_extras: {
+                create: plan.extras.map((extra) => ({
+                  ...extra,
+                  created_by: user.id,
+                  created_at: now,
+                })),
+              },
+            }
+          : {}),
       },
     });
   }
@@ -746,6 +874,7 @@ export class BookingsService {
     holderKey: string;
     slots: PreparedSlot[];
     paidCash?: number;
+    paidMethod?: "cash" | "bank_transfer";
     createdBy?: string;
     data: Omit<
       Prisma.court_bookingsUncheckedCreateInput,
@@ -779,7 +908,7 @@ export class BookingsService {
                   court_booking_payments: {
                     create: {
                       kind: "payment",
-                      method: "cash",
+                      method: args.paidMethod ?? "cash",
                       amount: args.paidCash,
                       status: "paid",
                       paid_at: now,
@@ -1874,6 +2003,15 @@ export class BookingsService {
       cancelledAt: row.cancelled_at?.toISOString() ?? null,
       cancelReason: row.cancel_reason,
       extraAmount: Number(row.extra_amount),
+      teamName: row.team_name,
+      description: row.description,
+      commission:
+        row.commission_percent === null
+          ? null
+          : {
+              percent: row.commission_percent,
+              amount: Math.round((Number(row.total_amount) * row.commission_percent) / 100),
+            },
       rescheduleCount: row.reschedule_count,
       weatherResolution: row.weather_resolution,
       rescheduledAt: row.rescheduled_at?.toISOString() ?? null,
