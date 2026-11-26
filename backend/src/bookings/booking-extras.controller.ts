@@ -76,3 +76,18 @@ export class BookingExtrasAdminController {
     return this.extras.addSlots(user, id, body);
   }
 }
+
+/** Dịch vụ của một sân thể thao, cho form tạo đơn (chưa có đơn để hỏi theo đơn) */
+@ApiTags("admin")
+@ApiBearerAuth()
+@Kinds("admin")
+@Controller("admin/court-services")
+export class CourtServicesAdminController {
+  constructor(private readonly extras: BookingExtrasService) {}
+
+  @Get(":courtId")
+  @ApiOperation({ summary: "Dịch vụ đang bật của sân thể thao, kèm giá áp dụng" })
+  list(@Param("courtId", new ZodBody(zId)) courtId: number) {
+    return this.extras.servicesOfCourt(courtId);
+  }
+}
