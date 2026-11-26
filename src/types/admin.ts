@@ -505,6 +505,8 @@ export type PriceRow = {
   weekdays: Weekday[];
   startMinute: number;
   endMinute: number;
+  /** Nhãn khung giờ (vd "Ca sáng"); rỗng nếu chưa đặt */
+  label?: string | null;
   /** Cùng thứ tự với `columns`; null là ô trống (riêng cột đầu bắt buộc có giá) */
   prices: (number | null)[];
 };
@@ -664,6 +666,8 @@ export type CourtAvailabilityCell = {
   /** Giá một giờ (cột gốc) tại ô này; null khi ngoài giờ mở cửa */
   price: number | null;
   state: "free" | "booked" | "held" | "blocked" | "past";
+  /** Nhãn khung giờ của bảng giá (vd "Ca sáng"), nếu đã đặt */
+  label?: string | null;
 };
 
 export type CourtAvailability = {
@@ -705,6 +709,8 @@ export type CourtCalendarCell = {
   /** Giá của khung giờ này (theo bảng giá) */
   price: number;
   state: "free" | "booked" | "held" | "blocked" | "past";
+  /** Nhãn khung giờ của bảng giá (vd "Ca sáng"), nếu đã đặt */
+  label?: string | null;
 };
 
 /** Lưới ngày × khung giờ (mỗi giờ) của một sân chơi (`GET /courts/:courtId/units/:unitId/calendar`) */

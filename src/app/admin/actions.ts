@@ -217,6 +217,7 @@ const priceTableInput = z.object({
         weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7),
         startMinute: z.number().int().min(0).max(1439),
         endMinute: z.number().int().min(1).max(1440),
+        label: z.string().max(100).nullable().optional(),
         prices: z.array(z.number().finite().min(0).max(1e12).nullable()).min(1).max(8),
       }),
     )

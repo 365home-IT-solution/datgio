@@ -9,6 +9,7 @@ import { PrismaService } from "../prisma/prisma.service.js";
 import {
   openSpans,
   overlaps,
+  labelAt,
   priceAt,
   type PricingTable,
   quoteSlot,
@@ -197,6 +198,7 @@ export class BookingsService {
         weekdays: [1, 2, 3, 4, 5, 6, 7].filter((day) => row.weekdays & (1 << (day - 1))),
         startMinute: row.start_minute,
         endMinute: row.end_minute,
+        label: row.label,
         prices: new Map(
           row.court_price_cells.map((cell) => [Number(cell.column_id), Number(cell.price)]),
         ),
@@ -277,6 +279,7 @@ export class BookingsService {
           start: number;
           end: number;
           price: number | null;
+          label: string | null;
           state: CalendarState;
         }[] = [];
         if (table) {
@@ -299,6 +302,7 @@ export class BookingsService {
                 start,
                 end,
                 price: priceAt(table, date, start),
+                label: labelAt(table, date, start),
                 state: past
                   ? "past"
                   : booked
@@ -389,7 +393,10 @@ export class BookingsService {
           overlaps(slot.start, slot.end, item.start_minute, item.end_minute),
       );
 
-    const cells: Record<string, Record<number, { price: number; state: CalendarState }>> = {};
+    const cells: Record<
+      string,
+      Record<number, { price: number; state: CalendarState; label: string | null }>
+    > = {};
     for (const date of dates) {
       cells[date] = {};
       for (const slot of perDate.get(date) ?? []) {
@@ -407,6 +414,7 @@ export class BookingsService {
         cells[date][slot.start] = {
           price: quoteSlot(table, date, slot.start, slot.end).price,
           state,
+          label: labelAt(table, date, slot.start),
         };
       }
     }

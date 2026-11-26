@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
-import { zId } from "../rooms/values.js";
+import { zId, zText } from "../rooms/values.js";
 
 /** Số cột giá tối đa của một bảng (kể cả cột "Cố định") */
 export const MAX_PRICE_COLUMNS = 8;
@@ -21,6 +21,8 @@ const priceRow = z
       .max(7),
     startMinute: z.number().int().min(0).max(1439),
     endMinute: z.number().int().min(1).max(1440),
+    /** Nhãn khung giờ (vd "Ca sáng"), tuỳ chọn; để trống thì lưu null */
+    label: zText(100, "Nhãn tối đa 100 ký tự.").optional(),
     /** Cùng thứ tự với `columns`; ô trống là null (riêng cột đầu bắt buộc có giá) */
     prices: z.array(zPrice.nullable()).min(1).max(MAX_PRICE_COLUMNS),
   })
@@ -152,6 +154,7 @@ export async function createPriceTable(
         start_minute: row.startMinute,
         end_minute: row.endMinute,
         sort_order: index,
+        label: row.label ?? null,
       },
       select: { id: true },
     });
@@ -183,6 +186,7 @@ export function toPriceTable(row: TableRow): PriceTableInput {
       weekdays: maskToWeekdays(r.weekdays),
       startMinute: r.start_minute,
       endMinute: r.end_minute,
+      label: r.label,
       prices: columns.map((column) => {
         const cell = r.court_price_cells.find((c) => c.column_id === column.id);
         return cell ? Number(cell.price) : null;

@@ -13,6 +13,8 @@ export type PriceRowDraft = {
   weekdays: number[];
   start: string;
   end: string;
+  /** Nhãn khung giờ (vd "Ca sáng"), để trống nếu không đặt */
+  label: string;
   prices: string[];
 };
 
@@ -29,6 +31,7 @@ export const emptyRow = (
   weekdays: [1, 2, 3, 4, 5, 6, 7],
   start: "06:00",
   end: "22:00",
+  label: "",
   prices: Array.from({ length: columns }, () => ""),
   ...patch,
 });
@@ -62,6 +65,7 @@ export function toDraft(table: PriceTable): PriceTableDraft {
       weekdays: [...row.weekdays],
       start: toClock(row.startMinute),
       end: toClock(row.endMinute),
+      label: row.label ?? "",
       prices: row.prices.map(fromNumber),
     })),
   };
@@ -95,6 +99,7 @@ export function fromDraft(
     if (start === null || end === null) return { error: `${where}: nhập giờ bắt đầu và kết thúc.` };
     if (start >= end) return { error: `${where}: giờ kết thúc phải sau giờ bắt đầu.` };
     if (row.weekdays.length === 0) return { error: `${where}: chọn ít nhất một thứ.` };
+    if (row.label.trim().length > 100) return { error: `${where}: nhãn tối đa 100 ký tự.` };
     const prices = row.prices.map(toAmount);
     if (prices.some((price) => price !== null && (Number.isNaN(price) || price < 0))) {
       return { error: `${where}: giá chỉ nhập chữ số, ví dụ 350000.` };
@@ -106,6 +111,7 @@ export function fromDraft(
       weekdays: [...row.weekdays].sort((a, b) => a - b),
       startMinute: start,
       endMinute: end,
+      label: row.label.trim() || null,
       prices,
     });
   }
