@@ -17,6 +17,11 @@ import type {
   CourtBlockInput,
   CourtBlockList,
   CourtRescheduleResult,
+  CourtSeries,
+  CourtSeriesCancelResult,
+  CourtSeriesInput,
+  CourtSeriesList,
+  CourtSeriesPlan,
   AdminCustomerDetail,
   AdminCustomerList,
   Partner,
@@ -457,6 +462,31 @@ export const adminApi = {
   deleteCourtBlock: (token: string, id: number) =>
     backendFetch<{ ok: true }>(`/admin/court-blocks/${id}`, {
       method: "DELETE",
+      accessToken: token,
+    }),
+  /* Đặt định kỳ (`backend/src/bookings/court-series.controller.ts`) */
+  courtSeriesList: (
+    token: string,
+    params: {
+      status?: "active" | "cancelled" | "all";
+      q?: string;
+      page?: number;
+      limit?: number;
+    } = {},
+  ) =>
+    backendFetch<CourtSeriesList>(`/admin/court-series${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  courtSeries: (token: string, id: number) =>
+    backendFetch<CourtSeries>(`/admin/court-series/${id}`, { method: "GET", accessToken: token }),
+  createCourtSeries: (
+    token: string,
+    body: Omit<CourtSeriesInput, "buyer"> & { buyer: CourtSeriesInput["buyer"] },
+  ) => backendFetch<CourtSeriesPlan>("/admin/court-series", { body, accessToken: token }),
+  cancelCourtSeries: (token: string, id: number, body: { reason: string | null }) =>
+    backendFetch<CourtSeriesCancelResult>(`/admin/court-series/${id}/cancel`, {
+      body,
       accessToken: token,
     }),
   courtRefunds: (

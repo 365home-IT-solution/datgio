@@ -123,6 +123,44 @@ export const rescheduleBody = z.object({
 
 export type RescheduleInput = z.infer<typeof rescheduleBody>;
 
+/**
+ * Đặt định kỳ: lặp theo tuần (cùng thứ với `startDate`) `weeks` buổi cho một sân chơi và khung giờ. `dryRun` chỉ xem
+ * ngày nào đặt được; `skipUnavailable` bỏ qua các ngày trùng hoặc bị khoá thay vì từ chối cả chuỗi.
+ */
+export const seriesCreateBody = z
+  .object({
+    courtId: zId,
+    unitId: zId,
+    startDate: zDate,
+    weeks: z
+      .number()
+      .int()
+      .min(2, "Đặt định kỳ cần ít nhất 2 tuần.")
+      .max(26, "Tối đa 26 tuần một lần."),
+    startMinute: zMinute.refine((minute) => minute < 1440, "Giờ bắt đầu không hợp lệ."),
+    endMinute: zMinute,
+    /** Cột giá (Cố định, Vãng lai…); bỏ trống = cột gốc */
+    columnId: zId.optional(),
+    buyer: z.object(buyer),
+    note: zText(1000).optional(),
+    skipUnavailable: z.boolean().default(false),
+    dryRun: z.boolean().default(false),
+  })
+  .refine((series) => series.startMinute < series.endMinute, {
+    message: "Giờ kết thúc phải sau giờ bắt đầu.",
+    path: ["endMinute"],
+  });
+
+export const seriesListQuery = zPage.extend({
+  status: z.enum(["active", "cancelled", "all"]).default("active"),
+  q: z.string().trim().max(100).optional(),
+});
+
+export const seriesCancelBody = z.object({ reason: zText(255).optional() });
+
+export type SeriesCreateInput = z.infer<typeof seriesCreateBody>;
+export type SeriesListQuery = z.infer<typeof seriesListQuery>;
+
 /** Lọc danh sách khoá khung giờ đang có (ngày kết thúc từ hôm nay), tuỳ chọn theo cơ sở */
 export const blockListQuery = z.object({ courtId: zId.optional() });
 

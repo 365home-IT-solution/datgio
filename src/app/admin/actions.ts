@@ -18,6 +18,8 @@ import type {
   CourtBlockCreated,
   CourtBooking,
   CourtRescheduleResult,
+  CourtSeriesCancelResult,
+  CourtSeriesPlan,
   CourtCalendar,
   CourtService,
   SportCategory,
@@ -648,6 +650,57 @@ export async function removeCourtBlock(id: number): Promise<ActionResult<{ ok: t
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.deleteCourtBlock(token, id));
+}
+
+const seriesInput = z.object({
+  courtId: z.number().int().positive(),
+  unitId: z.number().int().positive(),
+  startDate: dateText,
+  weeks: z.number().int().min(2).max(26),
+  startMinute: z.number().int().min(0).max(1439),
+  endMinute: z.number().int().min(1).max(1440),
+  buyer: z.object({
+    name: z.string().min(2).max(255),
+    phone: z.string().min(9).max(20),
+    email: z.string().email().max(255).nullable(),
+  }),
+  note: text(1000),
+  skipUnavailable: z.boolean(),
+  dryRun: z.boolean(),
+});
+
+/**
+ * Tạo chuỗi đặt định kỳ (mỗi tuần một đơn cùng sân chơi và khung giờ). `dryRun` chỉ xem ngày nào đặt được, không lưu
+ * và không làm mới trang.
+ */
+export async function saveCourtSeries(input: unknown): Promise<ActionResult<CourtSeriesPlan>> {
+  await requireAdmin();
+  const body = seriesInput.safeParse(input);
+  if (!body.success) return { ok: false, message: INVALID };
+  const call = (token: string) => adminApi.createCourtSeries(token, body.data);
+  if (body.data.dryRun) {
+    const token = await adminToken();
+    try {
+      return { ok: true, data: await call(token) };
+    } catch (error) {
+      if (error instanceof BackendError) {
+        return { ok: false, message: error.message, code: error.code };
+      }
+      throw error;
+    }
+  }
+  return run(call);
+}
+
+/** Huỷ các buổi chưa diễn ra của một chuỗi đặt định kỳ */
+export async function cancelCourtSeries(
+  id: number,
+  reason: unknown,
+): Promise<ActionResult<CourtSeriesCancelResult>> {
+  await requireAdmin();
+  const note = text(255).safeParse(reason ?? null);
+  if (!note.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.cancelCourtSeries(token, id, { reason: note.data }));
 }
 
 const refundComplete = z.object({

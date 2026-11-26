@@ -12,6 +12,7 @@ import {
   Shapes,
   Tags,
   Trophy,
+  Repeat,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -70,6 +71,7 @@ export const adminNavTree: AdminNavNode[] = [
         icon: HandCoins,
         mobileTitle: "Hoàn tiền",
       },
+      { href: routes.adminCourtSeries, title: "Đặt định kỳ", icon: Repeat },
       { href: routes.adminCustomers, title: "Khách hàng", icon: Users },
     ],
   },

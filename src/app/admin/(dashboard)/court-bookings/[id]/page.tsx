@@ -78,6 +78,18 @@ export default async function CourtBookingPage({
               {booking.court.name} · {COURT_BOOKING_SOURCE[booking.source]} · tạo{" "}
               {formatDateTime(booking.createdAt)}
               {booking.rescheduleCount > 0 && ` · đã đổi giờ ${booking.rescheduleCount} lần`}
+              {booking.seriesId !== null && (
+                <>
+                  {" · "}
+                  <Link
+                    prefetch={false}
+                    href={routes.adminCourtSeriesDetail(booking.seriesId)}
+                    className="underline underline-offset-2 hover:text-foreground"
+                  >
+                    Thuộc chuỗi định kỳ #{booking.seriesId}
+                  </Link>
+                </>
+              )}
             </p>
           </div>
         </div>
