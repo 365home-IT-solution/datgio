@@ -68,6 +68,33 @@ export const guestCancelBody = z.object({ phone: guestPhone, reason: zText(255).
 export type GuestCreateInput = z.infer<typeof guestCreateBody>;
 export type GuestUpdateInput = z.infer<typeof guestUpdateBody>;
 
+/**
+ * Khoản phát sinh của đơn: `service` chọn từ dịch vụ của sân (giá lấy từ bảng dịch vụ, có thể ghi đè giá của sân),
+ * `surcharge` phụ thu và `discount` giảm giá nhập tay (số tiền dương, hệ thống tự đặt dấu).
+ */
+export const extraBody = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("service"),
+    serviceId: zId,
+    quantity: z.number().int().min(1).max(100).default(1),
+    note: zText(255).optional(),
+  }),
+  z.object({
+    kind: z.enum(["surcharge", "discount"]),
+    label: z.string().trim().min(2, "Nhập nội dung khoản này.").max(255),
+    amount: z.number().int().min(1).max(1e10),
+    note: zText(255).optional(),
+  }),
+]);
+
+/** Thêm khung giờ vào đơn đã đặt (cùng cơ sở); giá theo bảng giá, đơn chưa thu đủ thì còn phải thu thêm */
+export const addSlotsBody = z.object({
+  slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
+});
+
+export type ExtraInput = z.infer<typeof extraBody>;
+export type AddSlotsInput = z.infer<typeof addSlotsBody>;
+
 /** Khách đặt sân trên website */
 export const createBookingBody = z.object({
   courtId: zId,

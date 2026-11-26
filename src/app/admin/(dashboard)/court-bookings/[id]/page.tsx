@@ -12,6 +12,7 @@ import {
   PAYMENT_METHOD,
   todayVietnam,
 } from "@/features/admin/court-booking";
+import { CourtBookingExtras } from "@/features/admin/components/court-booking-extras";
 import { CourtBookingReschedule } from "@/features/admin/components/court-booking-reschedule";
 import { CourtBookingWeatherRefund } from "@/features/admin/components/court-weather-actions";
 import {
@@ -63,6 +64,17 @@ export default async function CourtBookingPage({
     ? await loadAdmin((api, token) => api.courtBookingWeather(token, booking.id))
     : null;
   const today = todayVietnam();
+  const [extras, extraServices, courtUnits] = await Promise.all([
+    loadAdmin((api, token) => api.courtBookingExtras(token, booking.id)),
+    open ? loadAdmin((api, token) => api.courtBookingServices(token, booking.id)) : [],
+    open
+      ? units.length > 0
+        ? units
+        : loadAdmin((api, token) => api.court(token, booking.court.id)).then((court) =>
+            court.units.map((unit) => ({ id: unit.id, name: unit.name })),
+          )
+      : [],
+  ]);
 
   return (
     <>
@@ -239,6 +251,15 @@ export default async function CourtBookingPage({
               ))}
             </ul>
           </section>
+
+          <CourtBookingExtras
+            id={booking.id}
+            extras={extras}
+            services={extraServices}
+            units={courtUnits}
+            editable={open}
+            today={today}
+          />
 
           <section className={CARD} aria-labelledby="note-heading">
             <h2 id="note-heading" className="sr-only">

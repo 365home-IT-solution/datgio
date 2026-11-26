@@ -22,6 +22,8 @@ import type {
   CourtSeriesInput,
   CourtSeriesList,
   CourtSeriesPlan,
+  CourtBookingExtra,
+  CourtBookingService,
   CourtBookingWeather,
   CourtWeatherEvent,
   CourtWeatherInput,
@@ -496,6 +498,37 @@ export const adminApi = {
   refundAllCourtWeather: (token: string, id: number) =>
     backendFetch<{ refunded: number; refundDue: number }>(`/admin/court-weather/${id}/refund-all`, {
       method: "POST",
+      accessToken: token,
+    }),
+  courtBookingExtras: (token: string, id: number) =>
+    backendFetch<CourtBookingExtra[]>(`/admin/court-bookings/${id}/extras`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  courtBookingServices: (token: string, id: number) =>
+    backendFetch<CourtBookingService[]>(`/admin/court-bookings/${id}/extra-services`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  addCourtBookingExtra: (token: string, id: number, body: Record<string, unknown>) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}/extras`, {
+      body,
+      accessToken: token,
+    }),
+  removeCourtBookingExtra: (token: string, id: number, extraId: number) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}/extras/${extraId}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  addCourtBookingSlots: (
+    token: string,
+    id: number,
+    body: {
+      slots: { unitId: number; date: string; startMinute: number; endMinute: number }[];
+    },
+  ) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}/slots`, {
+      body,
       accessToken: token,
     }),
   courtBookingWeather: (token: string, id: number) =>

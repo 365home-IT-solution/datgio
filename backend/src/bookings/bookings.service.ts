@@ -98,6 +98,8 @@ export type BookingDto = {
   checkedOutAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  /** Tổng khoản phát sinh (dịch vụ, phụ thu, giảm giá), đã nằm trong totalAmount */
+  extraAmount: number;
   rescheduleCount: number;
   rescheduledAt: string | null;
   /** Cách xử lý do thời tiết (refund hoặc reschedule), nếu có */
@@ -138,7 +140,7 @@ const addDaysText = (date: string, days: number) => {
   const [year, month, day] = date.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 };
-const dateValue = (text: string) => new Date(`${text}T00:00:00Z`);
+export const dateValue = (text: string) => new Date(`${text}T00:00:00Z`);
 
 /** Giờ Việt Nam hiện tại: ngày (YYYY-MM-DD) và phút từ 0 giờ */
 export function vietnamNow(now = new Date()) {
@@ -154,7 +156,7 @@ const slotInstant = (date: string, minute: number) =>
   new Date(dateValue(date).getTime() + minute * 60_000 - VN_OFFSET_MS);
 
 /** Lỗi vi phạm ràng buộc loại trừ của database: hai người cùng đặt một khung giờ */
-function isOverlapError(error: unknown): boolean {
+export function isOverlapError(error: unknown): boolean {
   const text = error instanceof Error ? `${error.message} ${JSON.stringify(error)}` : String(error);
   return /no_overlap|23P01|exclusion constraint/i.test(text);
 }
@@ -176,7 +178,7 @@ const newCode = (date: string) =>
 /** Dùng để huỷ (rollback) transaction khi chỉ xem trước đổi giờ */
 class DryRunDone extends Error {}
 
-type PreparedSlot = {
+export type PreparedSlot = {
   unitId: bigint;
   date: string;
   startMinute: number;
@@ -502,7 +504,7 @@ export class BookingsService {
    * Kiểm tra các khung giờ yêu cầu và tính giá: sân chơi thuộc sân và đang bật, không ở quá khứ (trừ khi admin
    * `allowPast`), không chồng nhau, nằm trong giờ mở cửa. Khách web chỉ dùng cột giá gốc.
    */
-  private async prepare(
+  async prepare(
     courtId: number,
     slots: SlotInput[],
     options: { allowPast: boolean; allowColumn: boolean },
@@ -607,7 +609,7 @@ export class BookingsService {
    * Trong transaction: xoá giữ chỗ hết hạn và giữ chỗ cũ của chính người đặt ở các khung giờ này, rồi báo lỗi nếu
    * còn đơn đã đặt (`slot_taken`) hoặc giữ chỗ của người khác (`slot_held`) chồng lên.
    */
-  private async assertSlotsFree(
+  async assertSlotsFree(
     tx: Prisma.TransactionClient,
     courtId: bigint,
     slots: PreparedSlot[],
@@ -947,7 +949,8 @@ export class BookingsService {
     }
 
     const oldTotal = Number(row.total_amount);
-    const newTotal = prepared.reduce((sum, slot) => sum + slot.price, 0);
+    // Khoản phát sinh (dịch vụ, phụ thu, giảm giá) không đổi khi dời giờ
+    const newTotal = prepared.reduce((sum, slot) => sum + slot.price, 0) + Number(row.extra_amount);
     if (actor === "customer" && newTotal > oldTotal) {
       throw apiError(
         409,
@@ -1870,6 +1873,7 @@ export class BookingsService {
       checkedOutAt: row.checked_out_at?.toISOString() ?? null,
       cancelledAt: row.cancelled_at?.toISOString() ?? null,
       cancelReason: row.cancel_reason,
+      extraAmount: Number(row.extra_amount),
       rescheduleCount: row.reschedule_count,
       weatherResolution: row.weather_resolution,
       rescheduledAt: row.rescheduled_at?.toISOString() ?? null,
@@ -1896,7 +1900,7 @@ export class BookingsService {
     };
   }
 
-  private async byId(id: bigint): Promise<BookingDto> {
+  async byId(id: bigint): Promise<BookingDto> {
     const row = await this.prisma.court_bookings.findUnique({
       where: { id },
       include: BOOKING_INCLUDE,

@@ -5,6 +5,8 @@ import {
   CourtBookingsController,
   CourtRefundsAdminController,
 } from "./bookings.controller.js";
+import { BookingExtrasAdminController } from "./booking-extras.controller.js";
+import { BookingExtrasService } from "./booking-extras.service.js";
 import { BookingsService } from "./bookings.service.js";
 import { CourtBlocksAdminController } from "./court-blocks.controller.js";
 import { CourtBlocksService } from "./court-blocks.service.js";
@@ -23,8 +25,9 @@ import { GuestBookingsController } from "./guest-bookings.controller.js";
     CourtSeriesAdminController,
     CourtWeatherAdminController,
     GuestBookingsController,
+    BookingExtrasAdminController,
   ],
-  providers: [BookingsService, CourtBlocksService],
+  providers: [BookingsService, CourtBlocksService, BookingExtrasService],
   exports: [BookingsService],
 })
 export class BookingsModule {}

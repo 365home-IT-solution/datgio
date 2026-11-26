@@ -627,6 +627,8 @@ export type CourtBooking = {
   checkedOutAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  /** Tổng khoản phát sinh (dịch vụ, phụ thu, giảm giá), đã nằm trong totalAmount */
+  extraAmount: number;
   /** Số lần đơn đã được đổi giờ hoặc đổi sân */
   rescheduleCount: number;
   rescheduledAt: string | null;
@@ -655,6 +657,23 @@ export type CourtBooking = {
   }[];
   createdAt: string | null;
 };
+
+/** Khoản phát sinh của đơn đặt sân; `amount` có dấu (giảm giá là số âm) */
+export type CourtBookingExtra = {
+  id: number;
+  kind: "service" | "surcharge" | "discount";
+  serviceId: number | null;
+  label: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+  note: string | null;
+  voided: boolean;
+  createdAt: string | null;
+};
+
+/** Dịch vụ của sân có thể thêm vào đơn, kèm giá áp dụng */
+export type CourtBookingService = { id: number; name: string; unit: string | null; price: number };
 
 export type CourtBookingList = {
   items: CourtBooking[];
