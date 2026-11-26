@@ -89,6 +89,9 @@ export type CourtBookingQuery = {
   courtId?: number;
   /** YYYY-MM-DD */
   date?: string;
+  /** Khoảng ngày chơi, YYYY-MM-DD */
+  from?: string;
+  to?: string;
   /** Chỉ đơn có yêu cầu huỷ đang chờ duyệt */
   cancelRequest?: "pending";
   page?: number;
@@ -345,6 +348,12 @@ export const adminApi = {
       method: "GET",
       accessToken: token,
     }),
+  /** Xuất đơn theo bộ lọc ra CSV (mở được bằng Excel) */
+  courtBookingsExport: (token: string, params: Omit<CourtBookingQuery, "page" | "limit"> = {}) =>
+    backendFetch<{ filename: string; csv: string; count: number; truncated: boolean }>(
+      `/admin/court-bookings/export${query(params)}`,
+      { method: "GET", accessToken: token },
+    ),
   courtBooking: (token: string, id: number) =>
     backendFetch<CourtBooking>(`/admin/court-bookings/${id}`, {
       method: "GET",

@@ -8,6 +8,7 @@ import {
   adminCancelBody,
   adminCollectBody,
   adminCreateBookingBody,
+  adminExportQuery,
   adminListQuery,
   adminUpdateBody,
   availabilityQuery,
@@ -220,6 +221,16 @@ export class CourtBookingsAdminController {
   @ApiOperation({ summary: "Danh sách đơn đặt sân, kèm số đơn theo trạng thái" })
   list(@Query(new ZodBody(adminListQuery)) query: z.infer<typeof adminListQuery>) {
     return this.bookings.adminList(query);
+  }
+
+  @Get("export")
+  @ApiOperation({
+    summary: "Xuất đơn đặt sân ra CSV (mở được bằng Excel) theo bộ lọc của danh sách",
+    description:
+      "Trả `{ filename, csv, count, truncated }`; tối đa 5.000 đơn mới nhất, `truncated` báo còn đơn chưa xuất.",
+  })
+  export(@Query(new ZodBody(adminExportQuery)) query: z.infer<typeof adminExportQuery>) {
+    return this.bookings.adminExport(query);
   }
 
   @Post()
