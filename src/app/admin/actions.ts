@@ -729,6 +729,66 @@ export async function refundAllCourtWeather(
   return run((token) => adminApi.refundAllCourtWeather(token, id));
 }
 
+const courtExtraInput = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("service"),
+    serviceId: z.number().int().positive(),
+    quantity: z.number().int().min(1).max(100),
+  }),
+  z.object({
+    kind: z.enum(["surcharge", "discount"]),
+    label: z.string().trim().min(2).max(255),
+    amount: z.number().int().min(1).max(1e10),
+  }),
+]);
+
+/** Thêm dịch vụ, phụ thu hoặc giảm giá vào đơn đặt sân; tổng tiền của đơn đổi theo */
+export async function addCourtBookingExtra(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<CourtBooking>> {
+  await requireAdmin();
+  const body = courtExtraInput.safeParse(input);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.addCourtBookingExtra(token, id, body.data));
+}
+
+/** Gỡ một khoản phát sinh (không gỡ được khoản đã thu) */
+export async function removeCourtBookingExtra(
+  id: number,
+  extraId: number,
+): Promise<ActionResult<CourtBooking>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success || !numericId.safeParse(extraId).success) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.removeCourtBookingExtra(token, id, extraId));
+}
+
+const courtAddSlotInput = z.object({
+  unitId: z.number().int().positive(),
+  date: dateText,
+  startMinute: z.number().int().min(0).max(1439),
+  endMinute: z.number().int().min(1).max(1440),
+});
+
+/** Thêm một khung giờ vào đơn đặt sân (giá theo bảng giá của sân) */
+export async function addCourtBookingSlot(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<CourtBooking>> {
+  await requireAdmin();
+  const body = courtAddSlotInput.safeParse(input);
+  if (
+    !body.success ||
+    !numericId.safeParse(id).success ||
+    body.data.startMinute >= body.data.endMinute
+  ) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.addCourtBookingSlots(token, id, { slots: [body.data] }));
+}
+
 /** Hoàn tiền 100% do thời tiết cho một đơn bị ảnh hưởng */
 export async function weatherRefundCourtBooking(
   id: number,
