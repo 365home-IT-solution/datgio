@@ -5118,6 +5118,9 @@ model court_bookings {
 
   guest_device_token   String?                @db.VarChar(255)
   extra_amount         BigInt                 @default(0)
+  team_name            String?                @db.VarChar(255)
+  description          String?
+  commission_percent   Int?                   @db.SmallInt
   court_booking_extras court_booking_extras[]
   series_id            BigInt?
   court_booking_series court_booking_series?  @relation(fields: [series_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_bookings_series_id_foreign")

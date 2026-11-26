@@ -629,6 +629,10 @@ export type CourtBooking = {
   cancelReason: string | null;
   /** Tổng khoản phát sinh (dịch vụ, phụ thu, giảm giá), đã nằm trong totalAmount */
   extraAmount: number;
+  teamName: string | null;
+  description: string | null;
+  /** Hoa hồng cho người giới thiệu theo tổng tiền hiện tại; null = không có */
+  commission: { percent: number; amount: number } | null;
   /** Số lần đơn đã được đổi giờ hoặc đổi sân */
   rescheduleCount: number;
   rescheduledAt: string | null;
@@ -724,8 +728,36 @@ export type CourtBookingInput = {
   buyer: { name: string; phone: string; email: string | null };
   note: string | null;
   adminNote: string | null;
-  /** Số tiền đã thu ngay (tiền mặt) */
+  teamName: string | null;
+  description: string | null;
+  /** confirmed = xác nhận ngay; pending = chờ cọc (cần depositAmount) */
+  status: "confirmed" | "pending";
+  depositAmount: number;
+  /** Số tiền đã thu ngay */
   paidAmount: number;
+  paymentMethod: "cash" | "bank_transfer";
+  /** Dịch vụ của sân kèm số lượng */
+  services: { serviceId: number; quantity: number }[];
+  /** Phụ thu hoặc giảm giá nhập tay */
+  adjustments: { kind: "surcharge" | "discount"; label: string; amount: number }[];
+  /** Tổng tiền sửa tay; bỏ trống = theo giá tính được */
+  totalOverride?: number;
+  /** Hoa hồng cho người giới thiệu, phần trăm của tổng tiền */
+  commissionPercent?: number;
+};
+
+/** Kết quả xem trước giá của đơn tạo tại quầy */
+export type CourtPricePreview = {
+  slotsTotal: number;
+  extraTotal: number;
+  total: number;
+  extras: {
+    kind: "service" | "surcharge" | "discount";
+    label: string;
+    quantity: number;
+    unitPrice: number;
+    amount: number;
+  }[];
 };
 
 /** Đối tác cho ô chọn đối tác khi đặt sân */
