@@ -1,15 +1,28 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import { loadCourtCalendar, loadCourtUnits, saveCourtBooking } from "@/app/admin/actions";
+import { useEffect, useRef, useState } from "react";
+import {
+  loadCourtCalendar,
+  loadCourtServices,
+  loadCourtUnits,
+  previewCourtBooking,
+  saveCourtBooking,
+} from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { cellKey, formatDay, formatRange } from "@/features/admin/court-booking";
 import { formatMoney, toAmount, toText } from "@/features/admin/format";
 import { cn } from "@/lib/utils";
-import type { CourtBookingSlotInput, CourtCalendar, CustomerHit, Partner } from "@/types/admin";
+import type {
+  CourtBookingService,
+  CourtBookingSlotInput,
+  CourtCalendar,
+  CourtPricePreview,
+  CustomerHit,
+  Partner,
+} from "@/types/admin";
 import { CourtSlotGrid } from "./court-slot-grid";
 import { CustomerLookup } from "./customer-lookup";
 import { ChoiceField, FormSection, SelectField, TextAreaField, TextField } from "./form-fields";
@@ -87,6 +100,21 @@ export function CourtBookingForm({
   const [note, setNote] = useState("");
   const [adminNote, setAdminNote] = useState("");
   const [paid, setPaid] = useState("");
+  const [teamName, setTeamName] = useState("");
+  const [description, setDescription] = useState("");
+  const [commission, setCommission] = useState("");
+  const [status, setStatus] = useState<"confirmed" | "pending">("confirmed");
+  const [deposit, setDeposit] = useState("");
+  const [method, setMethod] = useState<"cash" | "bank_transfer">("cash");
+  const [totalOverride, setTotalOverride] = useState("");
+  const [courtServices, setCourtServices] = useState<CourtBookingService[]>([]);
+  /** Số lượng dịch vụ đã chọn theo mã dịch vụ */
+  const [serviceQty, setServiceQty] = useState<Record<number, string>>({});
+  const [adjustments, setAdjustments] = useState<
+    { kind: "surcharge" | "discount"; label: string; amount: string }[]
+  >([]);
+  const [preview, setPreview] = useState<CourtPricePreview | null>(null);
+  const [previewError, setPreviewError] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const request = useRef(0);
@@ -129,8 +157,13 @@ export function CourtBookingForm({
     setCourtId(value);
     setUnitId("");
     setUnits([]);
+    setCourtServices([]);
+    setServiceQty({});
     void loadCalendar("", "");
     if (!value) return;
+    void loadCourtServices(Number(value))
+      .then(setCourtServices)
+      .catch(() => setCourtServices([]));
     const list = await loadCourtUnits(Number(value)).catch(() => []);
     setUnits(list);
     // Chi nhánh chỉ có một sân thì chọn luôn
@@ -160,6 +193,83 @@ export function CourtBookingForm({
   const baseName = columnNames[0] ?? "";
   const chosenType = priceType || baseName;
 
+  /** Khung giờ đã chọn ở dạng gửi cho backend; cột gốc để backend tự chọn, chỉ gửi id khi chọn loại giá khác */
+  const buildSlots = (): CourtBookingSlotInput[] => {
+    if (!calendar || !unitId) return [];
+    const column = calendar.columns.find((candidate) => candidate.name === chosenType);
+    const slots: CourtBookingSlotInput[] = [];
+    for (const day of calendar.dates) {
+      for (const slot of calendar.slots) {
+        if (!selected.has(cellKey(day.date, slot.start))) continue;
+        slots.push({
+          unitId: Number(unitId),
+          date: day.date,
+          startMinute: slot.start,
+          endMinute: slot.end,
+          ...(column && column.name !== baseName ? { columnId: column.id } : {}),
+        });
+      }
+    }
+    return slots;
+  };
+
+  const buildServices = () =>
+    courtServices
+      .map((service) => ({ serviceId: service.id, quantity: Number(serviceQty[service.id] ?? 0) }))
+      .filter((item) => Number.isInteger(item.quantity) && item.quantity > 0);
+
+  /** Phụ thu / giảm giá đã nhập đủ nội dung và số tiền hợp lệ */
+  const buildAdjustments = () =>
+    adjustments.flatMap((item) => {
+      const amount = toAmount(item.amount);
+      if (item.label.trim().length < 2 || amount === null || !Number.isInteger(amount)) return [];
+      return amount > 0 ? [{ kind: item.kind, label: item.label.trim(), amount }] : [];
+    });
+
+  const overrideValue = totalOverride.trim() === "" ? undefined : toAmount(totalOverride);
+
+  // Giá chính thức do backend tính: hỏi lại sau khi người dùng dừng thao tác 0,4 giây
+  const pricingKey = JSON.stringify([
+    courtId,
+    unitId,
+    [...selected].sort(),
+    chosenType,
+    serviceQty,
+    adjustments,
+    totalOverride,
+  ]);
+  const previewRequest = useRef(0);
+  useEffect(() => {
+    const id = ++previewRequest.current;
+    const slots = buildSlots();
+    if (!courtId || slots.length === 0) return;
+    const timer = setTimeout(async () => {
+      const result = await previewCourtBooking({
+        courtId: Number(courtId),
+        slots,
+        services: buildServices(),
+        adjustments: buildAdjustments(),
+        ...(overrideValue !== undefined && overrideValue !== null
+          ? { totalOverride: overrideValue }
+          : {}),
+      }).catch(() => null);
+      if (id !== previewRequest.current) return;
+      if (result?.ok) {
+        setPreview(result.data);
+        setPreviewError("");
+      } else {
+        setPreview(null);
+        setPreviewError(result ? result.message : "Không tính được giá. Vui lòng thử lại.");
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pricingKey]);
+
+  // Chưa chọn khung giờ thì bỏ kết quả xem trước cũ
+  const shownPreview = selected.size > 0 ? preview : null;
+  const grandTotal = shownPreview?.total ?? total;
+
   const submit = async () => {
     if (!partnerId) return setError("Vui lòng chọn đối tác.");
     if (!courtId) return setError("Vui lòng chọn chi nhánh.");
@@ -171,20 +281,26 @@ export function CourtBookingForm({
     if (!Number.isInteger(paidAmount) || paidAmount < 0) {
       return setError("Số tiền đã thu chưa đúng, ví dụ 350000.");
     }
-
-    const column = calendar.columns.find((candidate) => candidate.name === chosenType);
-    const slots: CourtBookingSlotInput[] = [];
-    for (const day of calendar.dates) {
-      for (const slot of calendar.slots) {
-        if (!selected.has(cellKey(day.date, slot.start))) continue;
-        slots.push({
-          unitId: Number(unitId),
-          date: day.date,
-          startMinute: slot.start,
-          endMinute: slot.end,
-          // Cột gốc để backend tự chọn; chỉ gửi id khi chọn loại giá khác
-          ...(column && column.name !== baseName ? { columnId: column.id } : {}),
-        });
+    const depositAmount = status === "pending" ? (toAmount(deposit) ?? 0) : 0;
+    if (!Number.isInteger(depositAmount) || depositAmount < 0) {
+      return setError("Tiền cọc chưa đúng, ví dụ 100000.");
+    }
+    if (status === "pending" && depositAmount <= 0) {
+      return setError("Đơn chờ cọc cần nhập số tiền cọc.");
+    }
+    if (overrideValue === null || (overrideValue !== undefined && overrideValue < 0)) {
+      return setError("Tổng tiền sửa tay chưa đúng, ví dụ 350000.");
+    }
+    const commissionPercent = commission.trim() === "" ? undefined : Number(commission);
+    if (
+      commissionPercent !== undefined &&
+      (!Number.isInteger(commissionPercent) || commissionPercent < 0 || commissionPercent > 100)
+    ) {
+      return setError("Hoa hồng là số nguyên từ 0 đến 100 (phần trăm).");
+    }
+    if (adjustments.some((item) => item.label.trim() !== "" || item.amount.trim() !== "")) {
+      if (buildAdjustments().length !== adjustments.length) {
+        return setError("Phụ thu / giảm giá cần nội dung và số tiền hợp lệ, hoặc bỏ dòng đó đi.");
       }
     }
 
@@ -192,11 +308,20 @@ export function CourtBookingForm({
     setError("");
     const result = await saveCourtBooking({
       courtId: Number(courtId),
-      slots,
+      slots: buildSlots(),
+      services: buildServices(),
+      adjustments: buildAdjustments(),
+      ...(overrideValue !== undefined ? { totalOverride: overrideValue } : {}),
       buyer: { name: name.trim(), phone: phone.trim(), email: toText(email) },
       note: toText(note),
       adminNote: toText(adminNote),
+      teamName: toText(teamName),
+      description: toText(description),
+      status,
+      depositAmount,
       paidAmount,
+      paymentMethod: method,
+      ...(commissionPercent !== undefined ? { commissionPercent } : {}),
     }).catch(() => null);
     setSaving(false);
     if (!result) return setError("Không tạo được đơn. Vui lòng thử lại.");
@@ -320,17 +445,155 @@ export function CourtBookingForm({
             onChange={setAdminNote}
           />
         </FormSection>
+
+        <FormSection title="Thông tin đơn" description="Không bắt buộc.">
+          <div className="grid gap-5 md:grid-cols-2">
+            <TextField
+              label="Tên đội nhóm"
+              value={teamName}
+              onChange={setTeamName}
+              maxLength={255}
+            />
+            <TextField
+              label="Hoa hồng"
+              suffix="%"
+              inputMode="numeric"
+              hint="Phần trăm tổng tiền cho người giới thiệu."
+              value={commission}
+              onChange={setCommission}
+              maxLength={3}
+            />
+          </div>
+          <TextAreaField
+            label="Mô tả"
+            rows={2}
+            maxLength={2000}
+            value={description}
+            onChange={setDescription}
+          />
+        </FormSection>
+
+        <FormSection
+          title="Dịch vụ và phụ thu"
+          description="Dịch vụ của chi nhánh, phụ thu hoặc giảm giá cộng vào tổng tiền của đơn."
+        >
+          {courtServices.length > 0 ? (
+            <ul className="flex flex-col divide-y">
+              {courtServices.map((service) => (
+                <li key={service.id} className="flex items-center gap-3 py-2.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">{service.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {formatMoney(service.price)}
+                      {service.unit ? ` / ${service.unit}` : ""}
+                    </span>
+                  </span>
+                  <TextField
+                    label="Số lượng"
+                    inputMode="numeric"
+                    className="w-28"
+                    value={serviceQty[service.id] ?? ""}
+                    onChange={(value) =>
+                      setServiceQty((current) => ({ ...current, [service.id]: value }))
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {courtId ? "Chi nhánh này chưa có dịch vụ nào." : "Chọn chi nhánh để xem dịch vụ."}
+            </p>
+          )}
+          {adjustments.map((item, index) => (
+            <div key={index} className="grid items-start gap-3 md:grid-cols-[9rem_1fr_10rem_auto]">
+              <SelectField
+                label="Loại"
+                value={item.kind}
+                onChange={(value) =>
+                  setAdjustments((current) =>
+                    current.map((row, at) =>
+                      at === index
+                        ? { ...row, kind: value === "discount" ? "discount" : "surcharge" }
+                        : row,
+                    ),
+                  )
+                }
+                options={[
+                  { value: "surcharge", label: "Phụ thu" },
+                  { value: "discount", label: "Giảm giá" },
+                ]}
+              />
+              <TextField
+                label="Nội dung"
+                value={item.label}
+                maxLength={255}
+                onChange={(value) =>
+                  setAdjustments((current) =>
+                    current.map((row, at) => (at === index ? { ...row, label: value } : row)),
+                  )
+                }
+              />
+              <TextField
+                label="Số tiền"
+                suffix="đ"
+                inputMode="numeric"
+                value={item.amount}
+                onChange={(value) =>
+                  setAdjustments((current) =>
+                    current.map((row, at) => (at === index ? { ...row, amount: value } : row)),
+                  )
+                }
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Bỏ dòng này"
+                onClick={() => setAdjustments((current) => current.filter((_, at) => at !== index))}
+                className="mt-2 size-10 rounded-full"
+              >
+                <X aria-hidden />
+              </Button>
+            </div>
+          ))}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              setAdjustments((current) => [
+                ...current,
+                { kind: "surcharge", label: "", amount: "" },
+              ])
+            }
+            className="h-10 self-start rounded-full text-sm"
+          >
+            <Plus aria-hidden />
+            Thêm phụ thu / giảm giá
+          </Button>
+        </FormSection>
       </div>
 
       <aside className="flex flex-col gap-4 @4xl/main:sticky @4xl/main:top-20">
         <section className="rounded-3xl bg-primary p-5 text-primary-foreground">
-          <p className="text-xs tracking-wide uppercase opacity-80">Tạm tính</p>
+          <p className="text-xs tracking-wide uppercase opacity-80">
+            {shownPreview ? "Tổng tiền" : "Tạm tính"}
+          </p>
           <p className="mt-2 text-4xl leading-none font-medium tabular-nums">
-            {formatMoney(total)}
+            {formatMoney(grandTotal)}
           </p>
           <p className="mt-3 text-sm opacity-80">
-            {selected.size} khung giờ. Giá chính thức do hệ thống tính từ bảng giá khi tạo đơn.
+            {selected.size} khung giờ
+            {shownPreview && shownPreview.extras.length > 0
+              ? `, ${shownPreview.extras.length} khoản phát sinh (${shownPreview.extraTotal < 0 ? "-" : "+"}${formatMoney(Math.abs(shownPreview.extraTotal))})`
+              : ""}
+            . Giá do hệ thống tính từ bảng giá.
           </p>
+          {selected.size > 0 && previewError && (
+            <p role="alert" className="mt-2 text-sm">
+              {previewError}
+            </p>
+          )}
         </section>
 
         <section className="flex flex-col gap-4 rounded-3xl bg-background p-5">
@@ -358,11 +621,6 @@ export function CourtBookingForm({
           {columnNames.length > 1 && (
             <ChoiceField
               label="Loại giá"
-              hint={
-                chosenType !== baseName
-                  ? `Tạm tính theo "${baseName}"; giá "${chosenType}" tính khi tạo đơn.`
-                  : undefined
-              }
               value={chosenType}
               onChange={(value) => value && setPriceType(value)}
               options={columnNames.map((column) => ({ value: column, label: column }))}
@@ -370,21 +628,61 @@ export function CourtBookingForm({
           )}
 
           <TextField
+            label="Sửa tay tổng tiền"
+            suffix="đ"
+            inputMode="numeric"
+            hint="Để trống để dùng giá tính được. Phần chênh ghi thành một khoản điều chỉnh."
+            value={totalOverride}
+            onChange={setTotalOverride}
+          />
+
+          <ChoiceField
+            label="Trạng thái đơn"
+            value={status}
+            onChange={(value) => value && setStatus(value === "pending" ? "pending" : "confirmed")}
+            options={[
+              { value: "confirmed", label: "Xác nhận ngay" },
+              { value: "pending", label: "Chờ cọc" },
+            ]}
+          />
+          {status === "pending" && (
+            <TextField
+              label="Tiền cọc"
+              suffix="đ"
+              inputMode="numeric"
+              hint="Thu đủ cọc thì đơn tự xác nhận."
+              value={deposit}
+              onChange={setDeposit}
+            />
+          )}
+
+          <ChoiceField
+            label="Hình thức thu"
+            value={method}
+            onChange={(value) =>
+              value && setMethod(value === "bank_transfer" ? "bank_transfer" : "cash")
+            }
+            options={[
+              { value: "cash", label: "Tiền mặt" },
+              { value: "bank_transfer", label: "Chuyển khoản" },
+            ]}
+          />
+          <TextField
             label="Đã thu"
             suffix="đ"
             inputMode="numeric"
-            hint="Tiền mặt thu ngay. Để trống nếu chưa thu."
+            hint="Số tiền thu ngay. Để trống nếu chưa thu."
             value={paid}
             onChange={setPaid}
           />
           <Button
             type="button"
             variant="outline"
-            disabled={total === 0}
-            onClick={() => setPaid(String(Math.round(total)))}
+            disabled={grandTotal === 0}
+            onClick={() => setPaid(String(Math.round(grandTotal)))}
             className="h-10 rounded-full text-sm"
           >
-            Thu đủ {formatMoney(Math.round(total))}
+            Thu đủ {formatMoney(Math.round(grandTotal))}
           </Button>
 
           {error && (

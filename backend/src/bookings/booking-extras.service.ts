@@ -61,14 +61,9 @@ export class BookingExtrasService {
   }
 
   /** Dịch vụ đang bật của sân, kèm giá áp dụng (giá riêng của sân nếu có) */
-  async services(id: number) {
-    const booking = await this.prisma.court_bookings.findUnique({
-      where: { id: BigInt(id) },
-      select: { court_id: true },
-    });
-    if (!booking) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+  async servicesOfCourt(courtId: number) {
     const rows = await this.prisma.court_service_assigns.findMany({
-      where: { court_id: booking.court_id, court_services: { is_active: true } },
+      where: { court_id: BigInt(courtId), court_services: { is_active: true } },
       include: { court_services: true },
       orderBy: { court_services: { sort_order: "asc" } },
     });
@@ -78,6 +73,15 @@ export class BookingExtrasService {
       unit: row.court_services.unit,
       price: Math.round(Number(row.price_override ?? row.court_services.price)),
     }));
+  }
+
+  async services(id: number) {
+    const booking = await this.prisma.court_bookings.findUnique({
+      where: { id: BigInt(id) },
+      select: { court_id: true },
+    });
+    if (!booking) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    return this.servicesOfCourt(Number(booking.court_id));
   }
 
   async add(user: AuthUser, id: number, input: ExtraInput) {

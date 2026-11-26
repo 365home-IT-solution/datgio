@@ -17,6 +17,8 @@ import type {
   CourtAmenity,
   CourtBlockCreated,
   CourtBooking,
+  CourtBookingService,
+  CourtPricePreview,
   CourtRescheduleResult,
   CourtSeriesCancelResult,
   CourtSeriesPlan,
@@ -461,7 +463,8 @@ export async function cancelOrder(id: string): Promise<ActionResult<OrderDetail>
 /* Đặt sân thể thao                                                    */
 /* ------------------------------------------------------------------ */
 
-const courtBookingInput = z.object({
+/** Phần tính giá của đơn tạo tại quầy: khung giờ, dịch vụ, phụ thu / giảm giá, tổng sửa tay */
+const courtPricingInput = z.object({
   courtId: z.number().int().positive(),
   slots: z
     .array(
@@ -475,6 +478,27 @@ const courtBookingInput = z.object({
     )
     .min(1)
     .max(50),
+  services: z
+    .array(
+      z.object({
+        serviceId: z.number().int().positive(),
+        quantity: z.number().int().min(1).max(100),
+      }),
+    )
+    .max(20),
+  adjustments: z
+    .array(
+      z.object({
+        kind: z.enum(["surcharge", "discount"]),
+        label: z.string().trim().min(2).max(255),
+        amount: z.number().int().min(1).max(1e10),
+      }),
+    )
+    .max(20),
+  totalOverride: z.number().int().min(0).max(1e10).optional(),
+});
+
+const courtBookingInput = courtPricingInput.extend({
   buyer: z.object({
     name: z.string().min(2).max(255),
     phone: z.string().min(9).max(20),
@@ -482,8 +506,45 @@ const courtBookingInput = z.object({
   }),
   note: text(1000),
   adminNote: text(1000),
+  teamName: text(255),
+  description: text(2000),
+  status: z.enum(["confirmed", "pending"]),
+  depositAmount: z.number().int().min(0).max(1e10),
   paidAmount: z.number().int().min(0).max(1e10),
+  paymentMethod: z.enum(["cash", "bank_transfer"]),
+  commissionPercent: z.number().int().min(0).max(100).optional(),
 });
+
+/** Xem trước giá của đơn tạo tại quầy; không lưu và không làm mới trang */
+export async function previewCourtBooking(
+  input: unknown,
+): Promise<ActionResult<CourtPricePreview>> {
+  await requireAdmin();
+  const body = courtPricingInput.safeParse(input);
+  if (!body.success) return { ok: false, message: INVALID };
+  const token = await adminToken();
+  try {
+    return { ok: true, data: await adminApi.previewCourtBooking(token, body.data) };
+  } catch (error) {
+    if (error instanceof BackendError) {
+      return { ok: false, message: error.message, code: error.code };
+    }
+    throw error;
+  }
+}
+
+/** Dịch vụ đang bật của sân thể thao, cho form tạo đơn */
+export async function loadCourtServices(courtId: number): Promise<CourtBookingService[]> {
+  await requireAdmin();
+  if (!numericId.safeParse(courtId).success) return [];
+  const token = await adminToken();
+  try {
+    return await adminApi.courtServiceOptions(token, courtId);
+  } catch (error) {
+    if (error instanceof BackendError) return [];
+    throw error;
+  }
+}
 
 /** Tạo đơn đặt sân tại quầy; backend kiểm tra giờ trống, giờ mở cửa và tính giá theo bảng giá */
 export async function saveCourtBooking(input: unknown): Promise<ActionResult<CourtBooking>> {

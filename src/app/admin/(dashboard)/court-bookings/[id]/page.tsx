@@ -217,6 +217,30 @@ export default async function CourtBookingPage({
                 </dd>
               </div>
             </dl>
+            {(booking.teamName || booking.commission) && (
+              <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+                {booking.teamName && (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Đội nhóm</dt>
+                    <dd className="mt-0.5 text-sm font-medium">{booking.teamName}</dd>
+                  </div>
+                )}
+                {booking.commission && (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Hoa hồng</dt>
+                    <dd className="mt-0.5 text-sm font-medium tabular-nums">
+                      {booking.commission.percent}% = {formatMoney(booking.commission.amount)}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            )}
+            {booking.description && (
+              <p className="mt-4 rounded-2xl bg-muted p-4 text-sm">
+                <span className="mb-1 block text-xs text-muted-foreground">Mô tả</span>
+                {booking.description}
+              </p>
+            )}
             {booking.note && (
               <p className="mt-4 rounded-2xl bg-muted p-4 text-sm">
                 <span className="mb-1 block text-xs text-muted-foreground">Ghi chú của khách</span>
