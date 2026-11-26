@@ -566,6 +566,21 @@ export class BookingsService {
 
   /* ---------- Tạo đơn ---------- */
 
+  /** Khách bị chặn ở sân này thì không đặt được (admin chặn ở trang Khách hàng) */
+  private async assertNotBlocked(customerId: string, courtId: number) {
+    const blocked = await this.prisma.court_customer_blocks.findFirst({
+      where: { customer_id: customerId, court_id: BigInt(courtId) },
+      select: { id: true },
+    });
+    if (blocked) {
+      throw apiError(
+        403,
+        "customer_blocked",
+        "Khách đang bị chặn đặt sân ở cơ sở này. Bỏ chặn ở trang Khách hàng nếu cần đặt.",
+      );
+    }
+  }
+
   /** Khách đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc */
   async createForCustomer(user: AuthUser, input: CreateBookingInput) {
     if (user.kind !== "customer") {
@@ -574,9 +589,13 @@ export class BookingsService {
     await this.sweepExpired();
     const customer = await this.prisma.customers.findFirst({
       where: { id: user.id, deleted_at: null },
-      select: { id: true, full_name: true, phone: true },
+      select: { id: true, full_name: true, phone: true, status: true },
     });
     if (!customer) throw apiError(401, "unauthorized", "Phiên đăng nhập không còn hiệu lực.");
+    if (customer.status !== "active") {
+      throw apiError(403, "account_disabled", "Tài khoản đang bị khoá, không thể đặt sân.");
+    }
+    await this.assertNotBlocked(customer.id, input.courtId);
 
     const name = input.buyer?.name ?? customer.full_name ?? "";
     const phone = input.buyer?.phone ?? customer.phone;
@@ -622,6 +641,7 @@ export class BookingsService {
       where: { phone: input.buyer.phone, deleted_at: null },
       select: { id: true },
     });
+    if (customer) await this.assertNotBlocked(customer.id, input.courtId);
     return this.insert({
       courtId: BigInt(input.courtId),
       holderKey: `admin:${user.id}`,

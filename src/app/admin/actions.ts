@@ -10,6 +10,7 @@ import { BackendError } from "@/services/backend/client";
 import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
+  AdminCustomerDetail,
   Amenity,
   Branch,
   Court,
@@ -598,6 +599,45 @@ export async function completeCourtRefund(
   const body = refundComplete.safeParse(input);
   if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.completeCourtRefund(token, id, body.data));
+}
+
+const customerId = z.string().uuid();
+
+/** Khoá hoặc mở lại tài khoản khách */
+export async function changeCustomerStatus(
+  id: string,
+  status: unknown,
+): Promise<ActionResult<AdminCustomerDetail>> {
+  await requireAdmin();
+  const parsed = z.enum(["active", "inactive"]).safeParse(status);
+  if (!parsed.success || !customerId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.setCustomerStatus(token, id, parsed.data));
+}
+
+/** Chặn khách đặt một sân (lý do không bắt buộc) */
+export async function blockCustomerCourt(
+  id: string,
+  courtId: number,
+  reason: unknown,
+): Promise<ActionResult<AdminCustomerDetail>> {
+  await requireAdmin();
+  const note = text(500).safeParse(reason ?? null);
+  if (!note.success || !customerId.safeParse(id).success || !numericId.safeParse(courtId).success) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.blockCustomer(token, id, courtId, note.data));
+}
+
+/** Bỏ chặn khách ở một sân */
+export async function unblockCustomerCourt(
+  id: string,
+  courtId: number,
+): Promise<ActionResult<AdminCustomerDetail>> {
+  await requireAdmin();
+  if (!customerId.safeParse(id).success || !numericId.safeParse(courtId).success) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.unblockCustomer(token, id, courtId));
 }
 
 /**

@@ -1242,6 +1242,7 @@ model customer_membership_logs {
 }
 
 model customers {
+  court_customer_blocks                      court_customer_blocks[]
   court_bookings                             court_bookings[]
   court_slot_holds                           court_slot_holds[]
   id                                         String                        @id @db.Uuid
@@ -4423,7 +4424,8 @@ model user_data_scopes {
 }
 
 model users {
-  court_bookings                                                                court_bookings[]
+  court_customer_blocks                                                         court_customer_blocks[]
+  court_bookings                                                               court_bookings[]
   court_booking_payments                                                        court_booking_payments[]
   id                                                                            String                       @id @db.Uuid
   full_name                                                                     String?                      @db.VarChar(255)
@@ -4883,6 +4885,7 @@ model court_service_assigns {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model courts {
+  court_customer_blocks court_customer_blocks[]
   court_bookings        court_bookings[]
   id                    BigInt                  @id @default(autoincrement())
   sport_category_id     BigInt
@@ -5096,6 +5099,23 @@ model court_bookings {
   @@index([court_id], map: "court_bookings_court_id_index")
   @@index([customer_id], map: "court_bookings_customer_id_index")
   @@index([status, created_at], map: "court_bookings_status_index")
+}
+
+/// Khách bị chặn đặt một sân thể thao (cơ sở / chi nhánh đặt sân), do admin đặt ở trang Khách hàng
+model court_customer_blocks {
+  id          BigInt    @id @default(autoincrement())
+  customer_id String    @db.Uuid
+  court_id    BigInt
+  reason      String?   @db.VarChar(500)
+  blocked_by  String?   @db.Uuid
+  created_at  DateTime? @db.Timestamptz(6)
+  updated_at  DateTime? @db.Timestamptz(6)
+  courts      courts    @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_customer_blocks_court_id_foreign")
+  customers   customers @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_customer_blocks_customer_id_foreign")
+  users       users?    @relation(fields: [blocked_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_customer_blocks_blocked_by_foreign")
+
+  @@unique([customer_id, court_id], map: "court_customer_blocks_customer_id_court_id_unique")
+  @@index([court_id], map: "court_customer_blocks_court_id_index")
 }
 
 model court_slot_holds {
