@@ -1,6 +1,7 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { Dices, Plus, X } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -8,6 +9,10 @@ import { cn } from "@/lib/utils";
 import {
   BASE_COLUMN,
   emptyRow,
+  RANDOM_SLOT_DEFAULT,
+  RANDOM_SLOT_MAX,
+  RANDOM_SLOT_MIN,
+  randomRows,
   type PriceRowDraft,
   type PriceTableDraft,
   WEEKDAY_LABELS,
@@ -93,6 +98,7 @@ export function PriceTableEditor({
   label: string;
 }) {
   const columnCount = value.columns.length;
+  const [randomCount, setRandomCount] = useState(String(RANDOM_SLOT_DEFAULT));
   // Cột thứ, khung giờ, các cột giá, nút xoá hàng
   const template = `minmax(250px,1.6fr) 260px repeat(${columnCount}, minmax(130px,1fr)) 40px`;
 
@@ -129,6 +135,16 @@ export function PriceTableEditor({
         }),
       ],
     });
+  };
+
+  /** Điền ngẫu nhiên như 365sport: thay các khung giờ bằng bộ gợi ý, người dùng xem lại rồi bấm Lưu mới ghi */
+  const fillRandom = () => {
+    const typed = Number(randomCount);
+    const wanted =
+      randomCount.trim() === "" || !Number.isFinite(typed) ? RANDOM_SLOT_DEFAULT : typed;
+    const count = Math.min(RANDOM_SLOT_MAX, Math.max(RANDOM_SLOT_MIN, Math.trunc(wanted)));
+    setRandomCount(String(count));
+    onChange({ ...value, rows: randomRows(count, columnCount) });
   };
 
   return (
@@ -303,8 +319,30 @@ export function PriceTableEditor({
           <Plus aria-hidden />
           Thêm cột giá
         </Button>
+        <div className="flex items-center gap-2">
+          <Input
+            value={randomCount}
+            onChange={(event) => setRandomCount(event.target.value)}
+            inputMode="numeric"
+            maxLength={2}
+            aria-label={`Số khung giờ điền ngẫu nhiên, từ ${RANDOM_SLOT_MIN} đến ${RANDOM_SLOT_MAX}`}
+            className="h-10 w-16 rounded-lg px-3 text-center text-base md:text-base"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={fillRandom}
+            className="h-10 rounded-full px-4"
+          >
+            <Dices aria-hidden />
+            Điền ngẫu nhiên
+          </Button>
+        </div>
         <p className="text-sm text-muted-foreground">
-          Giờ kết thúc 00:00 nghĩa là hết ngày. Ô giá trống ở các cột thêm nghĩa là không áp dụng.
+          Điền ngẫu nhiên thay toàn bộ khung giờ bằng bộ gợi ý ({RANDOM_SLOT_MIN} đến{" "}
+          {RANDOM_SLOT_MAX} khung 1 giờ trong 05:00 đến 22:00, giờ cao điểm 17:00 đến 21:00 giá cao
+          hơn); chỉ lưu khi bạn bấm Lưu. Giờ kết thúc 00:00 nghĩa là hết ngày. Ô giá trống ở các cột
+          thêm nghĩa là không áp dụng.
         </p>
       </div>
       <PriceTablePreview title={label} value={value} />

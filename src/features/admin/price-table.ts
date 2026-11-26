@@ -25,7 +25,7 @@ const newKey = () => `row-${++counter}`;
 
 export const emptyRow = (
   columns: number,
-  patch: Partial<Pick<PriceRowDraft, "weekdays" | "start" | "end">> = {},
+  patch: Partial<Pick<PriceRowDraft, "weekdays" | "start" | "end" | "label" | "prices">> = {},
 ): PriceRowDraft => ({
   key: newKey(),
   weekdays: [1, 2, 3, 4, 5, 6, 7],
@@ -35,6 +35,48 @@ export const emptyRow = (
   prices: Array.from({ length: columns }, () => ""),
   ...patch,
 });
+
+/** Giới hạn của "đặt giá ngẫu nhiên" (như `RoomSlotRandomizer` của 365sport): số khung giờ, giờ mở và đóng cửa */
+export const RANDOM_SLOT_MIN = 1;
+export const RANDOM_SLOT_MAX = 17;
+export const RANDOM_SLOT_DEFAULT = 8;
+const RANDOM_OPEN_HOUR = 5;
+const RANDOM_CLOSE_HOUR = 22;
+
+/** Số nguyên ngẫu nhiên trong [min, max] */
+const randomInt = (min: number, max: number, rng: () => number) =>
+  min + Math.floor(rng() * (max - min + 1));
+
+const hourClock = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
+
+/**
+ * Sinh sẵn một bộ khung giờ và giá gợi ý để người dùng xem rồi mới lưu, đúng thuật toán của 365sport: `count` khung 1
+ * giờ liền nhau (1 đến 17, mặc định 8) trong 05:00 đến 22:00, giờ bắt đầu đầu tiên ngẫu nhiên từ 5 đến (22 trừ
+ * `count`), áp dụng cả tuần. Khung bắt đầu từ 17 đến dưới 21 giờ là cao điểm: giá 200.000 đến 300.000; còn lại 100.000
+ * đến 180.000; đều làm tròn xuống 10.000. Giá ghi vào cột gốc, các cột thêm để trống. Nhãn là "HH:MM - HH:MM".
+ */
+export function randomRows(
+  count: number,
+  columns: number,
+  rng: () => number = Math.random,
+): PriceRowDraft[] {
+  const wanted = Number.isFinite(count) ? Math.trunc(count) : RANDOM_SLOT_DEFAULT;
+  const total = Math.min(RANDOM_SLOT_MAX, Math.max(RANDOM_SLOT_MIN, wanted));
+  const first = randomInt(RANDOM_OPEN_HOUR, RANDOM_CLOSE_HOUR - total, rng);
+  return Array.from({ length: total }, (_, index) => {
+    const hour = first + index;
+    const peak = hour >= 17 && hour < 21;
+    const price = peak ? randomInt(200_000, 300_000, rng) : randomInt(100_000, 180_000, rng);
+    const rounded = Math.floor(price / 10_000) * 10_000;
+    return emptyRow(columns, {
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      start: hourClock(hour),
+      end: hourClock(hour + 1),
+      label: `${hourClock(hour)} - ${hourClock(hour + 1)}`,
+      prices: Array.from({ length: columns }, (_, i) => (i === 0 ? String(rounded) : "")),
+    });
+  });
+}
 
 /** Bảng giá mới: một cột "Cố định" và một khung giờ cả tuần */
 export const emptyPriceTable = (): PriceTableDraft => ({
