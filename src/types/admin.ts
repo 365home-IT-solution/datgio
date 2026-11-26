@@ -632,6 +632,8 @@ export type CourtBooking = {
   rescheduledAt: string | null;
   /** Chuỗi đặt định kỳ mà đơn thuộc về, nếu có */
   seriesId: number | null;
+  /** Cách xử lý do thời tiết xấu (refund hoặc reschedule), nếu có */
+  weatherResolution: string | null;
   /** Yêu cầu huỷ của khách (admin duyệt hoặc từ chối); null = chưa từng gửi */
   cancelRequest: {
     status: "pending" | "approved" | "rejected";
@@ -862,6 +864,56 @@ export type CourtSeriesPlan = {
 };
 
 export type CourtSeriesCancelResult = { cancelled: number; refundDue: number; series: CourtSeries };
+
+/** Sự kiện thời tiết xấu của một sân (`GET /admin/court-weather`) */
+export type CourtWeatherEvent = {
+  id: number;
+  courtId: number;
+  courtName: string;
+  dateFrom: string;
+  dateTo: string;
+  startMinute: number;
+  endMinute: number;
+  reason: string | null;
+  endedAt: string | null;
+  /** Chưa kết thúc và ngày kết thúc chưa qua */
+  active: boolean;
+  /** Số đơn còn bị ảnh hưởng và chưa được xử lý */
+  affectedBookings: number;
+  createdAt: string | null;
+};
+
+export type CourtWeatherList = {
+  items: CourtWeatherEvent[];
+  total: number;
+  page: number;
+  limit: number;
+};
+
+export type CourtWeatherInput = {
+  courtId: number;
+  dateFrom: string;
+  dateTo: string;
+  startMinute: number;
+  endMinute: number;
+  reason: string | null;
+};
+
+/** Đơn có bị ảnh hưởng thời tiết không (`GET /admin/court-bookings/:id/weather`) */
+export type CourtBookingWeather = {
+  affected: boolean;
+  resolution: string | null;
+  /** Số tiền được hoàn nếu hoàn tiền do thời tiết: 100% số đã thu */
+  refundAmount: number;
+  events: {
+    id: number;
+    reason: string | null;
+    dateFrom: string;
+    dateTo: string;
+    startMinute: number;
+    endMinute: number;
+  }[];
+};
 
 export type CourtRefundList = {
   items: CourtRefund[];

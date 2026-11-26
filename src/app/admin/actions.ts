@@ -20,6 +20,7 @@ import type {
   CourtRescheduleResult,
   CourtSeriesCancelResult,
   CourtSeriesPlan,
+  CourtWeatherEvent,
   CourtCalendar,
   CourtService,
   SportCategory,
@@ -693,6 +694,50 @@ export async function saveCourtSeries(input: unknown): Promise<ActionResult<Cour
 }
 
 /** Huỷ các buổi chưa diễn ra của một chuỗi đặt định kỳ */
+const weatherInput = z.object({
+  courtId: z.number().int().positive(),
+  dateFrom: dateText,
+  dateTo: dateText,
+  startMinute: z.number().int().min(0).max(1439),
+  endMinute: z.number().int().min(1).max(1440),
+  reason: text(255),
+});
+
+/** Khai báo sự kiện thời tiết xấu cho một sân thể thao; đơn có khung giờ rơi vào đó được hoàn tiền hoặc đổi lịch miễn phí */
+export async function saveCourtWeather(
+  input: unknown,
+): Promise<ActionResult<CourtWeatherEvent & { affectedBookings: number }>> {
+  await requireAdmin();
+  const body = weatherInput.safeParse(input);
+  if (!body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.createCourtWeather(token, body.data));
+}
+
+/** Kết thúc sớm sự kiện thời tiết */
+export async function endCourtWeather(id: number): Promise<ActionResult<CourtWeatherEvent>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.endCourtWeather(token, id));
+}
+
+/** Hoàn tiền 100% cho mọi đơn còn bị ảnh hưởng và chưa xử lý của một sự kiện */
+export async function refundAllCourtWeather(
+  id: number,
+): Promise<ActionResult<{ refunded: number; refundDue: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.refundAllCourtWeather(token, id));
+}
+
+/** Hoàn tiền 100% do thời tiết cho một đơn bị ảnh hưởng */
+export async function weatherRefundCourtBooking(
+  id: number,
+): Promise<ActionResult<CourtBooking & { refundDue: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.weatherRefundCourtBooking(token, id));
+}
+
 export async function cancelCourtSeries(
   id: number,
   reason: unknown,

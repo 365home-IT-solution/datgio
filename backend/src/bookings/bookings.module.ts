@@ -9,6 +9,7 @@ import { BookingsService } from "./bookings.service.js";
 import { CourtBlocksAdminController } from "./court-blocks.controller.js";
 import { CourtBlocksService } from "./court-blocks.service.js";
 import { CourtSeriesAdminController } from "./court-series.controller.js";
+import { CourtWeatherAdminController } from "./court-weather.controller.js";
 
 /** Đặt sân thể thao: giờ trống, báo giá theo bảng giá, giữ chỗ, đơn đặt sân */
 @Module({
@@ -19,6 +20,7 @@ import { CourtSeriesAdminController } from "./court-series.controller.js";
     CourtRefundsAdminController,
     CourtBlocksAdminController,
     CourtSeriesAdminController,
+    CourtWeatherAdminController,
   ],
   providers: [BookingsService, CourtBlocksService],
   exports: [BookingsService],
