@@ -29,9 +29,11 @@ import {
   CUSTOMER_MIN_LEAD_MINUTES,
   shiftSlots,
 } from "./booking-reschedule.js";
+import { bookingsToCsv } from "./booking-export.js";
 import { isBlocked } from "./court-blocks.js";
 import type {
   AdminCreateBookingInput,
+  AdminExportQuery,
   AdminListQuery,
   CreateBookingInput,
   GuestCreateInput,
@@ -54,6 +56,9 @@ const MAX_DAYS_AHEAD = 90;
 const DEPOSIT_PERCENT = 100;
 /** Mỗi số điện thoại của khách vãng lai giữ tối đa chừng này đơn chờ thanh toán cùng lúc */
 const GUEST_MAX_PENDING = 3;
+
+/** Số đơn tối đa của một lần xuất file */
+const EXPORT_LIMIT = 5000;
 
 /** Nhận sân được từ chừng này phút trước giờ chơi đầu tiên */
 const CHECKIN_EARLY_MINUTES = 30;
@@ -2270,14 +2275,22 @@ export class BookingsService {
 
   /* ---------- Admin ---------- */
 
-  async adminList(query: AdminListQuery) {
-    await this.sweepExpired();
-    const base: Prisma.court_bookingsWhereInput = {
+  /** Bộ lọc dùng chung cho danh sách và xuất file: sân, yêu cầu huỷ, ngày chơi (một ngày hoặc khoảng), từ khoá */
+  private adminBase(
+    query: Pick<AdminListQuery, "courtId" | "cancelRequest" | "date" | "from" | "to" | "q">,
+  ): Prisma.court_bookingsWhereInput {
+    const slotDate = query.date
+      ? dateValue(query.date)
+      : query.from || query.to
+        ? {
+            ...(query.from && { gte: dateValue(query.from) }),
+            ...(query.to && { lte: dateValue(query.to) }),
+          }
+        : undefined;
+    return {
       ...(query.courtId && { court_id: BigInt(query.courtId) }),
       ...(query.cancelRequest && { cancel_request_status: "pending" }),
-      ...(query.date && {
-        court_booking_slots: { some: { slot_date: dateValue(query.date), status: "active" } },
-      }),
+      ...(slotDate && { court_booking_slots: { some: { slot_date: slotDate, status: "active" } } }),
       ...(query.q && {
         OR: [
           { code: { contains: query.q.toUpperCase() } },
@@ -2286,6 +2299,11 @@ export class BookingsService {
         ],
       }),
     };
+  }
+
+  async adminList(query: AdminListQuery) {
+    await this.sweepExpired();
+    const base = this.adminBase(query);
     const where = { ...base, ...(query.status && { status: query.status }) };
     const [rows, total, groups, cancelRequestsPending] = await Promise.all([
       this.prisma.court_bookings.findMany({
@@ -2314,6 +2332,53 @@ export class BookingsService {
   }
 
   /** Đổi trạng thái (xác nhận, hoàn thành, vắng mặt) và ghi chú nội bộ */
+  /** Xuất đơn theo bộ lọc ra CSV (tối đa 5.000 đơn mới nhất); `truncated` báo còn đơn chưa xuất */
+  async adminExport(query: AdminExportQuery) {
+    const where = {
+      ...this.adminBase(query),
+      ...(query.status && { status: query.status }),
+    };
+    const rows = await this.prisma.court_bookings.findMany({
+      where,
+      include: BOOKING_INCLUDE,
+      orderBy: { id: "desc" },
+      take: EXPORT_LIMIT + 1,
+    });
+    const truncated = rows.length > EXPORT_LIMIT;
+    const items = rows.slice(0, EXPORT_LIMIT).map((row) => this.toDto(row));
+    const today = vietnamNow().date;
+    return {
+      filename: `don-dat-san-${today}.csv`,
+      count: items.length,
+      truncated,
+      csv: bookingsToCsv(
+        items.map((item) => ({
+          code: item.code,
+          status: item.status,
+          source: item.source,
+          courtName: item.court.name,
+          slots: item.slots
+            .filter((slot) => slot.status === "active")
+            .map((slot) => ({
+              date: slot.date,
+              unitName: slot.unitName,
+              startMinute: slot.startMinute,
+              endMinute: slot.endMinute,
+            })),
+          buyerName: item.buyer.name,
+          buyerPhone: item.buyer.phone,
+          buyerEmail: item.buyer.email,
+          totalAmount: item.totalAmount,
+          depositAmount: item.depositAmount,
+          paidAmount: item.paidAmount,
+          note: item.note,
+          adminNote: item.adminNote,
+          createdAt: item.createdAt,
+        })),
+      ),
+    };
+  }
+
   async adminUpdate(id: number, input: { status?: string; adminNote?: string | null }) {
     const row = await this.prisma.court_bookings.findUnique({ where: { id: BigInt(id) } });
     if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");

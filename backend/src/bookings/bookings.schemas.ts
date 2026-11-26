@@ -163,9 +163,15 @@ export const adminListQuery = zPage.extend({
   status: z.enum(["pending", "confirmed", "completed", "cancelled", "no_show"]).optional(),
   courtId: zId.optional(),
   date: zDate.optional(),
+  /** Khoảng ngày chơi (có khung giờ trong khoảng này); `date` đi kèm thì `date` được dùng */
+  from: zDate.optional(),
+  to: zDate.optional(),
   /** Chỉ đơn có yêu cầu huỷ đang chờ duyệt */
   cancelRequest: z.literal("pending").optional(),
 });
+
+/** Xuất danh sách: cùng bộ lọc với danh sách, không phân trang */
+export const adminExportQuery = adminListQuery.omit({ page: true, limit: true });
 
 /**
  * Đổi giờ / đổi sân: dịch cả đơn sao cho khung giờ sớm nhất bắt đầu ở `date` lúc `startMinute`; `unitId` chuyển mọi
@@ -293,3 +299,4 @@ export type SlotInput = z.infer<typeof slotBody>;
 export type CreateBookingInput = z.infer<typeof createBookingBody>;
 export type AdminCreateBookingInput = z.infer<typeof adminCreateBookingBody>;
 export type AdminListQuery = z.infer<typeof adminListQuery>;
+export type AdminExportQuery = z.infer<typeof adminExportQuery>;
