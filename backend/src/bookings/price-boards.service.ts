@@ -3,6 +3,7 @@ import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { PriceLogsService } from "../courts/price-logs.service.js";
 import { openSpans, priceAt } from "./booking-pricing.js";
 import { BookingsService, dateValue, vietnamNow } from "./bookings.service.js";
 import { parseRanges, toBoardRule } from "./price-board-rules.js";
@@ -41,6 +42,14 @@ function stateOf(row: { is_active: boolean; start_date: Date | null; end_date: D
   return "running" as const;
 }
 
+/** Tóm tắt cách điều chỉnh để ghi nhật ký: "+15%, ưu tiên 10, đang bật" */
+function describeSpec(spec: BoardSpec): string {
+  const value =
+    spec.type === "percentage" ? `${spec.value}%` : `${spec.value.toLocaleString("vi-VN")}đ`;
+  const sign = spec.value > 0 ? "+" : "";
+  return `${sign}${value}, ưu tiên ${spec.priority}, ${spec.isActive ? "đang bật" : "đang tắt"}`;
+}
+
 /**
  * Bảng giá nâng cao (Price Board của 365sport, giai đoạn 2) cho admin: danh sách, tạo, sửa, xoá, nhân bản, mẫu có sẵn,
  * xem trước và kiểm tra trùng. Giá thật được tính lúc báo giá (xem `price-boards.ts`), nên bật, tắt hay sửa bảng có hiệu
@@ -51,6 +60,7 @@ export class PriceBoardsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly bookings: BookingsService,
+    private readonly priceLogs: PriceLogsService,
   ) {}
 
   /* ---------- Đọc ---------- */
@@ -278,10 +288,20 @@ export class PriceBoardsService {
       },
       select: { id: true },
     });
+    await this.logBoard(
+      user.id,
+      created.id,
+      `Tạo bảng giá "${spec.name}" (${describeSpec(spec)}).`,
+    );
     return this.dtoById(created.id);
   }
 
-  async update(id: number, spec: BoardSpec) {
+  /** Ghi nhật ký đổi giá cho thay đổi bảng giá nâng cao; lỗi ghi nhật ký không làm hỏng thao tác chính */
+  private async logBoard(userId: string | null, boardId: bigint, note: string) {
+    await this.priceLogs.record({ source: "board", boardId, note, userId }).catch(() => undefined);
+  }
+
+  async update(user: AuthUser, id: number, spec: BoardSpec) {
     const boardId = BigInt(id);
     const existing = await this.prisma.court_price_boards.findUnique({
       where: { id: boardId },
@@ -302,12 +322,22 @@ export class PriceBoardsService {
         },
       }),
     ]);
+    await this.logBoard(
+      user.id,
+      boardId,
+      `${spec.isActive ? "Cập nhật" : "Tắt hoặc cập nhật"} bảng giá "${spec.name}" (${describeSpec(spec)}).`,
+    );
     return this.dtoById(boardId);
   }
 
-  async remove(id: number) {
-    const done = await this.prisma.court_price_boards.deleteMany({ where: { id: BigInt(id) } });
-    if (done.count === 0) throw apiError(404, "price_board_not_found", "Không tìm thấy bảng giá.");
+  async remove(user: AuthUser, id: number) {
+    const board = await this.prisma.court_price_boards.findUnique({
+      where: { id: BigInt(id) },
+      select: { name: true },
+    });
+    if (!board) throw apiError(404, "price_board_not_found", "Không tìm thấy bảng giá.");
+    await this.prisma.court_price_boards.deleteMany({ where: { id: BigInt(id) } });
+    await this.logBoard(user.id, BigInt(id), `Xoá bảng giá "${board.name}".`);
     return { id };
   }
 
@@ -346,6 +376,7 @@ export class PriceBoardsService {
       },
       select: { id: true },
     });
+    await this.logBoard(user.id, created.id, `Nhân bản bảng giá "${row.name}" (mặc định tắt).`);
     return this.dtoById(created.id);
   }
 

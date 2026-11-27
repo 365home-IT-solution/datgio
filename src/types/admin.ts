@@ -1125,3 +1125,44 @@ export type PriceBoardPreview = {
   conflicts: { id: number; name: string; priority: number }[];
   summary: { applied: number; waiting: number; overridden: number; off: number; unmatched: number };
 };
+
+/** Mẫu giá: bộ cột giá và khung giờ dựng sẵn; `isSystem` là mẫu hệ thống dùng chung */
+export type PriceTemplate = {
+  id: number;
+  name: string;
+  note: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  isSystem: boolean;
+  partner: { id: string; name: string } | null;
+  sourceTemplateId: number | null;
+  table: PriceTable;
+  updatedAt: string | null;
+};
+
+export type PriceTemplateInput = {
+  name: string;
+  note: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  partnerId: string | null;
+  table: PriceTable;
+};
+
+export type PriceLogSource = "manual" | "template" | "board";
+
+/** Một dòng nhật ký đổi giá; `changedBy` rỗng là hệ thống tự thực hiện */
+export type PriceLog = {
+  id: number;
+  source: PriceLogSource;
+  courtId: number | null;
+  courtName: string | null;
+  unitId: number | null;
+  unitName: string | null;
+  boardId: number | null;
+  note: string | null;
+  changedBy: string | null;
+  createdAt: string;
+};
+
+export type PriceLogList = { items: PriceLog[]; total: number };

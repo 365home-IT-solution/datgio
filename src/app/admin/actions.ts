@@ -10,6 +10,7 @@ import { BackendError } from "@/services/backend/client";
 import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
+  PriceTemplate,
   AdminCustomerDetail,
   Amenity,
   Branch,
@@ -1238,4 +1239,79 @@ export async function loadMediaUsage(id: number): Promise<MediaUsage[]> {
     if (error instanceof BackendError) return [];
     throw error;
   }
+}
+
+const priceTemplateInput = z.object({
+  name: z.string().min(1).max(255),
+  note: z.string().max(2000).nullable(),
+  isActive: z.boolean(),
+  sortOrder: z.number().int().min(0).max(100000),
+  partnerId: z.string().uuid().nullable(),
+  table: priceTableInput,
+});
+
+/** Tạo (`id` null) hoặc sửa một mẫu giá */
+export async function savePriceTemplate(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<PriceTemplate>> {
+  await requireAdmin();
+  const body = priceTemplateInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null
+      ? adminApi.createPriceTemplate(token, body.data)
+      : adminApi.updatePriceTemplate(token, id, body.data),
+  );
+}
+
+/** Xoá mẫu giá; sân đã áp mẫu không bị ảnh hưởng */
+export async function deletePriceTemplate(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deletePriceTemplate(token, id));
+}
+
+export async function duplicatePriceTemplate(id: number): Promise<ActionResult<PriceTemplate>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.duplicatePriceTemplate(token, id));
+}
+
+/** Bật hoặc tắt mẫu giá (mẫu tắt không áp được vào sân) */
+export async function setPriceTemplateActive(
+  id: number,
+  active: boolean,
+): Promise<ActionResult<PriceTemplate>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run(async (token) => {
+    const template = await adminApi.priceTemplate(token, id);
+    return adminApi.updatePriceTemplate(token, id, {
+      name: template.name,
+      note: template.note,
+      isActive: active,
+      sortOrder: template.sortOrder,
+      partnerId: template.partner?.id ?? null,
+      table: template.table,
+    });
+  });
+}
+
+const priceTemplateApplyInput = z.object({
+  courtIds: z.array(z.number().int().positive()).min(1).max(50),
+  mode: z.enum(["replace", "merge"]),
+});
+
+/** Áp mẫu vào bảng giá của các sân đã chọn (thay thế hoặc gộp) */
+export async function applyPriceTemplate(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<{ applied: { id: number; name: string }[] }>> {
+  await requireAdmin();
+  const body = priceTemplateApplyInput.safeParse(input);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.applyPriceTemplate(token, id, body.data));
 }
