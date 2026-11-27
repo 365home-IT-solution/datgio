@@ -10,6 +10,7 @@ import { BackendError } from "@/services/backend/client";
 import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
+  BankAccount,
   PriceTemplate,
   AdminCustomerDetail,
   Amenity,
@@ -1314,4 +1315,38 @@ export async function applyPriceTemplate(
   const body = priceTemplateApplyInput.safeParse(input);
   if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.applyPriceTemplate(token, id, body.data));
+}
+
+const bankAccountInput = z.object({
+  partnerId: z.string().uuid(),
+  bankCode: z.string().max(20),
+  bankBin: z.string().max(6),
+  accountNumber: z.string().max(20),
+  accountHolder: z.string().max(255),
+  note: text(255),
+  isActive: z.boolean(),
+});
+
+/** Thêm (id rỗng) hoặc sửa tài khoản ngân hàng nhận tiền của đối tác; kiểm tra BIN và số tài khoản ở backend */
+export async function saveBankAccount(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<BankAccount>> {
+  await requireAdmin();
+  const body = bankAccountInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null
+      ? adminApi.createBankAccount(token, body.data)
+      : adminApi.updateBankAccount(token, id, body.data),
+  );
+}
+
+/** Xoá tài khoản ngân hàng; đã có giao dịch liên kết thì backend từ chối và gợi ý tắt */
+export async function deleteBankAccount(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteBankAccount(token, id));
 }

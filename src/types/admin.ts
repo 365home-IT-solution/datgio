@@ -1181,3 +1181,26 @@ export type AdminPromotion = {
   status: "running" | "upcoming" | "expired" | "exhausted" | "inactive";
   listed: boolean;
 };
+
+/** Tài khoản ngân hàng nhận tiền chuyển khoản (VietQR) của một đối tác */
+export type BankAccount = {
+  id: number;
+  partner: { id: string; name: string };
+  bankCode: string;
+  bankBin: string;
+  accountNumber: string;
+  accountHolder: string;
+  note: string | null;
+  isActive: boolean;
+  updatedAt: string | null;
+};
+
+export type BankAccountInput = {
+  partnerId: string;
+  bankCode: string;
+  bankBin: string;
+  accountNumber: string;
+  accountHolder: string;
+  note: string | null;
+  isActive: boolean;
+};

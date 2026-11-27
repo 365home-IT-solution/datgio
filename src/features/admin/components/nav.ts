@@ -19,6 +19,7 @@ import {
   Tags,
   Trophy,
   CloudRain,
+  Landmark,
   Repeat,
   Users,
   type LucideIcon,
@@ -102,6 +103,7 @@ export const adminNavTree: AdminNavNode[] = [
       { href: routes.adminSiteTree, title: "Cấu trúc website", icon: Network },
       { href: routes.adminAreas, title: "Khu vực", icon: MapPinned },
       { href: routes.adminPromotions, title: "Khuyến mãi", icon: BadgePercent },
+      { href: routes.adminBankAccounts, title: "Tài khoản ngân hàng", icon: Landmark },
     ],
   },
   {

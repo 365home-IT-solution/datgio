@@ -105,4 +105,5 @@ export const routes = {
   adminSiteTree: "/admin/site-tree/",
   adminAreas: "/admin/areas/",
   adminPromotions: "/admin/promotions/",
+  adminBankAccounts: "/admin/bank-accounts/",
 } as const;
