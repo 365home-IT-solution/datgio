@@ -12,6 +12,7 @@ import {
   type CreatedBooking,
   type GuestOrder,
   type PaymentStatus,
+  type TransferInfo,
 } from "@/services/backend/court-booking-public";
 
 /** Kết quả của action: lỗi nghiệp vụ trả `message` tiếng Việt để hiện ngay, không ném ra ngoài */
@@ -139,5 +140,21 @@ export async function cancelGuestBooking(
     if (!phone) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
     const forwardedFor = (await headers()).get("x-forwarded-for");
     return courtBookingApi.guestCancel(z.string().min(1).max(40).parse(code), phone, forwardedFor);
+  });
+}
+
+/** Thông tin chuyển khoản VietQR của đơn chờ thanh toán; `null` khi không cần hoặc chưa cấu hình tài khoản nhận tiền */
+export async function loadTransfer(
+  code: string,
+  phone: string,
+): Promise<ActionResult<TransferInfo | null>> {
+  return run(async () => {
+    const orderCode = z.string().min(1).max(40).parse(code);
+    const account = await getAccount();
+    if (account?.kind === "customer") {
+      const token = await getBackendAccessToken();
+      if (token) return courtBookingApi.customerTransfer(token, orderCode);
+    }
+    return courtBookingApi.guestTransfer(orderCode, z.string().min(1).max(20).parse(phone));
   });
 }

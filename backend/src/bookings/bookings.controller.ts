@@ -132,6 +132,15 @@ export class CourtBookingsController {
     return this.bookings.checkInCodeFor(user, code);
   }
 
+  @Get(":code/transfer")
+  @ApiOperation({
+    summary: "Thông tin chuyển khoản VietQR của đơn chờ thanh toán",
+    description: "`null` khi đơn không còn chờ thanh toán hoặc chưa cấu hình tài khoản nhận tiền.",
+  })
+  transfer(@CurrentUser() user: AuthUser, @Param("code") code: string) {
+    return this.bookings.customerTransfer(user, code);
+  }
+
   @Get(":code")
   @ApiOperation({ summary: "Chi tiết một đơn của tôi" })
   detail(@CurrentUser() user: AuthUser, @Param("code") code: string) {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { TransferPanel } from "@/features/court/components/transfer-panel";
 import { FieldErrors } from "@/components/form/field-errors";
 import { FieldGroup, FloatingField } from "@/components/form/floating-field";
 import { routes } from "@/constants/routes";
@@ -454,15 +455,7 @@ function BookingCreated({
           </div>
         )}
       </dl>
-      {current.status === "pending" && (
-        <p className="mt-4 rounded-xl bg-muted p-3 text-sm">
-          Thanh toán trực tuyến chưa được bật. Hãy liên hệ để thanh toán trước giờ giữ chỗ, kèm mã
-          đơn <span className="font-mono font-semibold">{current.code}</span>.{" "}
-          <Link href={routes.contact} className="font-semibold underline">
-            Xem thông tin liên hệ
-          </Link>
-        </p>
-      )}
+      {current.status === "pending" && <TransferPanel code={current.code} phone={phone} />}
       <div className="mt-5 flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={onAgain} className="rounded-xl">
           Đặt thêm
