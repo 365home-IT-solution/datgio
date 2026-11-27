@@ -8,6 +8,7 @@ import { COURT_BOOKING_STATUS, formatDay, slotSummary } from "@/features/admin/c
 import { formatMoney } from "@/features/admin/format";
 import { getBackendAccessToken } from "@/features/auth/backend-token";
 import { getAccount } from "@/features/auth/session";
+import { GuestBookingLookup } from "@/features/court/components/guest-booking-lookup";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { formatPhone } from "@/lib/phone";
 import { accountApi, type MyCourtBookings } from "@/services/backend/account";
@@ -19,13 +20,13 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-/** Tài khoản khách: thông tin và lịch sử đặt sân. Chưa đăng nhập thì chuyển sang trang đăng nhập. */
+/** Tài khoản khách: thông tin và lịch sử đặt sân. Chưa đăng nhập thì hiện form tra cứu đơn bằng số điện thoại. */
 export default function AccountPage() {
   return (
     <PageFrame
       trail={[{ name: "Tài khoản", path: routes.account }]}
       title="Tài khoản"
-      description="Thông tin của bạn và lịch sử đặt sân."
+      description="Thông tin và lịch sử đặt sân. Chưa có tài khoản vẫn tra cứu được đơn bằng số điện thoại."
     >
       <Suspense fallback={<div className="mt-8 h-64" aria-hidden />}>
         <AccountView />
@@ -36,7 +37,8 @@ export default function AccountPage() {
 
 async function AccountView() {
   const account = await getAccount();
-  if (account?.kind !== "customer") redirect(routes.login);
+  // Chưa đăng nhập (hoặc không phải khách): tra cứu đơn của khách vãng lai bằng số điện thoại
+  if (account?.kind !== "customer") return <GuestBookingLookup />;
 
   let bookings: MyCourtBookings | null = null;
   try {
