@@ -4892,43 +4892,44 @@ model court_service_assigns {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model courts {
-  court_weather_events  court_weather_events[]
-  court_booking_series  court_booking_series[]
-  court_slot_blocks     court_slot_blocks[]
-  court_customer_blocks court_customer_blocks[]
-  court_bookings        court_bookings[]
-  id                    BigInt                  @id @default(autoincrement())
-  sport_category_id     BigInt
-  partner_id            String?                 @db.Uuid
-  cancellation_tiers    Json?
-  branch_id             BigInt?
-  name                  String                  @db.VarChar(255)
-  slug                  String                  @unique(map: "courts_slug_unique") @db.VarChar(255)
-  short_description     String?                 @db.VarChar(500)
-  description           String?
-  thumbnail_id          BigInt?
-  address               String?                 @db.VarChar(255)
-  latitude              Decimal?                @db.Decimal(10, 7)
-  longitude             Decimal?                @db.Decimal(10, 7)
-  map_url               String?                 @db.VarChar(255)
-  is_active             Boolean                 @default(true)
-  is_featured           Boolean                 @default(false)
-  sort_order            Int                     @default(0)
-  created_at            DateTime?               @db.Timestamptz(6)
-  updated_at            DateTime?               @db.Timestamptz(6)
-  deleted_at            DateTime?               @db.Timestamptz(6)
-  province_code         Int?
-  province_name         String?                 @db.VarChar(100)
-  ward_code             Int?
-  ward_name             String?                 @db.VarChar(100)
-  court_amenity_assigns court_amenity_assigns[]
-  court_price_tables    court_price_tables[]
-  court_service_assigns court_service_assigns[]
-  court_units           court_units[]
-  branches              branches?               @relation(fields: [branch_id], references: [id], onUpdate: NoAction, map: "courts_branch_id_foreign")
-  partners              partners?               @relation(fields: [partner_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "courts_partner_id_foreign")
-  sport_categories      sport_categories        @relation(fields: [sport_category_id], references: [id], onUpdate: NoAction, map: "courts_sport_category_id_foreign")
-  media_files           media_files?            @relation(fields: [thumbnail_id], references: [id], onUpdate: NoAction, map: "courts_thumbnail_id_foreign")
+  court_price_board_targets court_price_board_targets[]
+  court_weather_events      court_weather_events[]
+  court_booking_series      court_booking_series[]
+  court_slot_blocks         court_slot_blocks[]
+  court_customer_blocks     court_customer_blocks[]
+  court_bookings            court_bookings[]
+  id                        BigInt                      @id @default(autoincrement())
+  sport_category_id         BigInt
+  partner_id                String?                     @db.Uuid
+  cancellation_tiers        Json?
+  branch_id                 BigInt?
+  name                      String                      @db.VarChar(255)
+  slug                      String                      @unique(map: "courts_slug_unique") @db.VarChar(255)
+  short_description         String?                     @db.VarChar(500)
+  description               String?
+  thumbnail_id              BigInt?
+  address                   String?                     @db.VarChar(255)
+  latitude                  Decimal?                    @db.Decimal(10, 7)
+  longitude                 Decimal?                    @db.Decimal(10, 7)
+  map_url                   String?                     @db.VarChar(255)
+  is_active                 Boolean                     @default(true)
+  is_featured               Boolean                     @default(false)
+  sort_order                Int                         @default(0)
+  created_at                DateTime?                   @db.Timestamptz(6)
+  updated_at                DateTime?                   @db.Timestamptz(6)
+  deleted_at                DateTime?                   @db.Timestamptz(6)
+  province_code             Int?
+  province_name             String?                     @db.VarChar(100)
+  ward_code                 Int?
+  ward_name                 String?                     @db.VarChar(100)
+  court_amenity_assigns     court_amenity_assigns[]
+  court_price_tables        court_price_tables[]
+  court_service_assigns     court_service_assigns[]
+  court_units               court_units[]
+  branches                  branches?                   @relation(fields: [branch_id], references: [id], onUpdate: NoAction, map: "courts_branch_id_foreign")
+  partners                  partners?                   @relation(fields: [partner_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "courts_partner_id_foreign")
+  sport_categories          sport_categories            @relation(fields: [sport_category_id], references: [id], onUpdate: NoAction, map: "courts_sport_category_id_foreign")
+  media_files               media_files?                @relation(fields: [thumbnail_id], references: [id], onUpdate: NoAction, map: "courts_thumbnail_id_foreign")
 
   @@index([is_active, sort_order], map: "courts_active_sort_index")
   @@index([branch_id], map: "courts_branch_id_index")
@@ -4959,24 +4960,25 @@ model sport_categories {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model court_units {
-  court_booking_series court_booking_series[]
-  court_slot_blocks    court_slot_blocks[]
-  court_booking_slots  court_booking_slots[]
-  court_slot_holds     court_slot_holds[]
-  id                   BigInt                 @id @default(autoincrement())
-  court_id             BigInt
-  name                 String                 @db.VarChar(255)
-  price_mode           String                 @default("shared") @db.VarChar(10)
-  is_active            Boolean                @default(true)
-  sort_order           Int                    @default(0)
-  created_at           DateTime?              @db.Timestamptz(6)
-  updated_at           DateTime?              @db.Timestamptz(6)
-  cleaning_status      String                 @default("clean") @db.VarChar(10)
-  cleaning_marked_at   DateTime?              @db.Timestamptz(6)
-  cleaned_at           DateTime?              @db.Timestamptz(6)
-  cleaned_by           String?                @db.VarChar(40)
-  court_price_tables   court_price_tables[]
-  courts               courts                 @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_units_court_id_foreign")
+  court_price_board_targets court_price_board_targets[]
+  court_booking_series      court_booking_series[]
+  court_slot_blocks         court_slot_blocks[]
+  court_booking_slots       court_booking_slots[]
+  court_slot_holds          court_slot_holds[]
+  id                        BigInt                      @id @default(autoincrement())
+  court_id                  BigInt
+  name                      String                      @db.VarChar(255)
+  price_mode                String                      @default("shared") @db.VarChar(10)
+  is_active                 Boolean                     @default(true)
+  sort_order                Int                         @default(0)
+  created_at                DateTime?                   @db.Timestamptz(6)
+  updated_at                DateTime?                   @db.Timestamptz(6)
+  cleaning_status           String                      @default("clean") @db.VarChar(10)
+  cleaning_marked_at        DateTime?                   @db.Timestamptz(6)
+  cleaned_at                DateTime?                   @db.Timestamptz(6)
+  cleaned_by                String?                     @db.VarChar(40)
+  court_price_tables        court_price_tables[]
+  courts                    courts                      @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_units_court_id_foreign")
 
   @@index([court_id], map: "court_units_court_id_index")
 }
@@ -5256,4 +5258,42 @@ model court_slot_holds {
 
   @@index([expires_at], map: "court_slot_holds_expires_at_index")
   @@index([holder_key], map: "court_slot_holds_holder_key_index")
+}
+
+/// Bảng giá nâng cao (Price Board): điều chỉnh giá theo khoảng ngày, thứ và độ ưu tiên; `ranges` là các khoảng giờ bị chỉnh
+model court_price_boards {
+  id                        BigInt                      @id @default(autoincrement())
+  name                      String                      @db.VarChar(255)
+  note                      String?
+  preset_code               String?                     @db.VarChar(30)
+  scope                     String                      @db.VarChar(8)
+  partner_id                String?                     @db.Uuid
+  start_date                DateTime?                   @db.Date
+  end_date                  DateTime?                   @db.Date
+  weekdays                  Int?                        @db.SmallInt
+  priority                  Int                         @default(0) @db.SmallInt
+  is_active                 Boolean                     @default(false)
+  adjustment_type           String                      @db.VarChar(10)
+  adjustment_value          Decimal                     @db.Decimal(12, 2)
+  ranges                    Json?
+  created_by                String?                     @db.Uuid
+  created_at                DateTime?                   @db.Timestamptz(6)
+  updated_at                DateTime?                   @db.Timestamptz(6)
+  court_price_board_targets court_price_board_targets[]
+
+  @@index([is_active, scope], map: "court_price_boards_active_index")
+}
+
+model court_price_board_targets {
+  id                 BigInt             @id @default(autoincrement())
+  board_id           BigInt
+  court_id           BigInt?
+  unit_id            BigInt?
+  court_price_boards court_price_boards @relation(fields: [board_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_price_board_targets_board_id_foreign")
+  courts             courts?            @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_price_board_targets_court_id_foreign")
+  court_units        court_units?       @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_price_board_targets_unit_id_foreign")
+
+  @@index([board_id], map: "court_price_board_targets_board_index")
+  @@index([court_id], map: "court_price_board_targets_court_index")
+  @@index([unit_id], map: "court_price_board_targets_unit_index")
 }

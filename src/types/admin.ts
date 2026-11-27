@@ -1044,3 +1044,84 @@ export type AdminCustomerDetail = {
   /** Sân thể thao khách chưa bị chặn: các lựa chọn để chặn */
   blockableCourts: { id: number; name: string }[];
 };
+
+/* Bảng giá nâng cao (`backend/src/bookings/price-boards.*`) */
+
+export type PriceBoardScope = "units" | "courts" | "partner";
+export type PriceBoardState = "off" | "expired" | "waiting" | "running";
+
+/** Một bảng giá nâng cao: điều chỉnh giá theo khoảng ngày, thứ và độ ưu tiên */
+export type PriceBoard = {
+  id: number;
+  name: string;
+  note: string | null;
+  presetCode: string | null;
+  scope: PriceBoardScope;
+  partner: { id: string; name: string } | null;
+  courts: { id: number; name: string }[];
+  units: { id: number; name: string; courtName: string }[];
+  /** YYYY-MM-DD; null = không giới hạn */
+  startDate: string | null;
+  endDate: string | null;
+  /** 1 = Thứ 2 … 7 = Chủ nhật; null = mọi ngày */
+  weekdays: number[] | null;
+  priority: number;
+  isActive: boolean;
+  type: "percentage" | "fixed";
+  value: number;
+  /** Chỉ điều chỉnh các khoảng giờ này (phút từ 0 giờ); null = mọi khung giờ */
+  ranges: { startMinute: number; endMinute: number }[] | null;
+  state: PriceBoardState;
+  createdAt: string | null;
+};
+
+export type PriceBoardList = { items: PriceBoard[]; total: number; page: number; limit: number };
+
+export type PriceBoardPreset = {
+  code: "weekend" | "holiday" | "low_hours" | "opening";
+  name: string;
+  description: string;
+  tags: string[];
+  scope: PriceBoardScope;
+  priority: number;
+  weekdays: number[] | null;
+  type: "percentage" | "fixed";
+  value: number;
+  ranges: { startMinute: number; endMinute: number }[] | null;
+  requiresDates: boolean;
+};
+
+export type PriceBoardInput = {
+  name: string;
+  note: string | null;
+  scope: PriceBoardScope;
+  partnerId?: string;
+  courtIds: number[];
+  unitIds: number[];
+  startDate: string | null;
+  endDate: string | null;
+  weekdays: number[] | null;
+  priority: number;
+  isActive: boolean;
+  type: "percentage" | "fixed";
+  value: number;
+  ranges: { startMinute: number; endMinute: number }[] | null;
+  presetCode?: PriceBoardPreset["code"];
+};
+
+/** Kết quả xem trước một bảng giá: từng sân chơi bị ảnh hưởng và các bảng bị trùng */
+export type PriceBoardPreview = {
+  units: {
+    unitId: number;
+    unitName: string;
+    courtName: string;
+    state: "applied" | "waiting" | "overridden" | "off" | "unmatched";
+    sampleDate?: string;
+    sampleMinute?: number;
+    basePrice?: number;
+    adjustedPrice?: number;
+    overriddenBy?: { id: number; name: string } | null;
+  }[];
+  conflicts: { id: number; name: string; priority: number }[];
+  summary: { applied: number; waiting: number; overridden: number; off: number; unmatched: number };
+};

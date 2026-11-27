@@ -1,4 +1,5 @@
 import {
+  BadgePercent,
   BedDouble,
   Building2,
   CalendarCheck,
@@ -85,6 +86,7 @@ export const adminNavTree: AdminNavNode[] = [
     items: [
       { href: routes.adminCourts, title: "Danh sách sân", icon: Trophy, mobileTitle: "Sân" },
       { href: routes.adminCourtCatalog, title: "Môn, tiện ích, dịch vụ", icon: Tags },
+      { href: routes.adminPriceBoards, title: "Bảng giá nâng cao", icon: BadgePercent },
     ],
   },
   {

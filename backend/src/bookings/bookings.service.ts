@@ -31,6 +31,7 @@ import {
 } from "./booking-reschedule.js";
 import { bookingsToCsv } from "./booking-export.js";
 import { isBlocked } from "./court-blocks.js";
+import { loadBoardRules } from "./price-board-rules.js";
 import type {
   AdminCreateBookingInput,
   AdminExportQuery,
@@ -212,10 +213,10 @@ export class BookingsService {
   /* ---------- Bảng giá và dọn dẹp ---------- */
 
   /** Bảng giá hiệu lực của từng sân chơi đang bật: riêng nếu `price_mode = own`, ngược lại dùng bảng chung */
-  private async pricingByUnit(courtId: bigint) {
+  async pricingByUnit(courtId: bigint) {
     const court = await this.prisma.courts.findFirst({
       where: { id: courtId, deleted_at: null, is_active: true },
-      select: { id: true, name: true },
+      select: { id: true, name: true, partner_id: true },
     });
     if (!court) throw apiError(404, "court_not_found", "Không tìm thấy sân.");
 
@@ -251,12 +252,20 @@ export class BookingsService {
         ),
       })),
     });
+    // Bảng giá nâng cao đang bật của từng sân chơi (bảng thắng theo ngày được chọn khi báo giá)
+    const boards = await loadBoardRules(
+      this.prisma,
+      units.map((unit) => ({ id: unit.id, courtId, partnerId: court.partner_id })),
+    );
     const common = tables.find((table) => table.unit_id === null);
     const result = new Map<bigint, { unit: (typeof units)[number]; table: PricingTable | null }>();
     for (const unit of units) {
       const own = tables.find((table) => table.unit_id === unit.id);
       const table = unit.price_mode === "own" ? own : common;
-      result.set(unit.id, { unit, table: table ? toPricing(table) : null });
+      result.set(unit.id, {
+        unit,
+        table: table ? { ...toPricing(table), boards: boards.get(unit.id) ?? [] } : null,
+      });
     }
     return { court, units: result };
   }
