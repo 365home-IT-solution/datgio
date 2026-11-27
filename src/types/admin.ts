@@ -1048,6 +1048,7 @@ export type AdminCustomerDetail = {
 /* Bảng giá nâng cao (`backend/src/bookings/price-boards.*`) */
 
 export type PriceBoardScope = "units" | "courts" | "partner";
+export type PriceBoardMode = "adjust" | "override";
 export type PriceBoardState = "off" | "expired" | "waiting" | "running";
 
 /** Một bảng giá nâng cao: điều chỉnh giá theo khoảng ngày, thứ và độ ưu tiên */
@@ -1067,10 +1068,14 @@ export type PriceBoard = {
   weekdays: number[] | null;
   priority: number;
   isActive: boolean;
+  /** `adjust`: điều chỉnh giá của sân; `override`: thay bằng bộ giá riêng `sheet` */
+  mode: PriceBoardMode;
   type: "percentage" | "fixed";
   value: number;
   /** Chỉ điều chỉnh các khoảng giờ này (phút từ 0 giờ); null = mọi khung giờ */
   ranges: { startMinute: number; endMinute: number }[] | null;
+  /** Bộ giá riêng của bảng ghi đè; null với bảng điều chỉnh */
+  sheet: PriceTable | null;
   state: PriceBoardState;
   createdAt: string | null;
 };
@@ -1103,9 +1108,13 @@ export type PriceBoardInput = {
   weekdays: number[] | null;
   priority: number;
   isActive: boolean;
-  type: "percentage" | "fixed";
-  value: number;
+  mode: PriceBoardMode;
+  /** Chỉ với bảng điều chỉnh */
+  type?: "percentage" | "fixed";
+  value?: number;
   ranges: { startMinute: number; endMinute: number }[] | null;
+  /** Chỉ với bảng ghi đè */
+  sheet?: PriceTable | null;
   presetCode?: PriceBoardPreset["code"];
 };
 
@@ -1118,8 +1127,9 @@ export type PriceBoardPreview = {
     state: "applied" | "waiting" | "overridden" | "off" | "unmatched";
     sampleDate?: string;
     sampleMinute?: number;
-    basePrice?: number;
-    adjustedPrice?: number;
+    /** Rỗng khi bảng ghi đè mở giờ mà bảng giá của sân không có giá */
+    basePrice?: number | null;
+    adjustedPrice?: number | null;
     overriddenBy?: { id: number; name: string } | null;
   }[];
   conflicts: { id: number; name: string; priority: number }[];

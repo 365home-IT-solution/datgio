@@ -10,11 +10,13 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { routes } from "@/constants/routes";
 import { formatDay, formatMinute } from "@/features/admin/court-booking";
 import { formatMoney, toText } from "@/features/admin/format";
+import { emptyPriceTable, fromDraft, toDraft } from "@/features/admin/price-table";
 import { SCOPE_LABEL } from "@/features/admin/price-board";
 import { WEEKDAY_LABELS } from "@/features/admin/price-table";
 import type {
   Partner,
   PriceBoard,
+  PriceBoardMode,
   PriceBoardInput,
   PriceBoardPreset,
   PriceBoardPreview,
@@ -28,6 +30,7 @@ import {
   TextAreaField,
   TextField,
 } from "./form-fields";
+import { PriceTableEditor } from "./price-table-editor";
 
 export type BoardFormCourt = {
   id: number;
@@ -91,8 +94,14 @@ export function PriceBoardForm({
   const [weekdays, setWeekdays] = useState<number[]>(source?.weekdays ?? []);
   const [priority, setPriority] = useState(String(source?.priority ?? 0));
   const [isActive, setIsActive] = useState(board ? board.isActive : preset ? false : true);
+  const [mode, setMode] = useState<PriceBoardMode>(board?.mode ?? "adjust");
+  const [sheet, setSheet] = useState(() =>
+    board?.sheet ? toDraft(board.sheet) : emptyPriceTable(),
+  );
   const [type, setType] = useState<"percentage" | "fixed">(source?.type ?? "percentage");
-  const [value, setValue] = useState(source ? String(source.value) : "");
+  const [value, setValue] = useState(
+    source && (board ? board.mode === "adjust" : true) ? String(source.value) : "",
+  );
   const [ranges, setRanges] = useState<RangeDraft[]>(
     (source?.ranges ?? []).map((range) => ({
       start: String(range.startMinute),
@@ -122,10 +131,18 @@ export function PriceBoardForm({
     if (startDate && endDate && startDate > endDate) {
       return { error: "Ngày kết thúc phải từ ngày bắt đầu trở đi." };
     }
-    const number = parseNumber(value);
-    if (number === null || number === 0) return { error: "Nhập mức điều chỉnh khác 0." };
-    if (type === "percentage" && (number <= -100 || number > 1000)) {
-      return { error: "Phần trăm điều chỉnh lớn hơn -100 và tối đa 1000." };
+    let adjust: Pick<PriceBoardInput, "type" | "value" | "sheet"> = {};
+    if (mode === "override") {
+      const built = fromDraft(sheet, "Bộ giá riêng");
+      if ("error" in built) return { error: built.error };
+      adjust = { sheet: built.table };
+    } else {
+      const number = parseNumber(value);
+      if (number === null || number === 0) return { error: "Nhập mức điều chỉnh khác 0." };
+      if (type === "percentage" && (number <= -100 || number > 1000)) {
+        return { error: "Phần trăm điều chỉnh lớn hơn -100 và tối đa 1000." };
+      }
+      adjust = { type, value: number };
     }
     const prio = Number(priority);
     if (!Number.isInteger(prio) || prio < 0 || prio > 100) {
@@ -151,9 +168,9 @@ export function PriceBoardForm({
         weekdays: weekdays.length === 0 || weekdays.length === 7 ? null : weekdays,
         priority: prio,
         isActive,
-        type,
-        value: number,
-        ranges: parsedRanges.length > 0 ? parsedRanges : null,
+        mode,
+        ...adjust,
+        ranges: mode === "adjust" && parsedRanges.length > 0 ? parsedRanges : null,
         ...(preset
           ? { presetCode: preset.code }
           : board?.presetCode
@@ -314,32 +331,114 @@ export function PriceBoardForm({
         </FormSection>
 
         <FormSection
-          title="Điều chỉnh giá"
-          description="Điều chỉnh giá một giờ của bảng giá gốc, làm tròn 1.000đ và không bao giờ âm. Số âm là giảm giá."
+          title="Cách tính giá"
+          description="Điều chỉnh giá của bảng giá sân (tăng giảm theo % hoặc số tiền), hoặc ghi đè bằng một bộ giá riêng thay hoàn toàn bảng giá của sân trong thời gian áp dụng."
         >
-          <div className="grid gap-5 md:grid-cols-2">
-            <ChoiceField
-              label="Cách điều chỉnh"
-              value={type}
-              onChange={(next) => next && setType(next as "percentage" | "fixed")}
-              options={[
-                { value: "percentage", label: "Theo phần trăm" },
-                { value: "fixed", label: "Theo số tiền" },
-              ]}
-            />
-            <TextField
-              label="Mức điều chỉnh"
-              suffix={type === "percentage" ? "%" : "đ"}
-              inputMode="decimal"
-              value={value}
-              onChange={setValue}
-              hint={
-                type === "percentage"
-                  ? "Ví dụ 15 là tăng 15%, -20 là giảm 20%."
-                  : "Ví dụ 10000 là cộng thêm 10.000đ mỗi giờ."
-              }
-            />
-          </div>
+          <ChoiceField
+            label="Chế độ"
+            value={mode}
+            onChange={(next) => next && setMode(next as PriceBoardMode)}
+            options={[
+              { value: "adjust", label: "Điều chỉnh giá" },
+              { value: "override", label: "Ghi đè bằng bộ giá riêng" },
+            ]}
+          />
+          {mode === "adjust" ? (
+            <>
+              <div className="grid gap-5 md:grid-cols-2">
+                <ChoiceField
+                  label="Cách điều chỉnh"
+                  value={type}
+                  onChange={(next) => next && setType(next as "percentage" | "fixed")}
+                  options={[
+                    { value: "percentage", label: "Theo phần trăm" },
+                    { value: "fixed", label: "Theo số tiền" },
+                  ]}
+                />
+                <TextField
+                  label="Mức điều chỉnh"
+                  suffix={type === "percentage" ? "%" : "đ"}
+                  inputMode="decimal"
+                  value={value}
+                  onChange={setValue}
+                  hint={
+                    type === "percentage"
+                      ? "Ví dụ 15 là tăng 15%, -20 là giảm 20%."
+                      : "Ví dụ 10000 là cộng thêm 10.000đ mỗi giờ."
+                  }
+                />
+              </div>
+
+              <div className="flex flex-col gap-3">
+                <span className="text-sm font-medium">Chỉ điều chỉnh các khoảng giờ</span>
+                {ranges.length === 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    Chưa chọn: điều chỉnh mọi khung giờ.
+                  </p>
+                )}
+                {ranges.map((range, index) => (
+                  <div key={index} className="flex items-end gap-3">
+                    <SelectField
+                      label="Từ"
+                      value={range.start}
+                      onChange={(next) =>
+                        setRanges((current) =>
+                          current.map((row, at) => (at === index ? { ...row, start: next } : row)),
+                        )
+                      }
+                      options={TIME_OPTIONS.slice(0, 48)}
+                      className="flex-1"
+                    />
+                    <SelectField
+                      label="Đến"
+                      value={range.end}
+                      onChange={(next) =>
+                        setRanges((current) =>
+                          current.map((row, at) => (at === index ? { ...row, end: next } : row)),
+                        )
+                      }
+                      options={TIME_OPTIONS.slice(1)}
+                      className="flex-1"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Bỏ khoảng giờ này"
+                      onClick={() =>
+                        setRanges((current) => current.filter((_, at) => at !== index))
+                      }
+                      className="mb-1 size-10 rounded-full"
+                    >
+                      <X aria-hidden />
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={ranges.length >= 12}
+                  onClick={() => setRanges((current) => [...current, { start: "600", end: "900" }])}
+                  className="h-10 self-start rounded-full text-sm"
+                >
+                  <Plus aria-hidden />
+                  Thêm khoảng giờ
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-medium">Bộ giá riêng</span>
+                <p className="text-sm text-muted-foreground">
+                  Trong ngày bảng này thắng, bảng giá dưới đây thay hoàn toàn bảng giá của sân chơi
+                  (cả giờ mở cửa): khung giờ không có trong bộ giá thì không đặt được. Cột giá khớp
+                  theo tên với cột của sân, cột sân không có trong bộ giá lấy giá cột đầu.
+                </p>
+                <PriceTableEditor value={sheet} onChange={setSheet} label="Bộ giá riêng" />
+              </div>
+            </>
+          )}
           <TextField
             label="Độ ưu tiên"
             inputMode="numeric"
@@ -347,58 +446,6 @@ export function PriceBoardForm({
             onChange={setPriority}
             hint="Từ 0 đến 100, số lớn thắng. Chỉ một bảng được áp dụng cho mỗi sân chơi và mỗi ngày, không cộng dồn."
           />
-          <div className="flex flex-col gap-3">
-            <span className="text-sm font-medium">Chỉ điều chỉnh các khoảng giờ</span>
-            {ranges.length === 0 && (
-              <p className="text-sm text-muted-foreground">Chưa chọn: điều chỉnh mọi khung giờ.</p>
-            )}
-            {ranges.map((range, index) => (
-              <div key={index} className="flex items-end gap-3">
-                <SelectField
-                  label="Từ"
-                  value={range.start}
-                  onChange={(next) =>
-                    setRanges((current) =>
-                      current.map((row, at) => (at === index ? { ...row, start: next } : row)),
-                    )
-                  }
-                  options={TIME_OPTIONS.slice(0, 48)}
-                  className="flex-1"
-                />
-                <SelectField
-                  label="Đến"
-                  value={range.end}
-                  onChange={(next) =>
-                    setRanges((current) =>
-                      current.map((row, at) => (at === index ? { ...row, end: next } : row)),
-                    )
-                  }
-                  options={TIME_OPTIONS.slice(1)}
-                  className="flex-1"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Bỏ khoảng giờ này"
-                  onClick={() => setRanges((current) => current.filter((_, at) => at !== index))}
-                  className="mb-1 size-10 rounded-full"
-                >
-                  <X aria-hidden />
-                </Button>
-              </div>
-            ))}
-            <Button
-              type="button"
-              variant="outline"
-              disabled={ranges.length >= 12}
-              onClick={() => setRanges((current) => [...current, { start: "600", end: "900" }])}
-              className="h-10 self-start rounded-full text-sm"
-            >
-              <Plus aria-hidden />
-              Thêm khoảng giờ
-            </Button>
-          </div>
         </FormSection>
 
         <FormSection title="Trạng thái">
@@ -459,15 +506,15 @@ export function PriceBoardForm({
                       {STATE_TEXT[unit.state]}
                       {unit.overriddenBy ? ` (${unit.overriddenBy.name})` : ""}
                     </span>
-                    {unit.basePrice !== undefined &&
-                      unit.adjustedPrice !== undefined &&
-                      unit.sampleDate && (
-                        <span className="block text-xs tabular-nums">
-                          {formatDay(unit.sampleDate)} {formatMinute(unit.sampleMinute ?? 0)}:{" "}
-                          {formatMoney(unit.basePrice)} thành {formatMoney(unit.adjustedPrice)} một
-                          giờ
-                        </span>
-                      )}
+                    {unit.adjustedPrice !== undefined && unit.sampleDate && (
+                      <span className="block text-xs tabular-nums">
+                        {formatDay(unit.sampleDate)} {formatMinute(unit.sampleMinute ?? 0)}:{" "}
+                        {unit.basePrice != null
+                          ? `${formatMoney(unit.basePrice)} thành ${formatMoney(unit.adjustedPrice)}`
+                          : `${formatMoney(unit.adjustedPrice)}`}{" "}
+                        một giờ
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
