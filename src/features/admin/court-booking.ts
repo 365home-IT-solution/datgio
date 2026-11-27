@@ -29,9 +29,9 @@ export const PAYMENT_METHOD: Record<string, string> = {
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-/** 540 → "09:00" (1440 → "24:00") */
+/** 540 → "09:00" (1440 → "24:00"; quá 1440 là qua đêm, 1560 → "02:00" của ngày hôm sau) */
 export const formatMinute = (minute: number): string =>
-  `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`;
+  `${pad(Math.floor((minute > 1440 ? minute - 1440 : minute) / 60))}:${pad(minute % 60)}`;
 
 /** (540, 660) → "09:00 - 11:00" */
 export const formatRange = (start: number, end: number): string =>

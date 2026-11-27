@@ -9,6 +9,7 @@ import type { Env } from "../config/env.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import {
   openSpans,
+  overlapWhere,
   overlaps,
   labelAt,
   priceAt,
@@ -151,6 +152,31 @@ const addDaysText = (date: string, days: number) => {
   const [year, month, day] = date.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 };
+
+/**
+ * Các dòng (ngày, phút) quy về trục phút của `date`: dòng hôm trước lùi 1440 (đơn qua đêm chiếm đầu ngày này), dòng hôm
+ * sau tiến 1440 (cho ô qua đêm của ngày này).
+ */
+function relativeTo<T extends { slot_date: Date; start_minute: number; end_minute: number }>(
+  list: T[],
+  date: string,
+): T[] {
+  const prev = addDaysText(date, -1);
+  const next = addDaysText(date, 1);
+  const out: T[] = [];
+  for (const item of list) {
+    const day = dateText(item.slot_date);
+    const offset = day === date ? 0 : day === prev ? -1440 : day === next ? 1440 : null;
+    if (offset === null) continue;
+    out.push({
+      ...item,
+      start_minute: item.start_minute + offset,
+      end_minute: item.end_minute + offset,
+    });
+  }
+  return out;
+}
+
 export const dateValue = (text: string) => new Date(`${text}T00:00:00Z`);
 
 /** Giờ Việt Nam hiện tại: ngày (YYYY-MM-DD) và phút từ 0 giờ */
@@ -312,19 +338,23 @@ export class BookingsService {
     const unitIds = [...units.keys()];
     const day = dateValue(date);
 
-    const [slots, holds, blocks] = await Promise.all([
+    // Lấy cả hôm trước và hôm sau: đơn qua đêm của hôm trước chiếm đầu ngày này, đơn đầu ngày mai chặn ô qua đêm
+    const around = { gte: dateValue(addDaysText(date, -1)), lte: dateValue(addDaysText(date, 1)) };
+    const [slotRows, holdRows, blocks] = await Promise.all([
       this.prisma.court_booking_slots.findMany({
-        where: { unit_id: { in: unitIds }, slot_date: day, status: "active" },
-        select: { unit_id: true, start_minute: true, end_minute: true },
+        where: { unit_id: { in: unitIds }, slot_date: around, status: "active" },
+        select: { unit_id: true, slot_date: true, start_minute: true, end_minute: true },
       }),
       this.prisma.court_slot_holds.findMany({
-        where: { unit_id: { in: unitIds }, slot_date: day, expires_at: { gte: now } },
-        select: { unit_id: true, start_minute: true, end_minute: true },
+        where: { unit_id: { in: unitIds }, slot_date: around, expires_at: { gte: now } },
+        select: { unit_id: true, slot_date: true, start_minute: true, end_minute: true },
       }),
       this.prisma.court_slot_blocks.findMany({
         where: { court_id: BigInt(courtId), date_from: { lte: day }, date_to: { gte: day } },
       }),
     ]);
+    const slots = relativeTo(slotRows, date);
+    const holds = relativeTo(holdRows, date);
     const today = vietnamNow(now);
 
     return {
@@ -419,7 +449,10 @@ export class BookingsService {
     }
 
     const range = {
-      slot_date: { gte: dateValue(dates[0]), lte: dateValue(dates[dates.length - 1]) },
+      slot_date: {
+        gte: dateValue(addDaysText(dates[0], -1)),
+        lte: dateValue(addDaysText(dates[dates.length - 1], 1)),
+      },
     };
     const [booked, holds, blocks] = await Promise.all([
       this.prisma.court_booking_slots.findMany({
@@ -444,10 +477,8 @@ export class BookingsService {
       date: string,
       slot: { start: number; end: number },
     ) =>
-      list.some(
-        (item) =>
-          dateText(item.slot_date) === date &&
-          overlaps(slot.start, slot.end, item.start_minute, item.end_minute),
+      relativeTo(list, date).some((item) =>
+        overlaps(slot.start, slot.end, item.start_minute, item.end_minute),
       );
 
     const cells: Record<
@@ -643,9 +674,7 @@ export class BookingsService {
       }
       const range = {
         unit_id: slot.unitId,
-        slot_date: dateValue(slot.date),
-        start_minute: { lt: slot.endMinute },
-        end_minute: { gt: slot.startMinute },
+        ...overlapWhere(slot.date, slot.startMinute, slot.endMinute),
       };
       await tx.court_slot_holds.deleteMany({ where: { ...range, holder_key: holderKey } });
       const taken = await tx.court_booking_slots.findFirst({
@@ -1522,9 +1551,7 @@ export class BookingsService {
       }
       const range = {
         unit_id: unitId,
-        slot_date: dateValue(date),
-        start_minute: { lt: slot.endMinute },
-        end_minute: { gt: slot.startMinute },
+        ...overlapWhere(date, slot.startMinute, slot.endMinute),
       };
       let issue: { code: string; message: string } | null = null;
       if (isBlocked(blocks, unitId, date, slot.startMinute, slot.endMinute)) {

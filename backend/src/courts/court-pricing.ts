@@ -20,7 +20,7 @@ const priceRow = z
       .min(1, "Chọn ít nhất một thứ cho mỗi khung giờ.")
       .max(7),
     startMinute: z.number().int().min(0).max(1439),
-    endMinute: z.number().int().min(1).max(1440),
+    endMinute: z.number().int().min(1).max(2880),
     /** Nhãn khung giờ (vd "Ca sáng"), tuỳ chọn; để trống thì lưu null */
     label: zText(100, "Nhãn tối đa 100 ký tự.").optional(),
     /** Cùng thứ tự với `columns`; ô trống là null (riêng cột đầu bắt buộc có giá) */
@@ -28,6 +28,10 @@ const priceRow = z
   })
   .refine((row) => row.startMinute < row.endMinute, {
     message: "Giờ kết thúc phải sau giờ bắt đầu.",
+    path: ["endMinute"],
+  })
+  .refine((row) => row.endMinute - row.startMinute <= 1440, {
+    message: "Một khung giờ tối đa 24 giờ.",
     path: ["endMinute"],
   });
 
@@ -68,14 +72,22 @@ export const priceTableSchema = z
         });
       }
     });
-    // Trùng khung giờ: với mỗi thứ, các khoảng [start, end) không được giao nhau
+    // Trùng khung giờ: với mỗi thứ, các khoảng [start, end) không được giao nhau. Hàng qua đêm (end > 1440) còn chiếm
+    // phần đầu ngày hôm sau, nên được quy về hai đoạn: [start, 1440) hôm đó và [0, end - 1440) của thứ kế tiếp.
     for (let day = 1; day <= 7; day++) {
-      const spans = table.rows
-        .map((row, index) => ({ row, index }))
-        .filter(({ row }) => row.weekdays.includes(day))
-        .sort((a, b) => a.row.startMinute - b.row.startMinute);
+      const previous = day === 1 ? 7 : day - 1;
+      const spans: { start: number; end: number; index: number }[] = [];
+      table.rows.forEach((row, index) => {
+        if (row.weekdays.includes(day)) {
+          spans.push({ start: row.startMinute, end: Math.min(row.endMinute, 1440), index });
+        }
+        if (row.weekdays.includes(previous) && row.endMinute > 1440) {
+          spans.push({ start: 0, end: row.endMinute - 1440, index });
+        }
+      });
+      spans.sort((a, b) => a.start - b.start);
       for (let i = 1; i < spans.length; i++) {
-        if (spans[i].row.startMinute < spans[i - 1].row.endMinute) {
+        if (spans[i].start < spans[i - 1].end) {
           ctx.addIssue({
             code: "custom",
             path: ["rows", spans[i].index, "startMinute"],

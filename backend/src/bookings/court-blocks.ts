@@ -22,6 +22,15 @@ export function isBlocked(
   start: number,
   end: number,
 ): boolean {
+  // Khung giờ qua đêm (end > 1440): phần sau 24 giờ rơi vào ngày hôm sau
+  if (end > 1440) {
+    const next = new Date(`${date}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    return (
+      isBlocked(blocks, unitId, date, start, 1440) ||
+      isBlocked(blocks, unitId, next.toISOString().slice(0, 10), 0, end - 1440)
+    );
+  }
   return blocks.some(
     (block) =>
       (block.unit_id === null || block.unit_id === unitId) &&

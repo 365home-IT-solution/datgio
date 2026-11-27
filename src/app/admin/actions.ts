@@ -225,7 +225,7 @@ const priceTableInput = z.object({
       z.object({
         weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7),
         startMinute: z.number().int().min(0).max(1439),
-        endMinute: z.number().int().min(1).max(1440),
+        endMinute: z.number().int().min(1).max(2880),
         label: z.string().max(100).nullable().optional(),
         prices: z.array(z.number().finite().min(0).max(1e12).nullable()).min(1).max(8),
       }),
@@ -475,7 +475,7 @@ const courtPricingInput = z.object({
         unitId: z.number().int().positive(),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         startMinute: z.number().int().min(0).max(1439),
-        endMinute: z.number().int().min(1).max(1440),
+        endMinute: z.number().int().min(1).max(2880),
         columnId: z.number().int().positive().optional(),
       }),
     )
@@ -957,7 +957,7 @@ const courtAddSlotInput = z.object({
   unitId: z.number().int().positive(),
   date: dateText,
   startMinute: z.number().int().min(0).max(1439),
-  endMinute: z.number().int().min(1).max(1440),
+  endMinute: z.number().int().min(1).max(2880),
 });
 
 /** Thêm một khung giờ vào đơn đặt sân (giá theo bảng giá của sân) */
