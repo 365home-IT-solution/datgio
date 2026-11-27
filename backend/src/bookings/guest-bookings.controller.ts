@@ -70,6 +70,21 @@ export class GuestBookingsController {
 
   @Public()
   @Throttle(GUEST_THROTTLE)
+  @Get(":code/transfer")
+  @ApiOperation({
+    summary: "Thông tin chuyển khoản VietQR của đơn chờ thanh toán",
+    description:
+      "Trả mã QR, tài khoản nhận, số tiền còn phải chuyển và nội dung (mã đơn). `null` khi đơn không còn chờ thanh toán hoặc chưa cấu hình tài khoản nhận tiền.",
+  })
+  transfer(
+    @Param("code") code: string,
+    @Query(new ZodBody(guestLookupQuery)) query: z.infer<typeof guestLookupQuery>,
+  ) {
+    return this.bookings.guestTransfer(code, query.phone);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
   @Get(":code")
   @ApiOperation({
     summary: "Tra cứu đơn bằng mã đơn và số điện thoại, kèm trạng thái thanh toán",

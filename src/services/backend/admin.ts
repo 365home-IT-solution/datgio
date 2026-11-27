@@ -1,6 +1,8 @@
 import "server-only";
 import type {
   AdminPromotion,
+  BankAccount,
+  BankAccountInput,
   Amenity,
   AmenityInput,
   Branch,
@@ -729,4 +731,19 @@ export const adminApi = {
   /** Mã khuyến mãi và trạng thái hiển thị với khách */
   promotions: (token: string) =>
     backendFetch<AdminPromotion[]>("/admin/promotions", { method: "GET", accessToken: token }),
+  bankAccounts: (token: string) =>
+    backendFetch<BankAccount[]>("/admin/bank-accounts", { method: "GET", accessToken: token }),
+  createBankAccount: (token: string, body: BankAccountInput) =>
+    backendFetch<BankAccount>("/admin/bank-accounts", { body, accessToken: token }),
+  updateBankAccount: (token: string, id: number, body: BankAccountInput) =>
+    backendFetch<BankAccount>(`/admin/bank-accounts/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+  deleteBankAccount: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/bank-accounts/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
 };

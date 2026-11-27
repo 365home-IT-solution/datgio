@@ -48,6 +48,7 @@ import type {
   WeatherListQuery,
   SlotInput,
 } from "./bookings.schemas.js";
+import { type BankAccount, type TransferInfo, vietQrUrl } from "./payment-transfer.js";
 
 /** Múi giờ nghiệp vụ: giờ Việt Nam (UTC+7, không có giờ mùa hè) */
 const VN_OFFSET_MS = 7 * 3600_000;
@@ -2126,6 +2127,81 @@ export class BookingsService {
       this.prisma.court_bookings.count({ where }),
     ]);
     return { items: rows.map((row) => this.toDto(row)), total, page, limit };
+  }
+
+  /**
+   * Tài khoản nhận tiền của một sân: tài khoản đang bật của đối tác sở hữu sân (ưu tiên đúng chi nhánh), không có thì
+   * tài khoản mặc định của nền tảng trong biến môi trường, không có nữa thì `null` (chưa bật chuyển khoản).
+   */
+  async bankAccountFor(courtId: bigint): Promise<BankAccount | null> {
+    const court = await this.prisma.courts.findUnique({
+      where: { id: courtId },
+      select: { partner_id: true, branch_id: true },
+    });
+    if (court?.partner_id) {
+      const accounts = await this.prisma.partner_sepay_accounts.findMany({
+        where: { partner_id: court.partner_id, is_active: true },
+        orderBy: { id: "asc" },
+      });
+      const own =
+        accounts.find((item) => item.branch_id !== null && item.branch_id === court.branch_id) ??
+        accounts.find((item) => item.branch_id === null);
+      if (own) {
+        return {
+          bankName: own.bank_code,
+          bankBin: own.bank_bin,
+          accountNumber: own.account_number,
+          accountHolder: own.account_holder,
+        };
+      }
+    }
+    const bin = this.config.get("PAYMENT_BANK_BIN", { infer: true });
+    const number = this.config.get("PAYMENT_BANK_ACCOUNT", { infer: true });
+    const holder = this.config.get("PAYMENT_BANK_HOLDER", { infer: true });
+    if (!bin || !number || !holder) return null;
+    return {
+      bankName: this.config.get("PAYMENT_BANK_NAME", { infer: true }) ?? null,
+      bankBin: bin,
+      accountNumber: number,
+      accountHolder: holder,
+    };
+  }
+
+  /**
+   * Thông tin chuyển khoản của đơn đang chờ thanh toán (VietQR, nội dung là mã đơn). `null` khi đơn không còn chờ thanh
+   * toán, đã đủ tiền cọc hoặc chưa cấu hình tài khoản nhận tiền.
+   */
+  private async transferFor(row: BookingRow): Promise<TransferInfo | null> {
+    if (row.status !== "pending") return null;
+    const amount = Number(row.deposit_amount) - Number(row.paid_amount);
+    if (amount <= 0) return null;
+    const account = await this.bankAccountFor(row.courts.id);
+    if (!account) return null;
+    return {
+      ...account,
+      amount,
+      content: row.code,
+      qrUrl: vietQrUrl(account, amount, row.code),
+      dueBy: row.expires_at?.toISOString() ?? null,
+    };
+  }
+
+  /** Thông tin chuyển khoản của đơn khách vãng lai (mã đơn kèm số điện thoại) */
+  async guestTransfer(code: string, phone: string) {
+    return this.transferFor(await this.guestRow(code, phone));
+  }
+
+  /** Thông tin chuyển khoản của đơn của khách đã đăng nhập */
+  async customerTransfer(user: AuthUser, code: string) {
+    await this.sweepExpired();
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { code },
+      include: BOOKING_INCLUDE,
+    });
+    if (!row || row.customer_id !== user.id) {
+      throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    }
+    return this.transferFor(row);
   }
 
   /** Chi tiết đơn theo mã; khách chỉ xem được đơn của mình */

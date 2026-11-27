@@ -95,23 +95,26 @@ lần (database đã có schema v3 từ trước), sau đó mỗi lần triển 
 
 ## Biến môi trường
 
-| Biến                 | Bắt buộc | Ý nghĩa                                                                                  |
-| -------------------- | -------- | ---------------------------------------------------------------------------------------- |
-| `DATABASE_URL`       | ✔        | Chuỗi kết nối PostgreSQL                                                                 |
-| `DATABASE_SCHEMA`    |          | Schema chứa các bảng, mặc định `public` (database nhập từ bản dump v3: `365home`)        |
-| `MEDIA_ROOT`         |          | Gốc lưu tệp, mặc định `storage` (có `public/`, `private/`, `tmp/`)                       |
-| `MEDIA_PUBLIC_DIR`   |          | Thư mục ảnh công khai nếu không theo `MEDIA_ROOT/public` (vd `~/www/media.365home.vn`)   |
-| `MEDIA_PRIVATE_DIR`  |          | Thư mục giấy tờ riêng tư nếu không theo `MEDIA_ROOT/private`                             |
-| `MEDIA_TMP_DIR`      |          | Thư mục file gốc chờ xử lý nếu không theo `MEDIA_ROOT/tmp`                               |
-| `JWT_SECRET`         | ✔        | ≥ 32 ký tự; ký access token và mã đăng ký tạm                                            |
-| `JWT_REFRESH_SECRET` | ✔        | ≥ 32 ký tự, khác `JWT_SECRET`; ký refresh token                                          |
-| `JWT_ACCESS_TTL`     |          | Hạn access token (giây), mặc định 900 (15 phút)                                          |
-| `JWT_REFRESH_TTL`    |          | Hạn refresh token (giây), mặc định 2592000 (30 ngày)                                     |
-| `ADMIN_ROLES`        |          | Tên role (bảng `roles`) được coi là admin, cách nhau dấu phẩy                            |
-| `OTP_MODE`           |          | `zns` (mặc định, chưa nối Zalo → 503) hoặc `dev` (mã 6 số bất kỳ, cấm ở production)      |
-| `TRUST_PROXY`        |          | Proxy được tin để lấy IP thật từ `X-Forwarded-For` (server Next.js), mặc định `loopback` |
-| `SWAGGER_ENABLED`    |          | Bật `/docs`; mặc định bật khi không phải production                                      |
-| `PORT`               |          | Mặc định 4000                                                                            |
+| Biến                                                              | Bắt buộc | Ý nghĩa                                                                                                                                                                                                         |
+| ----------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                    | ✔        | Chuỗi kết nối PostgreSQL                                                                                                                                                                                        |
+| `DATABASE_SCHEMA`                                                 |          | Schema chứa các bảng, mặc định `public` (database nhập từ bản dump v3: `365home`)                                                                                                                               |
+| `MEDIA_ROOT`                                                      |          | Gốc lưu tệp, mặc định `storage` (có `public/`, `private/`, `tmp/`)                                                                                                                                              |
+| `MEDIA_PUBLIC_DIR`                                                |          | Thư mục ảnh công khai nếu không theo `MEDIA_ROOT/public` (vd `~/www/media.365home.vn`)                                                                                                                          |
+| `MEDIA_PRIVATE_DIR`                                               |          | Thư mục giấy tờ riêng tư nếu không theo `MEDIA_ROOT/private`                                                                                                                                                    |
+| `MEDIA_TMP_DIR`                                                   |          | Thư mục file gốc chờ xử lý nếu không theo `MEDIA_ROOT/tmp`                                                                                                                                                      |
+| `JWT_SECRET`                                                      | ✔        | ≥ 32 ký tự; ký access token và mã đăng ký tạm                                                                                                                                                                   |
+| `JWT_REFRESH_SECRET`                                              | ✔        | ≥ 32 ký tự, khác `JWT_SECRET`; ký refresh token                                                                                                                                                                 |
+| `JWT_ACCESS_TTL`                                                  |          | Hạn access token (giây), mặc định 900 (15 phút)                                                                                                                                                                 |
+| `JWT_REFRESH_TTL`                                                 |          | Hạn refresh token (giây), mặc định 2592000 (30 ngày)                                                                                                                                                            |
+| `ADMIN_ROLES`                                                     |          | Tên role (bảng `roles`) được coi là admin, cách nhau dấu phẩy                                                                                                                                                   |
+| `OTP_MODE`                                                        |          | `zns` (mặc định, chưa nối Zalo → 503) hoặc `dev` (mã 6 số bất kỳ, cấm ở production)                                                                                                                             |
+| `TRUST_PROXY`                                                     |          | Proxy được tin để lấy IP thật từ `X-Forwarded-For` (server Next.js), mặc định `loopback`                                                                                                                        |
+| `PAYMENT_BANK_BIN`, `PAYMENT_BANK_ACCOUNT`, `PAYMENT_BANK_HOLDER` |          | Tài khoản nhận tiền chuyển khoản VietQR mặc định (BIN 6 số, số tài khoản, tên chủ tài khoản); đặt đủ cả ba hoặc bỏ trống. Đối tác có tài khoản riêng (bảng `partner_sepay_accounts`) thì dùng tài khoản đó      |
+| `PAYMENT_BANK_NAME`                                               |          | Tên ngân hàng hiện cho khách (vd Vietcombank), không bắt buộc                                                                                                                                                   |
+| `PAY2S_WEBHOOK_TOKEN`                                             |          | Token webhook Pay2S (my.pay2s.vn > Danh sách webhook > biểu tượng chìa khoá); đặt endpoint webhook là `/webhooks/pay2s`. Có token thì tiền chuyển khoản về tự ghi nhận vào đơn; bỏ trống thì endpoint tắt (503) |
+| `SWAGGER_ENABLED`                                                 |          | Bật `/docs`; mặc định bật khi không phải production                                                                                                                                                             |
+| `PORT`                                                            |          | Mặc định 4000                                                                                                                                                                                                   |
 
 Production: thiếu biến, còn giá trị mẫu `change-me…`, hai khoá JWT trùng nhau hoặc `OTP_MODE=dev` thì
 server **dừng ngay** khi khởi động.
