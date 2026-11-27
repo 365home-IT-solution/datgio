@@ -5297,3 +5297,38 @@ model court_price_board_targets {
   @@index([court_id], map: "court_price_board_targets_court_index")
   @@index([unit_id], map: "court_price_board_targets_unit_index")
 }
+
+model court_price_templates {
+  id                 BigInt                   @id @default(autoincrement())
+  partner_id         String?                  @db.Uuid
+  source_template_id BigInt?
+  name               String                   @db.VarChar(255)
+  note               String?
+  is_active          Boolean                  @default(true)
+  sort_order         Int                      @default(0)
+  columns            Json
+  rows               Json
+  created_by         String?                  @db.Uuid
+  created_at         DateTime?                @db.Timestamptz(6)
+  updated_at         DateTime?                @db.Timestamptz(6)
+  source             court_price_templates?   @relation("court_price_templates_source", fields: [source_template_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_price_templates_source_foreign")
+  forks              court_price_templates[]  @relation("court_price_templates_source")
+
+  @@index([partner_id, is_active], map: "court_price_templates_partner_index")
+}
+
+model court_price_logs {
+  id         BigInt   @id @default(autoincrement())
+  court_id   BigInt?
+  unit_id    BigInt?
+  board_id   BigInt?
+  source     String   @db.VarChar(10)
+  note       String?
+  old_table  Json?
+  new_table  Json?
+  changed_by String?  @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([court_id, created_at(sort: Desc)], map: "court_price_logs_court_index")
+  @@index([created_at(sort: Desc)], map: "court_price_logs_created_index")
+}

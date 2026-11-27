@@ -11,6 +11,7 @@ import {
 } from "./booking-extras.controller.js";
 import { BookingExtrasService } from "./booking-extras.service.js";
 import { BookingLifecycleService } from "./booking-lifecycle.service.js";
+import { PriceLogsService } from "../courts/price-logs.service.js";
 import { BookingsService } from "./bookings.service.js";
 import { CourtBlocksAdminController } from "./court-blocks.controller.js";
 import { CourtBlocksService } from "./court-blocks.service.js";
@@ -45,6 +46,7 @@ import { GuestBookingsController } from "./guest-bookings.controller.js";
     BookingLifecycleService,
     CourtCleaningService,
     PriceBoardsService,
+    PriceLogsService,
   ],
   exports: [BookingsService],
 })

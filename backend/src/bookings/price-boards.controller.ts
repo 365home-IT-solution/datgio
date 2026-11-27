@@ -93,10 +93,11 @@ export class PriceBoardsAdminController {
   @ApiBody(doc(boardSpecBody))
   @ApiOperation({ summary: "Sửa (hoặc bật, tắt) bảng giá; có hiệu lực ngay với đơn mới" })
   update(
+    @CurrentUser() user: AuthUser,
     @Param("id", new ZodBody(zId)) id: number,
     @Body(new ZodBody(boardSpecBody)) body: z.infer<typeof boardSpecBody>,
   ) {
-    return this.boards.update(id, body);
+    return this.boards.update(user, id, body);
   }
 
   @Post(":id/duplicate")
@@ -107,7 +108,7 @@ export class PriceBoardsAdminController {
 
   @Delete(":id")
   @ApiOperation({ summary: "Xoá bảng giá; đơn đã đặt giữ giá cũ" })
-  remove(@Param("id", new ZodBody(zId)) id: number) {
-    return this.boards.remove(id);
+  remove(@CurrentUser() user: AuthUser, @Param("id", new ZodBody(zId)) id: number) {
+    return this.boards.remove(user, id);
   }
 }

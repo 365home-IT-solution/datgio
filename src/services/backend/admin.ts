@@ -28,6 +28,10 @@ import type {
   PriceBoardList,
   PriceBoardPreset,
   PriceBoardPreview,
+  PriceLogList,
+  PriceLogSource,
+  PriceTemplate,
+  PriceTemplateInput,
   CourtBookingService,
   CourtPricePreview,
   CourtBookingWeather,
@@ -497,6 +501,48 @@ export const adminApi = {
       accessToken: token,
     }),
   /* Đặt định kỳ (`backend/src/bookings/court-series.controller.ts`) */
+  /* Mẫu giá và nhật ký đổi giá (`backend/src/courts/courts.controller.ts`) */
+  priceTemplates: (
+    token: string,
+    params: { scope?: "all" | "system" | "partner"; status?: "all" | "active" | "inactive" } = {},
+  ) =>
+    backendFetch<PriceTemplate[]>(`/admin/court-price-templates${query(params)}`, {
+      accessToken: token,
+    }),
+  priceTemplate: (token: string, id: number) =>
+    backendFetch<PriceTemplate>(`/admin/court-price-templates/${id}`, { accessToken: token }),
+  createPriceTemplate: (token: string, body: PriceTemplateInput) =>
+    backendFetch<PriceTemplate>("/admin/court-price-templates", { body, accessToken: token }),
+  updatePriceTemplate: (token: string, id: number, body: PriceTemplateInput) =>
+    backendFetch<PriceTemplate>(`/admin/court-price-templates/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+  deletePriceTemplate: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/court-price-templates/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  duplicatePriceTemplate: (token: string, id: number) =>
+    backendFetch<PriceTemplate>(`/admin/court-price-templates/${id}/duplicate`, {
+      method: "POST",
+      accessToken: token,
+    }),
+  applyPriceTemplate: (
+    token: string,
+    id: number,
+    body: { courtIds: number[]; mode: "replace" | "merge" },
+  ) =>
+    backendFetch<{ applied: { id: number; name: string }[] }>(
+      `/admin/court-price-templates/${id}/apply`,
+      { body, accessToken: token },
+    ),
+  priceLogs: (
+    token: string,
+    params: { courtId?: number; source?: PriceLogSource; page?: number; limit?: number } = {},
+  ) =>
+    backendFetch<PriceLogList>(`/admin/court-price-logs${query(params)}`, { accessToken: token }),
   /* Bảng giá nâng cao (`backend/src/bookings/price-boards.controller.ts`) */
   priceBoards: (
     token: string,

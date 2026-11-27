@@ -14,6 +14,7 @@ import {
   toPriceTable,
 } from "./court-pricing.js";
 import type { CourtFilter, CourtInput } from "./courts.schemas.js";
+import { PriceLogsService } from "./price-logs.service.js";
 
 /** media_attachments của ảnh sân; ảnh đầu là ảnh bìa (lưu thêm ở `courts.thumbnail_id`) */
 const COURT_PHOTOS = { attachable_type: "court", collection: "gallery" } as const;
@@ -127,6 +128,7 @@ export class CourtsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly media: MediaService,
+    private readonly priceLogs: PriceLogsService,
   ) {}
 
   private toSummary(row: SummaryRow, priceFrom: number | null): CourtSummaryDto {
@@ -517,7 +519,11 @@ export class CourtsService {
     return this.get(Number(id));
   }
 
-  async update(id: number, input: Partial<CourtInput>): Promise<CourtDto> {
+  async update(
+    id: number,
+    input: Partial<CourtInput>,
+    meta?: { userId?: string | null; source?: "manual" | "template"; note?: string },
+  ): Promise<CourtDto> {
     const current = await this.prisma.courts.findFirst({
       where: { id: BigInt(id), deleted_at: null },
       select: { id: true },
@@ -549,6 +555,7 @@ export class CourtsService {
       throw apiError(400, "units_required", "Gửi kèm danh sách sân chơi khi lưu bảng giá.");
     }
     await this.checkRefs(patch);
+    const priceBefore = patch.units ? await this.get(id) : null;
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
       // Không đổi slug khi đổi tên: slug nằm trong URL công khai của sân
@@ -558,7 +565,33 @@ export class CourtsService {
       });
       await this.writeRelations(tx, current.id, patch, now);
     });
-    return this.get(id);
+    const after = await this.get(id);
+    if (priceBefore) await this.logPricing(priceBefore, after, meta);
+    return after;
+  }
+
+  /** Ghi nhật ký đổi giá cho bảng giá chung và bảng giá riêng của từng sân chơi nếu có đổi */
+  private async logPricing(
+    before: CourtDto,
+    after: CourtDto,
+    meta?: { userId?: string | null; source?: "manual" | "template"; note?: string },
+  ) {
+    const base = {
+      courtId: after.id,
+      source: meta?.source ?? ("manual" as const),
+      note: meta?.note,
+      userId: meta?.userId ?? null,
+    };
+    const log = (entry: Parameters<PriceLogsService["record"]>[0]) =>
+      this.priceLogs.record(entry).catch(() => undefined);
+    await log({ ...base, oldTable: before.priceTable, newTable: after.priceTable });
+    const old = new Map(before.units.map((unit) => [unit.id, unit]));
+    for (const unit of after.units) {
+      const previous = old.get(unit.id);
+      const was = previous?.priceMode === "own" ? previous.priceTable : null;
+      const now = unit.priceMode === "own" ? unit.priceTable : null;
+      await log({ ...base, unitId: unit.id, oldTable: was, newTable: now });
+    }
   }
 
   /** Xoá mềm: ẩn sân, gỡ ảnh khỏi sân để ảnh không còn tính là đang dùng */
