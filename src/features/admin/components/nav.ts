@@ -10,6 +10,8 @@ import {
   House,
   Images,
   LayoutDashboard,
+  MapPinned,
+  Network,
   ListChecks,
   SearchCheck,
   Shapes,
@@ -91,6 +93,15 @@ export const adminNavTree: AdminNavNode[] = [
       { href: routes.adminPriceBoards, title: "Bảng giá nâng cao", icon: BadgePercent },
       { href: routes.adminPriceTemplates, title: "Mẫu giá", icon: LayoutTemplate },
       { href: routes.adminPriceLogs, title: "Nhật ký đổi giá", icon: History },
+    ],
+  },
+  {
+    title: "Nội dung website",
+    heading: true,
+    items: [
+      { href: routes.adminSiteTree, title: "Cấu trúc website", icon: Network },
+      { href: routes.adminAreas, title: "Khu vực", icon: MapPinned },
+      { href: routes.adminPromotions, title: "Khuyến mãi", icon: BadgePercent },
     ],
   },
   {

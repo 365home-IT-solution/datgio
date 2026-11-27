@@ -226,19 +226,36 @@ export class CourtsService {
     return lowest;
   }
 
-  /** Sân đang hiển thị của một danh mục cho trang khách: tên, địa chỉ, số sân chơi, giá từ, ảnh bìa */
-  async publicByCategory(categoryId: number) {
+  /** Sân đang hiển thị cho trang khách: tên, địa chỉ, số sân chơi, giá từ, ảnh bìa */
+  async publicList(where: Prisma.courtsWhereInput = {}, take = 200) {
     const rows = await this.prisma.courts.findMany({
-      where: { deleted_at: null, is_active: true, sport_category_id: BigInt(categoryId) },
+      where: { ...where, deleted_at: null, is_active: true },
       include: SUMMARY_INCLUDE,
       orderBy: [{ sort_order: "asc" }, { name: "asc" }],
-      take: 200,
+      take,
     });
     const prices = await this.priceFrom(rows.map((row) => row.id));
-    return rows.map((row) => ({
-      ...this.toSummary(row, prices.get(row.id) ?? null),
-      shortDescription: row.short_description,
-    }));
+    // Chỉ các trường dành cho khách: không lộ đối tác sở hữu, trạng thái hay số tiện ích
+    return rows.map((row) => {
+      const summary = this.toSummary(row, prices.get(row.id) ?? null);
+      return {
+        id: summary.id,
+        name: summary.name,
+        slug: summary.slug,
+        category: summary.category,
+        shortDescription: row.short_description,
+        provinceName: summary.provinceName,
+        wardName: summary.wardName,
+        address: summary.address,
+        unitCount: summary.unitCount,
+        priceFrom: summary.priceFrom,
+        coverUrl: summary.coverUrl,
+      };
+    });
+  }
+
+  publicByCategory(categoryId: number) {
+    return this.publicList({ sport_category_id: BigInt(categoryId) });
   }
 
   /** Ảnh của sân theo thứ tự (ảnh đầu là ảnh bìa) */

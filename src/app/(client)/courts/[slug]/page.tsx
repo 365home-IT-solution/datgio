@@ -1,0 +1,254 @@
+import { MapPin } from "lucide-react";
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { Button } from "@/components/ui/button";
+import { absoluteUrl, siteConfig } from "@/config/site";
+import { routes } from "@/constants/routes";
+import { PageFrame } from "@/features/court/components/page-frame";
+import { PriceTableView } from "@/features/court/components/price-table-view";
+import { getAllCourtSlugs, getPublicCourt } from "@/services/backend/catalog";
+
+const PLACEHOLDER = "__placeholder__";
+
+const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} ₫`;
+
+/** Prerender các sân đang hiển thị lúc build (không có backend thì chỉ có placeholder, trả 404 khi vào). */
+export async function generateStaticParams() {
+  const slugs = await getAllCourtSlugs();
+  return slugs.length > 0 ? slugs.map((slug) => ({ slug })) : [{ slug: PLACEHOLDER }];
+}
+
+export async function generateMetadata({ params }: PageProps<"/courts/[slug]">): Promise<Metadata> {
+  const { slug } = await params;
+  if (slug === PLACEHOLDER) return { title: "Không tìm thấy sân", robots: { index: false } };
+  const court = await getPublicCourt(slug).catch(() => null);
+  if (!court) return { title: "Không tìm thấy sân", robots: { index: false } };
+  const place = [court.wardName, court.provinceName].filter(Boolean).join(", ");
+  const description =
+    court.shortDescription ??
+    `Đặt sân ${court.category.name} ${court.name}${place ? ` tại ${place}` : ""}: xem giá theo khung giờ, tiện ích và đặt lịch online.`;
+  const image = court.photos[0]?.urls.large ?? undefined;
+  return {
+    title: `${court.name} - Sân ${court.category.name}${place ? ` ${place}` : ""}`,
+    description,
+    alternates: { canonical: routes.court(slug) },
+    openGraph: {
+      title: court.name,
+      description,
+      type: "website",
+      ...(image && { images: [image] }),
+    },
+  };
+}
+
+export default function CourtPage(props: PageProps<"/courts/[slug]">) {
+  return (
+    <Suspense fallback={<div className="mx-auto h-96 max-w-[1440px] px-4" aria-hidden />}>
+      <CourtView params={props.params} />
+    </Suspense>
+  );
+}
+
+async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">) {
+  await connection();
+  const { slug } = await params;
+  const court = await getPublicCourt(slug);
+  if (!court) notFound();
+
+  const place = [court.address, court.wardName, court.provinceName].filter(Boolean).join(", ");
+  const ownTables = court.units.filter((unit) => unit.priceTable);
+  const cover = court.photos[0];
+  const rest = court.photos.slice(1, 5);
+
+  return (
+    <PageFrame
+      trail={[
+        { name: "Sân thể thao", path: routes.sports },
+        { name: court.name, path: routes.court(slug) },
+      ]}
+      title={court.name}
+      description={court.shortDescription}
+      extraSchema={[
+        {
+          "@context": "https://schema.org",
+          "@type": "SportsActivityLocation",
+          name: court.name,
+          url: absoluteUrl(routes.court(slug)),
+          ...(cover?.urls.large && { image: cover.urls.large }),
+          ...(court.shortDescription && { description: court.shortDescription }),
+          ...(court.priceFrom !== null && { priceRange: `Từ ${money(court.priceFrom)}` }),
+          address: {
+            "@type": "PostalAddress",
+            streetAddress: court.address ?? undefined,
+            addressLocality: court.wardName ?? undefined,
+            addressRegion: court.provinceName ?? undefined,
+            addressCountry: "VN",
+          },
+          ...(court.latitude !== null &&
+            court.longitude !== null && {
+              geo: {
+                "@type": "GeoCoordinates",
+                latitude: court.latitude,
+                longitude: court.longitude,
+              },
+            }),
+        },
+      ]}
+    >
+      {place && (
+        <p className="mt-3 flex gap-1.5 text-sm text-muted-foreground">
+          <MapPin aria-hidden className="mt-0.5 size-4 shrink-0" />
+          {place}
+        </p>
+      )}
+
+      {cover && (
+        <div className="mt-6 grid gap-2 sm:grid-cols-4 sm:grid-rows-2">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-muted sm:col-span-2 sm:row-span-2 sm:aspect-auto">
+            {cover.urls.large && (
+              <Image
+                src={cover.urls.large}
+                alt={cover.altText ?? `Ảnh ${court.name}`}
+                fill
+                unoptimized
+                priority
+                sizes="(min-width: 640px) 50vw, 100vw"
+                className="object-cover"
+              />
+            )}
+          </div>
+          {rest.map((photo) => (
+            <div
+              key={photo.id}
+              className="relative hidden aspect-[4/3] overflow-hidden rounded-2xl bg-muted sm:block"
+            >
+              {photo.urls.medium && (
+                <Image
+                  src={photo.urls.medium}
+                  alt={photo.altText ?? `Ảnh ${court.name}`}
+                  fill
+                  unoptimized
+                  sizes="25vw"
+                  className="object-cover"
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-10">
+          {court.description && (
+            <section>
+              <h2 className="text-xl font-semibold">Giới thiệu</h2>
+              <p className="mt-3 whitespace-pre-line text-muted-foreground">{court.description}</p>
+            </section>
+          )}
+
+          {(court.priceTable || ownTables.length > 0) && (
+            <section>
+              <h2 className="text-xl font-semibold">Bảng giá</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Đơn vị: đồng mỗi khung giờ.</p>
+              {court.priceTable && (
+                <div className="mt-4">
+                  <PriceTableView table={court.priceTable} />
+                </div>
+              )}
+              {ownTables.map((unit) => (
+                <div key={unit.id} className="mt-6">
+                  <h3 className="mb-2 font-medium">{unit.name}</h3>
+                  <PriceTableView table={unit.priceTable!} />
+                </div>
+              ))}
+            </section>
+          )}
+
+          {court.units.length > 0 && (
+            <section>
+              <h2 className="text-xl font-semibold">Sân chơi ({court.units.length})</h2>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {court.units.map((unit) => (
+                  <li key={unit.id} className="rounded-full border px-3 py-1 text-sm">
+                    {unit.name}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {court.amenities.length > 0 && (
+            <section>
+              <h2 className="text-xl font-semibold">Tiện ích</h2>
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                {court.amenities.map((item) => (
+                  <li key={item.id} className="text-muted-foreground">
+                    {item.name}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {court.services.length > 0 && (
+            <section>
+              <h2 className="text-xl font-semibold">Dịch vụ thêm</h2>
+              <ul className="mt-3 divide-y rounded-2xl border">
+                {court.services.map((item) => (
+                  <li key={item.id} className="flex justify-between gap-3 px-4 py-3 text-sm">
+                    <span>{item.name}</span>
+                    <span className="font-medium tabular-nums">
+                      {item.price > 0 ? money(item.price) : "Miễn phí"}
+                      {item.unit && item.price > 0 ? ` / ${item.unit}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {court.cancellationTiers && (
+            <section>
+              <h2 className="text-xl font-semibold">Chính sách huỷ</h2>
+              <ul className="mt-3 list-disc pl-5 text-muted-foreground">
+                {[...court.cancellationTiers]
+                  .sort((a, b) => b.hoursBefore - a.hoursBefore)
+                  .map((tier) => (
+                    <li key={tier.hoursBefore}>
+                      Huỷ trước {tier.hoursBefore} giờ: hoàn {tier.refundPercent}% tiền đã trả.
+                    </li>
+                  ))}
+              </ul>
+            </section>
+          )}
+        </div>
+
+        <aside className="h-fit rounded-2xl border p-5 lg:sticky lg:top-24">
+          {court.priceFrom !== null && (
+            <p className="text-sm text-muted-foreground">
+              Giá từ{" "}
+              <span className="text-xl font-semibold text-foreground">
+                {money(court.priceFrom)}
+              </span>
+            </p>
+          )}
+          <p className="mt-2 text-sm text-muted-foreground">
+            Xem giá theo khung giờ và cách đặt sân tại {siteConfig.name}.
+          </p>
+          <div className="mt-4 flex flex-col gap-2">
+            <Button asChild className="h-12 rounded-xl">
+              <Link href={routes.howToBook}>Hướng dẫn đặt sân</Link>
+            </Button>
+            <Button asChild variant="outline" className="h-12 rounded-xl">
+              <Link href={routes.contact}>Liên hệ</Link>
+            </Button>
+          </div>
+        </aside>
+      </div>
+    </PageFrame>
+  );
+}
