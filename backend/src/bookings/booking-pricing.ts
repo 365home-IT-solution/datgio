@@ -1,5 +1,6 @@
 import { apiError } from "../common/errors.js";
 import type { PriceTableInput } from "../courts/court-pricing.js";
+import { boardedAmount, boardedHourly, winningBoard, type BoardRule } from "./price-boards.js";
 
 /** Bước đặt giờ: mọi khung giờ bắt đầu / kết thúc ở bội số của 30 phút */
 export const SLOT_STEP = 30;
@@ -25,6 +26,8 @@ export type PricingTable = {
     /** Giá theo id cột; cột không có ô thì vắng mặt */
     prices: Map<number, number>;
   }[];
+  /** Các bảng giá nâng cao đang bật áp dụng cho sân chơi này; bảng thắng theo ngày được chọn khi báo giá */
+  boards?: BoardRule[];
 };
 
 export type SlotQuote = {
@@ -50,6 +53,7 @@ export function assertSlotRange(startMinute: number, endMinute: number) {
 /**
  * Giá một khung giờ theo bảng giá: với mỗi hàng áp dụng cho thứ của ngày đặt, lấy giá (VND/giờ) của cột được chọn
  * nhân số phút giao nhau rồi cộng lại. Ô trống ở cột phụ thì dùng giá cột gốc ("Cố định") của hàng đó.
+ * Nếu có bảng giá nâng cao thắng cho ngày đặt thì giá một giờ được điều chỉnh trước khi nhân số phút (xem `price-boards.ts`).
  * Khung giờ phải nằm trọn trong các hàng của bảng giá (ngoài giờ mở cửa thì báo lỗi). Kết quả làm tròn đến đồng.
  */
 export function quoteSlot(
@@ -69,6 +73,8 @@ export function quoteSlot(
   const rows = table.rows
     .filter((row) => row.weekdays.includes(weekday))
     .sort((a, b) => a.startMinute - b.startMinute);
+  // Bảng giá nâng cao thắng của ngày đặt (không cộng dồn nhiều bảng)
+  const board = winningBoard(table.boards ?? [], date);
 
   let covered = startMinute;
   let total = 0;
@@ -80,7 +86,7 @@ export function quoteSlot(
     if (from !== covered) break;
     const perHour = row.prices.get(column.id) ?? row.prices.get(base.id);
     if (perHour === undefined) break;
-    total += (perHour * (to - from)) / 60;
+    total += boardedAmount(perHour, from, to, board);
     covered = to;
   }
   if (covered !== endMinute) {
@@ -116,7 +122,9 @@ export function priceAt(table: PricingTable, date: string, minute: number): numb
   const row = table.rows.find(
     (r) => r.weekdays.includes(weekday) && r.startMinute <= minute && minute < r.endMinute,
   );
-  return row?.prices.get(base.id) ?? null;
+  const perHour = row?.prices.get(base.id);
+  if (perHour === undefined) return null;
+  return boardedHourly(perHour, minute, winningBoard(table.boards ?? [], date));
 }
 
 /** Nhãn khung giờ của hàng bảng giá chứa phút `minute` của ngày `date`; null khi chưa đặt nhãn hoặc ngoài giờ mở cửa */

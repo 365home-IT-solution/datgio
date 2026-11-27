@@ -23,6 +23,11 @@ import type {
   CourtSeriesList,
   CourtSeriesPlan,
   CourtBookingExtra,
+  PriceBoard,
+  PriceBoardInput,
+  PriceBoardList,
+  PriceBoardPreset,
+  PriceBoardPreview,
   CourtBookingService,
   CourtPricePreview,
   CourtBookingWeather,
@@ -492,6 +497,54 @@ export const adminApi = {
       accessToken: token,
     }),
   /* Đặt định kỳ (`backend/src/bookings/court-series.controller.ts`) */
+  /* Bảng giá nâng cao (`backend/src/bookings/price-boards.controller.ts`) */
+  priceBoards: (
+    token: string,
+    params: {
+      status?: "all" | "active" | "inactive";
+      q?: string;
+      courtId?: number;
+      page?: number;
+      limit?: number;
+    } = {},
+  ) =>
+    backendFetch<PriceBoardList>(`/admin/court-price-boards${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  priceBoard: (token: string, id: number) =>
+    backendFetch<PriceBoard>(`/admin/court-price-boards/${id}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  priceBoardPresets: (token: string) =>
+    backendFetch<PriceBoardPreset[]>("/admin/court-price-boards/presets", {
+      method: "GET",
+      accessToken: token,
+    }),
+  createPriceBoard: (token: string, body: PriceBoardInput) =>
+    backendFetch<PriceBoard>("/admin/court-price-boards", { body, accessToken: token }),
+  updatePriceBoard: (token: string, id: number, body: PriceBoardInput) =>
+    backendFetch<PriceBoard>(`/admin/court-price-boards/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+  duplicatePriceBoard: (token: string, id: number) =>
+    backendFetch<PriceBoard>(`/admin/court-price-boards/${id}/duplicate`, {
+      body: {},
+      accessToken: token,
+    }),
+  deletePriceBoard: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/court-price-boards/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  previewPriceBoard: (token: string, spec: PriceBoardInput, boardId?: number) =>
+    backendFetch<PriceBoardPreview>("/admin/court-price-boards/preview", {
+      body: { spec, ...(boardId ? { boardId } : {}) },
+      accessToken: token,
+    }),
   /* Dọn sân (`backend/src/bookings/court-cleaning.controller.ts`) */
   courtCleaningList: (token: string, params: { status?: "dirty" | "all"; courtId?: number } = {}) =>
     backendFetch<{ items: CourtCleaningUnit[]; dirty: number }>(

@@ -18,6 +18,9 @@ import type {
   CourtBlockCreated,
   CourtBooking,
   CourtBookingService,
+  PriceBoard,
+  PriceBoardInput,
+  PriceBoardPreview,
   CourtPricePreview,
   CourtRescheduleResult,
   CourtSeriesCancelResult,
@@ -772,6 +775,118 @@ export async function saveCourtWeather(
   const body = weatherInput.safeParse(input);
   if (!body.success) return { ok: false, message: INVALID };
   return run((token) => adminApi.createCourtWeather(token, body.data));
+}
+
+const priceBoardInput = z.object({
+  name: z.string().trim().min(2).max(255),
+  note: z.string().max(1000).nullable(),
+  scope: z.enum(["units", "courts", "partner"]),
+  partnerId: z.string().uuid().optional(),
+  courtIds: z.array(z.number().int().positive()).max(100),
+  unitIds: z.array(z.number().int().positive()).max(300),
+  startDate: dateText.nullable(),
+  endDate: dateText.nullable(),
+  weekdays: z.array(z.number().int().min(1).max(7)).max(7).nullable(),
+  priority: z.number().int().min(0).max(100),
+  isActive: z.boolean(),
+  type: z.enum(["percentage", "fixed"]),
+  value: z.number().min(-1e9).max(1e9),
+  ranges: z
+    .array(
+      z.object({
+        startMinute: z.number().int().min(0).max(1439),
+        endMinute: z.number().int().min(1).max(1440),
+      }),
+    )
+    .max(12)
+    .nullable(),
+  presetCode: z.enum(["weekend", "holiday", "low_hours", "opening"]).optional(),
+});
+
+/** Tạo (`id` null) hoặc sửa một bảng giá nâng cao; bật mà trùng bảng cùng độ ưu tiên và phạm vi bị từ chối */
+export async function savePriceBoard(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<PriceBoard>> {
+  await requireAdmin();
+  const body = priceBoardInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null
+      ? adminApi.createPriceBoard(token, body.data)
+      : adminApi.updatePriceBoard(token, id, body.data),
+  );
+}
+
+/** Xem trước một bảng giá (không lưu, không làm mới trang); `boardId` là bảng đang sửa */
+export async function previewPriceBoard(
+  input: unknown,
+  boardId: number | null,
+): Promise<ActionResult<PriceBoardPreview>> {
+  await requireAdmin();
+  const body = priceBoardInput.safeParse(input);
+  if (!body.success || (boardId !== null && !numericId.safeParse(boardId).success)) {
+    return { ok: false, message: INVALID };
+  }
+  const token = await adminToken();
+  try {
+    return {
+      ok: true,
+      data: await adminApi.previewPriceBoard(token, body.data, boardId ?? undefined),
+    };
+  } catch (error) {
+    if (error instanceof BackendError) {
+      return { ok: false, message: error.message, code: error.code };
+    }
+    throw error;
+  }
+}
+
+/** Bật hoặc tắt một bảng giá (bật mà trùng bảng khác bị từ chối) */
+export async function setPriceBoardActive(
+  id: number,
+  active: boolean,
+): Promise<ActionResult<PriceBoard>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run(async (token) => {
+    const board = await adminApi.priceBoard(token, id);
+    return adminApi.updatePriceBoard(token, id, {
+      name: board.name,
+      note: board.note,
+      scope: board.scope,
+      partnerId: board.partner?.id,
+      courtIds: board.courts.map((court) => court.id),
+      unitIds: board.units.map((unit) => unit.id),
+      startDate: board.startDate,
+      endDate: board.endDate,
+      weekdays: board.weekdays,
+      priority: board.priority,
+      isActive: active,
+      type: board.type,
+      value: board.value,
+      ranges: board.ranges,
+      ...(board.presetCode
+        ? { presetCode: board.presetCode as PriceBoardInput["presetCode"] }
+        : {}),
+    });
+  });
+}
+
+/** Nhân bản bảng giá (thêm "(copy)", mặc định tắt) */
+export async function duplicatePriceBoard(id: number): Promise<ActionResult<PriceBoard>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.duplicatePriceBoard(token, id));
+}
+
+/** Xoá bảng giá; đơn đã đặt giữ giá cũ */
+export async function deletePriceBoard(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deletePriceBoard(token, id));
 }
 
 /** Xác nhận đã dọn xong sân chơi, hoặc đánh dấu sân chơi cần dọn */

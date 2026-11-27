@@ -16,6 +16,8 @@ import { CourtBlocksAdminController } from "./court-blocks.controller.js";
 import { CourtBlocksService } from "./court-blocks.service.js";
 import { CourtCleaningAdminController } from "./court-cleaning.controller.js";
 import { CourtCleaningService } from "./court-cleaning.service.js";
+import { PriceBoardsAdminController } from "./price-boards.controller.js";
+import { PriceBoardsService } from "./price-boards.service.js";
 import { CourtSeriesAdminController } from "./court-series.controller.js";
 import { CourtWeatherAdminController } from "./court-weather.controller.js";
 import { GuestBookingsController } from "./guest-bookings.controller.js";
@@ -34,6 +36,7 @@ import { GuestBookingsController } from "./guest-bookings.controller.js";
     BookingExtrasAdminController,
     CourtCleaningAdminController,
     CourtServicesAdminController,
+    PriceBoardsAdminController,
   ],
   providers: [
     BookingsService,
@@ -41,6 +44,7 @@ import { GuestBookingsController } from "./guest-bookings.controller.js";
     BookingExtrasService,
     BookingLifecycleService,
     CourtCleaningService,
+    PriceBoardsService,
   ],
   exports: [BookingsService],
 })
