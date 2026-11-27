@@ -136,7 +136,7 @@ export function CourtBookingExtras({
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError("Chọn ngày.");
       const from = Number(start);
       const to = from + Number(length);
-      if (to > 1440) return setError("Khung giờ vượt quá 24 giờ.");
+      if (to > 2880) return setError("Khung giờ không hợp lệ.");
       if (
         await run(() =>
           addCourtBookingSlot(id, {

@@ -9,8 +9,9 @@ export const slotBody = z
   .object({
     unitId: zId,
     date: zDate,
-    startMinute: zMinute,
-    endMinute: zMinute,
+    startMinute: zMinute.refine((minute) => minute < 1440, "Giờ bắt đầu không hợp lệ."),
+    /** Quá 1440 là khung giờ qua đêm (sang ngày hôm sau), tối đa 2880 */
+    endMinute: z.number().int().min(1).max(2880),
     /** Cột giá (Cố định, Vãng lai…); bỏ trống = cột gốc. Khách đặt web luôn dùng cột gốc. */
     columnId: zId.optional(),
   })

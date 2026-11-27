@@ -95,7 +95,8 @@ export const cloneDraft = (draft: PriceTableDraft): PriceTableDraft => ({
 });
 
 const toClock = (minute: number): string => {
-  const m = minute >= 1440 ? 0 : minute;
+  // 1440 → "00:00" (hết ngày); quá 1440 là qua đêm: giờ kết thúc nằm ở ngày hôm sau
+  const m = minute >= 1440 ? minute - 1440 : minute;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 };
 
@@ -120,7 +121,8 @@ const toMinutes = (clock: string): number | null => {
 
 /**
  * Bảng giá đang soạn → dữ liệu gửi API, hoặc `error` tiếng Việt nếu chưa hợp lệ. `label` (vd "Bảng giá chung",
- * "Sân 2") để báo lỗi chỉ đúng bảng. Giờ kết thúc 00:00 nghĩa là hết ngày (24:00).
+ * "Sân 2") để báo lỗi chỉ đúng bảng. Giờ kết thúc 00:00 nghĩa là hết ngày (24:00); giờ kết thúc nhỏ hơn giờ bắt đầu
+ * (vd 22:00 - 02:00) là khung giờ qua đêm, kết thúc ở ngày hôm sau.
  */
 export function fromDraft(
   draft: PriceTableDraft,
@@ -137,9 +139,10 @@ export function fromDraft(
   for (const [index, row] of draft.rows.entries()) {
     const where = `${label}, khung giờ ${index + 1}`;
     const start = toMinutes(row.start);
-    const end = row.end === "00:00" ? 1440 : toMinutes(row.end);
+    let end = row.end === "00:00" ? 1440 : toMinutes(row.end);
     if (start === null || end === null) return { error: `${where}: nhập giờ bắt đầu và kết thúc.` };
-    if (start >= end) return { error: `${where}: giờ kết thúc phải sau giờ bắt đầu.` };
+    if (start === end) return { error: `${where}: giờ kết thúc phải khác giờ bắt đầu.` };
+    if (end < start) end += 1440;
     if (row.weekdays.length === 0) return { error: `${where}: chọn ít nhất một thứ.` };
     if (row.label.trim().length > 100) return { error: `${where}: nhãn tối đa 100 ký tự.` };
     const prices = row.prices.map(toAmount);
@@ -157,16 +160,28 @@ export function fromDraft(
       prices,
     });
   }
-  // Hai khung giờ không được chồng nhau ở cùng một thứ
+  // Hai khung giờ không được chồng nhau ở cùng một thứ; khung giờ qua đêm còn chiếm đầu ngày hôm sau
   for (let day = 1; day <= 7; day++) {
-    const spans = rows
-      .map((row, index) => ({ row, index }))
-      .filter(({ row }) => row.weekdays.includes(day))
-      .sort((a, b) => a.row.startMinute - b.row.startMinute);
+    const previous = day === 1 ? 7 : day - 1;
+    const spans: { start: number; end: number; index: number; carried: boolean }[] = [];
+    rows.forEach((row, index) => {
+      if (row.weekdays.includes(day)) {
+        spans.push({
+          start: row.startMinute,
+          end: Math.min(row.endMinute, 1440),
+          index,
+          carried: false,
+        });
+      }
+      if (row.weekdays.includes(previous) && row.endMinute > 1440) {
+        spans.push({ start: 0, end: row.endMinute - 1440, index, carried: true });
+      }
+    });
+    spans.sort((a, b) => a.start - b.start);
     for (let i = 1; i < spans.length; i++) {
-      if (spans[i].row.startMinute < spans[i - 1].row.endMinute) {
+      if (spans[i].start < spans[i - 1].end) {
         return {
-          error: `${label}: khung giờ ${spans[i].index + 1} chồng lên khung giờ ${spans[i - 1].index + 1} vào ${WEEKDAY_LABELS[day - 1]}.`,
+          error: `${label}: khung giờ ${spans[i].index + 1} chồng lên khung giờ ${spans[i - 1].index + 1} vào ${WEEKDAY_LABELS[day - 1]}${spans[i].carried || spans[i - 1].carried ? " (khung giờ qua đêm kéo sang ngày này)" : ""}.`,
         };
       }
     }
@@ -191,7 +206,7 @@ export function formatWeekdays(days: number[]): string {
 
 /** Phút từ 0 giờ → "6h", "6h30", "24h" (1440 = hết ngày) */
 export function formatHour(minute: number): string {
-  const h = Math.floor(minute / 60);
+  const h = Math.floor(minute / 60) % (minute > 1440 ? 24 : 25);
   const m = minute % 60;
   return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, "0")}`;
 }

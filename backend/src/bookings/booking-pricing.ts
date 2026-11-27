@@ -36,10 +36,13 @@ export type SlotQuote = {
   columnName: string;
 };
 
-/** Khoảng giờ đặt hợp lệ: bội số 30 phút, 1 đến 8 giờ, trong một ngày */
+/** Khoảng giờ đặt hợp lệ: bội số 30 phút, 1 đến 8 giờ; giờ kết thúc quá 1440 là khung giờ qua đêm (sang ngày hôm sau) */
 export function assertSlotRange(startMinute: number, endMinute: number) {
   if (startMinute % SLOT_STEP !== 0 || endMinute % SLOT_STEP !== 0) {
     throw apiError(400, "slot_step_invalid", `Giờ đặt phải tròn ${SLOT_STEP} phút.`);
+  }
+  if (startMinute < 0 || startMinute >= 1440 || endMinute > 2880) {
+    throw apiError(400, "slot_range_invalid", "Khung giờ không hợp lệ.");
   }
   const duration = endMinute - startMinute;
   if (duration < MIN_DURATION) {
@@ -141,3 +144,29 @@ export const overlaps = (a1: number, a2: number, b1: number, b2: number) => a1 <
 
 /** Phép trừ giá trị `PriceTableInput` không dùng ở đây; giữ kiểu để gọi nơi khác */
 export type { PriceTableInput };
+
+/**
+ * Điều kiện Prisma: khung giờ `[start, end)` của `date` giao với một dòng đã lưu, kể cả dòng qua đêm của hôm trước
+ * (chiếm đầu ngày này) và dòng của ngày mai khi khung giờ đang xét là qua đêm. Dòng lưu theo (ngày, phút từ 0 giờ).
+ */
+export function overlapWhere(date: string, start: number, end: number) {
+  const day = new Date(`${date}T00:00:00Z`);
+  const shift = (days: number) => {
+    const copy = new Date(day);
+    copy.setUTCDate(copy.getUTCDate() + days);
+    return copy;
+  };
+  return {
+    OR: [
+      { slot_date: day, start_minute: { lt: end }, end_minute: { gt: start } },
+      {
+        slot_date: shift(-1),
+        start_minute: { lt: end + 1440 },
+        end_minute: { gt: start + 1440 },
+      },
+      ...(end > 1440
+        ? [{ slot_date: shift(1), start_minute: { lt: end - 1440 }, end_minute: { gt: 0 } }]
+        : []),
+    ],
+  };
+}

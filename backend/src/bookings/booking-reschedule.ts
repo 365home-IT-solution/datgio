@@ -31,7 +31,7 @@ export function shiftSlots<T extends SlotPosition>(
     const day = Math.floor(start / 1440);
     const startMinute = start - day * 1440;
     const endMinute = startMinute + (slot.endMinute - slot.startMinute);
-    if (endMinute > 1440) {
+    if (endMinute > 2880) {
       throw apiError(
         400,
         "reschedule_crosses_midnight",
