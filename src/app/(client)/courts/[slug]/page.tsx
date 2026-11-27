@@ -5,9 +5,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Button } from "@/components/ui/button";
-import { absoluteUrl, siteConfig } from "@/config/site";
+import { absoluteUrl } from "@/config/site";
 import { routes } from "@/constants/routes";
+import { CourtBookingForm } from "@/features/court/components/court-booking-form";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { PriceTableView } from "@/features/court/components/price-table-view";
 import { getAllCourtSlugs, getPublicCourt } from "@/services/backend/catalog";
@@ -227,26 +227,26 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
           )}
         </div>
 
-        <aside className="h-fit rounded-2xl border p-5 lg:sticky lg:top-24">
+        <aside className="order-first h-fit lg:sticky lg:top-24 lg:order-none">
           {court.priceFrom !== null && (
-            <p className="text-sm text-muted-foreground">
+            <p className="mb-3 text-sm text-muted-foreground">
               Giá từ{" "}
               <span className="text-xl font-semibold text-foreground">
                 {money(court.priceFrom)}
               </span>
             </p>
           )}
-          <p className="mt-2 text-sm text-muted-foreground">
-            Xem giá theo khung giờ và cách đặt sân tại {siteConfig.name}.
+          <CourtBookingForm courtId={court.id} courtName={court.name} />
+          <p className="mt-3 text-center text-sm text-muted-foreground">
+            Cần hỗ trợ?{" "}
+            <Link href={routes.howToBook} className="underline">
+              Hướng dẫn đặt sân
+            </Link>{" "}
+            ·{" "}
+            <Link href={routes.contact} className="underline">
+              Liên hệ
+            </Link>
           </p>
-          <div className="mt-4 flex flex-col gap-2">
-            <Button asChild className="h-12 rounded-xl">
-              <Link href={routes.howToBook}>Hướng dẫn đặt sân</Link>
-            </Button>
-            <Button asChild variant="outline" className="h-12 rounded-xl">
-              <Link href={routes.contact}>Liên hệ</Link>
-            </Button>
-          </div>
         </aside>
       </div>
     </PageFrame>

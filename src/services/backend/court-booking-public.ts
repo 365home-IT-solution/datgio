@@ -1,0 +1,108 @@
+import "server-only";
+import type { CourtBooking } from "@/types/admin";
+import { backendFetch } from "./client";
+
+/** Một ô 30 phút của lưới giờ (API công khai `GET /courts/:id/availability`) */
+export type AvailabilityCell = {
+  start: number;
+  end: number;
+  /** Giá một giờ ở cột gốc; null khi ô không có giá */
+  price: number | null;
+  label: string | null;
+  state: "free" | "booked" | "held" | "blocked" | "past";
+};
+
+export type CourtAvailability = {
+  court: { id: number; name: string };
+  date: string;
+  step: number;
+  units: { id: number; name: string; cells: AvailabilityCell[] }[];
+};
+
+export type SlotRequest = { unitId: number; date: string; startMinute: number; endMinute: number };
+
+export type BuyerInfo = { name: string; phone: string; email?: string | null };
+
+/** Đơn vừa tạo, gọn cho màn hình xác nhận (đơn khách vãng lai và đơn khách đã đăng nhập) */
+export type CreatedBooking = {
+  code: string;
+  status: CourtBooking["status"];
+  total: number;
+  paid: number;
+  /** Hạn thanh toán của đơn chờ; quá hạn thì đơn tự huỷ */
+  dueBy: string | null;
+};
+
+type GuestBooking = {
+  code: string;
+  status: CourtBooking["status"];
+  payment: { total: number; paid: number; dueBy: string | null };
+};
+
+export type PaymentStatus = {
+  code: string;
+  status: CourtBooking["status"];
+  payment: { state: string; total: number; paid: number; remaining: number; dueBy: string | null };
+};
+
+const fromGuest = (booking: GuestBooking): CreatedBooking => ({
+  code: booking.code,
+  status: booking.status,
+  total: booking.payment.total,
+  paid: booking.payment.paid,
+  dueBy: booking.payment.dueBy,
+});
+
+export const courtBookingApi = {
+  availability: (courtId: number, date: string) =>
+    backendFetch<CourtAvailability>(`/courts/${courtId}/availability?date=${date}`, {
+      method: "GET",
+    }),
+  quote: (courtId: number, slot: SlotRequest) =>
+    backendFetch<{ price: number }>(`/courts/${courtId}/quote`, { body: slot }),
+  createGuest: async (
+    body: { courtId: number; slots: SlotRequest[]; buyer: BuyerInfo; note?: string },
+    forwardedFor: string | null,
+  ) => fromGuest(await backendFetch<GuestBooking>("/guest/court-bookings", { body, forwardedFor })),
+  createCustomer: async (
+    accessToken: string,
+    body: { courtId: number; slots: SlotRequest[]; note?: string },
+    forwardedFor: string | null,
+  ): Promise<CreatedBooking> => {
+    const booking = await backendFetch<CourtBooking>("/court-bookings", {
+      body,
+      accessToken,
+      forwardedFor,
+    });
+    return {
+      code: booking.code,
+      status: booking.status,
+      total: booking.totalAmount,
+      paid: booking.paidAmount,
+      dueBy: booking.status === "pending" ? booking.expiresAt : null,
+    };
+  },
+  guestStatus: (code: string, phone: string) =>
+    backendFetch<PaymentStatus>(
+      `/guest/court-bookings/${encodeURIComponent(code)}/payment-status?phone=${encodeURIComponent(phone)}`,
+      { method: "GET" },
+    ),
+  customerStatus: async (accessToken: string, code: string): Promise<PaymentStatus> => {
+    const booking = await backendFetch<CourtBooking>(
+      `/court-bookings/${encodeURIComponent(code)}`,
+      { method: "GET", accessToken },
+    );
+    const remaining = Math.max(0, booking.totalAmount - booking.paidAmount);
+    return {
+      code: booking.code,
+      status: booking.status,
+      payment: {
+        state: remaining === 0 ? "paid" : "unpaid",
+        total: booking.totalAmount,
+        paid: booking.paidAmount,
+        remaining,
+        dueBy: booking.status === "pending" ? booking.expiresAt : null,
+      },
+    };
+  },
+};
