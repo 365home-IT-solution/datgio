@@ -39,6 +39,21 @@ type GuestBooking = {
   payment: { total: number; paid: number; dueBy: string | null };
 };
 
+/** Đơn của khách vãng lai khi tra cứu (API `GET /guest/court-bookings?phone=`) */
+export type GuestOrder = {
+  code: string;
+  status: CourtBooking["status"];
+  court: { id: number; name: string; slug: string };
+  slots: { id: number; unitName: string; date: string; startMinute: number; endMinute: number }[];
+  payment: {
+    state: "unpaid" | "partial" | "deposit_paid" | "paid" | "cancelled";
+    total: number;
+    paid: number;
+    remaining: number;
+    dueBy: string | null;
+  };
+};
+
 export type PaymentStatus = {
   code: string;
   status: CourtBooking["status"];
@@ -105,4 +120,14 @@ export const courtBookingApi = {
       },
     };
   },
+  guestList: (phone: string, forwardedFor: string | null) =>
+    backendFetch<{ items: GuestOrder[] }>(
+      `/guest/court-bookings?phone=${encodeURIComponent(phone)}`,
+      { method: "GET", forwardedFor },
+    ),
+  guestCancel: (code: string, phone: string, forwardedFor: string | null) =>
+    backendFetch<GuestOrder>(`/guest/court-bookings/${encodeURIComponent(code)}/cancel`, {
+      body: { phone },
+      forwardedFor,
+    }),
 };

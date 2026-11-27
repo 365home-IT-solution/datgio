@@ -10,6 +10,7 @@ import {
   courtBookingApi,
   type CourtAvailability,
   type CreatedBooking,
+  type GuestOrder,
   type PaymentStatus,
 } from "@/services/backend/court-booking-public";
 
@@ -113,5 +114,30 @@ export async function loadBookingStatus(
       z.string().min(1).parse(code),
       z.string().min(1).parse(phone),
     );
+  });
+}
+
+/** Tra cứu các đơn của khách vãng lai theo số điện thoại (mới nhất trước, tối đa 50) */
+export async function lookupGuestBookings(phoneInput: string): Promise<ActionResult<GuestOrder[]>> {
+  return run(async () => {
+    const phone = normalizePhone(String(phoneInput ?? ""));
+    if (!phone) {
+      throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng. Ví dụ: 0912 345 678");
+    }
+    const forwardedFor = (await headers()).get("x-forwarded-for");
+    return (await courtBookingApi.guestList(phone, forwardedFor)).items;
+  });
+}
+
+/** Huỷ đơn chưa thanh toán của khách vãng lai; đơn đã thanh toán backend từ chối và hướng dẫn liên hệ */
+export async function cancelGuestBooking(
+  code: string,
+  phoneInput: string,
+): Promise<ActionResult<GuestOrder>> {
+  return run(async () => {
+    const phone = normalizePhone(String(phoneInput ?? ""));
+    if (!phone) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
+    const forwardedFor = (await headers()).get("x-forwarded-for");
+    return courtBookingApi.guestCancel(z.string().min(1).max(40).parse(code), phone, forwardedFor);
   });
 }
