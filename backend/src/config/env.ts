@@ -98,6 +98,11 @@ export const envSchema = z
         .regex(/^\d{6,20}$/, "số tài khoản gồm 6 đến 20 chữ số"),
     ),
     PAYMENT_BANK_HOLDER: blank(z.string().trim().max(100)),
+    /**
+     * Token xác thực webhook Pay2S (my.pay2s.vn > Danh sách webhook > biểu tượng chìa khoá). Pay2S gửi kèm
+     * `Authorization: Bearer <token>`. Không đặt thì endpoint /webhooks/pay2s tắt (503).
+     */
+    PAY2S_WEBHOOK_TOKEN: blank(z.string().trim().min(16, "token webhook tối thiểu 16 ký tự")),
     /** Tên ngân hàng hiện cho khách (vd "Vietcombank"), không bắt buộc */
     PAYMENT_BANK_NAME: blank(z.string().trim().max(100)),
     /** Backend tự phục vụ `public/` ở /media (dev); production để web server (media.365home.vn) phục vụ */

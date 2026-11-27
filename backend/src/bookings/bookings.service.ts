@@ -2133,7 +2133,7 @@ export class BookingsService {
    * Tài khoản nhận tiền của một sân: tài khoản đang bật của đối tác sở hữu sân (ưu tiên đúng chi nhánh), không có thì
    * tài khoản mặc định của nền tảng trong biến môi trường, không có nữa thì `null` (chưa bật chuyển khoản).
    */
-  private async bankAccountFor(courtId: bigint): Promise<BankAccount | null> {
+  async bankAccountFor(courtId: bigint): Promise<BankAccount | null> {
     const court = await this.prisma.courts.findUnique({
       where: { id: courtId },
       select: { partner_id: true, branch_id: true },

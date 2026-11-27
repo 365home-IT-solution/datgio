@@ -9,6 +9,8 @@ import {
   BookingExtrasAdminController,
   CourtServicesAdminController,
 } from "./booking-extras.controller.js";
+import { BankTransferService } from "./bank-transfer.service.js";
+import { Pay2sWebhookController } from "./pay2s-webhook.controller.js";
 import { BookingExtrasService } from "./booking-extras.service.js";
 import { BookingLifecycleService } from "./booking-lifecycle.service.js";
 import { PriceLogsService } from "../courts/price-logs.service.js";
@@ -38,6 +40,7 @@ import { GuestBookingsController } from "./guest-bookings.controller.js";
     CourtCleaningAdminController,
     CourtServicesAdminController,
     PriceBoardsAdminController,
+    Pay2sWebhookController,
   ],
   providers: [
     BookingsService,
@@ -47,6 +50,7 @@ import { GuestBookingsController } from "./guest-bookings.controller.js";
     CourtCleaningService,
     PriceBoardsService,
     PriceLogsService,
+    BankTransferService,
   ],
   exports: [BookingsService],
 })
