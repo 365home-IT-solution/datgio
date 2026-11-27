@@ -1929,6 +1929,29 @@ export class BookingsService {
     return this.guestLookup(created.code, phone);
   }
 
+  /**
+   * Danh sách đơn của khách vãng lai theo số điện thoại (như `GET guest/orders?phone=`): mới nhất trước, tối đa 50 đơn,
+   * không gồm đơn của khách đã đăng ký. Số điện thoại không hợp lệ hoặc chưa có đơn thì trả danh sách rỗng.
+   */
+  async guestList(phoneInput: string) {
+    await this.sweepExpired();
+    const phone = normalizePhone(phoneInput);
+    if (!phone) return { items: [] };
+    const rows = await this.prisma.court_bookings.findMany({
+      where: { buyer_phone: phone, customer_id: null },
+      include: BOOKING_INCLUDE,
+      orderBy: { id: "desc" },
+      take: 50,
+    });
+    return { items: rows.map((row) => this.toGuestDto(row)) };
+  }
+
+  /** Trạng thái đơn và thanh toán gọn để app hỏi lại định kỳ (như `GET guest/orders/{code}/payment-status`) */
+  async guestPaymentStatus(code: string, phone: string) {
+    const { code: orderCode, status, payment } = this.toGuestDto(await this.guestRow(code, phone));
+    return { code: orderCode, status, payment };
+  }
+
   /** Tra cứu đơn: khung giờ, trạng thái và trạng thái thanh toán (số còn lại, hạn thanh toán) */
   async guestLookup(code: string, phone: string) {
     return this.toGuestDto(await this.guestRow(code, phone));

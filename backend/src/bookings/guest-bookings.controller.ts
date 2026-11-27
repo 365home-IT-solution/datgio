@@ -45,6 +45,31 @@ export class GuestBookingsController {
 
   @Public()
   @Throttle(GUEST_THROTTLE)
+  @Get()
+  @ApiOperation({
+    summary: "Danh sách đơn của khách vãng lai theo số điện thoại (mới nhất trước, tối đa 50)",
+    description:
+      "Không gồm đơn của khách đã đăng ký; số điện thoại chưa có đơn trả danh sách rỗng.",
+  })
+  list(@Query(new ZodBody(guestLookupQuery)) query: z.infer<typeof guestLookupQuery>) {
+    return this.bookings.guestList(query.phone);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Get(":code/payment-status")
+  @ApiOperation({
+    summary: "Trạng thái đơn và thanh toán gọn, để app hỏi lại định kỳ",
+  })
+  paymentStatus(
+    @Param("code") code: string,
+    @Query(new ZodBody(guestLookupQuery)) query: z.infer<typeof guestLookupQuery>,
+  ) {
+    return this.bookings.guestPaymentStatus(code, query.phone);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
   @Get(":code")
   @ApiOperation({
     summary: "Tra cứu đơn bằng mã đơn và số điện thoại, kèm trạng thái thanh toán",
