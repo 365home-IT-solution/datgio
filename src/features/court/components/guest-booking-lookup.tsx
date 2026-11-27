@@ -6,6 +6,7 @@ import { FieldErrors } from "@/components/form/field-errors";
 import { FieldGroup, FloatingField } from "@/components/form/floating-field";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
+import { TransferPanel } from "@/features/court/components/transfer-panel";
 import { cancelGuestBooking, lookupGuestBookings } from "@/features/court/actions";
 import { COURT_BOOKING_STATUS, formatDay, formatRange } from "@/features/admin/court-booking";
 import { formatMoney } from "@/features/admin/format";
@@ -31,6 +32,7 @@ export function GuestBookingLookup() {
   const [orders, setOrders] = useState<GuestOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [paying, setPaying] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const search = (value: string) => {
@@ -154,24 +156,32 @@ export function GuestBookingLookup() {
                   ))}
                 </ul>
                 {order.status === "pending" && (
-                  <div className="mt-3 flex flex-wrap items-center gap-3">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={pending}
-                      onClick={() => cancel(order.code)}
-                      className="rounded-lg"
-                    >
-                      Huỷ đơn
-                    </Button>
-                    <span className="text-xs text-muted-foreground">
-                      Chưa thanh toán thì đơn tự huỷ khi hết thời gian giữ chỗ. Cần thanh toán?{" "}
-                      <Link href={routes.contact} className="underline">
-                        Liên hệ
-                      </Link>
-                    </span>
-                  </div>
+                  <>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        aria-expanded={paying === order.code}
+                        onClick={() => setPaying(paying === order.code ? null : order.code)}
+                        className="rounded-lg"
+                      >
+                        {paying === order.code ? "Ẩn thanh toán" : "Thanh toán"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => cancel(order.code)}
+                        className="rounded-lg"
+                      >
+                        Huỷ đơn
+                      </Button>
+                    </div>
+                    {paying === order.code && searched && (
+                      <TransferPanel code={order.code} phone={searched} />
+                    )}
+                  </>
                 )}
                 {order.status === "confirmed" && order.payment.paid > 0 && (
                   <p className="mt-3 text-xs text-muted-foreground">

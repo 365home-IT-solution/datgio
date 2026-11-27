@@ -19,6 +19,13 @@ const optionalDir = z
   .optional()
   .transform((value) => value || undefined);
 
+/** Biến để trống (`KEY=`) coi như không đặt */
+const blank = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    schema.optional(),
+  );
+
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
@@ -74,6 +81,25 @@ export const envSchema = z
     MEDIA_TMP_DIR: optionalDir,
     /** URL công khai của thư mục `public/`, vd https://media.365home.vn (dev: backend tự phục vụ /media) */
     MEDIA_PUBLIC_URL: z.url().default("http://localhost:4000/media"),
+    /**
+     * Tài khoản nhận tiền chuyển khoản (VietQR) mặc định của nền tảng, dùng khi đối tác của sân chưa có tài khoản riêng
+     * (bảng `partner_sepay_accounts`). Đặt cả ba hoặc không đặt: BIN ngân hàng 6 số, số tài khoản, tên chủ tài khoản.
+     */
+    PAYMENT_BANK_BIN: blank(
+      z
+        .string()
+        .trim()
+        .regex(/^\d{6}$/, "BIN ngân hàng gồm 6 chữ số"),
+    ),
+    PAYMENT_BANK_ACCOUNT: blank(
+      z
+        .string()
+        .trim()
+        .regex(/^\d{6,20}$/, "số tài khoản gồm 6 đến 20 chữ số"),
+    ),
+    PAYMENT_BANK_HOLDER: blank(z.string().trim().max(100)),
+    /** Tên ngân hàng hiện cho khách (vd "Vietcombank"), không bắt buộc */
+    PAYMENT_BANK_NAME: blank(z.string().trim().max(100)),
     /** Backend tự phục vụ `public/` ở /media (dev); production để web server (media.365home.vn) phục vụ */
     MEDIA_SERVE_STATIC: z
       .enum(["true", "false"])
@@ -86,6 +112,15 @@ export const envSchema = z
       .transform((value) => (value === undefined ? undefined : value === "true")),
   })
   .superRefine((env, ctx) => {
+    const bank = [env.PAYMENT_BANK_BIN, env.PAYMENT_BANK_ACCOUNT, env.PAYMENT_BANK_HOLDER];
+    if (bank.some(Boolean) && !bank.every(Boolean)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PAYMENT_BANK_BIN"],
+        message:
+          "đặt đủ PAYMENT_BANK_BIN, PAYMENT_BANK_ACCOUNT và PAYMENT_BANK_HOLDER, hoặc bỏ cả ba",
+      });
+    }
     if (env.NODE_ENV !== "production") return;
     if (env.OTP_MODE === "dev") {
       ctx.addIssue({

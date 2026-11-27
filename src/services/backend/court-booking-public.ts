@@ -54,6 +54,20 @@ export type GuestOrder = {
   };
 };
 
+/** Thông tin chuyển khoản VietQR của đơn chờ thanh toán (API `GET .../transfer`) */
+export type TransferInfo = {
+  bankName: string | null;
+  bankBin: string;
+  accountNumber: string;
+  accountHolder: string;
+  /** Số tiền còn phải chuyển */
+  amount: number;
+  /** Nội dung chuyển khoản (mã đơn) */
+  content: string;
+  qrUrl: string;
+  dueBy: string | null;
+};
+
 export type PaymentStatus = {
   code: string;
   status: CourtBooking["status"];
@@ -129,5 +143,16 @@ export const courtBookingApi = {
     backendFetch<GuestOrder>(`/guest/court-bookings/${encodeURIComponent(code)}/cancel`, {
       body: { phone },
       forwardedFor,
+    }),
+  /** `null`: đơn không còn chờ thanh toán hoặc chưa cấu hình tài khoản nhận tiền */
+  guestTransfer: (code: string, phone: string) =>
+    backendFetch<TransferInfo | null>(
+      `/guest/court-bookings/${encodeURIComponent(code)}/transfer?phone=${encodeURIComponent(phone)}`,
+      { method: "GET" },
+    ),
+  customerTransfer: (accessToken: string, code: string) =>
+    backendFetch<TransferInfo | null>(`/court-bookings/${encodeURIComponent(code)}/transfer`, {
+      method: "GET",
+      accessToken,
     }),
 };
