@@ -1166,3 +1166,18 @@ export type PriceLog = {
 };
 
 export type PriceLogList = { items: PriceLog[]; total: number };
+/** Mã khuyến mãi trong admin (chỉ đọc); `listed` = có hiện ở trang /khuyen-mai/ của khách */
+export type AdminPromotion = {
+  id: number;
+  code: string;
+  name: string;
+  type: "percentage" | "fixed";
+  value: number;
+  usageLimit: number | null;
+  usedCount: number;
+  startAt: string;
+  endAt: string | null;
+  isActive: boolean;
+  status: "running" | "upcoming" | "expired" | "exhausted" | "inactive";
+  listed: boolean;
+};

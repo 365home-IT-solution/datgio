@@ -13,4 +13,13 @@ export const LEGACY_PATHS: Record<string, { url: string; folder: string; nested?
   login: { url: "/dang-nhap", folder: "/login" },
   partner: { url: "/dang-ky-hop-tac", folder: "/become-a-partner" },
   sports: { url: "/san-the-thao", folder: "/sports", nested: true },
+  courts: { url: "/san", folder: "/courts", nested: true },
+  areas: { url: "/khu-vuc", folder: "/areas", nested: true },
+  news: { url: "/tin-tuc", folder: "/blog", nested: true },
+  pricing: { url: "/bang-gia", folder: "/pricing" },
+  promotions: { url: "/khuyen-mai", folder: "/promotions" },
+  howToBook: { url: "/huong-dan-dat-san", folder: "/how-to-book" },
+  about: { url: "/ve-chung-toi", folder: "/about" },
+  contact: { url: "/lien-he", folder: "/contact" },
+  account: { url: "/tai-khoan", folder: "/account" },
 };

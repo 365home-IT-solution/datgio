@@ -1,5 +1,6 @@
 import "server-only";
 import type {
+  AdminPromotion,
   Amenity,
   AmenityInput,
   Branch,
@@ -74,6 +75,7 @@ import type {
   MediaVariantResult,
 } from "@/types/admin";
 import type { RevenueRangeKey } from "@/features/admin/revenue-range";
+import type { PublicArea } from "./catalog";
 import { backendFetch } from "./client";
 
 export type RoomQuery = {
@@ -722,4 +724,9 @@ export const adminApi = {
       `/courts/${courtId}/units/${unitId}/calendar${query({ from, days })}`,
       { method: "GET" },
     ),
+  /** Khu vực có sân đang hiển thị (API công khai, không cần token) */
+  areas: () => backendFetch<PublicArea[]>("/public/areas", { method: "GET" }),
+  /** Mã khuyến mãi và trạng thái hiển thị với khách */
+  promotions: (token: string) =>
+    backendFetch<AdminPromotion[]>("/admin/promotions", { method: "GET", accessToken: token }),
 };

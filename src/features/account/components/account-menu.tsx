@@ -18,8 +18,9 @@ import { signOutAccount, useCustomer } from "@/features/auth/use-account";
 import { formatPhone } from "@/lib/phone";
 
 const LINKS = [
+  { href: routes.account, label: "Tài khoản và lịch sử đặt sân", icon: CircleUserRound },
   { href: routes.bookingLookup, label: "Tra cứu đơn đặt phòng", icon: ReceiptText },
-  { href: routes.blog, label: "Nổi bật", icon: Newspaper },
+  { href: routes.blog, label: "Tin tức", icon: Newspaper },
 ];
 
 /** Nút tròn 40px nền xám như header Airbnb */
@@ -48,7 +49,7 @@ export function AccountMenu() {
     <div className="flex items-center gap-3">
       {user ? (
         <Link
-          href={routes.login}
+          href={routes.account}
           prefetch={false}
           aria-label={`Tài khoản của ${name}`}
           className={`${ROUND_BUTTON} bg-foreground text-background`}

@@ -113,7 +113,8 @@ export function rewriteWpUrls(input: string): string {
     }
     const proxied = proxyUploads && isUploadPath(path);
     if (!proxied && isWordPressAsset(path)) return match;
-    const url = `${siteConfig.url}${path}`;
+    // Permalink WordPress là /blog/..., website công khai dùng /tin-tuc/...
+    const url = `${siteConfig.url}${path.replace(/^\/blog(?=\/|$)/, "/tin-tuc")}`;
     return escaped ? url.replace(/\//g, "\\/") : url;
   });
 }

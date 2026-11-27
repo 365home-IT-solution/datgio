@@ -5,7 +5,7 @@ import { sitePages } from "@/constants/site-pages";
 import { getAllArchivePaths, getAllPostPaths } from "@/services/wordpress/api";
 import { rewriteWpUrls } from "@/services/wordpress/client";
 import { wpDateToIso } from "@/services/wordpress/format";
-import { getSportCategories } from "@/services/backend/catalog";
+import { getAllCourtSlugs, getAreas, getSportCategories } from "@/services/backend/catalog";
 import { getSeoPages } from "@/services/wordpress/seo-pages";
 import { getSeoSettings } from "@/services/wordpress/settings";
 
@@ -21,16 +21,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const settings = await getSeoSettings();
   if (!settings.blog_public) return [];
 
-  const [seoPages, posts, categories, tags, authors, sportCategories] = await Promise.all([
-    getSeoPages(),
-    getAllPostPaths(),
-    settings.archives.category.noindex ? [] : getAllArchivePaths("category"),
-    settings.archives.post_tag.noindex ? [] : getAllArchivePaths("tag"),
-    settings.archives.author.noindex || settings.archives.author.disabled
-      ? []
-      : getAllArchivePaths("author"),
-    getSportCategories(),
-  ]);
+  const [seoPages, posts, categories, tags, authors, sportCategories, areas, courtSlugs] =
+    await Promise.all([
+      getSeoPages(),
+      getAllPostPaths(),
+      settings.archives.category.noindex ? [] : getAllArchivePaths("category"),
+      settings.archives.post_tag.noindex ? [] : getAllArchivePaths("tag"),
+      settings.archives.author.noindex || settings.archives.author.disabled
+        ? []
+        : getAllArchivePaths("author"),
+      getSportCategories(),
+      getAreas(),
+      getAllCourtSlugs(),
+    ]);
 
   // Trang nghiệp vụ: danh sách trong code là nguồn sự thật (trang chắc chắn tồn tại);
   // "SEO trang" trong WordPress chỉ quyết định noindex và ngày cập nhật SEO.
@@ -77,6 +80,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...archives,
     ...sportCategories.map((category) => ({
       url: absoluteUrl(routes.sportCategory(category.slug)),
+      changeFrequency: "weekly" as const,
+      priority: 0.8,
+    })),
+    ...areas.map((area) => ({
+      url: absoluteUrl(routes.area(area.slug)),
+      changeFrequency: "weekly" as const,
+      priority: 0.7,
+    })),
+    ...courtSlugs.map((slug) => ({
+      url: absoluteUrl(routes.court(slug)),
       changeFrequency: "weekly" as const,
       priority: 0.8,
     })),

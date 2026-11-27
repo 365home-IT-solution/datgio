@@ -5,11 +5,24 @@ import { CourtsAdminController, CourtsPublicController } from "./courts.controll
 import { CourtsService } from "./courts.service.js";
 import { PriceLogsService } from "./price-logs.service.js";
 import { PriceTemplatesService } from "./price-templates.service.js";
+import { AdminPromotionsController, PublicCourtsController } from "./public-courts.controller.js";
+import { PublicCourtsService } from "./public-courts.service.js";
 
 /** Quản lý sân thể thao cho admin: danh mục môn, tiện ích, dịch vụ, sân */
 @Module({
   imports: [MediaModule],
-  controllers: [CourtsAdminController, CourtsPublicController],
-  providers: [CourtCatalogService, CourtsService, PriceLogsService, PriceTemplatesService],
+  controllers: [
+    CourtsAdminController,
+    CourtsPublicController,
+    PublicCourtsController,
+    AdminPromotionsController,
+  ],
+  providers: [
+    CourtCatalogService,
+    CourtsService,
+    PriceLogsService,
+    PriceTemplatesService,
+    PublicCourtsService,
+  ],
 })
 export class CourtsModule {}

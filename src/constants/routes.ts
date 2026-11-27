@@ -1,6 +1,8 @@
 import { LEGACY_PATHS } from "@/constants/legacy-paths";
 import type { ArchiveKind } from "@/types/wordpress";
 
+const NEWS = LEGACY_PATHS.news.url;
+
 const paged = (base: string, page = 1) => (page <= 1 ? base : `${base}page/${page}/`);
 
 /**
@@ -13,11 +15,26 @@ const paged = (base: string, page = 1) => (page <= 1 ? base : `${base}page/${pag
  */
 export const routes = {
   home: "/",
-  blog: "/blog/",
-  blogPage: (page: number) => paged("/blog/", page),
-  post: (slug: string) => `/blog/${slug}/`,
+  /** Tin tức (blog SEO): URL công khai `/tin-tuc/`, thư mục route `(client)/blog/` */
+  blog: `${NEWS}/`,
+  blogPage: (page: number) => paged(`${NEWS}/`, page),
+  post: (slug: string) => `${NEWS}/${slug}/`,
   archive: (kind: ArchiveKind, slug: string, page = 1) =>
-    paged(`/blog/${kind}/${encodeURIComponent(slug)}/`, page),
+    paged(`${NEWS}/${kind}/${encodeURIComponent(slug)}/`, page),
+  /** Danh mục tổng các môn thể thao (`/san-the-thao/`) */
+  sports: `${LEGACY_PATHS.sports.url}/`,
+  /** Chi tiết một sân (`/san/<slug>/`) */
+  court: (slug: string) => `${LEGACY_PATHS.courts.url}/${encodeURIComponent(slug)}/`,
+  /** Khu vực (SEO local): danh sách `/khu-vuc/`, từng tỉnh/thành hoặc phường/xã `/khu-vuc/<slug>/` */
+  areas: `${LEGACY_PATHS.areas.url}/`,
+  area: (slug: string) => `${LEGACY_PATHS.areas.url}/${encodeURIComponent(slug)}/`,
+  pricing: `${LEGACY_PATHS.pricing.url}/`,
+  promotions: `${LEGACY_PATHS.promotions.url}/`,
+  howToBook: `${LEGACY_PATHS.howToBook.url}/`,
+  about: `${LEGACY_PATHS.about.url}/`,
+  contact: `${LEGACY_PATHS.contact.url}/`,
+  /** Tài khoản khách: thông tin và lịch sử đặt sân */
+  account: `${LEGACY_PATHS.account.url}/`,
   /** Trang danh mục môn thể thao theo slug (vd /san-the-thao/bong-da/) */
   sportCategory: (slug: string) => `${LEGACY_PATHS.sports.url}/${encodeURIComponent(slug)}/`,
   preview: (id: number) => `/preview/posts/${id}/`,
@@ -85,4 +102,7 @@ export const routes = {
   adminMediaTest: "/admin/media/test/",
   adminMediaPrivate: "/admin/media/private/",
   adminSeo: "/admin/seo/",
+  adminSiteTree: "/admin/site-tree/",
+  adminAreas: "/admin/areas/",
+  adminPromotions: "/admin/promotions/",
 } as const;
