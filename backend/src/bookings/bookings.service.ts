@@ -81,7 +81,7 @@ const BOOKING_INCLUDE = {
   court_booking_payments: { orderBy: { id: "asc" } },
 } satisfies Prisma.court_bookingsInclude;
 
-type BookingRow = Prisma.court_bookingsGetPayload<{ include: typeof BOOKING_INCLUDE }>;
+export type BookingRow = Prisma.court_bookingsGetPayload<{ include: typeof BOOKING_INCLUDE }>;
 
 export type BookingDto = {
   id: number;
@@ -1946,7 +1946,7 @@ export class BookingsService {
    * Đơn của khách vãng lai theo mã đơn và số điện thoại. Mã sai, số điện thoại sai hay đơn của khách đã đăng ký đều trả
    * cùng một lỗi không tìm thấy để không lộ đơn của người khác.
    */
-  private async guestRow(code: string, phoneInput: string) {
+  async guestRow(code: string, phoneInput: string) {
     await this.sweepExpired();
     const phone = normalizePhone(phoneInput);
     const row = await this.prisma.court_bookings.findUnique({
@@ -2184,9 +2184,15 @@ export class BookingsService {
    * toán, đã đủ tiền cọc hoặc chưa cấu hình tài khoản nhận tiền.
    */
   private async transferFor(row: BookingRow): Promise<TransferInfo | null> {
-    if (row.status !== "pending") return null;
-    const amount = Number(row.deposit_amount) - Number(row.paid_amount);
+    // Đơn chờ thanh toán: số tiền cọc còn thiếu, hạn giữ chỗ. Đơn đã xác nhận có khoản phát sinh do khách tự đặt thêm:
+    // phần chênh `total - paid`, hạn của mã QR phát sinh (15 phút)
+    const extra = row.status === "confirmed" && row.extra_due_at !== null;
+    if (row.status !== "pending" && !extra) return null;
+    const amount = extra
+      ? Number(row.total_amount) - Number(row.paid_amount)
+      : Number(row.deposit_amount) - Number(row.paid_amount);
     if (amount <= 0) return null;
+    if (extra && row.extra_due_at && row.extra_due_at.getTime() < Date.now()) return null;
     const account = await this.bankAccountFor(row.courts.id);
     if (!account) return null;
     return {
@@ -2194,13 +2200,35 @@ export class BookingsService {
       amount,
       content: row.code,
       qrUrl: vietQrUrl(account, amount, row.code),
-      dueBy: row.expires_at?.toISOString() ?? null,
+      dueBy: (extra ? row.extra_due_at : row.expires_at)?.toISOString() ?? null,
     };
+  }
+
+  /** Thông tin chuyển khoản của một đơn theo mã nội bộ (đơn chờ thanh toán hoặc khoản phát sinh còn hạn) */
+  async transferById(id: bigint) {
+    const row = await this.prisma.court_bookings.findUniqueOrThrow({
+      where: { id },
+      include: BOOKING_INCLUDE,
+    });
+    return this.transferFor(row);
   }
 
   /** Thông tin chuyển khoản của đơn khách vãng lai (mã đơn kèm số điện thoại) */
   async guestTransfer(code: string, phone: string) {
     return this.transferFor(await this.guestRow(code, phone));
+  }
+
+  /** Đơn của khách đã đăng nhập theo mã; đơn của người khác báo không tìm thấy */
+  async customerRow(user: AuthUser, code: string) {
+    await this.sweepExpired();
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { code },
+      include: BOOKING_INCLUDE,
+    });
+    if (!row || row.customer_id !== user.id) {
+      throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    }
+    return row;
   }
 
   /** Thông tin chuyển khoản của đơn của khách đã đăng nhập */

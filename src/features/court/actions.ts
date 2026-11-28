@@ -161,6 +161,56 @@ export async function lookupGuestBookings(phoneInput: string): Promise<ActionRes
   });
 }
 
+/** Dịch vụ của sân để khách chọn đặt thêm vào đơn đã thanh toán */
+export async function loadCourtServices(
+  slug: string,
+): Promise<ActionResult<{ id: number; name: string; unit: string | null; price: number }[]>> {
+  return run(() => courtBookingApi.courtServices(z.string().min(1).max(200).parse(slug)));
+}
+
+/** Khách vãng lai đặt thêm dịch vụ vào đơn đã thanh toán; trả số còn phải chuyển để hiện QR */
+export async function addGuestExtra(
+  code: string,
+  phoneInput: string,
+  services: { serviceId: number; quantity: number }[],
+): Promise<ActionResult<{ diff: number }>> {
+  return run(async () => {
+    const phone = normalizePhone(String(phoneInput ?? ""));
+    if (!phone) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
+    const list = z
+      .array(
+        z.object({
+          serviceId: z.number().int().positive(),
+          quantity: z.number().int().min(1).max(100),
+        }),
+      )
+      .min(1, "Chọn ít nhất một dịch vụ.")
+      .max(20)
+      .parse(services);
+    const forwardedFor = (await headers()).get("x-forwarded-for");
+    const result = await courtBookingApi.guestExtra(
+      z.string().min(1).max(40).parse(code),
+      phone,
+      list,
+      forwardedFor,
+    );
+    return { diff: result.diff };
+  });
+}
+
+/** Tạo lại QR cho khoản phát sinh khi QR cũ hết hạn */
+export async function renewGuestExtraQr(
+  code: string,
+  phoneInput: string,
+): Promise<ActionResult<{ diff: number }>> {
+  return run(async () => {
+    const phone = normalizePhone(String(phoneInput ?? ""));
+    if (!phone) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
+    const result = await courtBookingApi.guestExtraQr(z.string().min(1).max(40).parse(code), phone);
+    return { diff: result.diff };
+  });
+}
+
 /** Thông tin chuyển khoản VietQR của đơn chờ thanh toán; `null` khi không cần hoặc chưa cấu hình tài khoản nhận tiền */
 export async function loadTransfer(
   code: string,

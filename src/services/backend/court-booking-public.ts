@@ -167,6 +167,29 @@ export const courtBookingApi = {
       `/guest/court-bookings?phone=${encodeURIComponent(phone)}`,
       { method: "GET", forwardedFor },
     ),
+  /** Dịch vụ của sân (từ trang chi tiết công khai) để khách chọn đặt thêm */
+  courtServices: async (slug: string) => {
+    const court = await backendFetch<{
+      services: { id: number; name: string; unit: string | null; price: number }[];
+    }>(`/courts/${encodeURIComponent(slug)}`, { method: "GET" });
+    return court.services;
+  },
+  /** Khách vãng lai đặt thêm dịch vụ vào đơn đã thanh toán; `diff` là số còn phải chuyển */
+  guestExtra: (
+    code: string,
+    phone: string,
+    services: { serviceId: number; quantity: number }[],
+    forwardedFor: string | null,
+  ) =>
+    backendFetch<{ diff: number; charge: TransferInfo | null }>(
+      `/guest/court-bookings/${encodeURIComponent(code)}/extra`,
+      { body: { phone, extra: { services, slots: [] } }, forwardedFor },
+    ),
+  guestExtraQr: (code: string, phone: string) =>
+    backendFetch<{ diff: number; charge: TransferInfo | null }>(
+      `/guest/court-bookings/${encodeURIComponent(code)}/extra-charge-qr`,
+      { body: { phone } },
+    ),
   /** `null`: đơn không còn chờ thanh toán hoặc chưa cấu hình tài khoản nhận tiền */
   guestTransfer: (code: string, phone: string) =>
     backendFetch<TransferInfo | null>(
