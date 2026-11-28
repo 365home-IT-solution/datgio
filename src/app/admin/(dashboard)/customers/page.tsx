@@ -26,7 +26,6 @@ const STATUSES = [
   { value: "all", label: "Tất cả" },
   { value: "active", label: "Đang hoạt động" },
   { value: "inactive", label: "Bị khoá" },
-  { value: "blocked", label: "Bị chặn ở sân" },
 ] as const;
 
 const COLS = "md:grid-cols-[minmax(0,1.6fr)_6rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)]";
@@ -74,13 +73,6 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
             hint: list.counts.inactive > 0 ? "Không đăng nhập được" : "Không có",
             href: href({ status: "inactive", page: 1 }),
             active: status === "inactive",
-          },
-          {
-            label: "Bị chặn ở sân",
-            value: list.counts.blocked,
-            hint: list.counts.blocked > 0 ? "Không đặt được sân" : "Không có",
-            href: href({ status: "blocked", page: 1 }),
-            active: status === "blocked",
           },
         ]}
       />
@@ -171,9 +163,6 @@ function CustomerRow({ customer }: { customer: AdminCustomer }) {
       </span>
       <span className="flex flex-wrap items-center justify-end gap-1.5 md:justify-start">
         <StatusPill tone={active ? "good" : "bad"}>{active ? "Hoạt động" : "Bị khoá"}</StatusPill>
-        {customer.blockedCourtCount > 0 && (
-          <StatusPill tone="warn">Chặn {customer.blockedCourtCount} sân</StatusPill>
-        )}
       </span>
     </TableRow>
   );

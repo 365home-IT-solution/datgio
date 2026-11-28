@@ -62,8 +62,6 @@ export const guestUpdateBody = z.object({
   deviceToken: z.string().trim().min(1).max(255).optional(),
 });
 
-export const guestCancelBody = z.object({ phone: guestPhone, reason: zText(255).optional() });
-
 export type GuestCreateInput = z.infer<typeof guestCreateBody>;
 export type GuestUpdateInput = z.infer<typeof guestUpdateBody>;
 
@@ -150,7 +148,6 @@ export const adminCreateBookingBody = adminPricingBody.extend({
   paidAmount: z.number().int().min(0).max(1e10).default(0),
   paymentMethod: z.enum(["cash", "bank_transfer"]).default("cash"),
   /** Hoa hồng cho người giới thiệu, phần trăm của tổng tiền */
-  commissionPercent: z.number().int().min(0).max(100).optional(),
 });
 
 export type AdminPricingInput = z.infer<typeof adminPricingBody>;

@@ -140,11 +140,6 @@ export const courtBookingApi = {
       `/guest/court-bookings?phone=${encodeURIComponent(phone)}`,
       { method: "GET", forwardedFor },
     ),
-  guestCancel: (code: string, phone: string, forwardedFor: string | null) =>
-    backendFetch<GuestOrder>(`/guest/court-bookings/${encodeURIComponent(code)}/cancel`, {
-      body: { phone },
-      forwardedFor,
-    }),
   /** `null`: đơn không còn chờ thanh toán hoặc chưa cấu hình tài khoản nhận tiền */
   guestTransfer: (code: string, phone: string) =>
     backendFetch<TransferInfo | null>(

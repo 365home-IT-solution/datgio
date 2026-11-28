@@ -510,7 +510,6 @@ const courtBookingInput = courtPricingInput.extend({
   depositAmount: z.number().int().min(0).max(1e10),
   paidAmount: z.number().int().min(0).max(1e10),
   paymentMethod: z.enum(["cash", "bank_transfer"]),
-  commissionPercent: z.number().int().min(0).max(100).optional(),
 });
 
 /** Xem trước giá của đơn tạo tại quầy; không lưu và không làm mới trang */
@@ -1008,32 +1007,6 @@ export async function changeCustomerStatus(
   const parsed = z.enum(["active", "inactive"]).safeParse(status);
   if (!parsed.success || !customerId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.setCustomerStatus(token, id, parsed.data));
-}
-
-/** Chặn khách đặt một sân (lý do không bắt buộc) */
-export async function blockCustomerCourt(
-  id: string,
-  courtId: number,
-  reason: unknown,
-): Promise<ActionResult<AdminCustomerDetail>> {
-  await requireAdmin();
-  const note = text(500).safeParse(reason ?? null);
-  if (!note.success || !customerId.safeParse(id).success || !numericId.safeParse(courtId).success) {
-    return { ok: false, message: INVALID };
-  }
-  return run((token) => adminApi.blockCustomer(token, id, courtId, note.data));
-}
-
-/** Bỏ chặn khách ở một sân */
-export async function unblockCustomerCourt(
-  id: string,
-  courtId: number,
-): Promise<ActionResult<AdminCustomerDetail>> {
-  await requireAdmin();
-  if (!customerId.safeParse(id).success || !numericId.safeParse(courtId).success) {
-    return { ok: false, message: INVALID };
-  }
-  return run((token) => adminApi.unblockCustomer(token, id, courtId));
 }
 
 /**

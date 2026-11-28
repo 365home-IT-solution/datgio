@@ -4,11 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { routes } from "@/constants/routes";
 import { loadAdmin } from "@/features/admin/admin-api";
-import {
-  CustomerBlockForm,
-  CustomerStatusButton,
-  CustomerUnblockButton,
-} from "@/features/admin/components/customer-actions";
+import { CustomerStatusButton } from "@/features/admin/components/customer-actions";
 import { StatusPill } from "@/features/admin/components/list-ui";
 import { COURT_BOOKING_STATUS } from "@/features/admin/court-booking";
 import { formatDateTime, formatMoney } from "@/features/admin/format";
@@ -139,32 +135,6 @@ export default async function CustomerPage({ params }: PageProps<"/admin/custome
               {formatMoney(customer.totalSpending)}
             </p>
             <p className="mt-4 text-sm opacity-90">{customer.bookingCount} đơn đặt sân</p>
-          </section>
-
-          <section className={CARD} aria-labelledby="blocks-heading">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="blocks-heading" className="text-base font-semibold">
-                Chặn theo sân
-              </h2>
-              <CustomerBlockForm id={customer.id} courts={customer.blockableCourts} />
-            </div>
-            {customer.blocks.length === 0 ? (
-              <p className="mt-3 text-sm text-muted-foreground">Khách đặt được mọi sân.</p>
-            ) : (
-              <ul className="mt-3 flex flex-col divide-y">
-                {customer.blocks.map((block) => (
-                  <li key={block.id} className="flex items-start gap-3 py-3">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{block.courtName}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {block.reason ?? "Không ghi lý do"} · {formatDateTime(block.createdAt)}
-                      </span>
-                    </span>
-                    <CustomerUnblockButton id={customer.id} courtId={block.courtId} />
-                  </li>
-                ))}
-              </ul>
-            )}
           </section>
         </aside>
       </div>
