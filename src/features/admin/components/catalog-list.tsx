@@ -47,14 +47,12 @@ export function CatalogList({ kind, items }: { kind: Kind; items: Item[] }) {
   return (
     <div className="flex flex-col gap-4">
       {items.length === 0 ? (
-        <p className="rounded-2xl border px-6 py-10 text-center text-muted-foreground">
-          Chưa có {LABEL[kind].one} nào.
-        </p>
+        <p className="py-10 text-center text-muted-foreground">Chưa có {LABEL[kind].one} nào.</p>
       ) : (
         groups.map((group) => (
           <div key={group.title || "all"} className="flex flex-col gap-1">
             {group.title && <h3 className="px-0 pt-2 font-medium">{group.title}</h3>}
-            <ul className="divide-y rounded-2xl border">
+            <ul className="divide-y">
               {group.items.map((item) => (
                 <li key={item.id} className="flex items-center gap-4 px-5 py-3">
                   <span className="min-w-0 flex-1">

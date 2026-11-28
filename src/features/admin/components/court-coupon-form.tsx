@@ -117,124 +117,126 @@ export function CourtCouponForm({
         void submit();
       }}
     >
-      <FormSection title="Mã và mức giảm">
-        <TextField
-          label="Mã giảm giá"
-          value={code}
-          onChange={(next) => setCode(next.toUpperCase())}
-          maxLength={50}
-          required
-          hint="Chỉ chữ và số, khách nhập không phân biệt hoa thường."
-        />
-        <TextField label="Tên mã" value={name} onChange={setName} maxLength={255} required />
-        <TextField label="Mô tả" value={description} onChange={setDescription} maxLength={500} />
-        <ChoiceField
-          label="Loại giảm"
-          value={type}
-          onChange={(next) => setType(next as "percentage" | "fixed")}
-          options={[
-            { value: "percentage", label: "Theo phần trăm" },
-            { value: "fixed", label: "Theo số tiền" },
-          ]}
-        />
-        <TextField
-          label="Mức giảm"
-          inputMode="numeric"
-          suffix={type === "percentage" ? "%" : "đ"}
-          value={value}
-          onChange={setValue}
-          required
-        />
-        <TextField
-          label="Giảm tối đa"
-          inputMode="numeric"
-          suffix="đ"
-          value={maxDiscount}
-          onChange={setMaxDiscount}
-          hint="Để trống là không giới hạn. Hữu ích khi giảm theo phần trăm."
-        />
-        <TextField
-          label="Đơn tối thiểu"
-          inputMode="numeric"
-          suffix="đ"
-          value={minOrder}
-          onChange={setMinOrder}
-          hint="Tiền khung giờ phải đạt mức này mới dùng được mã."
-        />
-      </FormSection>
-
-      <FormSection title="Phạm vi áp dụng">
-        <ChoiceField
-          label="Áp dụng cho"
-          value={applyType}
-          onChange={(next) => setApplyType(next as CourtCoupon["applyType"])}
-          options={[
-            { value: "all_courts", label: "Mọi sân" },
-            { value: "specific_court", label: "Một sân" },
-            { value: "specific_slot", label: "Khung giờ của một sân" },
-          ]}
-        />
-        {applyType !== "all_courts" && (
-          <SelectField
-            label="Sân"
-            value={courtId}
-            onChange={setCourtId}
-            options={courts.map((court) => ({ value: String(court.id), label: court.name }))}
+      <div className="rounded-3xl bg-background p-5 md:p-8">
+        <FormSection title="Mã và mức giảm">
+          <TextField
+            label="Mã giảm giá"
+            value={code}
+            onChange={(next) => setCode(next.toUpperCase())}
+            maxLength={50}
+            required
+            hint="Chỉ chữ và số, khách nhập không phân biệt hoa thường."
           />
-        )}
-        {applyType === "specific_slot" && (
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium">Khung giờ áp dụng</span>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {timeSlots.map((slot) => (
-                <label key={slot.id} className="flex cursor-pointer items-center gap-3 text-sm">
-                  <Checkbox
-                    checked={slotIds.includes(slot.id)}
-                    onCheckedChange={() => toggleSlot(slot.id)}
-                  />
-                  {slot.label || formatRange(slot.startMinute, slot.endMinute)}
-                </label>
-              ))}
-            </div>
-          </div>
-        )}
-        <TextField
-          label="Mã khách hàng được dùng"
-          value={customerId}
-          onChange={setCustomerId}
-          hint="Để trống là ai cũng dùng được. Nhập mã khách (lấy ở trang khách hàng) để chỉ khách đó dùng được."
-        />
-      </FormSection>
+          <TextField label="Tên mã" value={name} onChange={setName} maxLength={255} required />
+          <TextField label="Mô tả" value={description} onChange={setDescription} maxLength={500} />
+          <ChoiceField
+            label="Loại giảm"
+            value={type}
+            onChange={(next) => setType(next as "percentage" | "fixed")}
+            options={[
+              { value: "percentage", label: "Theo phần trăm" },
+              { value: "fixed", label: "Theo số tiền" },
+            ]}
+          />
+          <TextField
+            label="Mức giảm"
+            inputMode="numeric"
+            suffix={type === "percentage" ? "%" : "đ"}
+            value={value}
+            onChange={setValue}
+            required
+          />
+          <TextField
+            label="Giảm tối đa"
+            inputMode="numeric"
+            suffix="đ"
+            value={maxDiscount}
+            onChange={setMaxDiscount}
+            hint="Để trống là không giới hạn. Hữu ích khi giảm theo phần trăm."
+          />
+          <TextField
+            label="Đơn tối thiểu"
+            inputMode="numeric"
+            suffix="đ"
+            value={minOrder}
+            onChange={setMinOrder}
+            hint="Tiền khung giờ phải đạt mức này mới dùng được mã."
+          />
+        </FormSection>
 
-      <FormSection title="Thời hạn và lượt dùng">
-        <TextField
-          label="Bắt đầu"
-          type="datetime-local"
-          value={startAt}
-          onChange={setStartAt}
-          required
-        />
-        <TextField
-          label="Kết thúc"
-          type="datetime-local"
-          value={endAt}
-          onChange={setEndAt}
-          hint="Để trống là không hết hạn."
-        />
-        <TextField
-          label="Số lượt dùng tối đa"
-          inputMode="numeric"
-          value={usageLimit}
-          onChange={setUsageLimit}
-          hint="Để trống là không giới hạn."
-        />
-        <SwitchRow
-          label="Đang bật"
-          description="Mã tắt khách không dùng được."
-          checked={isActive}
-          onCheckedChange={setIsActive}
-        />
-      </FormSection>
+        <FormSection title="Phạm vi áp dụng">
+          <ChoiceField
+            label="Áp dụng cho"
+            value={applyType}
+            onChange={(next) => setApplyType(next as CourtCoupon["applyType"])}
+            options={[
+              { value: "all_courts", label: "Mọi sân" },
+              { value: "specific_court", label: "Một sân" },
+              { value: "specific_slot", label: "Khung giờ của một sân" },
+            ]}
+          />
+          {applyType !== "all_courts" && (
+            <SelectField
+              label="Sân"
+              value={courtId}
+              onChange={setCourtId}
+              options={courts.map((court) => ({ value: String(court.id), label: court.name }))}
+            />
+          )}
+          {applyType === "specific_slot" && (
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium">Khung giờ áp dụng</span>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {timeSlots.map((slot) => (
+                  <label key={slot.id} className="flex cursor-pointer items-center gap-3 text-sm">
+                    <Checkbox
+                      checked={slotIds.includes(slot.id)}
+                      onCheckedChange={() => toggleSlot(slot.id)}
+                    />
+                    {slot.label || formatRange(slot.startMinute, slot.endMinute)}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+          <TextField
+            label="Mã khách hàng được dùng"
+            value={customerId}
+            onChange={setCustomerId}
+            hint="Để trống là ai cũng dùng được. Nhập mã khách (lấy ở trang khách hàng) để chỉ khách đó dùng được."
+          />
+        </FormSection>
+
+        <FormSection title="Thời hạn và lượt dùng">
+          <TextField
+            label="Bắt đầu"
+            type="datetime-local"
+            value={startAt}
+            onChange={setStartAt}
+            required
+          />
+          <TextField
+            label="Kết thúc"
+            type="datetime-local"
+            value={endAt}
+            onChange={setEndAt}
+            hint="Để trống là không hết hạn."
+          />
+          <TextField
+            label="Số lượt dùng tối đa"
+            inputMode="numeric"
+            value={usageLimit}
+            onChange={setUsageLimit}
+            hint="Để trống là không giới hạn."
+          />
+          <SwitchRow
+            label="Đang bật"
+            description="Mã tắt khách không dùng được."
+            checked={isActive}
+            onCheckedChange={setIsActive}
+          />
+        </FormSection>
+      </div>
 
       {error && (
         <p role="alert" className="text-sm text-destructive">

@@ -63,44 +63,46 @@ export function PriceTemplateForm({
         void submit();
       }}
     >
-      <FormSection title="Thông tin mẫu">
-        <TextField label="Tên mẫu giá" value={name} onChange={setName} maxLength={255} required />
-        <TextAreaField
-          label="Ghi chú"
-          value={note}
-          onChange={setNote}
-          maxLength={2000}
-          hint="Mô tả ngắn khi nào nên dùng mẫu này."
-        />
-        <SelectField
-          label="Đối tác sở hữu"
-          value={partnerId}
-          placeholder="Mẫu hệ thống (dùng chung)"
-          clearLabel="Mẫu hệ thống (dùng chung)"
-          onChange={setPartnerId}
-          options={partners.map((partner) => ({ value: partner.id, label: partner.name }))}
-          hint="Để trống là mẫu hệ thống mọi đối tác đều dùng được."
-        />
-        <TextField
-          label="Thứ tự hiển thị"
-          inputMode="numeric"
-          value={sortOrder}
-          onChange={setSortOrder}
-        />
-        <SwitchRow
-          label="Đang bật"
-          description="Mẫu tắt không áp được vào sân."
-          checked={isActive}
-          onCheckedChange={setIsActive}
-        />
-      </FormSection>
+      <div className="rounded-3xl bg-background p-5 md:p-8">
+        <FormSection title="Thông tin mẫu">
+          <TextField label="Tên mẫu giá" value={name} onChange={setName} maxLength={255} required />
+          <TextAreaField
+            label="Ghi chú"
+            value={note}
+            onChange={setNote}
+            maxLength={2000}
+            hint="Mô tả ngắn khi nào nên dùng mẫu này."
+          />
+          <SelectField
+            label="Đối tác sở hữu"
+            value={partnerId}
+            placeholder="Mẫu hệ thống (dùng chung)"
+            clearLabel="Mẫu hệ thống (dùng chung)"
+            onChange={setPartnerId}
+            options={partners.map((partner) => ({ value: partner.id, label: partner.name }))}
+            hint="Để trống là mẫu hệ thống mọi đối tác đều dùng được."
+          />
+          <TextField
+            label="Thứ tự hiển thị"
+            inputMode="numeric"
+            value={sortOrder}
+            onChange={setSortOrder}
+          />
+          <SwitchRow
+            label="Đang bật"
+            description="Mẫu tắt không áp được vào sân."
+            checked={isActive}
+            onCheckedChange={setIsActive}
+          />
+        </FormSection>
 
-      <FormSection
-        title="Khung giờ và giá của mẫu"
-        description="Các khung giờ và giá sẽ được chép vào sân chơi khi áp mẫu. Sửa mẫu về sau không đổi sân đã áp."
-      >
-        <UnitSlotsEditor label="Khung giờ của mẫu" value={table} onChange={setTable} />
-      </FormSection>
+        <FormSection
+          title="Khung giờ và giá của mẫu"
+          description="Các khung giờ và giá sẽ được chép vào sân chơi khi áp mẫu. Sửa mẫu về sau không đổi sân đã áp."
+        >
+          <UnitSlotsEditor label="Khung giờ của mẫu" value={table} onChange={setTable} />
+        </FormSection>
+      </div>
 
       {error && (
         <p role="alert" className="text-sm text-destructive">
