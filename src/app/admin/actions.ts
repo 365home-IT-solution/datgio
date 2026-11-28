@@ -29,7 +29,6 @@ import type {
   CourtRescheduleResult,
   CourtSeriesCancelResult,
   CourtSeriesPlan,
-  CourtWeatherEvent,
   CourtCalendar,
   CourtService,
   SportCategory,
@@ -206,6 +205,7 @@ const sportCategoryInput = z.object({
   imageId: z.number().int().positive().nullable().optional(),
   description: text(5000),
   isActive: z.boolean(),
+  isOutdoor: z.boolean(),
   sortOrder: z.number().int(),
 });
 const courtAmenityInput = z.object({
@@ -766,25 +766,6 @@ export async function saveCourtSeries(input: unknown): Promise<ActionResult<Cour
 }
 
 /** Huỷ các buổi chưa diễn ra của một chuỗi đặt định kỳ */
-const weatherInput = z.object({
-  courtId: z.number().int().positive(),
-  dateFrom: dateText,
-  dateTo: dateText,
-  startMinute: z.number().int().min(0).max(1439),
-  endMinute: z.number().int().min(1).max(1440),
-  reason: text(255),
-});
-
-/** Khai báo sự kiện thời tiết xấu cho một sân thể thao; đơn có khung giờ rơi vào đó được hoàn tiền hoặc đổi lịch miễn phí */
-export async function saveCourtWeather(
-  input: unknown,
-): Promise<ActionResult<CourtWeatherEvent & { affectedBookings: number }>> {
-  await requireAdmin();
-  const body = weatherInput.safeParse(input);
-  if (!body.success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.createCourtWeather(token, body.data));
-}
-
 const priceBoardInput = z.object({
   name: z.string().trim().min(2).max(255),
   note: z.string().max(1000).nullable(),
@@ -901,22 +882,6 @@ export async function setCourtCleaning(
   return run((token) => adminApi.setCourtCleaning(token, unitId, status));
 }
 
-/** Kết thúc sớm sự kiện thời tiết */
-export async function endCourtWeather(id: number): Promise<ActionResult<CourtWeatherEvent>> {
-  await requireAdmin();
-  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.endCourtWeather(token, id));
-}
-
-/** Hoàn tiền 100% cho mọi đơn còn bị ảnh hưởng và chưa xử lý của một sự kiện */
-export async function refundAllCourtWeather(
-  id: number,
-): Promise<ActionResult<{ refunded: number; refundDue: number }>> {
-  await requireAdmin();
-  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.refundAllCourtWeather(token, id));
-}
-
 const courtExtraInput = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("service"),
@@ -984,6 +949,24 @@ export async function weatherRefundCourtBooking(
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.weatherRefundCourtBooking(token, id));
+}
+
+const weatherRescheduleInput = z.object({
+  date: dateText,
+  startMinute: z.number().int().min(0).max(1439),
+  fee: z.number().int().min(0).max(100_000_000),
+  dryRun: z.boolean(),
+});
+
+/** Đổi lịch do thời tiết cho một đơn đủ điều kiện, có thể thu phí đổi lịch */
+export async function weatherRescheduleCourtBooking(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<CourtRescheduleResult>> {
+  await requireAdmin();
+  const body = weatherRescheduleInput.safeParse(input);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.weatherRescheduleCourtBooking(token, id, body.data));
 }
 
 export async function cancelCourtSeries(

@@ -4431,7 +4431,6 @@ model user_data_scopes {
 }
 
 model users {
-  court_weather_events                                                          court_weather_events[]
   court_booking_series                                                          court_booking_series[]
   court_slot_blocks                                                             court_slot_blocks[]
   court_customer_blocks                                                         court_customer_blocks[]
@@ -4899,7 +4898,6 @@ model court_service_assigns {
 model courts {
   court_coupons             court_coupons[]
   court_price_board_targets court_price_board_targets[]
-  court_weather_events      court_weather_events[]
   court_booking_series      court_booking_series[]
   court_slot_blocks         court_slot_blocks[]
   court_customer_blocks     court_customer_blocks[]
@@ -4952,6 +4950,7 @@ model sport_categories {
   icon        String?      @db.VarChar(255)
   description String?
   is_active   Boolean      @default(true)
+  is_outdoor  Boolean      @default(false)
   sort_order  Int          @default(0)
   created_at  DateTime?    @db.Timestamptz(6)
   updated_at  DateTime?    @db.Timestamptz(6)
@@ -5182,24 +5181,6 @@ model court_booking_series {
 }
 
 /// Sự kiện thời tiết xấu của một sân thể thao: đơn bị ảnh hưởng được hoàn tiền 100% hoặc đổi lịch miễn phí
-model court_weather_events {
-  id           BigInt    @id @default(autoincrement())
-  court_id     BigInt
-  date_from    DateTime  @db.Date
-  date_to      DateTime  @db.Date
-  start_minute Int       @default(0) @db.SmallInt
-  end_minute   Int       @default(1440) @db.SmallInt
-  reason       String?   @db.VarChar(255)
-  created_by   String?   @db.Uuid
-  ended_at     DateTime? @db.Timestamptz(6)
-  created_at   DateTime? @db.Timestamptz(6)
-  updated_at   DateTime? @db.Timestamptz(6)
-  courts       courts    @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_weather_events_court_id_foreign")
-  users        users?    @relation(fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_weather_events_created_by_foreign")
-
-  @@index([court_id, date_to], map: "court_weather_events_court_date_index")
-}
-
 model court_slot_holds {
   id           BigInt      @id @default(autoincrement())
   unit_id      BigInt

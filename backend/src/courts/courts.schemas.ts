@@ -15,6 +15,8 @@ export const categoryBody = z.object({
   imageId: zId.nullable().optional(),
   description: zText(5000),
   isActive: z.boolean(),
+  /** Sân ngoài trời: áp dụng chính sách thời tiết (hoàn tiền hoặc đổi lịch khi mưa) */
+  isOutdoor: z.boolean().optional(),
   sortOrder: zSort,
 });
 

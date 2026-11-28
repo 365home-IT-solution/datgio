@@ -23,6 +23,7 @@ import {
   selfExtraBody,
   refundListQuery,
   rescheduleBody,
+  weatherRescheduleBody,
   reviewBody,
   slotBody,
 } from "./bookings.schemas.js";
@@ -213,39 +214,6 @@ export class CourtBookingsController {
     return this.bookings.cancel(user, { code }, { reason: body.reason });
   }
 
-  @Get(":code/weather")
-  @ApiOperation({
-    summary: "Đơn có bị ảnh hưởng bởi thời tiết xấu không, số tiền được hoàn và sự kiện liên quan",
-  })
-  weather(@CurrentUser() user: AuthUser, @Param("code") code: string) {
-    return this.bookings.weatherStatusOf(user, { code });
-  }
-
-  @Post(":code/weather-refund")
-  @ApiOperation({
-    summary: "Hoàn tiền 100% do thời tiết xấu",
-    description:
-      "Chỉ đơn bị ảnh hưởng và chưa xử lý. Đơn bị huỷ, số đã thu thành khoản hoàn chờ xử lý (`refundDue`); đơn đã hoàn không nhận sân được.",
-  })
-  weatherRefund(@CurrentUser() user: AuthUser, @Param("code") code: string) {
-    return this.bookings.weatherRefund(user, { code });
-  }
-
-  @Post(":code/weather-reschedule")
-  @ApiBody(doc(rescheduleBody))
-  @ApiOperation({
-    summary: "Đổi lịch miễn phí do thời tiết xấu",
-    description:
-      "Như đổi giờ nhưng không tính vào giới hạn đổi giờ và không ràng buộc 6 giờ; khung mới không được rơi vào thời gian thời tiết xấu và không đắt hơn. `dryRun = true` chỉ xem trước.",
-  })
-  weatherReschedule(
-    @CurrentUser() user: AuthUser,
-    @Param("code") code: string,
-    @Body(new ZodBody(rescheduleBody)) body: z.infer<typeof rescheduleBody>,
-  ) {
-    return this.bookings.weatherRescheduleForCustomer(user, code, body);
-  }
-
   @Post(":code/reschedule")
   @ApiBody(doc(rescheduleBody))
   @ApiOperation({
@@ -405,19 +373,37 @@ export class CourtBookingsAdminController {
   }
 
   @Get(":id/weather")
-  @ApiOperation({ summary: "Đơn có bị ảnh hưởng bởi thời tiết xấu không" })
-  weather(@Param("id", new ZodBody(zId)) id: number, @CurrentUser() user: AuthUser) {
-    return this.bookings.weatherStatusOf(user, { id });
+  @ApiOperation({
+    summary: "Đơn có áp dụng được chính sách thời tiết không, lý do nếu không và số tiền hoàn 100%",
+    description:
+      "Chỉ sân ngoài trời, đơn đã thanh toán, chưa xử lý thời tiết, khung giờ sớm nhất từ hôm nay đến 3 ngày tới.",
+  })
+  weather(@Param("id", new ZodBody(zId)) id: number) {
+    return this.bookings.weatherStatusOf(id);
   }
 
   @Post(":id/weather-refund")
   @ApiOperation({
-    summary: "Hoàn tiền 100% do thời tiết xấu cho một đơn bị ảnh hưởng",
-    description:
-      "Đơn bị huỷ, số đã thu thành khoản hoàn chờ xử lý; đơn chưa thanh toán chỉ bị huỷ.",
+    summary: "Hoàn tiền 100% do thời tiết xấu cho một đơn đủ điều kiện",
+    description: "Đơn bị huỷ, trả khung giờ, số đã thu thành khoản hoàn chờ xử lý.",
   })
   weatherRefund(@CurrentUser() user: AuthUser, @Param("id", new ZodBody(zId)) id: number) {
-    return this.bookings.weatherRefund(user, { id });
+    return this.bookings.weatherRefund(user, id);
+  }
+
+  @Post(":id/weather-reschedule")
+  @ApiBody(doc(weatherRescheduleBody))
+  @ApiOperation({
+    summary: "Đổi lịch do thời tiết xấu cho một đơn đủ điều kiện, có thể thu phí đổi lịch",
+    description:
+      "Tổng tiền giữ nguyên cộng phí đổi lịch (phụ thu phải thu thêm). Khung giờ mới phải còn trống. `dryRun = true` chỉ xem trước.",
+  })
+  weatherReschedule(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(weatherRescheduleBody)) body: z.infer<typeof weatherRescheduleBody>,
+  ) {
+    return this.bookings.weatherReschedule(user, id, body);
   }
 
   @Post(":id/reschedule")
