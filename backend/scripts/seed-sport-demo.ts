@@ -139,7 +139,6 @@ const UNITS = ["Sân 1", "Sân 2"];
 const OPEN = 5 * 60;
 const PEAK_FROM = 17 * 60;
 const CLOSE = 22 * 60;
-const ALL_WEEK = 127;
 
 /** Host, cổng và tên database của một chuỗi kết nối (để so sánh, không in mật khẩu) */
 function target(url: string): string {
