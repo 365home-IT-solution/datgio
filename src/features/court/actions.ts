@@ -9,7 +9,7 @@ import { BackendError } from "@/services/backend/client";
 import {
   courtBookingApi,
   type CourtAvailability,
-  type CouponCheck,
+  type OrderQuote,
   type CreatedBooking,
   type GuestOrder,
   type PaymentStatus,
@@ -108,24 +108,24 @@ export async function createCourtBooking(input: unknown): Promise<ActionResult<C
   });
 }
 
-/** Kiểm tra các mã giảm giá khách đã nhập: số tiền được giảm trên tổng tiền khung giờ */
-export async function checkCoupons(
+/** Báo giá cả đơn trước khi đặt: khuyến mãi, giảm nhiều khung hoặc cả ngày và mã giảm giá đã nhập */
+export async function quoteOrder(
   court: number,
-  codes: string[],
-  amount: number,
-): Promise<ActionResult<CouponCheck>> {
+  slots: unknown,
+  couponCodes: string[],
+): Promise<ActionResult<OrderQuote>> {
   return run(async () => {
     const data = z
       .object({
         court: courtId,
-        codes: z.array(z.string().trim().min(1).max(50)).min(1).max(5),
-        amount: z.number().int().min(0),
+        slots: z.array(slot).min(1).max(20),
+        codes: z.array(z.string().trim().min(1).max(50)).max(5),
       })
-      .parse({ court, codes, amount });
+      .parse({ court, slots, codes: couponCodes });
     const account = await getAccount();
     const token = account?.kind === "customer" ? await getBackendAccessToken() : null;
-    return courtBookingApi.checkCoupons(
-      { codes: data.codes, courtId: data.court, amount: data.amount },
+    return courtBookingApi.quoteOrder(
+      { courtId: data.court, slots: data.slots, couponCodes: data.codes },
       token,
     );
   });

@@ -29,6 +29,9 @@ import {
   CourtCouponsController,
   GuestCourtCouponsController,
 } from "./court-coupons.controller.js";
+import { BookingDiscountService } from "./booking-discount.service.js";
+import { CourtPromotionsAdminController } from "./court-promotions.controller.js";
+import { CourtPromotionsService } from "./court-promotions.service.js";
 import { CourtCouponsService } from "./court-coupons.service.js";
 
 /** Đặt sân thể thao: giờ trống, báo giá theo bảng giá, giữ chỗ, đơn đặt sân */
@@ -50,6 +53,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtCouponsController,
     GuestCourtCouponsController,
     CourtCouponsAdminController,
+    CourtPromotionsAdminController,
   ],
   providers: [
     BookingsService,
@@ -61,6 +65,8 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     PriceLogsService,
     BankTransferService,
     CourtCouponsService,
+    BookingDiscountService,
+    CourtPromotionsService,
   ],
   exports: [BookingsService],
 })

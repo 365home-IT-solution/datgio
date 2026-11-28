@@ -2,6 +2,7 @@ import { z } from "zod";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { zId, zText } from "../rooms/values.js";
+import { bulkRulesSchema, fullBookingRuleSchema } from "../bookings/booking-discounts.js";
 
 /** Số sân chơi tối đa của một sân thể thao */
 export const MAX_UNITS = 50;
@@ -61,6 +62,10 @@ export const unitSchema = z.object({
   id: zId.optional(),
   name: z.string().trim().min(1, "Nhập tên sân chơi.").max(255, "Tối đa 255 ký tự."),
   slots: unitSlotsSchema,
+  /** Giảm khi đặt đủ mọi khung giờ trong ngày: "10%" hoặc số tiền; null là không giảm */
+  fullBookingDiscount: fullBookingRuleSchema.nullable().optional(),
+  /** Giảm theo số khung giờ đặt (đạt mức nào hưởng mức đó) */
+  bulkDiscountRules: bulkRulesSchema.optional(),
 });
 
 export type UnitSlotInput = z.infer<typeof unitSlotSchema>;

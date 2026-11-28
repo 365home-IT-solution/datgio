@@ -19,6 +19,7 @@ import {
   completeRefundBody,
   checkInScanBody,
   createBookingBody,
+  quoteOrderBody,
   refundListQuery,
   rescheduleBody,
   reviewBody,
@@ -102,6 +103,19 @@ export class CourtBookingsController {
   @ApiOperation({ summary: "Bỏ giữ chỗ" })
   release(@CurrentUser() user: AuthUser, @Param("holdId", new ZodBody(zId)) holdId: number) {
     return this.bookings.releaseHold(user, holdId);
+  }
+
+  @Post("quote")
+  @ApiBody(doc(quoteOrderBody))
+  @ApiOperation({
+    summary:
+      "Báo giá cả đơn: khuyến mãi, giảm nhiều khung hoặc cả ngày và mã giảm giá (kể cả mã cá nhân)",
+  })
+  quote(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(quoteOrderBody)) body: z.infer<typeof quoteOrderBody>,
+  ) {
+    return this.bookings.quoteOrder(user, body);
   }
 
   @Post()

@@ -12,6 +12,7 @@ import { wpTags } from "@/services/wordpress/api";
 import type {
   BankAccount,
   CourtCoupon,
+  CourtPromotion,
   PriceTemplate,
   AdminCustomerDetail,
   Amenity,
@@ -263,6 +264,20 @@ const courtInput = z.object({
         id: z.number().int().positive().optional(),
         name: z.string().trim().min(1).max(255),
         slots: unitSlotsInput,
+        fullBookingDiscount: z
+          .string()
+          .regex(/^(\d{1,3}(\.\d+)?%|\d{1,10})$/)
+          .nullable()
+          .optional(),
+        bulkDiscountRules: z
+          .array(
+            z.object({
+              slots: z.number().int().min(2).max(100),
+              discount: z.number().min(1).max(100),
+            }),
+          )
+          .max(20)
+          .optional(),
       }),
     )
     .min(1)
@@ -1375,6 +1390,83 @@ export async function setCourtCouponActive(
       endAt: coupon.endAt,
       isActive: active,
       customerId: coupon.customerId,
+    });
+  });
+}
+
+const courtPromotionInput = z.object({
+  name: z.string().min(1).max(255),
+  description: z.string().max(2000).nullable(),
+  labelClient: z.string().max(100).nullable(),
+  type: z.enum(["percentage", "fixed", "increase_percentage", "increase_fixed"]),
+  value: z.number().int().min(0).max(1_000_000_000),
+  startAt: z.string().min(1),
+  endAt: z.string().min(1),
+  isActive: z.boolean(),
+  days: z.array(z.number().int().min(0).max(6)).max(7),
+  excludedDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(366),
+  timeRanges: z
+    .array(
+      z.object({
+        start: z.string().regex(/^\d{2}:\d{2}$/),
+        end: z.string().regex(/^\d{2}:\d{2}$/),
+      }),
+    )
+    .max(10),
+  courtId: z.number().int().positive(),
+  unitIds: z.array(z.number().int().positive()).max(100),
+  timeSlotIds: z.array(z.number().int().positive()).max(200),
+});
+
+/** Tạo (`id` null) hoặc sửa một khuyến mãi theo khung giờ */
+export async function saveCourtPromotion(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<CourtPromotion>> {
+  await requireAdmin();
+  const body = courtPromotionInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null
+      ? adminApi.createCourtPromotion(token, body.data)
+      : adminApi.updateCourtPromotion(token, id, body.data),
+  );
+}
+
+export async function deleteCourtPromotion(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteCourtPromotion(token, id));
+}
+
+/** Bật hoặc tắt khuyến mãi */
+export async function setCourtPromotionActive(
+  id: number,
+  active: boolean,
+): Promise<ActionResult<CourtPromotion>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run(async (token) => {
+    const promo = await adminApi.courtPromotion(token, id);
+    if (promo.courtId === null)
+      throw new BackendError(409, "promotion_empty", "Khuyến mãi chưa gắn sân.");
+    return adminApi.updateCourtPromotion(token, id, {
+      name: promo.name,
+      description: promo.description,
+      labelClient: promo.labelClient,
+      type: promo.type,
+      value: promo.value,
+      startAt: promo.startAt,
+      endAt: promo.endAt,
+      isActive: active,
+      days: promo.days,
+      excludedDates: promo.excludedDates,
+      timeRanges: promo.timeRanges,
+      courtId: promo.courtId,
+      unitIds: promo.unitIds,
+      timeSlotIds: promo.timeSlotIds,
     });
   });
 }

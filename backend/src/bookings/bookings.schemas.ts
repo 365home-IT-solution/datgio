@@ -106,6 +106,13 @@ export const createBookingBody = z.object({
   buyer: z.object(buyer).partial().optional(),
 });
 
+/** Báo giá cả đơn trước khi đặt: các khung giờ đã chọn và mã giảm giá */
+export const quoteOrderBody = z.object({
+  courtId: zId,
+  slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
+  couponCodes,
+});
+
 /** Admin tạo đơn tại quầy: nhập thông tin người đặt, có thể đã thu tiền */
 /**
  * Phần tính giá của đơn tạo tại quầy, dùng chung cho xem trước giá và tạo đơn: khung giờ, dịch vụ của sân, phụ thu /
@@ -337,6 +344,7 @@ export const blockBody = z
 export type BlockBody = z.infer<typeof blockBody>;
 export type BlockListQuery = z.infer<typeof blockListQuery>;
 export type SlotInput = z.infer<typeof slotBody>;
+export type QuoteOrderInput = z.infer<typeof quoteOrderBody>;
 export type CreateBookingInput = z.infer<typeof createBookingBody>;
 export type AdminCreateBookingInput = z.infer<typeof adminCreateBookingBody>;
 export type AdminListQuery = z.infer<typeof adminListQuery>;

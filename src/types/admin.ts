@@ -521,6 +521,9 @@ export type CourtUnit = {
   id?: number;
   name: string;
   slots: UnitSlot[];
+  /** Giảm khi đặt đủ mọi khung giờ trong ngày: "10%" hoặc số tiền */
+  fullBookingDiscount?: string | null;
+  bulkDiscountRules?: BulkDiscountRule[];
 };
 
 export type CourtSummary = {
@@ -1235,4 +1238,45 @@ export type CourtCouponInput = {
   endAt: string | null;
   isActive: boolean;
   customerId: string | null;
+};
+
+/** Quy tắc giảm theo số khung giờ đặt của một sân chơi */
+export type BulkDiscountRule = { slots: number; discount: number };
+
+/** Khuyến mãi theo khung giờ */
+export type CourtPromotion = {
+  id: number;
+  name: string;
+  description: string | null;
+  labelClient: string | null;
+  type: "percentage" | "fixed" | "increase_percentage" | "increase_fixed";
+  value: number;
+  startAt: string;
+  endAt: string;
+  isActive: boolean;
+  days: number[];
+  excludedDates: string[];
+  timeRanges: { start: string; end: string }[];
+  courtId: number | null;
+  courtName: string | null;
+  unitIds: number[];
+  timeSlotIds: number[];
+  slotCount: number;
+};
+
+export type CourtPromotionInput = {
+  name: string;
+  description: string | null;
+  labelClient: string | null;
+  type: CourtPromotion["type"];
+  value: number;
+  startAt: string;
+  endAt: string;
+  isActive: boolean;
+  days: number[];
+  excludedDates: string[];
+  timeRanges: { start: string; end: string }[];
+  courtId: number;
+  unitIds: number[];
+  timeSlotIds: number[];
 };
