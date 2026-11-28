@@ -37,6 +37,7 @@ import type {
   CourtCoupon,
   AuditLogList,
   CourtBookingTransfer,
+  CourtPaymentList,
   CourtStats,
   CourtCouponInput,
   CourtPromotion,
@@ -662,6 +663,14 @@ export const adminApi = {
       "/admin/court-bookings",
       { method: "DELETE", body: { ids }, accessToken: token },
     ),
+  courtPayments: (
+    token: string,
+    params: { kind?: string; status?: string; method?: string; page?: number } = {},
+  ) =>
+    backendFetch<CourtPaymentList>(`/admin/court-payments${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
   courtBookingWeather: (token: string, id: number) =>
     backendFetch<CourtBookingWeather>(`/admin/court-bookings/${id}/weather`, {
       method: "GET",

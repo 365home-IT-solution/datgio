@@ -1321,3 +1321,28 @@ export type CourtBookingTransfer = {
   qrUrl: string;
   dueBy: string | null;
 };
+
+/** Giao dịch thanh toán hoặc hoàn tiền của đơn đặt sân (`GET /admin/court-payments`) */
+export type CourtPaymentRow = {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  buyer: string;
+  court: string;
+  kind: "payment" | "refund";
+  method: "cash" | "bank_transfer" | null;
+  amount: number;
+  status: "pending" | "paid" | "failed";
+  providerRef: string | null;
+  note: string | null;
+  paidAt: string | null;
+  createdAt: string | null;
+};
+
+export type CourtPaymentList = {
+  items: CourtPaymentRow[];
+  total: number;
+  page: number;
+  limit: number;
+  paidTotal: number;
+};
