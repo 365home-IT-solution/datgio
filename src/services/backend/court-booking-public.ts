@@ -179,11 +179,12 @@ export const courtBookingApi = {
     code: string,
     phone: string,
     services: { serviceId: number; quantity: number }[],
+    slots: SlotRequest[],
     forwardedFor: string | null,
   ) =>
     backendFetch<{ diff: number; charge: TransferInfo | null }>(
       `/guest/court-bookings/${encodeURIComponent(code)}/extra`,
-      { body: { phone, extra: { services, slots: [] } }, forwardedFor },
+      { body: { phone, extra: { services, slots } }, forwardedFor },
     ),
   guestExtraQr: (code: string, phone: string) =>
     backendFetch<{ diff: number; charge: TransferInfo | null }>(

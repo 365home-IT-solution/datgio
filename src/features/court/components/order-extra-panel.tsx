@@ -4,12 +4,27 @@ import { LoaderCircle } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { QuantityStepper } from "@/components/form/quantity-stepper";
-import { addGuestExtra, loadCourtServices, renewGuestExtraQr } from "@/features/court/actions";
+import { formatMinute } from "@/features/admin/court-booking";
+import {
+  addGuestExtra,
+  loadAvailability,
+  loadCourtServices,
+  renewGuestExtraQr,
+} from "@/features/court/actions";
+import type { CourtAvailability } from "@/services/backend/court-booking-public";
 import { TransferPanel } from "@/features/court/components/transfer-panel";
 
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} ₫`;
 
 type Service = { id: number; name: string; unit: string | null; price: number };
+type SlotPick = {
+  unitId: number;
+  unitName: string;
+  date: string;
+  startMinute: number;
+  endMinute: number;
+  price: number | null;
+};
 
 /**
  * Khách vãng lai tự đặt thêm dịch vụ vào đơn đã thanh toán (như 365sport): chọn dịch vụ của sân, khoản phát sinh hiện ra kèm
@@ -19,10 +34,15 @@ export function OrderExtraPanel({
   code,
   phone,
   courtSlug,
+  courtId,
+  today,
 }: {
   code: string;
   phone: string;
   courtSlug: string;
+  courtId: number;
+  /** Hôm nay (YYYY-MM-DD, giờ Việt Nam): ngày sớm nhất chọn thêm được */
+  today: string;
 }) {
   const [services, setServices] = useState<Service[] | null>(null);
   const [quantities, setQuantities] = useState<Record<number, number>>({});
@@ -30,6 +50,39 @@ export function OrderExtraPanel({
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [date, setDate] = useState(today);
+  const [availability, setAvailability] = useState<CourtAvailability | null>(null);
+  const [cells, setCells] = useState<Map<string, SlotPick>>(new Map());
+  const [loadingDay, setLoadingDay] = useState(true);
+
+  // Lưới giờ trống của ngày đang chọn
+  useEffect(() => {
+    let cancelled = false;
+    void loadAvailability(courtId, date).then((result) => {
+      if (cancelled) return;
+      setLoadingDay(false);
+      if (result.ok) setAvailability(result.data);
+      else setError(result.message);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [courtId, date]);
+
+  const changeDay = (value: string) => {
+    if (!value) return;
+    setLoadingDay(true);
+    setDate(value);
+  };
+
+  const toggleCell = (pick: SlotPick) =>
+    setCells((prev) => {
+      const next = new Map(prev);
+      const key = `${pick.date}|${pick.unitId}|${pick.startMinute}|${pick.endMinute}`;
+      if (next.has(key)) next.delete(key);
+      else next.set(key, pick);
+      return next;
+    });
 
   useEffect(() => {
     let cancelled = false;
@@ -56,10 +109,21 @@ export function OrderExtraPanel({
   const submit = () => {
     setError(null);
     startTransition(async () => {
-      const result = await addGuestExtra(code, phone, picked);
+      const result = await addGuestExtra(
+        code,
+        phone,
+        picked,
+        [...cells.values()].map(({ unitId, date: day, startMinute, endMinute }) => ({
+          unitId,
+          date: day,
+          startMinute,
+          endMinute,
+        })),
+      );
       if (!result.ok) return setError(result.message);
       setDiff(result.data.diff);
       setQuantities({});
+      setCells(new Map());
       setVersion((value) => value + 1);
     });
   };
@@ -74,11 +138,12 @@ export function OrderExtraPanel({
     });
   };
 
-  if (services && services.length === 0 && diff === null) return null;
+  const slotTotal = [...cells.values()].reduce((sum, item) => sum + (item.price ?? 0), 0);
+  const canSubmit = picked.length > 0 || cells.size > 0;
 
   return (
     <div className="mt-3 rounded-xl border p-3">
-      <p className="text-sm font-medium">Đặt thêm dịch vụ</p>
+      <p className="text-sm font-medium">Đặt thêm dịch vụ và khung giờ</p>
       {services === null && !error && (
         <p className="mt-2 text-sm text-muted-foreground">Đang tải dịch vụ...</p>
       )}
@@ -104,9 +169,68 @@ export function OrderExtraPanel({
           ))}
         </ul>
       )}
-      {picked.length > 0 && (
+      <div className="mt-3 border-t pt-3">
+        <label htmlFor={`extra-day-${code}`} className="text-sm">
+          Thêm khung giờ ngày
+        </label>
+        <input
+          id={`extra-day-${code}`}
+          type="date"
+          min={today}
+          value={date}
+          onChange={(event) => changeDay(event.target.value)}
+          className="ml-2 h-9 rounded-lg border bg-background px-2 text-sm"
+        />
+        {loadingDay && <p className="mt-2 text-xs text-muted-foreground">Đang tải giờ trống...</p>}
+        {availability?.units.map((unit) => {
+          const free = unit.cells.filter((cell) => cell.state === "free");
+          if (free.length === 0) return null;
+          return (
+            <div key={unit.id} className="mt-2">
+              <p className="text-xs text-muted-foreground">{unit.name}</p>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {free.map((cell) => {
+                  const pick: SlotPick = {
+                    unitId: unit.id,
+                    unitName: unit.name,
+                    date,
+                    startMinute: cell.start,
+                    endMinute: cell.end,
+                    price: cell.price,
+                  };
+                  const key = `${date}|${unit.id}|${cell.start}|${cell.end}`;
+                  const on = cells.has(key);
+                  return (
+                    <Button
+                      key={key}
+                      type="button"
+                      size="sm"
+                      variant={on ? "default" : "outline"}
+                      aria-pressed={on}
+                      className="h-8 rounded-lg px-2 text-xs"
+                      onClick={() => toggleCell(pick)}
+                    >
+                      {formatMinute(cell.start)} - {formatMinute(cell.end)}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+        {cells.size > 0 && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Đã chọn {cells.size} khung giờ. Tiền khung giờ thêm tính theo bảng giá và khuyến mãi lúc
+            đặt
+            {slotTotal > 0 ? ` (tối đa ${money(slotTotal)})` : ""}.
+          </p>
+        )}
+      </div>
+      {canSubmit && (
         <div className="mt-3 flex items-center justify-between gap-3">
-          <span className="text-sm tabular-nums">Tạm tính: {money(preview)}</span>
+          <span className="text-sm tabular-nums">
+            {picked.length > 0 ? `Dịch vụ tạm tính: ${money(preview)}` : "Chỉ thêm khung giờ"}
+          </span>
           <Button
             type="button"
             size="sm"

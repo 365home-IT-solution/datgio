@@ -7,6 +7,7 @@ import { FieldGroup, FloatingField } from "@/components/form/floating-field";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { TransferPanel } from "@/features/court/components/transfer-panel";
+import { todayVietnam } from "@/features/admin/court-booking";
 import { lookupGuestBookings } from "@/features/court/actions";
 import { OrderExtraPanel } from "@/features/court/components/order-extra-panel";
 import { COURT_BOOKING_STATUS, formatDay, formatRange } from "@/features/admin/court-booking";
@@ -166,6 +167,8 @@ export function GuestBookingLookup() {
                     code={order.code}
                     phone={searched}
                     courtSlug={order.court.slug}
+                    courtId={order.court.id}
+                    today={todayVietnam()}
                   />
                 )}
                 {order.status === "confirmed" && order.payment.paid > 0 && (
