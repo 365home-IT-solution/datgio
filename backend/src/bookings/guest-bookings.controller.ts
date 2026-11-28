@@ -4,7 +4,12 @@ import { Throttle } from "@nestjs/throttler";
 import { z } from "zod";
 import { Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { guestCreateBody, guestLookupQuery, guestUpdateBody } from "./bookings.schemas.js";
+import {
+  guestCreateBody,
+  guestLookupQuery,
+  guestUpdateBody,
+  quoteOrderBody,
+} from "./bookings.schemas.js";
 import { BookingsService } from "./bookings.service.js";
 
 type BodySchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>["schema"];
@@ -39,6 +44,17 @@ export class GuestBookingsController {
     @Ip() ip: string,
   ) {
     return this.bookings.createForGuest(body, ip || null);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Post("quote")
+  @ApiBody(doc(quoteOrderBody))
+  @ApiOperation({
+    summary: "Báo giá cả đơn cho khách vãng lai: khuyến mãi, giảm nhiều khung, mã giảm giá",
+  })
+  quote(@Body(new ZodBody(quoteOrderBody)) body: z.infer<typeof quoteOrderBody>) {
+    return this.bookings.quoteOrder(null, body);
   }
 
   @Public()

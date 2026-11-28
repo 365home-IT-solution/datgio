@@ -120,8 +120,21 @@ export function CourtForm({
           id: unit.id,
           name: unit.name,
           slots: toDrafts(unit.slots),
+          fullDiscount: unit.fullBookingDiscount ?? "",
+          bulk: (unit.bulkDiscountRules ?? []).map((rule) => ({
+            slots: String(rule.slots),
+            discount: String(rule.discount),
+          })),
         }))
-      : [{ key: newUnitKey(), name: "Sân 1", slots: [emptySlot()] }],
+      : [
+          {
+            key: newUnitKey(),
+            name: "Sân 1",
+            slots: [emptySlot()],
+            fullDiscount: "",
+            bulk: [],
+          },
+        ],
   );
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -186,10 +199,27 @@ export function CourtForm({
     for (const unit of units) {
       const result = fromDrafts(unit.slots, `Khung giờ của ${unit.name.trim()}`);
       if ("error" in result) return setError(result.error);
+      const full = unit.fullDiscount.trim();
+      if (full && !/^(\d{1,3}(\.\d+)?%|\d{1,10})$/.test(full)) {
+        return setError(`Giảm cả ngày của ${unit.name.trim()}: nhập 10% hoặc số tiền như 50000.`);
+      }
+      const bulk: { slots: number; discount: number }[] = [];
+      for (const row of unit.bulk) {
+        const count = Number(row.slots);
+        const percent = Number(row.discount);
+        if (!Number.isInteger(count) || count < 2 || !(percent >= 1 && percent <= 100)) {
+          return setError(
+            `Giảm theo số khung của ${unit.name.trim()}: từ 2 khung trở lên và giảm 1 đến 100%.`,
+          );
+        }
+        bulk.push({ slots: count, discount: percent });
+      }
       unitInputs.push({
         ...(unit.id ? { id: unit.id } : {}),
         name: unit.name.trim(),
         slots: result.slots,
+        fullBookingDiscount: full || null,
+        bulkDiscountRules: bulk,
       });
     }
     if (photos.some((p) => p.status !== "completed" && p.status !== "failed")) {

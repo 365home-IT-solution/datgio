@@ -36,6 +36,8 @@ import type {
   PriceLogSource,
   CourtCoupon,
   CourtCouponInput,
+  CourtPromotion,
+  CourtPromotionInput,
   PriceTemplate,
   PriceTemplateInput,
   CourtBookingService,
@@ -726,6 +728,29 @@ export const adminApi = {
     }),
   deleteCourtCoupon: (token: string, id: number) =>
     backendFetch<{ id: number }>(`/admin/court-coupons/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  courtPromotions: (token: string, params: { status?: string } = {}) =>
+    backendFetch<{ items: CourtPromotion[] }>(`/admin/court-promotions${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  courtPromotion: (token: string, id: number) =>
+    backendFetch<CourtPromotion>(`/admin/court-promotions/${id}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  createCourtPromotion: (token: string, body: CourtPromotionInput) =>
+    backendFetch<CourtPromotion>("/admin/court-promotions", { body, accessToken: token }),
+  updateCourtPromotion: (token: string, id: number, body: CourtPromotionInput) =>
+    backendFetch<CourtPromotion>(`/admin/court-promotions/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+  deleteCourtPromotion: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/court-promotions/${id}`, {
       method: "DELETE",
       accessToken: token,
     }),

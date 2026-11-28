@@ -30,6 +30,7 @@ import {
 } from "./booking-reschedule.js";
 import { bookingsToCsv } from "./booking-export.js";
 import { isBlocked } from "./court-blocks.js";
+import { type OrderPricing, BookingDiscountService } from "./booking-discount.service.js";
 import { type AppliedCoupon, CourtCouponsService } from "./court-coupons.service.js";
 import { loadBoardRules } from "./price-board-rules.js";
 import type {
@@ -113,6 +114,8 @@ export type BookingDto = {
   extraAmount: number;
   /** Số tiền đã giảm bởi mã giảm giá và các mã đã áp */
   couponDiscount: number;
+  promotionDiscount: number;
+  systemDiscount: number;
   coupons: { code: string; name: string; type: string; value: number; discountAmount: number }[];
   teamName: string | null;
   description: string | null;
@@ -220,20 +223,23 @@ const newCode = (date: string) =>
 /** Dùng để huỷ (rollback) transaction khi chỉ xem trước đổi giờ */
 class DryRunDone extends Error {}
 
-/** Cột lưu mã giảm giá đã áp của đơn */
-function couponFields(coupon: { discount: number; applied: AppliedCoupon[] }) {
-  return coupon.applied.length
-    ? {
-        coupon_codes: coupon.applied.map((item) => ({
-          code: item.code,
-          name: item.name,
-          type: item.type,
-          value: item.value,
-          discountAmount: item.discountAmount,
-        })),
-        coupon_discount: coupon.discount,
-      }
-    : {};
+/** Cột lưu các khoản giảm giá của đơn */
+function pricingFields(pricing: OrderPricing) {
+  const any = pricing.promotionDiscount + pricing.systemDiscount + pricing.couponDiscount > 0;
+  if (!any) return {};
+  return {
+    promotion_discount: pricing.promotionDiscount,
+    system_discount: pricing.systemDiscount,
+    coupon_discount: pricing.couponDiscount,
+    coupon_codes: pricing.coupons.map((item) => ({
+      code: item.code,
+      name: item.name,
+      type: item.type,
+      value: item.value,
+      discountAmount: item.discountAmount,
+    })),
+    discount_details: { promotions: pricing.promotions, system: pricing.system },
+  };
 }
 
 export type PreparedSlot = {
@@ -257,6 +263,7 @@ export class BookingsService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
     private readonly coupons: CourtCouponsService,
+    private readonly discounts: BookingDiscountService,
   ) {}
 
   /* ---------- Bảng giá và dọn dẹp ---------- */
@@ -657,6 +664,59 @@ export class BookingsService {
 
   /* ---------- Tạo đơn ---------- */
 
+  /** Tiền của đơn sau khuyến mãi, giảm theo số khung hoặc cả ngày và mã giảm giá */
+  private async price(
+    courtId: number,
+    slots: PreparedSlot[],
+    couponCodes: string[] | undefined,
+    customerId: string | null,
+  ): Promise<OrderPricing> {
+    const court = await this.prisma.courts.findUnique({
+      where: { id: BigInt(courtId) },
+      select: { partner_id: true },
+    });
+    return this.discounts.compute({
+      courtId: BigInt(courtId),
+      partnerId: court?.partner_id ?? null,
+      slots,
+      couponCodes,
+      customerId,
+    });
+  }
+
+  /**
+   * Báo giá cả đơn trước khi đặt (xem trước các khoản giảm): giống hệt lúc tạo đơn nhưng không giữ chỗ, không tăng lượt
+   * dùng mã.
+   */
+  async quoteOrder(
+    user: AuthUser | null,
+    input: { courtId: number; slots: SlotInput[]; couponCodes?: string[] },
+  ) {
+    const slots = await this.prepare(input.courtId, input.slots, { allowPast: false });
+    const pricing = await this.price(
+      input.courtId,
+      slots,
+      input.couponCodes,
+      user?.kind === "customer" ? user.id : null,
+    );
+    return {
+      subtotal: pricing.subtotal,
+      promotionDiscount: pricing.promotionDiscount,
+      systemDiscount: pricing.systemDiscount,
+      couponDiscount: pricing.couponDiscount,
+      total: pricing.total,
+      promotions: pricing.promotions,
+      system: pricing.system,
+      coupons: pricing.coupons.map((coupon) => ({
+        code: coupon.code,
+        name: coupon.name,
+        type: coupon.type,
+        value: coupon.value,
+        discountAmount: coupon.discountAmount,
+      })),
+    };
+  }
+
   /**
    * Chặn đặt liên tục theo IP trình duyệt (như `BookingRateLimiter` của 365sport): vi phạm một trong hai là chặn. (a) IP đang
    * có từ 3 đơn chờ thanh toán trở lên; (b) IP vừa tạo đơn cách đây chưa đến 20 giây. Không lấy được IP thì cho qua.
@@ -710,22 +770,16 @@ export class BookingsService {
     const slots = await this.prepare(input.courtId, input.slots, {
       allowPast: false,
     });
-    const subtotal = slots.reduce((sum, slot) => sum + slot.price, 0);
-    const coupon = await this.coupons.apply(input.couponCodes, {
-      courtId: BigInt(input.courtId),
-      timeSlotIds: slots.map((slot) => slot.timeSlotId),
-      customerId: customer.id,
-      amount: subtotal,
-    });
-    const total = subtotal - coupon.discount;
+    const pricing = await this.price(input.courtId, slots, input.couponCodes, customer.id);
+    const total = pricing.total;
     const now = new Date();
     return this.insert({
       courtId: BigInt(input.courtId),
       holderKey: `customer:${user.id}`,
       slots,
-      coupons: coupon.applied,
+      coupons: pricing.coupons,
       data: {
-        ...couponFields(coupon),
+        ...pricingFields(pricing),
         customer_id: customer.id,
         creator_ip: ip,
         buyer_name: name,
@@ -1108,7 +1162,14 @@ export class BookingsService {
     // Như bản cũ, đổi giờ KHÔNG đổi tổng tiền của đơn và không hoàn hay thu chênh lệch; riêng đổi lịch do thời tiết giữ cách
     // tính lại như trước
     const newTotal = flags.weather
-      ? Math.max(0, newSlotsTotal + Number(row.extra_amount) - Number(row.coupon_discount))
+      ? Math.max(
+          0,
+          newSlotsTotal +
+            Number(row.extra_amount) -
+            Number(row.coupon_discount) -
+            Number(row.promotion_discount) -
+            Number(row.system_discount),
+        )
       : oldTotal;
     const dearer = newSlotsTotal > oldSlotsTotal;
     if (!flags.weather && dearer && !(actor === "admin" && input.allowPriceDifference)) {
@@ -1917,21 +1978,15 @@ export class BookingsService {
     const slots = await this.prepare(input.courtId, input.slots, {
       allowPast: false,
     });
-    const subtotal = slots.reduce((sum, slot) => sum + slot.price, 0);
-    const coupon = await this.coupons.apply(input.couponCodes, {
-      courtId: BigInt(input.courtId),
-      timeSlotIds: slots.map((slot) => slot.timeSlotId),
-      customerId: null,
-      amount: subtotal,
-    });
-    const total = subtotal - coupon.discount;
+    const pricing = await this.price(input.courtId, slots, input.couponCodes, null);
+    const total = pricing.total;
     const created = await this.insert({
       courtId: BigInt(input.courtId),
       holderKey: `guest:${phone}`,
       slots,
-      coupons: coupon.applied,
+      coupons: pricing.coupons,
       data: {
-        ...couponFields(coupon),
+        ...pricingFields(pricing),
         customer_id: null,
         creator_ip: ip,
         buyer_name: input.buyer.name,
@@ -2029,6 +2084,8 @@ export class BookingsService {
       cancelReason: row.cancel_reason,
       extraAmount: Number(row.extra_amount),
       couponDiscount: Number(row.coupon_discount),
+      promotionDiscount: Number(row.promotion_discount),
+      systemDiscount: Number(row.system_discount),
       coupons: Array.isArray(row.coupon_codes) ? (row.coupon_codes as BookingDto["coupons"]) : [],
       teamName: row.team_name,
       description: row.description,

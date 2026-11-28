@@ -83,10 +83,16 @@ const fromGuest = (booking: GuestBooking): CreatedBooking => ({
   dueBy: booking.payment.dueBy,
 });
 
-export type CouponCheck = {
+/** Các khoản giảm của một đơn, theo thứ tự áp dụng */
+export type OrderQuote = {
+  subtotal: number;
+  promotionDiscount: number;
+  systemDiscount: number;
+  couponDiscount: number;
+  total: number;
+  promotions: { id: number; name: string; discountAmount: number }[];
+  system: { type: string; label: string; discountAmount: number }[];
   coupons: { code: string; name: string; type: string; value: number; discountAmount: number }[];
-  discountAmount: number;
-  finalAmount: number;
 };
 
 export const courtBookingApi = {
@@ -124,15 +130,15 @@ export const courtBookingApi = {
       dueBy: booking.status === "pending" ? booking.expiresAt : null,
     };
   },
-  /** Số tiền giảm của các mã trước khi đặt (khách đăng nhập kiểm được cả mã cá nhân) */
-  checkCoupons: (
-    body: { codes: string[]; courtId: number; amount: number },
+  /** Báo giá cả đơn: khuyến mãi, giảm nhiều khung hoặc cả ngày, mã giảm giá (khách đăng nhập dùng được mã cá nhân) */
+  quoteOrder: (
+    body: { courtId: number; slots: SlotRequest[]; couponCodes?: string[] },
     accessToken: string | null,
   ) =>
-    backendFetch<CouponCheck>(accessToken ? "/court-coupons/check" : "/guest/court-coupons/check", {
-      body,
-      ...(accessToken ? { accessToken } : {}),
-    }),
+    backendFetch<OrderQuote>(
+      accessToken ? "/court-bookings/quote" : "/guest/court-bookings/quote",
+      { body, ...(accessToken ? { accessToken } : {}) },
+    ),
   guestStatus: (code: string, phone: string) =>
     backendFetch<PaymentStatus>(
       `/guest/court-bookings/${encodeURIComponent(code)}/payment-status?phone=${encodeURIComponent(phone)}`,

@@ -11,14 +11,14 @@ import { routes } from "@/constants/routes";
 import { addDays, formatDay, formatMinute, todayVietnam } from "@/features/admin/court-booking";
 import { useCustomer } from "@/features/auth/use-account";
 import {
-  checkCoupons,
+  quoteOrder,
   createCourtBooking,
   loadAvailability,
   loadBookingStatus,
   quoteSlots,
 } from "@/features/court/actions";
 import { cn } from "@/lib/utils";
-import type { CouponCheck, CourtAvailability } from "@/services/backend/court-booking-public";
+import type { CourtAvailability, OrderQuote } from "@/services/backend/court-booking-public";
 import type { CreatedBooking, PaymentStatus } from "@/services/backend/court-booking-public";
 
 const DAYS_SHOWN = 14;
@@ -65,7 +65,7 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
   const [note, setNote] = useState("");
   const [couponInput, setCouponInput] = useState("");
   const [codes, setCodes] = useState<string[]>([]);
-  const [couponCheck, setCouponCheck] = useState<CouponCheck | null>(null);
+  const [orderQuote, setOrderQuote] = useState<OrderQuote | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedBooking | null>(null);
@@ -138,39 +138,38 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
     });
   };
 
-  // Tính lại tiền giảm khi tổng tiền khung giờ đổi
+  // Báo giá cả đơn (khuyến mãi, giảm nhiều khung, mã) mỗi khi đổi khung giờ hoặc mã
   useEffect(() => {
-    if (codes.length === 0 || total === null) return;
+    if (slots.length === 0) return;
     let cancelled = false;
-    void checkCoupons(courtId, codes, total).then((result) => {
+    void quoteOrder(courtId, slots, codes).then((result) => {
       if (cancelled) return;
-      if (result.ok) setCouponCheck(result.data);
-      else {
+      if (result.ok) setOrderQuote(result.data);
+      else if (codes.length > 0) {
         setCodes([]);
-        setCouponCheck(null);
         setCouponError(result.message);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [codes, total, courtId]);
+    // slotsKey đại diện cho `slots`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courtId, slotsKey, codes]);
 
   const addCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
-    if (!code || codes.includes(code)) return;
+    if (!code || codes.includes(code) || slots.length === 0) return;
     setCouponError(null);
-    const result = await checkCoupons(courtId, [...codes, code], total ?? 0);
+    const result = await quoteOrder(courtId, slots, [...codes, code]);
     if (!result.ok) return setCouponError(result.message);
     setCodes([...codes, code]);
-    setCouponCheck(result.data);
+    setOrderQuote(result.data);
     setCouponInput("");
   };
 
   const removeCoupon = (code: string) => {
-    const next = codes.filter((item) => item !== code);
-    setCodes(next);
-    setCouponCheck(next.length ? couponCheck : null);
+    setCodes(codes.filter((item) => item !== code));
     setCouponError(null);
   };
 
@@ -340,18 +339,44 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
               <span className="tabular-nums">{money(total)}</span>
             </p>
           )}
-          {total !== null && couponCheck && codes.length > 0 && (
-            <>
-              <p className="mt-2 flex justify-between text-sm text-muted-foreground">
-                <span>Giảm giá ({codes.join(", ")})</span>
-                <span className="tabular-nums">- {money(couponCheck.discountAmount)}</span>
-              </p>
-              <p className="mt-1 flex justify-between text-base font-semibold">
-                <span>Còn phải trả</span>
-                <span className="tabular-nums">{money(couponCheck.finalAmount)}</span>
-              </p>
-            </>
-          )}
+          {total !== null &&
+            slots.length > 0 &&
+            orderQuote &&
+            orderQuote.subtotal - orderQuote.total > 0 && (
+              <>
+                {orderQuote.promotions.map((item) => (
+                  <p
+                    key={item.id}
+                    className="mt-2 flex justify-between text-sm text-muted-foreground"
+                  >
+                    <span>{item.name}</span>
+                    <span className="tabular-nums">- {money(item.discountAmount)}</span>
+                  </p>
+                ))}
+                {orderQuote.system.map((item) => (
+                  <p
+                    key={item.label}
+                    className="mt-2 flex justify-between text-sm text-muted-foreground"
+                  >
+                    <span>{item.label}</span>
+                    <span className="tabular-nums">- {money(item.discountAmount)}</span>
+                  </p>
+                ))}
+                {orderQuote.coupons.map((item) => (
+                  <p
+                    key={item.code}
+                    className="mt-2 flex justify-between text-sm text-muted-foreground"
+                  >
+                    <span>Mã {item.code}</span>
+                    <span className="tabular-nums">- {money(item.discountAmount)}</span>
+                  </p>
+                ))}
+                <p className="mt-2 flex justify-between text-base font-semibold">
+                  <span>Còn phải trả</span>
+                  <span className="tabular-nums">{money(orderQuote.total)}</span>
+                </p>
+              </>
+            )}
         </div>
       )}
 
