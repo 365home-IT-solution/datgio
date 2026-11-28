@@ -14,6 +14,8 @@ import {
 } from "@/features/admin/court-booking";
 import { CourtBookingExtras } from "@/features/admin/components/court-booking-extras";
 import { CourtBookingReschedule } from "@/features/admin/components/court-booking-reschedule";
+import { CourtBookingDelete } from "@/features/admin/components/court-booking-delete";
+import { CourtBookingQr } from "@/features/admin/components/court-booking-qr";
 import {
   CourtBookingWeatherRefund,
   CourtBookingWeatherReschedule,
@@ -67,6 +69,10 @@ export default async function CourtBookingPage({
     ? await loadAdmin((api, token) => api.courtBookingWeather(token, booking.id))
     : null;
   const today = todayVietnam();
+  // Mã QR thu tiền: đơn chờ thanh toán hoặc có khoản phát sinh còn hạn
+  const transfer = canCollect
+    ? await loadAdmin((api, token) => api.courtBookingTransfer(token, booking.id))
+    : null;
   const [extras, extraServices, courtUnits] = await Promise.all([
     loadAdmin((api, token) => api.courtBookingExtras(token, booking.id)),
     open ? loadAdmin((api, token) => api.courtBookingServices(token, booking.id)) : [],
@@ -132,6 +138,7 @@ export default async function CourtBookingPage({
             paidAmount={booking.paidAmount}
             refundPreview={booking.refundPreview}
           />
+          <CourtBookingDelete id={booking.id} code={booking.code} paid={booking.paidAmount} />
         </div>
       </section>
 
@@ -307,6 +314,15 @@ export default async function CourtBookingPage({
               </p>
             )}
           </section>
+
+          {transfer && (
+            <section className={CARD} aria-labelledby="qr-heading">
+              <h2 id="qr-heading" className="mb-4 text-base font-semibold">
+                Mã QR thanh toán
+              </h2>
+              <CourtBookingQr transfer={transfer} />
+            </section>
+          )}
 
           {canCollect && (
             <section className={CARD} aria-labelledby="collect-heading">

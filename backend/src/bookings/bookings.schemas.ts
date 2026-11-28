@@ -339,6 +339,11 @@ export type BlockBody = z.infer<typeof blockBody>;
 export type BlockListQuery = z.infer<typeof blockListQuery>;
 export type SlotInput = z.infer<typeof slotBody>;
 export type QuoteOrderInput = z.infer<typeof quoteOrderBody>;
+/** Xoá nhiều đơn cùng lúc theo mã đơn nội bộ (như `destroyBatch` của 365sport) */
+export const deleteBookingsBody = z.object({
+  ids: z.array(zId).min(1, "Chọn ít nhất một đơn.").max(100, "Tối đa 100 đơn một lần."),
+});
+
 export type CreateBookingInput = z.infer<typeof createBookingBody>;
 export type AdminCreateBookingInput = z.infer<typeof adminCreateBookingBody>;
 export type AdminListQuery = z.infer<typeof adminListQuery>;

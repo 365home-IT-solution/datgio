@@ -1376,6 +1376,27 @@ export class BookingsService {
     );
   }
 
+  /**
+   * Xoá HẲN đơn đặt sân (như `OrderController::destroy` của 365sport): không kiểm tra trạng thái, admin toàn quyền kể cả đơn đã
+   * thanh toán; không khôi phục được. Khung giờ, thanh toán, khoản phát sinh và thông báo của đơn xoá theo (khoá ngoại
+   * CASCADE). Trả về các mã đơn đã xoá; mã không tồn tại bị bỏ qua và liệt kê ở `notFound`.
+   */
+  async deleteBookings(ids: number[]) {
+    const unique = [...new Set(ids)];
+    const rows = await this.prisma.court_bookings.findMany({
+      where: { id: { in: unique.map((id) => BigInt(id)) } },
+      select: { id: true, code: true },
+    });
+    await this.prisma.court_bookings.deleteMany({
+      where: { id: { in: rows.map((row) => row.id) } },
+    });
+    const done = new Set(rows.map((row) => Number(row.id)));
+    return {
+      deleted: rows.map((row) => ({ id: Number(row.id), code: row.code })),
+      notFound: unique.filter((id) => !done.has(id)),
+    };
+  }
+
   /* ---------- Đặt định kỳ ---------- */
 
   /**
