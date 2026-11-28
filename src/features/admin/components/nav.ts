@@ -11,6 +11,7 @@ import {
   Images,
   LayoutDashboard,
   MapPinned,
+  ChartColumn,
   Network,
   Percent,
   ListChecks,
@@ -83,6 +84,7 @@ export const adminNavTree: AdminNavNode[] = [
       { href: routes.adminCourtSeries, title: "Đặt định kỳ", icon: Repeat },
       { href: routes.adminCourtCleaning, title: "Dọn sân", icon: Sparkles },
       { href: routes.adminCustomers, title: "Khách hàng", icon: Users },
+      { href: routes.adminCourtReports, title: "Báo cáo", icon: ChartColumn },
     ],
   },
   {

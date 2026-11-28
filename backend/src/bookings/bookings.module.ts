@@ -30,6 +30,8 @@ import {
 } from "./court-coupons.controller.js";
 import { BookingSelfExtrasService } from "./booking-self-extras.service.js";
 import { BookingDiscountService } from "./booking-discount.service.js";
+import { CourtReportsAdminController } from "./court-reports.controller.js";
+import { CourtReportsService } from "./court-reports.service.js";
 import { CourtPromotionsAdminController } from "./court-promotions.controller.js";
 import { CourtPromotionsService } from "./court-promotions.service.js";
 import { CourtCouponsService } from "./court-coupons.service.js";
@@ -53,6 +55,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     GuestCourtCouponsController,
     CourtCouponsAdminController,
     CourtPromotionsAdminController,
+    CourtReportsAdminController,
   ],
   providers: [
     BookingsService,
@@ -67,6 +70,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     BookingDiscountService,
     BookingSelfExtrasService,
     CourtPromotionsService,
+    CourtReportsService,
   ],
   exports: [BookingsService],
 })
