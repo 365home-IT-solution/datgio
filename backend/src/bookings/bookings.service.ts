@@ -2114,6 +2114,32 @@ export class BookingsService {
     return this.transferFor(row);
   }
 
+  /**
+   * Mã VietQR để admin thu tiền ở trang chi tiết đơn: đơn chờ thanh toán thu phần cọc còn thiếu (hết cọc thì thu phần còn lại),
+   * đơn đã xác nhận thu phần còn lại `total - paid`. Đơn đã đóng, đã đủ tiền hoặc sân chưa có tài khoản nhận tiền thì null.
+   */
+  async adminTransfer(id: bigint) {
+    const row = await this.prisma.court_bookings.findUniqueOrThrow({
+      where: { id },
+      include: BOOKING_INCLUDE,
+    });
+    if (row.status !== "pending" && row.status !== "confirmed") return null;
+    const paid = Number(row.paid_amount);
+    const deposit = Number(row.deposit_amount) - paid;
+    const amount =
+      row.status === "pending" && deposit > 0 ? deposit : Number(row.total_amount) - paid;
+    if (amount <= 0) return null;
+    const account = await this.bankAccountFor(row.courts.id);
+    if (!account) return null;
+    return {
+      ...account,
+      amount,
+      content: row.code,
+      qrUrl: vietQrUrl(account, amount, row.code),
+      dueBy: row.status === "pending" ? (row.expires_at?.toISOString() ?? null) : null,
+    };
+  }
+
   /** Thông tin chuyển khoản của đơn khách vãng lai (mã đơn kèm số điện thoại) */
   async guestTransfer(code: string, phone: string) {
     return this.transferFor(await this.guestRow(code, phone));

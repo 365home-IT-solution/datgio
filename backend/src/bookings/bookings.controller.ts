@@ -332,7 +332,7 @@ export class CourtBookingsAdminController {
     description: "Null khi đơn không cần thu tiền hoặc sân chưa có tài khoản nhận tiền.",
   })
   transfer(@Param("id", new ZodBody(zId)) id: number) {
-    return this.bookings.transferById(BigInt(id));
+    return this.bookings.adminTransfer(BigInt(id));
   }
 
   @Get(":id")
