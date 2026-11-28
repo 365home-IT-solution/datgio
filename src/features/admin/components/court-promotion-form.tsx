@@ -125,140 +125,146 @@ export function CourtPromotionForm({
         void submit();
       }}
     >
-      <FormSection title="Khuyến mãi">
-        <TextField
-          label="Tên khuyến mãi"
-          value={name}
-          onChange={setName}
-          maxLength={255}
-          required
-        />
-        <TextField
-          label="Nhãn hiển thị cho khách"
-          value={labelClient}
-          onChange={setLabelClient}
-          maxLength={100}
-          hint="Ví dụ Giờ vàng giảm 20%."
-        />
-        <TextField label="Mô tả" value={description} onChange={setDescription} maxLength={2000} />
-        <SelectField
-          label="Loại"
-          value={type}
-          onChange={(next) => setType(next as CourtPromotion["type"])}
-          options={TYPES}
-        />
-        <TextField
-          label="Giá trị"
-          inputMode="numeric"
-          suffix={type.endsWith("percentage") ? "%" : "đ"}
-          value={value}
-          onChange={setValue}
-          required
-          hint="Khoản tăng chỉ làm đáy tính phần giảm, không cộng vào tiền đơn (như 365sport)."
-        />
-        <SwitchRow
-          label="Đang bật"
-          description="Khuyến mãi tắt không được tính."
-          checked={isActive}
-          onCheckedChange={setIsActive}
-        />
-      </FormSection>
-
-      <FormSection title="Thời gian áp dụng">
-        <TextField
-          label="Bắt đầu"
-          type="datetime-local"
-          value={startAt}
-          onChange={setStartAt}
-          required
-        />
-        <TextField
-          label="Kết thúc"
-          type="datetime-local"
-          value={endAt}
-          onChange={setEndAt}
-          required
-        />
-        <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium">Thứ áp dụng</span>
-          <div className="flex flex-wrap gap-3">
-            {DAYS.map((day) => (
-              <label key={day.value} className="flex cursor-pointer items-center gap-2 text-sm">
-                <Checkbox
-                  checked={days.includes(day.value)}
-                  onCheckedChange={() => setDays(toggle(days, day.value))}
-                />
-                {day.label}
-              </label>
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">Không chọn thứ nào là áp mọi ngày.</p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <div className="rounded-3xl bg-background p-5 md:p-8">
+        <FormSection title="Khuyến mãi">
           <TextField
-            label="Từ giờ (mỗi ngày)"
-            type="time"
-            value={rangeStart}
-            onChange={setRangeStart}
+            label="Tên khuyến mãi"
+            value={name}
+            onChange={setName}
+            maxLength={255}
+            required
           />
           <TextField
-            label="Đến giờ (mỗi ngày)"
-            type="time"
-            value={rangeEnd}
-            onChange={setRangeEnd}
+            label="Nhãn hiển thị cho khách"
+            value={labelClient}
+            onChange={setLabelClient}
+            maxLength={100}
+            hint="Ví dụ Giờ vàng giảm 20%."
           />
-        </div>
-        <TextField
-          label="Ngày loại trừ"
-          value={excluded}
-          onChange={setExcluded}
-          hint="Dạng 2026-12-25, cách nhau bằng dấu phẩy."
-        />
-      </FormSection>
+          <TextField label="Mô tả" value={description} onChange={setDescription} maxLength={2000} />
+          <SelectField
+            label="Loại"
+            value={type}
+            onChange={(next) => setType(next as CourtPromotion["type"])}
+            options={TYPES}
+          />
+          <TextField
+            label="Giá trị"
+            inputMode="numeric"
+            suffix={type.endsWith("percentage") ? "%" : "đ"}
+            value={value}
+            onChange={setValue}
+            required
+            hint="Khoản tăng chỉ làm đáy tính phần giảm, không cộng vào tiền đơn (như 365sport)."
+          />
+          <SwitchRow
+            label="Đang bật"
+            description="Khuyến mãi tắt không được tính."
+            checked={isActive}
+            onCheckedChange={setIsActive}
+          />
+        </FormSection>
 
-      <FormSection title="Sân và khung giờ áp dụng">
-        <SelectField
-          label="Sân"
-          value={courtId}
-          onChange={(next) => {
-            setCourtId(next);
-            setUnitIds([]);
-          }}
-          options={courts.map((item) => ({ value: String(item.id), label: item.name }))}
-        />
-        {court && (
+        <FormSection title="Thời gian áp dụng">
+          <TextField
+            label="Bắt đầu"
+            type="datetime-local"
+            value={startAt}
+            onChange={setStartAt}
+            required
+          />
+          <TextField
+            label="Kết thúc"
+            type="datetime-local"
+            value={endAt}
+            onChange={setEndAt}
+            required
+          />
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium">Sân chơi</span>
+            <span className="text-sm font-medium">Thứ áp dụng</span>
             <div className="flex flex-wrap gap-3">
-              {court.units.map((unit) => (
-                <label key={unit.id} className="flex cursor-pointer items-center gap-2 text-sm">
+              {DAYS.map((day) => (
+                <label key={day.value} className="flex cursor-pointer items-center gap-2 text-sm">
                   <Checkbox
-                    checked={unitIds.includes(unit.id)}
-                    onCheckedChange={() => setUnitIds(toggle(unitIds, unit.id))}
+                    checked={days.includes(day.value)}
+                    onCheckedChange={() => setDays(toggle(days, day.value))}
                   />
-                  {unit.name}
+                  {day.label}
                 </label>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">Không chọn là áp mọi sân chơi của sân.</p>
+            <p className="text-xs text-muted-foreground">Không chọn thứ nào là áp mọi ngày.</p>
           </div>
-        )}
-        <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium">Khung giờ</span>
-          <p className="text-xs text-muted-foreground">Không chọn khung nào là áp mọi khung giờ.</p>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {timeSlots.map((slot) => (
-              <label key={slot.id} className="flex cursor-pointer items-center gap-3 text-sm">
-                <Checkbox
-                  checked={slotIds.includes(slot.id)}
-                  onCheckedChange={() => setSlotIds(toggle(slotIds, slot.id))}
-                />
-                {slot.label || formatRange(slot.startMinute, slot.endMinute)}
-              </label>
-            ))}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label="Từ giờ (mỗi ngày)"
+              type="time"
+              value={rangeStart}
+              onChange={setRangeStart}
+            />
+            <TextField
+              label="Đến giờ (mỗi ngày)"
+              type="time"
+              value={rangeEnd}
+              onChange={setRangeEnd}
+            />
           </div>
-        </div>
-      </FormSection>
+          <TextField
+            label="Ngày loại trừ"
+            value={excluded}
+            onChange={setExcluded}
+            hint="Dạng 2026-12-25, cách nhau bằng dấu phẩy."
+          />
+        </FormSection>
+
+        <FormSection title="Sân và khung giờ áp dụng">
+          <SelectField
+            label="Sân"
+            value={courtId}
+            onChange={(next) => {
+              setCourtId(next);
+              setUnitIds([]);
+            }}
+            options={courts.map((item) => ({ value: String(item.id), label: item.name }))}
+          />
+          {court && (
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium">Sân chơi</span>
+              <div className="flex flex-wrap gap-3">
+                {court.units.map((unit) => (
+                  <label key={unit.id} className="flex cursor-pointer items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={unitIds.includes(unit.id)}
+                      onCheckedChange={() => setUnitIds(toggle(unitIds, unit.id))}
+                    />
+                    {unit.name}
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Không chọn là áp mọi sân chơi của sân.
+              </p>
+            </div>
+          )}
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium">Khung giờ</span>
+            <p className="text-xs text-muted-foreground">
+              Không chọn khung nào là áp mọi khung giờ.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {timeSlots.map((slot) => (
+                <label key={slot.id} className="flex cursor-pointer items-center gap-3 text-sm">
+                  <Checkbox
+                    checked={slotIds.includes(slot.id)}
+                    onCheckedChange={() => setSlotIds(toggle(slotIds, slot.id))}
+                  />
+                  {slot.label || formatRange(slot.startMinute, slot.endMinute)}
+                </label>
+              ))}
+            </div>
+          </div>
+        </FormSection>
+      </div>
 
       {error && (
         <p role="alert" className="text-sm text-destructive">

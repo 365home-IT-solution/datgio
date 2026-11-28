@@ -12,13 +12,13 @@ export function AdminPageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-4 rounded-3xl bg-background p-5 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-[26px] leading-tight font-semibold tracking-tight sm:text-[32px]">
+        <h1 className="text-[24px] leading-tight font-semibold tracking-tight sm:text-[28px]">
           {title}
         </h1>
         {description && (
-          <p className="mt-2 max-w-3xl text-base text-pretty text-muted-foreground">
+          <p className="mt-1.5 max-w-3xl text-sm text-pretty text-muted-foreground">
             {description}
           </p>
         )}

@@ -17,13 +17,19 @@ export default async function CatalogPage() {
         title="Danh mục"
         description="Loại phòng và tiện ích để chọn khi thêm, sửa phòng."
       />
-      <section aria-labelledby="room-types-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="room-types-heading"
+        className="flex flex-col gap-4 rounded-3xl bg-background p-5"
+      >
         <h2 id="room-types-heading" className="text-[22px] leading-tight font-semibold">
           Loại phòng
         </h2>
         <CatalogList kind="roomType" items={roomTypes} />
       </section>
-      <section aria-labelledby="amenities-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="amenities-heading"
+        className="flex flex-col gap-4 rounded-3xl bg-background p-5"
+      >
         <h2 id="amenities-heading" className="text-[22px] leading-tight font-semibold">
           Tiện ích
         </h2>

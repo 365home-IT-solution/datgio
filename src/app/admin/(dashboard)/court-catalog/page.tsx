@@ -17,19 +17,28 @@ export default async function CourtCatalogPage() {
         title="Danh mục sân"
         description="Môn thể thao, tiện ích và dịch vụ đi kèm để chọn khi thêm, sửa sân."
       />
-      <section aria-labelledby="categories-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="categories-heading"
+        className="flex flex-col gap-4 rounded-3xl bg-background p-5"
+      >
         <h2 id="categories-heading" className="text-[22px] leading-tight font-semibold">
           Danh mục (môn thể thao)
         </h2>
         <CourtCatalogList kind="category" items={categories} />
       </section>
-      <section aria-labelledby="amenities-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="amenities-heading"
+        className="flex flex-col gap-4 rounded-3xl bg-background p-5"
+      >
         <h2 id="amenities-heading" className="text-[22px] leading-tight font-semibold">
           Tiện ích
         </h2>
         <CourtCatalogList kind="amenity" items={amenities} />
       </section>
-      <section aria-labelledby="services-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="services-heading"
+        className="flex flex-col gap-4 rounded-3xl bg-background p-5"
+      >
         <h2 id="services-heading" className="text-[22px] leading-tight font-semibold">
           Dịch vụ đi kèm
         </h2>

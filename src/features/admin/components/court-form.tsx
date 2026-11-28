@@ -294,278 +294,282 @@ export function CourtForm({
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col pb-28">
-      <FormSection
-        title="Ảnh"
-        description={
-          photos.length
-            ? `${photos.length} ảnh · ảnh đầu tiên là ảnh bìa, kéo thả để đổi thứ tự.`
-            : "Tải ảnh lên hoặc chọn từ thư viện. Ảnh đẹp, đủ sáng giúp khách chọn sân nhanh hơn."
-        }
-      >
-        <RoomPhotos
-          folder="courts"
-          photos={photos}
-          onChange={(update) => {
-            setPhotos(update);
-            setSaved(false);
-          }}
-        />
-      </FormSection>
-
-      <FormSection title="Thông tin cơ bản">
-        <TextField label="Tên sân" value={values.name} onChange={set("name")} maxLength={255} />
-        <SelectField
-          label="Đối tác"
-          hint="Đối tác sở hữu chi nhánh này; dùng khi đặt sân (Đối tác, Chi nhánh, Sân). Để trống nếu chưa gán."
-          value={values.partnerId}
-          onChange={set("partnerId")}
-          placeholder="Chưa gán đối tác"
-          clearLabel="Bỏ gán đối tác"
-          options={partners.map((partner) => ({ value: partner.id, label: partner.name }))}
-        />
-        {categoryOptions.length > 0 && categoryOptions.length <= 6 ? (
-          <ChoiceField
-            label="Danh mục (môn thể thao)"
-            value={values.sportCategoryId}
-            onChange={set("sportCategoryId")}
-            options={categoryOptions}
-          />
-        ) : (
-          <SelectField
-            label="Danh mục (môn thể thao)"
-            value={values.sportCategoryId}
-            onChange={set("sportCategoryId")}
-            placeholder="Chọn danh mục"
-            options={categoryOptions}
-            hint={categories.length ? undefined : "Chưa có danh mục, thêm ở mục Danh mục sân."}
-          />
-        )}
-        {categoryOptions.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            Chưa có danh mục nào.{" "}
-            <Link
-              prefetch={false}
-              href={routes.adminCourtCatalog}
-              className="font-medium text-foreground underline"
-            >
-              Thêm ở mục Danh mục sân
-            </Link>
-          </p>
-        )}
-      </FormSection>
-
-      <FormSection title="Mô tả" description="Hiện trên trang sân của website.">
-        <TextAreaField
-          label="Mô tả ngắn"
-          value={values.shortDescription}
-          onChange={set("shortDescription")}
-          rows={2}
-          maxLength={500}
-        />
-        <TextAreaField
-          label="Mô tả chi tiết"
-          value={values.description}
-          onChange={set("description")}
-          rows={6}
-        />
-      </FormSection>
-
-      <FormSection
-        title="Tiện ích"
-        description={activeAmenities.length ? `Đã chọn ${amenityIds.length} tiện ích.` : undefined}
-      >
-        {activeAmenities.length === 0 ? (
-          <p className="text-muted-foreground">
-            Chưa có tiện ích nào.{" "}
-            <Link
-              prefetch={false}
-              href={routes.adminCourtCatalog}
-              className="font-medium text-foreground underline"
-            >
-              Thêm ở mục Danh mục sân
-            </Link>
-          </p>
-        ) : (
-          <ToggleGroup
-            type="multiple"
-            value={amenityIds}
-            onValueChange={(selected) => {
-              setAmenityIds(selected);
+      <div className="rounded-3xl bg-background p-5 md:p-8">
+        <FormSection
+          title="Ảnh"
+          description={
+            photos.length
+              ? `${photos.length} ảnh · ảnh đầu tiên là ảnh bìa, kéo thả để đổi thứ tự.`
+              : "Tải ảnh lên hoặc chọn từ thư viện. Ảnh đẹp, đủ sáng giúp khách chọn sân nhanh hơn."
+          }
+        >
+          <RoomPhotos
+            folder="courts"
+            photos={photos}
+            onChange={(update) => {
+              setPhotos(update);
               setSaved(false);
             }}
-            aria-label="Tiện ích của sân"
-            className="flex-wrap justify-start gap-2"
-          >
-            {activeAmenities.map((amenity) => (
-              <ToggleGroupItem key={amenity.id} value={String(amenity.id)} className={PILL}>
-                {amenity.name}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        )}
-      </FormSection>
+          />
+        </FormSection>
 
-      <FormSection
-        title="Dịch vụ đi kèm"
-        description="Dịch vụ thu thêm ngoài tiền sân. Mỗi sân có thể đặt giá riêng."
-      >
-        {activeServices.length === 0 ? (
-          <p className="text-muted-foreground">
-            Chưa có dịch vụ nào.{" "}
-            <Link
-              prefetch={false}
-              href={routes.adminCourtCatalog}
-              className="font-medium text-foreground underline"
-            >
-              Thêm ở mục Danh mục sân
-            </Link>
-          </p>
-        ) : (
-          <>
+        <FormSection title="Thông tin cơ bản">
+          <TextField label="Tên sân" value={values.name} onChange={set("name")} maxLength={255} />
+          <SelectField
+            label="Đối tác"
+            hint="Đối tác sở hữu chi nhánh này; dùng khi đặt sân (Đối tác, Chi nhánh, Sân). Để trống nếu chưa gán."
+            value={values.partnerId}
+            onChange={set("partnerId")}
+            placeholder="Chưa gán đối tác"
+            clearLabel="Bỏ gán đối tác"
+            options={partners.map((partner) => ({ value: partner.id, label: partner.name }))}
+          />
+          {categoryOptions.length > 0 && categoryOptions.length <= 6 ? (
+            <ChoiceField
+              label="Danh mục (môn thể thao)"
+              value={values.sportCategoryId}
+              onChange={set("sportCategoryId")}
+              options={categoryOptions}
+            />
+          ) : (
+            <SelectField
+              label="Danh mục (môn thể thao)"
+              value={values.sportCategoryId}
+              onChange={set("sportCategoryId")}
+              placeholder="Chọn danh mục"
+              options={categoryOptions}
+              hint={categories.length ? undefined : "Chưa có danh mục, thêm ở mục Danh mục sân."}
+            />
+          )}
+          {categoryOptions.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Chưa có danh mục nào.{" "}
+              <Link
+                prefetch={false}
+                href={routes.adminCourtCatalog}
+                className="font-medium text-foreground underline"
+              >
+                Thêm ở mục Danh mục sân
+              </Link>
+            </p>
+          )}
+        </FormSection>
+
+        <FormSection title="Mô tả" description="Hiện trên trang sân của website.">
+          <TextAreaField
+            label="Mô tả ngắn"
+            value={values.shortDescription}
+            onChange={set("shortDescription")}
+            rows={2}
+            maxLength={500}
+          />
+          <TextAreaField
+            label="Mô tả chi tiết"
+            value={values.description}
+            onChange={set("description")}
+            rows={6}
+          />
+        </FormSection>
+
+        <FormSection
+          title="Tiện ích"
+          description={
+            activeAmenities.length ? `Đã chọn ${amenityIds.length} tiện ích.` : undefined
+          }
+        >
+          {activeAmenities.length === 0 ? (
+            <p className="text-muted-foreground">
+              Chưa có tiện ích nào.{" "}
+              <Link
+                prefetch={false}
+                href={routes.adminCourtCatalog}
+                className="font-medium text-foreground underline"
+              >
+                Thêm ở mục Danh mục sân
+              </Link>
+            </p>
+          ) : (
             <ToggleGroup
               type="multiple"
-              value={selectedServiceIds}
+              value={amenityIds}
               onValueChange={(selected) => {
-                setServiceOverrides((current) =>
-                  Object.fromEntries(selected.map((id) => [id, current[id] ?? ""])),
-                );
+                setAmenityIds(selected);
                 setSaved(false);
               }}
-              aria-label="Dịch vụ của sân"
+              aria-label="Tiện ích của sân"
               className="flex-wrap justify-start gap-2"
             >
-              {activeServices.map((service) => (
-                <ToggleGroupItem key={service.id} value={String(service.id)} className={PILL}>
-                  {service.name}
+              {activeAmenities.map((amenity) => (
+                <ToggleGroupItem key={amenity.id} value={String(amenity.id)} className={PILL}>
+                  {amenity.name}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-            {selectedServiceIds.length > 0 && (
-              <ul className="grid gap-4 sm:grid-cols-2">
-                {selectedServiceIds.map((id) => {
-                  const service = services.find((s) => String(s.id) === id);
-                  if (!service) return null;
-                  return (
-                    <li key={id}>
-                      <TextField
-                        label={`Giá ${service.name}`}
-                        value={serviceOverrides[id]}
-                        onChange={(value) => {
-                          setServiceOverrides((current) => ({ ...current, [id]: value }));
-                          setSaved(false);
-                        }}
-                        inputMode="numeric"
-                        suffix="đ"
-                        hint={`Để trống thì dùng giá chung: ${formatMoney(service.price)}${service.unit ? ` / ${service.unit}` : ""}.`}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </>
-        )}
-      </FormSection>
-
-      <FormSection
-        title="Vị trí"
-        description="Tỉnh/Thành phố và Phường/Xã theo đơn vị hành chính hiện hành (sau sáp nhập 2025). Toạ độ dùng để hiện sân trên bản đồ."
-      >
-        <LocationFields
-          province={location.province}
-          ward={location.ward}
-          onChange={(next) => {
-            setLocation(next);
-            setSaved(false);
-          }}
-        />
-        <TextField
-          label="Số nhà, tên đường"
-          value={values.address}
-          onChange={set("address")}
-          maxLength={255}
-        />
-        <div className="grid gap-5 sm:grid-cols-2">
-          <TextField
-            label="Kinh độ"
-            value={values.longitude}
-            onChange={set("longitude")}
-            inputMode="decimal"
-            placeholder="106.7009"
-          />
-          <TextField
-            label="Vĩ độ"
-            value={values.latitude}
-            onChange={set("latitude")}
-            inputMode="decimal"
-            placeholder="10.7769"
-          />
-        </div>
-      </FormSection>
-
-      <FormSection
-        title="Sân chơi"
-        description="Một sân thể thao có thể có nhiều sân chơi (Sân 1, Sân 2…). Mỗi sân chơi có khung giờ cố định và giá cho từng khung."
-      >
-        <CourtUnitsEditor
-          units={units}
-          onChange={(next) => {
-            setUnits(next);
-            setSaved(false);
-          }}
-        />
-      </FormSection>
-
-      <FormSection
-        title="Chính sách huỷ"
-        description="Tiền hoàn cho khách khi huỷ đơn đã thanh toán, tính theo thời gian còn lại tới khung giờ đầu tiên."
-      >
-        <CancellationTiersEditor
-          custom={customTiers}
-          onCustomChange={setCustomTiers}
-          tiers={tiers}
-          onChange={setTiers}
-        />
-      </FormSection>
-
-      <FormSection title="Hiển thị">
-        <SwitchRow
-          label="Hiện trên website"
-          description="Tắt để ẩn sân khỏi website, khách không đặt được."
-          checked={values.isActive}
-          onCheckedChange={set("isActive")}
-        />
-        <SwitchRow
-          label="Sân nổi bật"
-          description="Đưa lên các mục gợi ý trên trang chủ."
-          checked={values.isFeatured}
-          onCheckedChange={set("isFeatured")}
-        />
-        <TextField
-          label="Thứ tự hiển thị"
-          value={values.sortOrder}
-          onChange={set("sortOrder")}
-          inputMode="numeric"
-          hint="Số nhỏ hiện trước."
-          className="sm:max-w-48"
-        />
-      </FormSection>
-
-      {court && (
-        <FormSection
-          title="Xoá sân"
-          description="Sân bị ẩn khỏi website và danh sách; ảnh của sân được gỡ khỏi sân (vẫn còn trong thư viện)."
-        >
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setConfirmDelete(true)}
-            className="h-12 self-start rounded-xl px-5 text-base text-destructive"
-          >
-            Xoá sân này
-          </Button>
+          )}
         </FormSection>
-      )}
+
+        <FormSection
+          title="Dịch vụ đi kèm"
+          description="Dịch vụ thu thêm ngoài tiền sân. Mỗi sân có thể đặt giá riêng."
+        >
+          {activeServices.length === 0 ? (
+            <p className="text-muted-foreground">
+              Chưa có dịch vụ nào.{" "}
+              <Link
+                prefetch={false}
+                href={routes.adminCourtCatalog}
+                className="font-medium text-foreground underline"
+              >
+                Thêm ở mục Danh mục sân
+              </Link>
+            </p>
+          ) : (
+            <>
+              <ToggleGroup
+                type="multiple"
+                value={selectedServiceIds}
+                onValueChange={(selected) => {
+                  setServiceOverrides((current) =>
+                    Object.fromEntries(selected.map((id) => [id, current[id] ?? ""])),
+                  );
+                  setSaved(false);
+                }}
+                aria-label="Dịch vụ của sân"
+                className="flex-wrap justify-start gap-2"
+              >
+                {activeServices.map((service) => (
+                  <ToggleGroupItem key={service.id} value={String(service.id)} className={PILL}>
+                    {service.name}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              {selectedServiceIds.length > 0 && (
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {selectedServiceIds.map((id) => {
+                    const service = services.find((s) => String(s.id) === id);
+                    if (!service) return null;
+                    return (
+                      <li key={id}>
+                        <TextField
+                          label={`Giá ${service.name}`}
+                          value={serviceOverrides[id]}
+                          onChange={(value) => {
+                            setServiceOverrides((current) => ({ ...current, [id]: value }));
+                            setSaved(false);
+                          }}
+                          inputMode="numeric"
+                          suffix="đ"
+                          hint={`Để trống thì dùng giá chung: ${formatMoney(service.price)}${service.unit ? ` / ${service.unit}` : ""}.`}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          )}
+        </FormSection>
+
+        <FormSection
+          title="Vị trí"
+          description="Tỉnh/Thành phố và Phường/Xã theo đơn vị hành chính hiện hành (sau sáp nhập 2025). Toạ độ dùng để hiện sân trên bản đồ."
+        >
+          <LocationFields
+            province={location.province}
+            ward={location.ward}
+            onChange={(next) => {
+              setLocation(next);
+              setSaved(false);
+            }}
+          />
+          <TextField
+            label="Số nhà, tên đường"
+            value={values.address}
+            onChange={set("address")}
+            maxLength={255}
+          />
+          <div className="grid gap-5 sm:grid-cols-2">
+            <TextField
+              label="Kinh độ"
+              value={values.longitude}
+              onChange={set("longitude")}
+              inputMode="decimal"
+              placeholder="106.7009"
+            />
+            <TextField
+              label="Vĩ độ"
+              value={values.latitude}
+              onChange={set("latitude")}
+              inputMode="decimal"
+              placeholder="10.7769"
+            />
+          </div>
+        </FormSection>
+
+        <FormSection
+          title="Sân chơi"
+          description="Một sân thể thao có thể có nhiều sân chơi (Sân 1, Sân 2…). Mỗi sân chơi có khung giờ cố định và giá cho từng khung."
+        >
+          <CourtUnitsEditor
+            units={units}
+            onChange={(next) => {
+              setUnits(next);
+              setSaved(false);
+            }}
+          />
+        </FormSection>
+
+        <FormSection
+          title="Chính sách huỷ"
+          description="Tiền hoàn cho khách khi huỷ đơn đã thanh toán, tính theo thời gian còn lại tới khung giờ đầu tiên."
+        >
+          <CancellationTiersEditor
+            custom={customTiers}
+            onCustomChange={setCustomTiers}
+            tiers={tiers}
+            onChange={setTiers}
+          />
+        </FormSection>
+
+        <FormSection title="Hiển thị">
+          <SwitchRow
+            label="Hiện trên website"
+            description="Tắt để ẩn sân khỏi website, khách không đặt được."
+            checked={values.isActive}
+            onCheckedChange={set("isActive")}
+          />
+          <SwitchRow
+            label="Sân nổi bật"
+            description="Đưa lên các mục gợi ý trên trang chủ."
+            checked={values.isFeatured}
+            onCheckedChange={set("isFeatured")}
+          />
+          <TextField
+            label="Thứ tự hiển thị"
+            value={values.sortOrder}
+            onChange={set("sortOrder")}
+            inputMode="numeric"
+            hint="Số nhỏ hiện trước."
+            className="sm:max-w-48"
+          />
+        </FormSection>
+
+        {court && (
+          <FormSection
+            title="Xoá sân"
+            description="Sân bị ẩn khỏi website và danh sách; ảnh của sân được gỡ khỏi sân (vẫn còn trong thư viện)."
+          >
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmDelete(true)}
+              className="h-12 self-start rounded-xl px-5 text-base text-destructive"
+            >
+              Xoá sân này
+            </Button>
+          </FormSection>
+        )}
+      </div>
 
       {/* Thanh lưu dính đáy như trình soạn của Airbnb; trên điện thoại nằm trên thanh điều hướng */}
       <div className="fixed inset-x-0 bottom-16 z-30 border-t bg-background/95 backdrop-blur md:bottom-0">

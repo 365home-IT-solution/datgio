@@ -175,7 +175,7 @@ export default async function CourtBookingPage({
             </section>
           )}
           {booking.cancelRequest?.status === "rejected" && booking.status !== "cancelled" && (
-            <p className="rounded-3xl bg-muted p-5 text-sm">
+            <p className="rounded-3xl bg-background p-5 text-sm">
               Yêu cầu huỷ của khách đã bị từ chối {formatDateTime(booking.cancelRequest.reviewedAt)}
               {booking.cancelRequest.note ? `: ${booking.cancelRequest.note}` : ""}.
             </p>
