@@ -149,7 +149,7 @@ export type BookingDto = {
   createdAt: string | null;
 };
 
-const dateText = (value: Date) => value.toISOString().slice(0, 10);
+export const dateText = (value: Date) => value.toISOString().slice(0, 10);
 
 type CalendarState = "free" | "booked" | "held" | "blocked" | "past";
 
@@ -199,7 +199,7 @@ export function vietnamNow(now = new Date()) {
 }
 
 /** Thời điểm (UTC) của `minute` trong ngày `date` theo giờ Việt Nam */
-const slotInstant = (date: string, minute: number) =>
+export const slotInstant = (date: string, minute: number) =>
   new Date(dateValue(date).getTime() + minute * 60_000 - VN_OFFSET_MS);
 
 /** Lỗi vi phạm ràng buộc loại trừ của database: hai người cùng đặt một khung giờ */
@@ -318,26 +318,40 @@ export class BookingsService {
     const expired = await this.prisma.court_bookings.findMany({
       // Đơn đã nhận tiền (kể cả chuyển thiếu) không bị tự huỷ: như bản cũ, chỉ đơn chưa có đồng nào mới hết hạn
       where: { status: "pending", expires_at: { lt: now }, paid_amount: 0 },
-      select: { id: true },
+      select: { id: true, coupon_codes: true },
     });
-    if (expired.length === 0) return 0;
-    const ids = expired.map((row) => row.id);
-    await this.prisma.$transaction([
-      this.prisma.court_booking_slots.updateMany({
-        where: { booking_id: { in: ids } },
-        data: { status: "cancelled" },
-      }),
-      this.prisma.court_bookings.updateMany({
-        where: { id: { in: ids }, status: "pending", paid_amount: 0 },
-        data: {
-          status: "cancelled",
-          cancelled_at: now,
-          cancel_reason: "Quá hạn thanh toán",
-          updated_at: now,
-        },
-      }),
-    ]);
-    return expired.length;
+    let cancelled = 0;
+    for (const row of expired) {
+      // Từng đơn một transaction: chỉ tiến trình thắng việc huỷ mới trả lượt mã, nên chạy lặp không trả hai lần
+      const done = await this.prisma.$transaction(async (tx) => {
+        const result = await tx.court_bookings.updateMany({
+          where: { id: row.id, status: "pending", paid_amount: 0 },
+          data: {
+            status: "cancelled",
+            cancelled_at: now,
+            cancel_reason: "Quá hạn thanh toán",
+            updated_at: now,
+          },
+        });
+        if (result.count === 0) return false;
+        await tx.court_booking_slots.updateMany({
+          where: { booking_id: row.id },
+          data: { status: "cancelled" },
+        });
+        // Như 365sport: đơn hết hạn trả lại lượt dùng của các mã giảm giá đã dùng
+        const codes = Array.isArray(row.coupon_codes)
+          ? (row.coupon_codes as { code?: string }[]).flatMap((item) =>
+              item.code ? [item.code] : [],
+            )
+          : [];
+        for (const code of codes) {
+          await tx.$executeRaw`update court_coupons set used_count = greatest(used_count - 1, 0) where code = ${code}`;
+        }
+        return true;
+      });
+      if (done) cancelled += 1;
+    }
+    return cancelled;
   }
 
   /* ---------- Giờ trống và báo giá ---------- */

@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { BookingRemindersService } from "./booking-reminders.service.js";
 import { BookingsService, dateValue, vietnamNow } from "./bookings.service.js";
 
 /** Chu kỳ chạy tác vụ nền: mỗi phút */
@@ -23,6 +24,7 @@ export class BookingLifecycleService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly bookings: BookingsService,
+    private readonly reminders: BookingRemindersService,
   ) {}
 
   onModuleInit() {
@@ -42,9 +44,9 @@ export class BookingLifecycleService implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       const result = await this.runOnce();
-      if (result.expired > 0 || result.checkedOut > 0) {
+      if (result.expired > 0 || result.checkedOut > 0 || result.reminded > 0) {
         this.logger.log(
-          `Vòng đời đơn: huỷ ${result.expired} đơn quá hạn thanh toán, tự trả sân ${result.checkedOut} đơn`,
+          `Vòng đời đơn: huỷ ${result.expired} đơn quá hạn thanh toán, tự trả sân ${result.checkedOut} đơn, ${result.reminded} nhắc nhở mới`,
         );
       }
     } catch (error) {
@@ -61,7 +63,8 @@ export class BookingLifecycleService implements OnModuleInit, OnModuleDestroy {
   async runOnce(now = new Date()) {
     const expired = await this.bookings.sweepExpired(now);
     const checkedOut = await this.autoCheckOut(now);
-    return { expired, checkedOut };
+    const reminded = await this.reminders.run(now);
+    return { expired, checkedOut, reminded };
   }
 
   /**
