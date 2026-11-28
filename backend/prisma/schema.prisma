@@ -5081,6 +5081,7 @@ model court_bookings {
   promotion_discount   BigInt                 @default(0)
   system_discount      BigInt                 @default(0)
   discount_details     Json?
+  extra_due_at         DateTime?              @db.Timestamptz(6)
   court_booking_extras court_booking_extras[]
   series_id            BigInt?
   court_booking_series court_booking_series?  @relation(fields: [series_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_bookings_series_id_foreign")

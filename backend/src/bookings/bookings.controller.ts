@@ -20,11 +20,13 @@ import {
   checkInScanBody,
   createBookingBody,
   quoteOrderBody,
+  selfExtraBody,
   refundListQuery,
   rescheduleBody,
   reviewBody,
   slotBody,
 } from "./bookings.schemas.js";
+import { BookingSelfExtrasService } from "./booking-self-extras.service.js";
 import { BookingsService } from "./bookings.service.js";
 
 type BodySchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>["schema"];
@@ -86,7 +88,10 @@ export class CourtAvailabilityController {
 @Kinds("customer")
 @Controller("court-bookings")
 export class CourtBookingsController {
-  constructor(private readonly bookings: BookingsService) {}
+  constructor(
+    private readonly bookings: BookingsService,
+    private readonly selfExtras: BookingSelfExtrasService,
+  ) {}
 
   @Post("holds/:courtId")
   @ApiBody(doc(slotBody))
@@ -103,6 +108,29 @@ export class CourtBookingsController {
   @ApiOperation({ summary: "Bỏ giữ chỗ" })
   release(@CurrentUser() user: AuthUser, @Param("holdId", new ZodBody(zId)) holdId: number) {
     return this.bookings.releaseHold(user, holdId);
+  }
+
+  @Post(":code/extra")
+  @ApiBody(doc(selfExtraBody))
+  @ApiOperation({
+    summary: "Tự đặt thêm dịch vụ và khung giờ vào đơn đã thanh toán, nhận QR cho khoản phát sinh",
+    description:
+      "Trả `diff` (số còn phải chuyển) và `charge` (QR VietQR hạn 15 phút, null nếu không phát sinh).",
+  })
+  async extra(
+    @CurrentUser() user: AuthUser,
+    @Param("code") code: string,
+    @Body(new ZodBody(selfExtraBody)) body: z.infer<typeof selfExtraBody>,
+  ) {
+    const row = await this.bookings.customerRow(user, code);
+    return this.selfExtras.add(row, body, `customer:${user.id}`, user.id);
+  }
+
+  @Post(":code/extra-charge-qr")
+  @ApiOperation({ summary: "Tạo lại QR cho khoản phát sinh đang chờ thanh toán (QR cũ hết hạn)" })
+  async extraQr(@CurrentUser() user: AuthUser, @Param("code") code: string) {
+    const row = await this.bookings.customerRow(user, code);
+    return this.selfExtras.qr(row.id);
   }
 
   @Post("quote")

@@ -92,6 +92,25 @@ export const addSlotsBody = z.object({
   slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
 });
 
+/** Khách tự đặt thêm vào đơn đã thanh toán: dịch vụ của sân và khung giờ mới */
+export const selfExtraBody = z
+  .object({
+    services: z
+      .array(z.object({ serviceId: zId, quantity: z.number().int().min(1).max(100).default(1) }))
+      .max(20)
+      .default([]),
+    slots: z.array(slotBody).max(20, "Tối đa 20 khung giờ.").default([]),
+  })
+  .refine((value) => value.services.length + value.slots.length > 0, {
+    message: "Chọn dịch vụ hoặc khung giờ muốn đặt thêm.",
+  });
+
+/** Như `selfExtraBody` cho khách vãng lai, kèm số điện thoại của đơn */
+export const guestSelfExtraBody = z.object({ phone: guestPhone, extra: selfExtraBody });
+
+export const guestPhoneBody = z.object({ phone: guestPhone });
+
+export type SelfExtraInput = z.infer<typeof selfExtraBody>;
 export type ExtraInput = z.infer<typeof extraBody>;
 export type AddSlotsInput = z.infer<typeof addSlotsBody>;
 

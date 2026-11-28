@@ -29,6 +29,7 @@ import {
   CourtCouponsController,
   GuestCourtCouponsController,
 } from "./court-coupons.controller.js";
+import { BookingSelfExtrasService } from "./booking-self-extras.service.js";
 import { BookingDiscountService } from "./booking-discount.service.js";
 import { CourtPromotionsAdminController } from "./court-promotions.controller.js";
 import { CourtPromotionsService } from "./court-promotions.service.js";
@@ -66,6 +67,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     BankTransferService,
     CourtCouponsService,
     BookingDiscountService,
+    BookingSelfExtrasService,
     CourtPromotionsService,
   ],
   exports: [BookingsService],
