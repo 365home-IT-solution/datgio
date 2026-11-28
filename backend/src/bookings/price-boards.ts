@@ -28,6 +28,8 @@ export type BoardRule = {
   value: number;
   /** Chỉ điều chỉnh các khung giờ này (mã khung giờ, như `adjustment_timeslot_ids` của 365sport); null = mọi khung giờ */
   slotIds: number[] | null;
+  /** Bộ giá riêng (mã khung giờ → giá): có thì thay giá của khung trong ngày bảng thắng; null = chỉ điều chỉnh % hoặc tiền */
+  sheet?: Record<number, number> | null;
 };
 
 /** "2026-11-29" → thứ 1..7 (Thứ 2 … Chủ nhật), tính theo lịch, không phụ thuộc múi giờ máy chủ */
@@ -76,7 +78,10 @@ export function boardCoversSlot(rule: BoardRule, slotId: number): boolean {
 
 /** Giá của khung giờ sau khi áp bảng thắng (nếu bảng điều chỉnh khung đó); không có bảng thì giữ giá gốc */
 export function boardedPrice(price: number, slotId: number, rule: BoardRule | null): number {
-  if (!rule || !boardCoversSlot(rule, slotId)) return price;
+  if (!rule) return price;
+  // Bảng có bộ giá riêng: giá của khung nằm trong bộ giá thay giá sân; khung không có trong bộ giá giữ giá sân
+  if (rule.sheet) return rule.sheet[slotId] ?? price;
+  if (!boardCoversSlot(rule, slotId)) return price;
   return adjustPrice(price, rule);
 }
 

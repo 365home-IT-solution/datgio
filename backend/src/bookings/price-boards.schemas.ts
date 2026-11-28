@@ -81,8 +81,34 @@ export const boardPresetUseBody = z
     path: ["endDate"],
   });
 
+/**
+ * Tạo bảng giá từ mẫu giá (`create-board` của 365sport): bảng mang bộ giá của mẫu, thay giá các khung giờ có trong mẫu cho sân
+ * chơi hoặc chi nhánh đã chọn trong những ngày bảng thắng. Mặc định bật.
+ */
+export const boardFromTemplateBody = z
+  .object({
+    name: z.string().trim().min(2).max(255).optional(),
+    note: zText(1000).optional(),
+    courtIds: z.array(zId).max(100).default([]),
+    unitIds: z.array(zId).max(300).default([]),
+    startDate: zDate.nullable().optional(),
+    endDate: zDate.nullable().optional(),
+    weekdays: z.array(z.number().int().min(1).max(7)).max(7).nullable().optional(),
+    priority: z.number().int().min(0).max(100).default(0),
+    isActive: z.boolean().default(true),
+  })
+  .refine((body) => body.courtIds.length + body.unitIds.length > 0, {
+    message: "Chọn ít nhất một chi nhánh hoặc sân chơi.",
+    path: ["courtIds"],
+  })
+  .refine((body) => !body.startDate || !body.endDate || body.startDate <= body.endDate, {
+    message: "Ngày kết thúc phải từ ngày bắt đầu trở đi.",
+    path: ["endDate"],
+  });
+
 export const boardPreviewBody = z.object({ spec: boardSpecBody, boardId: zId.optional() });
 
 export type BoardSpec = z.infer<typeof boardSpecBody>;
 export type BoardListQuery = z.infer<typeof boardListQuery>;
+export type BoardFromTemplate = z.infer<typeof boardFromTemplateBody>;
 export type BoardPresetUse = z.infer<typeof boardPresetUseBody>;

@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { brandFont } from "@/config/fonts";
+import { PriceTemplateBoard } from "./price-template-board";
 
 type Result = { ok: true } | { ok: false; message: string };
 
@@ -169,6 +170,7 @@ export function PriceTemplateRowActions({
             </DialogFooter>
           </DialogContent>
         </Dialog>
+        <PriceTemplateBoard id={id} name={name} isActive={isActive} courts={courts} />
         <Button
           type="button"
           variant="outline"

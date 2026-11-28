@@ -1008,6 +1008,8 @@ export type PriceBoardState = "off" | "expired" | "waiting" | "running";
 /** Một bảng giá nâng cao: điều chỉnh giá theo khoảng ngày, thứ và độ ưu tiên */
 export type PriceBoard = {
   id: number;
+  /** Số khung giờ có giá riêng (bảng tạo từ mẫu giá); 0 = chỉ điều chỉnh % hoặc tiền */
+  sheetSlots?: number;
   name: string;
   note: string | null;
   presetCode: string | null;
