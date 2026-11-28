@@ -23,6 +23,7 @@ import {
   Trophy,
   Landmark,
   Repeat,
+  ScrollText,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -85,6 +86,7 @@ export const adminNavTree: AdminNavNode[] = [
       { href: routes.adminCourtCleaning, title: "Dọn sân", icon: Sparkles },
       { href: routes.adminCustomers, title: "Khách hàng", icon: Users },
       { href: routes.adminCourtReports, title: "Báo cáo", icon: ChartColumn },
+      { href: routes.adminAuditLogs, title: "Nhật ký thao tác", icon: ScrollText },
     ],
   },
   {

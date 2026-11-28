@@ -1282,3 +1282,28 @@ export type CourtEndOfDayReport = {
   paymentMethods: { cash: number; transfer: number };
   salesSummary: { totalOrders: number; totalRevenue: number; totalActualCollected: number };
 };
+
+/** Nhật ký thao tác của quản trị (`GET /admin/audit-logs`) */
+export type AuditLogItem = {
+  id: number;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  role: string;
+  action: "create" | "update" | "delete" | string;
+  module: string;
+  targetId: string | null;
+  targetLabel: string | null;
+  oldValues: unknown;
+  newValues: unknown;
+  ip: string | null;
+  createdAt: string;
+};
+
+export type AuditLogList = {
+  items: AuditLogItem[];
+  total: number;
+  page: number;
+  limit: number;
+  modules: string[];
+};
