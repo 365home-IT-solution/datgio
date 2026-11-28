@@ -1272,6 +1272,32 @@ export async function applyPriceTemplate(
   return run((token) => adminApi.applyPriceTemplate(token, id, body.data));
 }
 
+const boardFromTemplateInput = z.object({
+  courtIds: z.array(z.number().int().positive()).min(1).max(100),
+  startDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
+  endDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
+  weekdays: z.array(z.number().int().min(1).max(7)).max(7).nullable(),
+  priority: z.number().int().min(0).max(100),
+  isActive: z.boolean(),
+});
+
+/** Tạo bảng giá nâng cao từ một mẫu giá, có bộ giá riêng của mẫu */
+export async function createPriceBoardFromTemplate(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<PriceBoard>> {
+  await requireAdmin();
+  const body = boardFromTemplateInput.safeParse(input);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.createPriceBoardFromTemplate(token, id, body.data));
+}
+
 const bankAccountInput = z.object({
   partnerId: z.string().uuid(),
   bankCode: z.string().max(20),

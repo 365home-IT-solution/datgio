@@ -3,11 +3,17 @@ import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { ensureTimeSlot, unitSlotsSchema } from "../courts/court-slots.js";
 import { PriceLogsService } from "../courts/price-logs.service.js";
 import { slotsOn } from "./booking-pricing.js";
 import { BookingsService, dateValue, vietnamNow } from "./bookings.service.js";
 import { parseSlotIds, toBoardRule } from "./price-board-rules.js";
-import type { BoardListQuery, BoardPresetUse, BoardSpec } from "./price-boards.schemas.js";
+import type {
+  BoardFromTemplate,
+  BoardListQuery,
+  BoardPresetUse,
+  BoardSpec,
+} from "./price-boards.schemas.js";
 import {
   BOARD_PRESETS,
   boardedPrice,
@@ -28,6 +34,7 @@ const DTO_INCLUDE = {
       court_units: { select: { id: true, name: true, courts: { select: { name: true } } } },
     },
   },
+  court_price_board_prices: true,
 } satisfies Prisma.court_price_boardsInclude;
 
 type BoardDtoRow = Prisma.court_price_boardsGetPayload<{ include: typeof DTO_INCLUDE }>;
@@ -110,6 +117,8 @@ export class PriceBoardsService {
       type: rule.type,
       value: rule.value,
       timeslotIds: rule.slotIds,
+      /** Bảng mang bộ giá riêng (tạo từ mẫu giá): số khung giờ có giá riêng; 0 = chỉ điều chỉnh % hoặc tiền */
+      sheetSlots: row.court_price_board_prices.length,
       state: stateOf(row),
       createdAt: row.created_at?.toISOString() ?? null,
     };
@@ -385,6 +394,70 @@ export class PriceBoardsService {
   }
 
   /** Dùng mẫu có sẵn: sao chép một lần, mặc định tắt; mẫu bắt buộc ngày thì phải chọn cả hai ngày */
+  /**
+   * Tạo bảng giá từ một mẫu giá (như `PriceTemplateService::createBoard` của 365sport): bảng có bộ giá riêng chép từ mẫu,
+   * có hiệu lực theo khoảng ngày và thứ, thắng bảng khác theo độ ưu tiên. Giá sân chơi gốc không đổi; hết hạn hoặc tắt bảng
+   * là giá trở về như cũ.
+   */
+  async createFromTemplate(user: AuthUser, templateId: number, body: BoardFromTemplate) {
+    const template = await this.prisma.court_price_templates.findUnique({
+      where: { id: BigInt(templateId) },
+    });
+    if (!template) throw apiError(404, "price_template_not_found", "Không tìm thấy mẫu giá.");
+    if (!template.is_active) {
+      throw apiError(409, "price_template_inactive", "Mẫu giá đang tắt, bật lên rồi dùng.");
+    }
+    const parsed = unitSlotsSchema.safeParse(template.slots);
+    const slots = parsed.success ? parsed.data : [];
+    if (slots.length === 0) {
+      throw apiError(409, "price_template_empty", "Mẫu giá chưa có khung giờ nào.");
+    }
+    // Khung giờ của mẫu là khung dùng chung hoặc của đối tác: tìm (hoặc tạo) mã khung theo giờ
+    const partnerId = template.partner_id;
+    const now = new Date();
+    const prices: { time_slot_id: bigint; price: number }[] = [];
+    for (const slot of slots) {
+      const id = await ensureTimeSlot(this.prisma, partnerId, slot, now);
+      prices.push({ time_slot_id: id, price: slot.price });
+    }
+    const scope = body.unitIds.length > 0 ? ("units" as const) : ("courts" as const);
+    const spec: BoardSpec = {
+      name: body.name ?? `${template.name} (từ mẫu giá)`,
+      note: body.note,
+      scope,
+      courtIds: scope === "courts" ? body.courtIds : [],
+      unitIds: scope === "units" ? body.unitIds : [],
+      startDate: body.startDate ?? null,
+      endDate: body.endDate ?? null,
+      weekdays: body.weekdays ?? null,
+      priority: body.priority,
+      isActive: body.isActive,
+      // Bảng có bộ giá riêng không dùng điều chỉnh: để 0 như bảng ghi đè của 365sport
+      type: "fixed",
+      value: 0,
+      timeslotIds: null,
+    };
+    await this.assertTargets(spec);
+    await this.assertNoConflict(spec);
+    const created = await this.prisma.court_price_boards.create({
+      data: {
+        ...this.data(spec),
+        created_by: user.id,
+        created_at: now,
+        updated_at: now,
+        court_price_board_targets: { create: this.targets(spec) },
+        court_price_board_prices: { create: prices },
+      },
+      select: { id: true },
+    });
+    await this.logBoard(
+      user.id,
+      created.id,
+      `Tạo bảng giá "${spec.name}" từ mẫu giá "${template.name}" (${prices.length} khung giờ có giá riêng).`,
+    );
+    return this.dtoById(created.id);
+  }
+
   async usePreset(user: AuthUser, code: string, body: BoardPresetUse) {
     const preset = BOARD_PRESETS.find((candidate) => candidate.code === code);
     if (!preset) throw apiError(404, "preset_not_found", "Không tìm thấy mẫu bảng giá.");

@@ -5200,6 +5200,7 @@ model court_slot_holds {
 
 /// Bảng giá nâng cao (Price Board): điều chỉnh giá theo khoảng ngày, thứ và độ ưu tiên; `ranges` là các khoảng giờ bị chỉnh
 model court_price_boards {
+  court_price_board_prices  court_price_board_prices[]
   id                        BigInt                      @id @default(autoincrement())
   name                      String                      @db.VarChar(255)
   note                      String?
@@ -5272,17 +5273,18 @@ model court_price_logs {
 
 /// Khung giờ cố định (như `time_slots` của 365sport): partner_id rỗng = khung hệ thống dùng chung
 model court_time_slots {
-  court_promotion_slots court_promotion_slots[]
-  id                    BigInt                  @id @default(autoincrement())
-  partner_id            String?                 @db.Uuid
-  start_minute          Int                     @db.SmallInt
-  end_minute            Int                     @db.SmallInt
-  label                 String?                 @db.VarChar(100)
-  created_at            DateTime?               @db.Timestamptz(6)
-  updated_at            DateTime?               @db.Timestamptz(6)
-  court_unit_slots      court_unit_slots[]
-  court_coupon_slots    court_coupon_slots[]
-  partners              partners?               @relation(fields: [partner_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_time_slots_partner_foreign")
+  court_price_board_prices court_price_board_prices[]
+  court_promotion_slots    court_promotion_slots[]
+  id                       BigInt                     @id @default(autoincrement())
+  partner_id               String?                    @db.Uuid
+  start_minute             Int                        @db.SmallInt
+  end_minute               Int                        @db.SmallInt
+  label                    String?                    @db.VarChar(100)
+  created_at               DateTime?                  @db.Timestamptz(6)
+  updated_at               DateTime?                  @db.Timestamptz(6)
+  court_unit_slots         court_unit_slots[]
+  court_coupon_slots       court_coupon_slots[]
+  partners                 partners?                  @relation(fields: [partner_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_time_slots_partner_foreign")
 }
 
 /// Khung giờ của một sân chơi kèm giá của khung (như `room_time_slots`); blocked_dates là các ngày bị chặn
@@ -5379,4 +5381,15 @@ model court_promotion_slots {
   court_time_slots court_time_slots @relation(fields: [time_slot_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_promotion_slots_slot_foreign")
 
   @@id([promotion_id, unit_id, time_slot_id])
+}
+
+/// Bộ giá riêng của bảng giá nâng cao tạo từ mẫu giá: giá từng khung giờ thay giá của sân chơi khi bảng thắng
+model court_price_board_prices {
+  board_id           BigInt
+  time_slot_id       BigInt
+  price              BigInt
+  court_price_boards court_price_boards @relation(fields: [board_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_price_board_prices_board_foreign")
+  court_time_slots   court_time_slots   @relation(fields: [time_slot_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_price_board_prices_slot_foreign")
+
+  @@id([board_id, time_slot_id])
 }

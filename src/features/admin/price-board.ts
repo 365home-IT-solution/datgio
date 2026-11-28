@@ -20,7 +20,10 @@ export const STATE_LABEL: Record<
 };
 
 /** "+15%", "-20%", "+10.000đ" */
-export function formatAdjustment(board: Pick<PriceBoard, "type" | "value">): string {
+export function formatAdjustment(
+  board: Pick<PriceBoard, "type" | "value"> & { sheetSlots?: number },
+): string {
+  if (board.sheetSlots) return `Bộ giá riêng (${board.sheetSlots} khung)`;
   const sign = board.value > 0 ? "+" : "-";
   const amount = Math.abs(board.value);
   return board.type === "percentage" ? `${sign}${amount}%` : `${sign}${formatMoney(amount)}`;

@@ -582,6 +582,11 @@ export const adminApi = {
     }),
   createPriceBoard: (token: string, body: PriceBoardInput) =>
     backendFetch<PriceBoard>("/admin/court-price-boards", { body, accessToken: token }),
+  createPriceBoardFromTemplate: (token: string, templateId: number, body: unknown) =>
+    backendFetch<PriceBoard>(`/admin/court-price-boards/from-template/${templateId}`, {
+      body,
+      accessToken: token,
+    }),
   updatePriceBoard: (token: string, id: number, body: PriceBoardInput) =>
     backendFetch<PriceBoard>(`/admin/court-price-boards/${id}`, {
       method: "PATCH",

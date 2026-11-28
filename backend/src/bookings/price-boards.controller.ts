@@ -5,6 +5,7 @@ import { type AuthUser, CurrentUser, Kinds } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { zId } from "../rooms/values.js";
 import {
+  boardFromTemplateBody,
   boardListQuery,
   boardPresetUseBody,
   boardPreviewBody,
@@ -53,6 +54,22 @@ export class PriceBoardsAdminController {
   })
   preview(@Body(new ZodBody(boardPreviewBody)) body: z.infer<typeof boardPreviewBody>) {
     return this.boards.preview(body.spec, body.boardId);
+  }
+
+  @Post("from-template/:templateId")
+  @ApiBody(doc(boardFromTemplateBody))
+  @ApiOperation({
+    summary:
+      "Tạo bảng giá từ mẫu giá: bảng mang bộ giá riêng của mẫu, có hiệu lực theo ngày và thứ",
+    description:
+      "Như create-board của 365sport. Giá các khung giờ có trong mẫu thay giá sân chơi khi bảng thắng; hết hạn hoặc tắt thì giá về như cũ.",
+  })
+  fromTemplate(
+    @CurrentUser() user: AuthUser,
+    @Param("templateId", new ZodBody(zId)) templateId: number,
+    @Body(new ZodBody(boardFromTemplateBody)) body: z.infer<typeof boardFromTemplateBody>,
+  ) {
+    return this.boards.createFromTemplate(user, templateId, body);
   }
 
   @Post("presets/:code/use")

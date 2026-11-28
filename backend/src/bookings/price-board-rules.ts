@@ -9,6 +9,7 @@ import {
 
 export const BOARD_INCLUDE = {
   court_price_board_targets: true,
+  court_price_board_prices: true,
 } satisfies Prisma.court_price_boardsInclude;
 
 export type BoardRow = Prisma.court_price_boardsGetPayload<{ include: typeof BOARD_INCLUDE }>;
@@ -36,6 +37,15 @@ export function toBoardRule(row: BoardRow): BoardRule {
     type: row.adjustment_type as AdjustmentType,
     value: Number(row.adjustment_value),
     slotIds: parseSlotIds(row.timeslot_ids),
+    sheet:
+      row.court_price_board_prices.length > 0
+        ? Object.fromEntries(
+            row.court_price_board_prices.map((item) => [
+              Number(item.time_slot_id),
+              Number(item.price),
+            ]),
+          )
+        : null,
   };
 }
 
