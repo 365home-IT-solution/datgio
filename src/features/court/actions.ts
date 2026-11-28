@@ -173,10 +173,12 @@ export async function addGuestExtra(
   code: string,
   phoneInput: string,
   services: { serviceId: number; quantity: number }[],
+  slots: unknown = [],
 ): Promise<ActionResult<{ diff: number }>> {
   return run(async () => {
     const phone = normalizePhone(String(phoneInput ?? ""));
     if (!phone) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
+    const slotList = z.array(slot).max(20).parse(slots);
     const list = z
       .array(
         z.object({
@@ -184,14 +186,17 @@ export async function addGuestExtra(
           quantity: z.number().int().min(1).max(100),
         }),
       )
-      .min(1, "Chọn ít nhất một dịch vụ.")
       .max(20)
       .parse(services);
+    if (list.length === 0 && slotList.length === 0) {
+      throw new BackendError(400, "extra_empty", "Chọn dịch vụ hoặc khung giờ muốn đặt thêm.");
+    }
     const forwardedFor = (await headers()).get("x-forwarded-for");
     const result = await courtBookingApi.guestExtra(
       z.string().min(1).max(40).parse(code),
       phone,
       list,
+      slotList,
       forwardedFor,
     );
     return { diff: result.diff };
