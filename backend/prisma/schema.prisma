@@ -1242,6 +1242,8 @@ model customer_membership_logs {
 }
 
 model customers {
+  court_coupon_customers                     court_coupon_customers[]
+  court_coupons                              court_coupons[]
   court_booking_series                       court_booking_series[]
   court_customer_blocks                      court_customer_blocks[]
   court_bookings                             court_bookings[]
@@ -2819,6 +2821,7 @@ model partner_subscriptions {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model partners {
+  court_coupons                     court_coupons[]
   court_time_slots                  court_time_slots[]
   courts                            courts[]
   id                                String                          @id @db.Uuid
@@ -4893,6 +4896,7 @@ model court_service_assigns {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model courts {
+  court_coupons             court_coupons[]
   court_price_board_targets court_price_board_targets[]
   court_weather_events      court_weather_events[]
   court_booking_series      court_booking_series[]
@@ -5068,6 +5072,8 @@ model court_bookings {
   team_name            String?                @db.VarChar(255)
   description          String?
   commission_percent   Int?                   @db.SmallInt
+  coupon_codes         Json?
+  coupon_discount      BigInt                 @default(0)
   court_booking_extras court_booking_extras[]
   series_id            BigInt?
   court_booking_series court_booking_series?  @relation(fields: [series_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_bookings_series_id_foreign")
@@ -5277,15 +5283,16 @@ model court_price_logs {
 
 /// Khung giờ cố định (như `time_slots` của 365sport): partner_id rỗng = khung hệ thống dùng chung
 model court_time_slots {
-  id               BigInt             @id @default(autoincrement())
-  partner_id       String?            @db.Uuid
-  start_minute     Int                @db.SmallInt
-  end_minute       Int                @db.SmallInt
-  label            String?            @db.VarChar(100)
-  created_at       DateTime?          @db.Timestamptz(6)
-  updated_at       DateTime?          @db.Timestamptz(6)
-  court_unit_slots court_unit_slots[]
-  partners         partners?          @relation(fields: [partner_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_time_slots_partner_foreign")
+  id                 BigInt               @id @default(autoincrement())
+  partner_id         String?              @db.Uuid
+  start_minute       Int                  @db.SmallInt
+  end_minute         Int                  @db.SmallInt
+  label              String?              @db.VarChar(100)
+  created_at         DateTime?            @db.Timestamptz(6)
+  updated_at         DateTime?            @db.Timestamptz(6)
+  court_unit_slots   court_unit_slots[]
+  court_coupon_slots court_coupon_slots[]
+  partners           partners?            @relation(fields: [partner_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_time_slots_partner_foreign")
 }
 
 /// Khung giờ của một sân chơi kèm giá của khung (như `room_time_slots`); blocked_dates là các ngày bị chặn
@@ -5301,4 +5308,52 @@ model court_unit_slots {
   court_time_slots court_time_slots @relation(fields: [time_slot_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_unit_slots_slot_foreign")
 
   @@unique([unit_id, time_slot_id], map: "court_unit_slots_unique")
+}
+
+/// Mã giảm giá cho đặt sân (như `coupons` của 365sport); customer_id hoặc court_coupon_customers giới hạn người dùng mã
+model court_coupons {
+  id                     BigInt                   @id @default(autoincrement())
+  partner_id             String?                  @db.Uuid
+  code                   String                   @unique(map: "court_coupons_code_unique") @db.VarChar(50)
+  name                   String                   @db.VarChar(255)
+  description            String?                  @db.VarChar(500)
+  type                   String                   @db.VarChar(10)
+  value                  BigInt
+  apply_type             String                   @default("all_courts") @db.VarChar(15)
+  court_id               BigInt?
+  min_order_value        BigInt?
+  max_discount           BigInt?
+  usage_limit            Int?
+  used_count             Int                      @default(0)
+  start_at               DateTime?                @db.Timestamptz(6)
+  end_at                 DateTime?                @db.Timestamptz(6)
+  is_active              Boolean                  @default(true)
+  customer_id            String?                  @db.Uuid
+  created_by             String?                  @db.Uuid
+  created_at             DateTime?                @db.Timestamptz(6)
+  updated_at             DateTime?                @db.Timestamptz(6)
+  partners               partners?                @relation(fields: [partner_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_coupons_partner_foreign")
+  courts                 courts?                  @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_coupons_court_foreign")
+  customers              customers?               @relation(fields: [customer_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_coupons_customer_foreign")
+  court_coupon_slots     court_coupon_slots[]
+  court_coupon_customers court_coupon_customers[]
+}
+
+model court_coupon_slots {
+  coupon_id        BigInt
+  time_slot_id     BigInt
+  court_coupons    court_coupons    @relation(fields: [coupon_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_coupon_slots_coupon_foreign")
+  court_time_slots court_time_slots @relation(fields: [time_slot_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_coupon_slots_slot_foreign")
+
+  @@id([coupon_id, time_slot_id])
+}
+
+model court_coupon_customers {
+  coupon_id     BigInt
+  customer_id   String        @db.Uuid
+  assigned_at   DateTime?     @db.Timestamptz(6)
+  court_coupons court_coupons @relation(fields: [coupon_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_coupon_customers_coupon_foreign")
+  customers     customers     @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_coupon_customers_customer_foreign")
+
+  @@id([coupon_id, customer_id])
 }

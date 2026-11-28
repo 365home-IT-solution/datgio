@@ -83,6 +83,12 @@ const fromGuest = (booking: GuestBooking): CreatedBooking => ({
   dueBy: booking.payment.dueBy,
 });
 
+export type CouponCheck = {
+  coupons: { code: string; name: string; type: string; value: number; discountAmount: number }[];
+  discountAmount: number;
+  finalAmount: number;
+};
+
 export const courtBookingApi = {
   availability: (courtId: number, date: string) =>
     backendFetch<CourtAvailability>(`/courts/${courtId}/availability?date=${date}`, {
@@ -91,12 +97,18 @@ export const courtBookingApi = {
   quote: (courtId: number, slot: SlotRequest) =>
     backendFetch<{ price: number }>(`/courts/${courtId}/quote`, { body: slot }),
   createGuest: async (
-    body: { courtId: number; slots: SlotRequest[]; buyer: BuyerInfo; note?: string },
+    body: {
+      courtId: number;
+      slots: SlotRequest[];
+      buyer: BuyerInfo;
+      note?: string;
+      couponCodes?: string[];
+    },
     forwardedFor: string | null,
   ) => fromGuest(await backendFetch<GuestBooking>("/guest/court-bookings", { body, forwardedFor })),
   createCustomer: async (
     accessToken: string,
-    body: { courtId: number; slots: SlotRequest[]; note?: string },
+    body: { courtId: number; slots: SlotRequest[]; note?: string; couponCodes?: string[] },
     forwardedFor: string | null,
   ): Promise<CreatedBooking> => {
     const booking = await backendFetch<CourtBooking>("/court-bookings", {
@@ -112,6 +124,15 @@ export const courtBookingApi = {
       dueBy: booking.status === "pending" ? booking.expiresAt : null,
     };
   },
+  /** Số tiền giảm của các mã trước khi đặt (khách đăng nhập kiểm được cả mã cá nhân) */
+  checkCoupons: (
+    body: { codes: string[]; courtId: number; amount: number },
+    accessToken: string | null,
+  ) =>
+    backendFetch<CouponCheck>(accessToken ? "/court-coupons/check" : "/guest/court-coupons/check", {
+      body,
+      ...(accessToken ? { accessToken } : {}),
+    }),
   guestStatus: (code: string, phone: string) =>
     backendFetch<PaymentStatus>(
       `/guest/court-bookings/${encodeURIComponent(code)}/payment-status?phone=${encodeURIComponent(phone)}`,

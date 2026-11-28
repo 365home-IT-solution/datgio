@@ -34,6 +34,8 @@ import type {
   PriceBoardPreview,
   PriceLogList,
   PriceLogSource,
+  CourtCoupon,
+  CourtCouponInput,
   PriceTemplate,
   PriceTemplateInput,
   CourtBookingService,
@@ -705,6 +707,26 @@ export const adminApi = {
   ) =>
     backendFetch<{ id: number; status: "paid" }>(`/admin/court-refunds/${id}/complete`, {
       body,
+      accessToken: token,
+    }),
+  courtCoupons: (token: string, params: { status?: string; search?: string } = {}) =>
+    backendFetch<{ items: CourtCoupon[] }>(`/admin/court-coupons${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  courtCoupon: (token: string, id: number) =>
+    backendFetch<CourtCoupon>(`/admin/court-coupons/${id}`, { method: "GET", accessToken: token }),
+  createCourtCoupon: (token: string, body: CourtCouponInput) =>
+    backendFetch<CourtCoupon>("/admin/court-coupons", { body, accessToken: token }),
+  updateCourtCoupon: (token: string, id: number, body: CourtCouponInput) =>
+    backendFetch<CourtCoupon>(`/admin/court-coupons/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+  deleteCourtCoupon: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/court-coupons/${id}`, {
+      method: "DELETE",
       accessToken: token,
     }),
   /** Khung giờ dùng chung (hệ thống và của đối tác) */

@@ -11,13 +11,14 @@ import { routes } from "@/constants/routes";
 import { addDays, formatDay, formatMinute, todayVietnam } from "@/features/admin/court-booking";
 import { useCustomer } from "@/features/auth/use-account";
 import {
+  checkCoupons,
   createCourtBooking,
   loadAvailability,
   loadBookingStatus,
   quoteSlots,
 } from "@/features/court/actions";
 import { cn } from "@/lib/utils";
-import type { CourtAvailability } from "@/services/backend/court-booking-public";
+import type { CouponCheck, CourtAvailability } from "@/services/backend/court-booking-public";
 import type { CreatedBooking, PaymentStatus } from "@/services/backend/court-booking-public";
 
 const DAYS_SHOWN = 14;
@@ -62,6 +63,10 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
+  const [couponInput, setCouponInput] = useState("");
+  const [codes, setCodes] = useState<string[]>([]);
+  const [couponCheck, setCouponCheck] = useState<CouponCheck | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedBooking | null>(null);
   const [pending, startSubmit] = useTransition();
@@ -133,6 +138,42 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
     });
   };
 
+  // Tính lại tiền giảm khi tổng tiền khung giờ đổi
+  useEffect(() => {
+    if (codes.length === 0 || total === null) return;
+    let cancelled = false;
+    void checkCoupons(courtId, codes, total).then((result) => {
+      if (cancelled) return;
+      if (result.ok) setCouponCheck(result.data);
+      else {
+        setCodes([]);
+        setCouponCheck(null);
+        setCouponError(result.message);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [codes, total, courtId]);
+
+  const addCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code || codes.includes(code)) return;
+    setCouponError(null);
+    const result = await checkCoupons(courtId, [...codes, code], total ?? 0);
+    if (!result.ok) return setCouponError(result.message);
+    setCodes([...codes, code]);
+    setCouponCheck(result.data);
+    setCouponInput("");
+  };
+
+  const removeCoupon = (code: string) => {
+    const next = codes.filter((item) => item !== code);
+    setCodes(next);
+    setCouponCheck(next.length ? couponCheck : null);
+    setCouponError(null);
+  };
+
   const submit = () => {
     setError(null);
     if (slots.length === 0) return setError("Chọn ít nhất một khung giờ.");
@@ -146,6 +187,7 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
         phone: customer?.phone ?? phone,
         email,
         note,
+        couponCodes: codes.length ? codes : undefined,
       });
       if (result.ok) {
         setCreated(result.data);
@@ -298,10 +340,68 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
               <span className="tabular-nums">{money(total)}</span>
             </p>
           )}
+          {total !== null && couponCheck && codes.length > 0 && (
+            <>
+              <p className="mt-2 flex justify-between text-sm text-muted-foreground">
+                <span>Giảm giá ({codes.join(", ")})</span>
+                <span className="tabular-nums">- {money(couponCheck.discountAmount)}</span>
+              </p>
+              <p className="mt-1 flex justify-between text-base font-semibold">
+                <span>Còn phải trả</span>
+                <span className="tabular-nums">{money(couponCheck.finalAmount)}</span>
+              </p>
+            </>
+          )}
         </div>
       )}
 
       <div className="mt-6 space-y-3">
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <input
+              value={couponInput}
+              onChange={(event) => setCouponInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void addCoupon();
+                }
+              }}
+              placeholder="Mã giảm giá"
+              aria-label="Mã giảm giá"
+              maxLength={50}
+              className="h-12 min-w-0 flex-1 rounded-xl border bg-background px-4 text-base uppercase"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12 rounded-xl px-5"
+              disabled={!couponInput.trim() || slots.length === 0}
+              onClick={() => void addCoupon()}
+            >
+              Áp dụng
+            </Button>
+          </div>
+          {codes.length > 0 && (
+            <ul className="flex flex-wrap gap-2">
+              {codes.map((code) => (
+                <li key={code}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="rounded-full"
+                    aria-label={`Bỏ mã ${code}`}
+                    onClick={() => removeCoupon(code)}
+                  >
+                    {code} ×
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <FieldErrors errors={[couponError]} />
+        </div>
         {customer ? (
           <p className="text-sm text-muted-foreground">
             Đặt với tài khoản{" "}

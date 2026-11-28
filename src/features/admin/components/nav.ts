@@ -17,6 +17,7 @@ import {
   Shapes,
   Sparkles,
   Tags,
+  Ticket,
   Trophy,
   CloudRain,
   Landmark,
@@ -94,6 +95,7 @@ export const adminNavTree: AdminNavNode[] = [
       { href: routes.adminPriceBoards, title: "Bảng giá nâng cao", icon: BadgePercent },
       { href: routes.adminPriceTemplates, title: "Mẫu giá", icon: LayoutTemplate },
       { href: routes.adminPriceLogs, title: "Nhật ký đổi giá", icon: History },
+      { href: routes.adminCourtCoupons, title: "Mã giảm giá", icon: Ticket },
     ],
   },
   {
