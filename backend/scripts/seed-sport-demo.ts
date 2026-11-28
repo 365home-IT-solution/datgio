@@ -139,7 +139,6 @@ const UNITS = ["Sân 1", "Sân 2"];
 const OPEN = 5 * 60;
 const PEAK_FROM = 17 * 60;
 const CLOSE = 22 * 60;
-const ALL_WEEK = 127;
 
 /** Host, cổng và tên database của một chuỗi kết nối (để so sánh, không in mật khẩu) */
 function target(url: string): string {
@@ -250,60 +249,55 @@ try {
         created.courts += 1;
       }
 
-      // Sân chơi (Sân 1, Sân 2) dùng bảng giá chung
+      // Sân chơi (Sân 1, Sân 2), mỗi sân chơi có khung giờ riêng như 365sport
       for (const [order, unitName] of UNITS.entries()) {
-        const exists = await client.query(
-          "select 1 from court_units where court_id = $1 and name = $2",
+        let unitId: string;
+        const exists = await client.query<{ id: string }>(
+          "select id from court_units where court_id = $1 and name = $2",
           [courtId, unitName],
         );
         if (exists.rowCount === 0) {
-          await client.query(
-            `insert into court_units (court_id, name, price_mode, is_active, sort_order, created_at, updated_at)
-             values ($1, $2, 'shared', true, $3, $4, $4)`,
-            [courtId, unitName, order, now],
-          );
-          created.units += 1;
-        }
-      }
-
-      // Bảng giá chung: giá thường 05:00 đến 17:00, giờ cao điểm 17:00 đến 22:00, mọi ngày trong tuần
-      const hasTable = await client.query(
-        "select 1 from court_price_tables where court_id = $1 and unit_id is null",
-        [courtId],
-      );
-      if (hasTable.rowCount === 0) {
-        const table = (
-          await client.query<{ id: string }>(
-            `insert into court_price_tables (court_id, unit_id, created_at, updated_at)
-             values ($1, null, $2, $2) returning id`,
-            [courtId, now],
-          )
-        ).rows[0].id;
-        const column = (
-          await client.query<{ id: string }>(
-            `insert into court_price_columns (table_id, name, is_base, sort_order)
-             values ($1, 'Cố định', true, 0) returning id`,
-            [table],
-          )
-        ).rows[0].id;
-        const rows: [number, number, number][] = [
-          [OPEN, PEAK_FROM, brand.base],
-          [PEAK_FROM, CLOSE, brand.peak],
-        ];
-        for (const [order, [from, to, price]] of rows.entries()) {
-          const row = (
+          unitId = (
             await client.query<{ id: string }>(
-              `insert into court_price_rows (table_id, weekdays, start_minute, end_minute, sort_order)
-               values ($1, $2, $3, $4, $5) returning id`,
-              [table, ALL_WEEK, from, to, order],
+              `insert into court_units (court_id, name, is_active, sort_order, created_at, updated_at)
+               values ($1, $2, true, $3, $4, $4) returning id`,
+              [courtId, unitName, order, now],
             )
           ).rows[0].id;
-          await client.query(
-            "insert into court_price_cells (row_id, column_id, price) values ($1, $2, $3)",
-            [row, column, price],
-          );
+          created.units += 1;
+        } else {
+          unitId = exists.rows[0].id;
         }
-        created.priceTables += 1;
+
+        // Khung giờ 1 giờ từ 05:00 đến 22:00: giá thường đến 17:00, giờ cao điểm từ 17:00 như bản cũ
+        const hasSlots = await client.query("select 1 from court_unit_slots where unit_id = $1", [
+          unitId,
+        ]);
+        if (hasSlots.rowCount === 0) {
+          for (let from = OPEN; from < CLOSE; from += 60) {
+            const slot =
+              (
+                await client.query<{ id: string }>(
+                  `select id from court_time_slots
+                 where partner_id is null and start_minute = $1 and end_minute = $2`,
+                  [from, from + 60],
+                )
+              ).rows[0]?.id ??
+              (
+                await client.query<{ id: string }>(
+                  `insert into court_time_slots (partner_id, start_minute, end_minute, created_at, updated_at)
+                   values (null, $1, $2, $3, $3) returning id`,
+                  [from, from + 60, now],
+                )
+              ).rows[0].id;
+            await client.query(
+              `insert into court_unit_slots (unit_id, time_slot_id, price, created_at, updated_at)
+               values ($1, $2, $3, $4, $4)`,
+              [unitId, slot, from >= PEAK_FROM ? brand.peak : brand.base, now],
+            );
+          }
+          created.priceTables += 1;
+        }
       }
 
       for (const serviceId of serviceIds) {
@@ -321,7 +315,7 @@ try {
   console.log(`Database: ${target(url)} (schema ${schema})`);
   console.log(
     `Đã tạo: ${created.partners} đối tác, ${created.courts} chi nhánh, ${created.units} sân chơi, ` +
-      `${created.priceTables} bảng giá, ${created.services} dịch vụ, ${created.assigns} gán dịch vụ.`,
+      `${created.priceTables} sân chơi có khung giờ, ${created.services} dịch vụ, ${created.assigns} gán dịch vụ.`,
   );
   if (Object.values(created).every((count) => count === 0)) {
     console.log("Dữ liệu mẫu đã có sẵn, không thay đổi gì.");

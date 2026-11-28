@@ -1,10 +1,8 @@
-import { priceTableSchema, type PriceTableInput } from "../courts/court-pricing.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import {
   maskToBoardWeekdays,
   type AdjustmentType,
-  type BoardRange,
   type BoardRule,
   type BoardScope,
 } from "./price-boards.js";
@@ -17,28 +15,16 @@ export type BoardRow = Prisma.court_price_boardsGetPayload<{ include: typeof BOA
 
 const dateText = (value: Date | null) => (value ? value.toISOString().slice(0, 10) : null);
 
-/** Các khoảng giờ lưu dạng JSON → mảng đã kiểm tra; không hợp lệ thì coi như không giới hạn */
-export function parseRanges(value: unknown): BoardRange[] | null {
+/** Mã khung giờ lưu dạng JSON → danh sách số; rỗng hoặc sai dạng thì coi như mọi khung giờ */
+export function parseSlotIds(value: unknown): number[] | null {
   if (!Array.isArray(value)) return null;
-  const ranges = value.flatMap((item) => {
-    const range = item as { startMinute?: unknown; endMinute?: unknown };
-    return typeof range?.startMinute === "number" &&
-      typeof range?.endMinute === "number" &&
-      range.startMinute < range.endMinute
-      ? [{ startMinute: range.startMinute, endMinute: range.endMinute }]
-      : [];
-  });
-  return ranges.length > 0 ? ranges : null;
-}
-
-/** Bộ giá riêng lưu dạng JSON → bảng giá đã kiểm tra; không hợp lệ thì coi như không có */
-export function parseSheet(value: unknown): PriceTableInput | null {
-  const parsed = priceTableSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  const ids = value.flatMap((item) =>
+    Number.isInteger(item) && (item as number) > 0 ? [item as number] : [],
+  );
+  return ids.length > 0 ? ids : null;
 }
 
 export function toBoardRule(row: BoardRow): BoardRule {
-  const mode = row.pricing_mode === "override" ? "override" : "adjust";
   return {
     id: Number(row.id),
     name: row.name,
@@ -47,12 +33,9 @@ export function toBoardRule(row: BoardRow): BoardRule {
     startDate: dateText(row.start_date),
     endDate: dateText(row.end_date),
     weekdays: maskToBoardWeekdays(row.weekdays),
-    mode,
     type: row.adjustment_type as AdjustmentType,
     value: Number(row.adjustment_value),
-    ranges: parseRanges(row.ranges),
-    // Bảng ghi đè mà bộ giá hỏng thì chuyển về bảng điều chỉnh vô hiệu (không đổi giá) thay vì làm hỏng báo giá
-    sheet: mode === "override" ? parseSheet(row.sheet) : null,
+    slotIds: parseSlotIds(row.timeslot_ids),
   };
 }
 

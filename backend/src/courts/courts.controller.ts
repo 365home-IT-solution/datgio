@@ -38,6 +38,15 @@ export class CourtsAdminController {
     private readonly priceLogs: PriceLogsService,
   ) {}
 
+  @Get("court-time-slots")
+  @ApiOperation({
+    summary:
+      "Khung giờ dùng chung (hệ thống và của đối tác) để chọn khi điều chỉnh giá theo khung giờ",
+  })
+  timeSlots() {
+    return this.courts.timeSlots();
+  }
+
   @Get("partners")
   @ApiOperation({ summary: "Đối tác cho ô chọn đối tác (đã xác nhận hoặc đang sở hữu sân)" })
   partners() {

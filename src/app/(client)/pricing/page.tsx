@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { routes } from "@/constants/routes";
 import { PageFrame } from "@/features/court/components/page-frame";
-import { PriceTableView } from "@/features/court/components/price-table-view";
+import { SlotPriceList } from "@/features/court/components/slot-price-list";
 import { getPublicPricing } from "@/services/backend/catalog";
 import { pageMetadata } from "@/services/wordpress/seo-pages";
 
@@ -23,7 +23,7 @@ export default function PricingPage() {
     <PageFrame
       trail={[{ name: "Bảng giá", path: routes.pricing }]}
       title="Bảng giá thuê sân"
-      description="Giá theo khung giờ và ngày trong tuần, đơn vị đồng. Giá thực tế có thể thay đổi theo ngày lễ hoặc chương trình khuyến mãi."
+      description="Giá theo từng khung giờ của sân chơi, đơn vị đồng. Giá thực tế có thể thay đổi theo ngày lễ hoặc chương trình khuyến mãi."
     >
       <Suspense fallback={<div className="mt-8 h-64" aria-hidden />}>
         <PricingList />
@@ -51,15 +51,10 @@ async function PricingList() {
             Sân {court.category.name}
             {court.provinceName ? ` · ${court.provinceName}` : ""}
           </p>
-          {court.priceTable && (
-            <div className="mt-4">
-              <PriceTableView table={court.priceTable} />
-            </div>
-          )}
           {court.units.map((unit) => (
             <div key={unit.id} className="mt-6">
               <h3 className="mb-2 font-medium">{unit.name}</h3>
-              <PriceTableView table={unit.priceTable!} />
+              <SlotPriceList slots={unit.slots} />
             </div>
           ))}
         </section>

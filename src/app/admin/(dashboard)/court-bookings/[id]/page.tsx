@@ -119,7 +119,6 @@ export default async function CourtBookingPage({
             <CourtBookingReschedule
               id={booking.id}
               first={{ date: first.date, startMinute: first.startMinute, unitId: first.unitId }}
-              units={units}
               today={today}
             />
           )}

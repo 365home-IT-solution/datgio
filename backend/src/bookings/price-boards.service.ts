@@ -4,13 +4,14 @@ import { apiError } from "../common/errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { PriceLogsService } from "../courts/price-logs.service.js";
-import { openSpans, priceAt } from "./booking-pricing.js";
+import { slotsOn } from "./booking-pricing.js";
 import { BookingsService, dateValue, vietnamNow } from "./bookings.service.js";
-import { parseRanges, parseSheet, toBoardRule } from "./price-board-rules.js";
+import { parseSlotIds, toBoardRule } from "./price-board-rules.js";
 import type { BoardListQuery, BoardPresetUse, BoardSpec } from "./price-boards.schemas.js";
 import {
   BOARD_PRESETS,
-  boardedHourly,
+  boardedPrice,
+  boardCoversSlot,
   boardWeekdaysToMask,
   datesOverlap,
   maskToBoardWeekdays,
@@ -42,23 +43,14 @@ function stateOf(row: { is_active: boolean; start_date: Date | null; end_date: D
   return "running" as const;
 }
 
-/** Cách điều chỉnh của bảng điều chỉnh; bảng ghi đè không điều chỉnh (lưu "+0 đồng") */
-function adjustment(spec: BoardSpec): { type: "percentage" | "fixed"; value: number } {
-  return spec.mode === "override"
-    ? { type: "fixed", value: 0 }
-    : { type: spec.type ?? "percentage", value: spec.value ?? 0 };
-}
-
-/** Tóm tắt cách điều chỉnh để ghi nhật ký: "+15%, ưu tiên 10, đang bật" hoặc "bộ giá riêng (3 khung giờ), ..." */
+/** Tóm tắt cách điều chỉnh để ghi nhật ký: "+15%, ưu tiên 10, đang bật" */
 function describeSpec(spec: BoardSpec): string {
-  if (spec.mode === "override") {
-    const rows = spec.sheet?.rows.length ?? 0;
-    return `ghi đè bằng bộ giá riêng (${rows} khung giờ), ưu tiên ${spec.priority}, ${spec.isActive ? "đang bật" : "đang tắt"}`;
-  }
-  const { type, value: amount } = adjustment(spec);
-  const value = type === "percentage" ? `${amount}%` : `${amount.toLocaleString("vi-VN")}đ`;
-  const sign = amount > 0 ? "+" : "";
-  return `${sign}${value}, ưu tiên ${spec.priority}, ${spec.isActive ? "đang bật" : "đang tắt"}`;
+  const value =
+    spec.type === "percentage" ? `${spec.value}%` : `${spec.value.toLocaleString("vi-VN")}đ`;
+  const sign = spec.value > 0 ? "+" : "";
+  const slots =
+    spec.timeslotIds && spec.timeslotIds.length > 0 ? `, ${spec.timeslotIds.length} khung giờ` : "";
+  return `${sign}${value}${slots}, ưu tiên ${spec.priority}, ${spec.isActive ? "đang bật" : "đang tắt"}`;
 }
 
 /**
@@ -115,11 +107,9 @@ export class PriceBoardsService {
       weekdays: rule.weekdays,
       priority: rule.priority,
       isActive: row.is_active,
-      mode: rule.mode,
       type: rule.type,
       value: rule.value,
-      ranges: rule.ranges,
-      sheet: rule.sheet,
+      timeslotIds: rule.slotIds,
       state: stateOf(row),
       createdAt: row.created_at?.toISOString() ?? null,
     };
@@ -270,13 +260,11 @@ export class PriceBoardsService {
       weekdays: boardWeekdaysToMask(spec.weekdays),
       priority: spec.priority,
       is_active: spec.isActive,
-      pricing_mode: spec.mode,
-      adjustment_type: adjustment(spec).type,
-      adjustment_value: adjustment(spec).value,
-      // Chỉ bảng ghi đè mang bộ giá riêng; chuyển về điều chỉnh thì xoá bộ giá cũ
-      sheet: spec.mode === "override" && spec.sheet ? spec.sheet : Prisma.DbNull,
-      // Bỏ trống khoảng giờ thì lưu NULL (cũng xoá khoảng giờ cũ khi sửa)
-      ranges: spec.ranges && spec.ranges.length > 0 ? spec.ranges : Prisma.DbNull,
+      adjustment_type: spec.type,
+      adjustment_value: spec.value,
+      // Bỏ trống khung giờ thì lưu NULL (điều chỉnh mọi khung, cũng xoá khung cũ khi sửa)
+      timeslot_ids:
+        spec.timeslotIds && spec.timeslotIds.length > 0 ? spec.timeslotIds : Prisma.DbNull,
     };
   }
 
@@ -377,11 +365,9 @@ export class PriceBoardsService {
         weekdays: row.weekdays,
         priority: row.priority,
         is_active: false,
-        pricing_mode: row.pricing_mode,
         adjustment_type: row.adjustment_type,
         adjustment_value: row.adjustment_value,
-        ranges: parseRanges(row.ranges) ?? Prisma.DbNull,
-        sheet: parseSheet(row.sheet) ?? Prisma.DbNull,
+        timeslot_ids: parseSlotIds(row.timeslot_ids) ?? Prisma.DbNull,
         created_by: user.id,
         created_at: now,
         updated_at: now,
@@ -421,10 +407,9 @@ export class PriceBoardsService {
       weekdays: preset.weekdays,
       priority: preset.priority,
       isActive: false,
-      mode: "adjust",
       type: preset.type,
       value: preset.value,
-      ranges: preset.ranges,
+      timeslotIds: await this.slotsInRanges(preset.ranges),
       presetCode: preset.code,
     };
     if (preset.scope === "partner" && !spec.partnerId) {
@@ -434,6 +419,23 @@ export class PriceBoardsService {
       throw apiError(400, "court_required", "Chọn ít nhất một chi nhánh áp dụng mẫu này.");
     }
     return this.create(user, spec);
+  }
+
+  /** Mã các khung giờ nằm trọn trong các khoảng giờ của mẫu (vd giờ thấp điểm 10:00 đến 15:00); không có khoảng thì null */
+  private async slotsInRanges(
+    ranges: { startMinute: number; endMinute: number }[] | null,
+  ): Promise<number[] | null> {
+    if (!ranges || ranges.length === 0) return null;
+    const slots = await this.prisma.court_time_slots.findMany({
+      where: {
+        OR: ranges.map((r) => ({
+          start_minute: { gte: r.startMinute },
+          end_minute: { lte: r.endMinute },
+        })),
+      },
+      select: { id: true },
+    });
+    return slots.length > 0 ? slots.map((slot) => Number(slot.id)) : null;
   }
 
   /* ---------- Xem trước ---------- */
@@ -474,11 +476,9 @@ export class PriceBoardsService {
         spec.weekdays && spec.weekdays.length > 0 && spec.weekdays.length < 7
           ? spec.weekdays
           : null,
-      mode: spec.mode,
-      type: adjustment(spec).type,
-      value: adjustment(spec).value,
-      ranges: spec.mode === "adjust" && spec.ranges && spec.ranges.length > 0 ? spec.ranges : null,
-      sheet: spec.mode === "override" ? (spec.sheet ?? null) : null,
+      type: spec.type,
+      value: spec.value,
+      slotIds: spec.timeslotIds && spec.timeslotIds.length > 0 ? spec.timeslotIds : null,
     };
     const units = await this.unitsOf(spec);
     const today = vietnamNow().date;
@@ -495,39 +495,21 @@ export class PriceBoardsService {
       const base = { unitId: Number(unit.id), unitName: unit.name, courtName: unit.courts.name };
       const table = pricing.get(unit.court_id)?.units.get(unit.id)?.table ?? null;
       if (!table) return { ...base, state: "unmatched" as const };
-      // Ngày mẫu: ngày đầu tiên từ hôm nay (hoặc từ ngày bắt đầu) mà bảng phủ và sân chơi có giờ mở cửa
+      // Ngày mẫu: ngày đầu tiên từ hôm nay (hoặc từ ngày bắt đầu) mà bảng phủ và sân chơi có khung giờ được điều chỉnh
       const from = candidate.startDate && candidate.startDate > today ? candidate.startDate : today;
-      let sample: { date: string; minute: number } | null = null;
+      let sample: { date: string; slot: ReturnType<typeof slotsOn>[number] } | null = null;
       for (let i = 0; i < 120 && !sample; i++) {
         const date = new Date(new Date(`${from}T00:00:00Z`).getTime() + i * 86_400_000)
           .toISOString()
           .slice(0, 10);
         if (candidate.endDate && date > candidate.endDate) break;
-        // Bảng ghi đè: giờ mở cửa do bộ giá riêng quyết định; bảng điều chỉnh: giờ mở cửa của sân chơi
-        const span = openSpans(
-          candidate.mode === "override" ? { ...table, boards: [candidate] } : table,
-          date,
-        )[0];
-        if (!span) continue;
-        const covered = winningBoard([candidate], date);
-        if (!covered) continue;
-        // Giờ mẫu: giờ mở cửa đầu tiên mà bảng có điều chỉnh (khoảng giờ), nếu không có thì giờ mở cửa đầu tiên
-        let minute = span.start;
-        if (candidate.ranges) {
-          const hit = candidate.ranges.find(
-            (r) => r.endMinute > span.start && r.startMinute < span.end,
-          );
-          if (hit) minute = Math.max(hit.startMinute, span.start);
-        }
-        sample = { date, minute };
+        if (!winningBoard([candidate], date)) continue;
+        const slot = slotsOn(table, date).find((item) => boardCoversSlot(candidate, item.id));
+        if (slot) sample = { date, slot };
       }
       if (!sample) return { ...base, state: "unmatched" as const };
 
-      const raw = priceAt({ ...table, boards: [] }, sample.date, sample.minute);
-      // Bảng ghi đè có thể mở giờ mà bảng giá của sân không có (raw rỗng); bảng điều chỉnh thì cần giá gốc để điều chỉnh
-      if (raw === null && candidate.mode === "adjust") {
-        return { ...base, state: "unmatched" as const };
-      }
+      const raw = sample.slot.price;
       const others = (table.boards ?? []).filter((rule) => rule.id !== boardId);
       const winner = winningBoard([...others, candidate], sample.date);
       const state = !spec.isActive
@@ -541,12 +523,9 @@ export class PriceBoardsService {
         ...base,
         state,
         sampleDate: sample.date,
-        sampleMinute: sample.minute,
+        sampleMinute: sample.slot.startMinute,
         basePrice: raw,
-        adjustedPrice:
-          candidate.mode === "override"
-            ? priceAt({ ...table, boards: [candidate] }, sample.date, sample.minute)
-            : boardedHourly(raw!, sample.minute, candidate),
+        adjustedPrice: boardedPrice(raw, sample.slot.id, candidate),
         overriddenBy:
           state === "overridden" && winner ? { id: winner.id, name: winner.name } : null,
       };

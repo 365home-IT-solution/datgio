@@ -112,9 +112,14 @@ export class PublicCourtsService {
       units: court.units.map((unit) => ({
         id: unit.id,
         name: unit.name,
-        priceTable: unit.priceMode === "own" ? unit.priceTable : null,
+        slots: unit.slots.map((slot) => ({
+          id: slot.id,
+          startMinute: slot.startMinute,
+          endMinute: slot.endMinute,
+          label: slot.label,
+          price: slot.price,
+        })),
       })),
-      priceTable: court.priceTable,
       cancellationTiers: court.cancellationTiers,
       photos: court.photos.map((photo) => ({
         id: photo.id,
@@ -132,7 +137,7 @@ export class PublicCourtsService {
     };
   }
 
-  /** Bảng giá của mọi sân đang hiển thị (trang /bang-gia/): bảng giá chung và bảng giá riêng từng sân chơi */
+  /** Khung giờ và giá của mọi sân đang hiển thị (trang /bang-gia/): mỗi sân chơi có khung giờ riêng */
   async pricing() {
     const rows = await this.prisma.courts.findMany({
       where: { deleted_at: null, is_active: true },
@@ -142,17 +147,26 @@ export class PublicCourtsService {
     });
     const courts = await Promise.all(rows.map((row) => this.courts.get(Number(row.id))));
     return courts
-      .filter((court) => court.priceTable || court.units.some((unit) => unit.priceTable))
+      .filter((court) => court.units.some((unit) => unit.slots.length > 0))
       .map((court) => ({
         id: court.id,
         name: court.name,
         slug: court.slug,
         category: court.category,
         provinceName: court.provinceName,
-        priceTable: court.priceTable,
         units: court.units
-          .filter((unit) => unit.priceMode === "own" && unit.priceTable)
-          .map((unit) => ({ id: unit.id, name: unit.name, priceTable: unit.priceTable })),
+          .filter((unit) => unit.slots.length > 0)
+          .map((unit) => ({
+            id: unit.id,
+            name: unit.name,
+            slots: unit.slots.map((slot) => ({
+              id: slot.id,
+              startMinute: slot.startMinute,
+              endMinute: slot.endMinute,
+              label: slot.label,
+              price: slot.price,
+            })),
+          })),
       }));
   }
 

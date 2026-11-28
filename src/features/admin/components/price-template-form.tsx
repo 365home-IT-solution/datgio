@@ -6,10 +6,10 @@ import { useState } from "react";
 import { savePriceTemplate } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
-import { emptyPriceTable, fromDraft, toDraft } from "@/features/admin/price-table";
+import { emptySlot, fromDrafts, toDrafts } from "@/features/admin/unit-slots";
 import type { Partner, PriceTemplate } from "@/types/admin";
 import { FormSection, SelectField, SwitchRow, TextAreaField, TextField } from "./form-fields";
-import { PriceTableEditor } from "./price-table-editor";
+import { UnitSlotsEditor } from "./unit-slots-editor";
 
 /**
  * Form tạo và sửa mẫu giá. Mẫu để trống đối tác là mẫu hệ thống dùng chung. Sửa mẫu không đổi bảng giá của sân đã áp.
@@ -27,9 +27,7 @@ export function PriceTemplateForm({
   const [partnerId, setPartnerId] = useState(template?.partner?.id ?? "");
   const [sortOrder, setSortOrder] = useState(String(template?.sortOrder ?? 0));
   const [isActive, setIsActive] = useState(template?.isActive ?? true);
-  const [table, setTable] = useState(() =>
-    template ? toDraft(template.table) : emptyPriceTable(),
-  );
+  const [table, setTable] = useState(() => (template ? toDrafts(template.slots) : [emptySlot()]));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -39,7 +37,7 @@ export function PriceTemplateForm({
     if (!Number.isInteger(order) || order < 0) {
       return setError("Thứ tự hiển thị là số nguyên từ 0.");
     }
-    const built = fromDraft(table, "Mẫu giá");
+    const built = fromDrafts(table, "Mẫu giá");
     if ("error" in built) return setError(built.error);
     setSaving(true);
     setError("");
@@ -49,7 +47,7 @@ export function PriceTemplateForm({
       isActive,
       sortOrder: order,
       partnerId: partnerId || null,
-      table: built.table,
+      slots: built.slots,
     }).catch(() => null);
     setSaving(false);
     if (!result) return setError("Không lưu được mẫu giá. Vui lòng thử lại.");
@@ -98,10 +96,10 @@ export function PriceTemplateForm({
       </FormSection>
 
       <FormSection
-        title="Bảng giá của mẫu"
-        description="Cột giá và khung giờ sẽ được chép vào sân khi áp mẫu. Sửa mẫu về sau không đổi sân đã áp."
+        title="Khung giờ và giá của mẫu"
+        description="Các khung giờ và giá sẽ được chép vào sân chơi khi áp mẫu. Sửa mẫu về sau không đổi sân đã áp."
       >
-        <PriceTableEditor label="Bảng giá của mẫu" value={table} onChange={setTable} />
+        <UnitSlotsEditor label="Khung giờ của mẫu" value={table} onChange={setTable} />
       </FormSection>
 
       {error && (

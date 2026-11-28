@@ -15,7 +15,7 @@ import {
   TableRow,
 } from "@/features/admin/components/list-ui";
 import { formatDay, formatRange, todayVietnam } from "@/features/admin/court-booking";
-import { WEEKDAY_LABELS } from "@/features/admin/price-table";
+import { WEEKDAY_LABELS } from "@/features/admin/unit-slots";
 import { formatPhone } from "@/lib/phone";
 import type { CourtSeries } from "@/types/admin";
 

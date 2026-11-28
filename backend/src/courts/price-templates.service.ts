@@ -4,7 +4,7 @@ import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { MAX_PRICE_COLUMNS, priceTableSchema, type PriceTableInput } from "./court-pricing.js";
+import { unitSlotsSchema, type UnitSlotInput } from "./court-slots.js";
 import { CourtsService } from "./courts.service.js";
 
 export const templateBody = z.object({
@@ -14,7 +14,8 @@ export const templateBody = z.object({
   sortOrder: z.number().int().min(0).max(100000).default(0),
   /** Chỉ định đối tác sở hữu; null hoặc bỏ trống = mẫu hệ thống dùng chung */
   partnerId: z.string().uuid("Mã đối tác không hợp lệ.").nullable().optional(),
-  table: priceTableSchema,
+  /** Các khung giờ và giá của mẫu (như `price_template_slots` của 365sport) */
+  slots: unitSlotsSchema.min(1, "Mẫu giá cần ít nhất một khung giờ."),
 });
 export type TemplateInput = z.infer<typeof templateBody>;
 
@@ -25,81 +26,41 @@ export const templateQuery = z.object({
 });
 export type TemplateQuery = z.infer<typeof templateQuery>;
 
-/** `replace` thay hẳn bảng giá của sân; `merge` chỉ thêm hoặc cập nhật các khung giờ có trong mẫu, giữ khung khác */
+/** `replace` thay hẳn khung giờ của sân chơi; `merge` chỉ thêm hoặc cập nhật các khung có trong mẫu, giữ khung khác */
 export const templateApplyBody = z.object({
   courtIds: z.array(z.number().int().positive()).min(1, "Chọn ít nhất một sân.").max(50),
   mode: z.enum(["replace", "merge"]).default("replace"),
 });
 export type TemplateApply = z.infer<typeof templateApplyBody>;
 
-type Row = PriceTableInput["rows"][number];
+/** Khung giờ của mẫu lưu dạng JSON → danh sách đã bỏ trường thừa */
+const readSlots = (value: unknown): UnitSlotInput[] => {
+  const parsed = unitSlotsSchema.safeParse(value);
+  return parsed.success ? parsed.data : [];
+};
 
-type UnitsInput = {
-  id: number;
-  name: string;
-  priceMode: "shared" | "own";
-  priceTable: PriceTableInput | null;
-}[];
-
-const overlapsTime = (a: Row, b: Row) => a.startMinute < b.endMinute && b.startMinute < a.endMinute;
+const keyOf = (slot: { startMinute: number; endMinute: number }) =>
+  `${slot.startMinute}-${slot.endMinute}`;
 
 /**
- * Gộp mẫu vào bảng giá hiện có: cột khớp theo tên (cột đầu luôn khớp cột đầu), cột mới của mẫu được thêm vào. Với mỗi khung
- * giờ của mẫu, các thứ trùng giờ ở khung cũ bị gỡ (mẫu thắng), khung cũ hết thứ thì bỏ; rồi thêm khung của mẫu.
+ * Gộp mẫu vào khung giờ hiện có (như `applyToRoom` replace=false của 365sport): khung trùng giờ được cập nhật giá theo mẫu
+ * (giữ các ngày đã chặn), khung chưa có được thêm, khung khác giữ nguyên.
  */
-export function mergeTables(
-  existing: PriceTableInput | null,
-  template: PriceTableInput,
-): PriceTableInput {
-  if (!existing) return template;
-  const columns = [...existing.columns];
-  const map = template.columns.map((name, index) => {
-    if (index === 0) return 0;
-    const at = columns.findIndex((item) => item.toLowerCase() === name.toLowerCase());
-    if (at >= 0) return at;
-    columns.push(name);
-    return columns.length - 1;
-  });
-  if (columns.length > MAX_PRICE_COLUMNS) {
-    throw apiError(400, "too_many_columns", `Gộp mẫu làm bảng giá vượt ${MAX_PRICE_COLUMNS} cột.`);
-  }
-  let rows: Row[] = existing.rows.map((row) => ({
-    ...row,
-    prices: [...row.prices, ...Array<null>(columns.length - row.prices.length).fill(null)],
-  }));
-  for (const item of template.rows) {
-    const prices: (number | null)[] = Array<null>(columns.length).fill(null);
-    item.prices.forEach((price, index) => {
-      prices[map[index]] = price;
-    });
-    rows = rows
-      .map((row) =>
-        overlapsTime(row, item)
-          ? { ...row, weekdays: row.weekdays.filter((day) => !item.weekdays.includes(day)) }
-          : row,
-      )
-      .filter((row) => row.weekdays.length > 0);
-    rows.push({ ...item, prices });
-  }
-  return { columns, rows };
-}
-
-/** Kiểm tra lại bảng giá sau khi gộp; báo lỗi đầu tiên bằng tiếng Việt */
-function validated(table: PriceTableInput, courtName: string): PriceTableInput {
-  const parsed = priceTableSchema.safeParse(table);
-  if (!parsed.success) {
-    throw apiError(
-      400,
-      "template_apply_invalid",
-      `${courtName}: ${parsed.error.issues[0]?.message ?? "Bảng giá sau khi áp mẫu không hợp lệ."}`,
+export function mergeSlots(existing: UnitSlotInput[], template: UnitSlotInput[]): UnitSlotInput[] {
+  const byKey = new Map(existing.map((slot) => [keyOf(slot), slot]));
+  for (const slot of template) {
+    const have = byKey.get(keyOf(slot));
+    byKey.set(
+      keyOf(slot),
+      have ? { ...have, price: slot.price, label: slot.label ?? have.label } : { ...slot },
     );
   }
-  return parsed.data;
+  return [...byKey.values()];
 }
 
 /**
- * Mẫu giá (Price Template của 365sport): bộ cột giá và khung giờ dựng sẵn. Mẫu hệ thống dùng chung, mẫu của đối tác thì
- * riêng. Áp mẫu chép giá xuống bảng giá của sân (thay thế hoặc gộp); sửa mẫu về sau không đổi sân đã áp.
+ * Mẫu giá (Price Template của 365sport): bộ khung giờ và giá dựng sẵn. Mẫu hệ thống dùng chung, mẫu của đối tác thì riêng.
+ * Áp mẫu chép khung giờ và giá xuống các sân chơi của sân (thay thế hoặc gộp); sửa mẫu về sau không đổi sân đã áp.
  */
 @Injectable()
 export class PriceTemplatesService {
@@ -112,7 +73,6 @@ export class PriceTemplatesService {
     row: Prisma.court_price_templatesGetPayload<object>,
     partners: Map<string, string>,
   ) {
-    const table = { columns: row.columns, rows: row.rows } as unknown as PriceTableInput;
     return {
       id: Number(row.id),
       name: row.name,
@@ -124,7 +84,7 @@ export class PriceTemplatesService {
         ? { id: row.partner_id, name: partners.get(row.partner_id) ?? "" }
         : null,
       sourceTemplateId: row.source_template_id === null ? null : Number(row.source_template_id),
-      table,
+      slots: readSlots(row.slots),
       updatedAt: (row.updated_at ?? row.created_at)?.toISOString() ?? null,
     };
   }
@@ -186,8 +146,7 @@ export class PriceTemplatesService {
         note: input.note || null,
         is_active: input.isActive,
         sort_order: input.sortOrder,
-        columns: input.table.columns,
-        rows: input.table.rows,
+        slots: input.slots,
         created_by: user.id,
         created_at: now,
         updated_at: now,
@@ -207,8 +166,7 @@ export class PriceTemplatesService {
         note: input.note || null,
         is_active: input.isActive,
         sort_order: input.sortOrder,
-        columns: input.table.columns,
-        rows: input.table.rows,
+        slots: input.slots,
         updated_at: new Date(),
       },
     });
@@ -233,8 +191,7 @@ export class PriceTemplatesService {
         note: row.note,
         is_active: false,
         sort_order: row.sort_order,
-        columns: row.columns as Prisma.InputJsonValue,
-        rows: row.rows as Prisma.InputJsonValue,
+        slots: row.slots as Prisma.InputJsonValue,
         created_by: user.id,
         created_at: now,
         updated_at: now,
@@ -244,41 +201,51 @@ export class PriceTemplatesService {
   }
 
   /**
-   * Áp mẫu vào bảng giá của các sân: bảng giá chung, và bảng giá riêng của từng sân chơi đặt chế độ riêng. Có sân không áp
-   * được (vd gộp ra khung giờ chồng nhau) thì không sân nào bị đổi: mọi sân được kiểm tra trước khi ghi.
+   * Áp mẫu vào các sân chơi của các sân đã chọn (thay thế hoặc gộp). Có sân không áp được thì không sân nào bị đổi: mọi
+   * sân được đọc và kiểm tra trước khi ghi.
    */
   async apply(user: AuthUser, id: number, body: TemplateApply) {
     const template = await this.get(id);
     if (!template.isActive) {
       throw apiError(409, "price_template_inactive", "Mẫu giá đang tắt, bật lên rồi áp.");
     }
-    const plans: { id: number; name: string; units: UnitsInput; common: PriceTableInput | null }[] =
-      [];
+    const plans: {
+      id: number;
+      name: string;
+      units: { id: number; name: string; slots: UnitSlotInput[] }[];
+    }[] = [];
     for (const courtId of new Set(body.courtIds)) {
       const court = await this.courts.get(courtId);
-      const pick = (current: PriceTableInput | null) =>
-        validated(
-          body.mode === "replace" ? template.table : mergeTables(current, template.table),
-          court.name,
-        );
-      const hasShared = court.units.some((unit) => unit.priceMode === "shared");
       plans.push({
         id: courtId,
         name: court.name,
-        units: court.units.map((unit) => ({
-          id: unit.id,
-          name: unit.name,
-          priceMode: unit.priceMode,
-          priceTable: unit.priceMode === "own" ? pick(unit.priceTable) : null,
-        })),
-        common: hasShared || court.priceTable ? pick(court.priceTable) : null,
+        units: court.units.map((unit) => {
+          const own: UnitSlotInput[] = unit.slots.map((slot) => ({
+            startMinute: slot.startMinute,
+            endMinute: slot.endMinute,
+            label: slot.label,
+            price: slot.price,
+            blockedDates: slot.blockedDates,
+          }));
+          return {
+            id: unit.id,
+            name: unit.name,
+            slots:
+              body.mode === "replace"
+                ? template.slots.map((slot) => {
+                    const have = own.find((item) => keyOf(item) === keyOf(slot));
+                    return { ...slot, blockedDates: have?.blockedDates };
+                  })
+                : mergeSlots(own, template.slots),
+          };
+        }),
       });
     }
     const label = body.mode === "replace" ? "thay thế" : "gộp";
     for (const plan of plans) {
       await this.courts.update(
         plan.id,
-        { units: plan.units, priceTable: plan.common },
+        { units: plan.units },
         { userId: user.id, source: "template", note: `Áp mẫu "${template.name}" (${label}).` },
       );
     }

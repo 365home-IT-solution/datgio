@@ -220,21 +220,17 @@ const courtServiceInput = z.object({
   isActive: z.boolean(),
   sortOrder: z.number().int(),
 });
-const priceTableInput = z.object({
-  columns: z.array(z.string().trim().min(1).max(100)).min(1).max(8),
-  rows: z
-    .array(
-      z.object({
-        weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7),
-        startMinute: z.number().int().min(0).max(1439),
-        endMinute: z.number().int().min(1).max(2880),
-        label: z.string().max(100).nullable().optional(),
-        prices: z.array(z.number().finite().min(0).max(1e12).nullable()).min(1).max(8),
-      }),
-    )
-    .min(1)
-    .max(40),
+const unitSlotInput = z.object({
+  startMinute: z.number().int().min(0).max(1439),
+  endMinute: z.number().int().min(1).max(2880),
+  label: z.string().max(100).nullable().optional(),
+  price: z.number().int().min(0).max(1e12),
+  blockedDates: z
+    .array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
+    .max(1000)
+    .optional(),
 });
+const unitSlotsInput = z.array(unitSlotInput).max(48);
 const courtInput = z.object({
   name: z.string().min(1).max(255),
   sportCategoryId: z.number().int().positive(),
@@ -265,13 +261,11 @@ const courtInput = z.object({
       z.object({
         id: z.number().int().positive().optional(),
         name: z.string().trim().min(1).max(255),
-        priceMode: z.enum(["shared", "own"]),
-        priceTable: priceTableInput.nullable().optional(),
+        slots: unitSlotsInput,
       }),
     )
     .min(1)
     .max(50),
-  priceTable: priceTableInput.nullable(),
   amenityIds: z.array(z.number().int().positive()).max(100),
   services: z
     .array(
@@ -478,7 +472,6 @@ const courtPricingInput = z.object({
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         startMinute: z.number().int().min(0).max(1439),
         endMinute: z.number().int().min(1).max(2880),
-        columnId: z.number().int().positive().optional(),
       }),
     )
     .min(1)
@@ -680,14 +673,13 @@ export async function saveCourtBlock(input: unknown): Promise<ActionResult<Court
 const rescheduleInput = z.object({
   date: dateText,
   startMinute: z.number().int().min(0).max(1439),
-  unitId: z.number().int().positive().nullable(),
   allowPriceDifference: z.boolean(),
   dryRun: z.boolean(),
 });
 
 /**
  * Đổi giờ / đổi sân của đơn: dịch cả đơn sao cho khung giờ sớm nhất bắt đầu ở `date` lúc `startMinute`, tuỳ chọn sang
- * sân chơi khác. `dryRun` chỉ tính giá mới và kiểm tra, không lưu (không làm mới trang).
+ * (giữ nguyên sân chơi). `dryRun` chỉ tính giá mới và kiểm tra, không lưu (không làm mới trang).
  */
 export async function rescheduleCourtBooking(
   id: number,
@@ -696,10 +688,8 @@ export async function rescheduleCourtBooking(
   await requireAdmin();
   const body = rescheduleInput.safeParse(input);
   if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  const { unitId, ...rest } = body.data;
-  const call = (token: string) =>
-    adminApi.rescheduleCourtBooking(token, id, { ...rest, ...(unitId ? { unitId } : {}) });
-  if (rest.dryRun) {
+  const call = (token: string) => adminApi.rescheduleCourtBooking(token, id, body.data);
+  if (body.data.dryRun) {
     const token = await adminToken();
     try {
       return { ok: true, data: await call(token) };
@@ -792,19 +782,9 @@ const priceBoardInput = z.object({
   weekdays: z.array(z.number().int().min(1).max(7)).max(7).nullable(),
   priority: z.number().int().min(0).max(100),
   isActive: z.boolean(),
-  mode: z.enum(["adjust", "override"]),
-  type: z.enum(["percentage", "fixed"]).optional(),
-  value: z.number().min(-1e9).max(1e9).optional(),
-  sheet: priceTableInput.nullable().optional(),
-  ranges: z
-    .array(
-      z.object({
-        startMinute: z.number().int().min(0).max(1439),
-        endMinute: z.number().int().min(1).max(1440),
-      }),
-    )
-    .max(12)
-    .nullable(),
+  type: z.enum(["percentage", "fixed"]),
+  value: z.number().min(-1e9).max(1e9),
+  timeslotIds: z.array(z.number().int().positive()).max(200).nullable(),
   presetCode: z.enum(["weekend", "holiday", "low_hours", "opening"]).optional(),
 });
 
@@ -870,10 +850,9 @@ export async function setPriceBoardActive(
       weekdays: board.weekdays,
       priority: board.priority,
       isActive: active,
-      mode: board.mode,
-      ...(board.mode === "adjust" ? { type: board.type, value: board.value } : {}),
-      ranges: board.ranges,
-      sheet: board.sheet,
+      type: board.type,
+      value: board.value,
+      timeslotIds: board.timeslotIds,
       ...(board.presetCode
         ? { presetCode: board.presetCode as PriceBoardInput["presetCode"] }
         : {}),
@@ -1252,7 +1231,7 @@ const priceTemplateInput = z.object({
   isActive: z.boolean(),
   sortOrder: z.number().int().min(0).max(100000),
   partnerId: z.string().uuid().nullable(),
-  table: priceTableInput,
+  slots: unitSlotsInput.min(1),
 });
 
 /** Tạo (`id` null) hoặc sửa một mẫu giá */
@@ -1300,7 +1279,7 @@ export async function setPriceTemplateActive(
       isActive: active,
       sortOrder: template.sortOrder,
       partnerId: template.partner?.id ?? null,
-      table: template.table,
+      slots: template.slots,
     });
   });
 }

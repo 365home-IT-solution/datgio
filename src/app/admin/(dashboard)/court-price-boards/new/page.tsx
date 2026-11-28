@@ -14,7 +14,7 @@ export default async function NewPriceBoardPage({
 }: PageProps<"/admin/court-price-boards/new">) {
   const params = await searchParams;
   const code = one(params.preset);
-  const [{ partners, courts }, presets] = await Promise.all([
+  const [{ partners, courts, timeSlots }, presets] = await Promise.all([
     loadBoardFormData(),
     loadAdmin((api, token) => api.priceBoardPresets(token)),
   ]);
@@ -30,7 +30,13 @@ export default async function NewPriceBoardPage({
             : "Điều chỉnh giá theo khoảng ngày, thứ và độ ưu tiên cho sân chơi, chi nhánh hoặc đối tác."
         }
       />
-      <PriceBoardForm board={null} preset={preset} partners={partners} courts={courts} />
+      <PriceBoardForm
+        board={null}
+        preset={preset}
+        partners={partners}
+        courts={courts}
+        timeSlots={timeSlots}
+      />
     </>
   );
 }

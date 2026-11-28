@@ -6,7 +6,9 @@ import { backendFetch } from "./client";
 export type AvailabilityCell = {
   start: number;
   end: number;
-  /** Giá một giờ ở cột gốc; null khi ô không có giá */
+  /** Mã khung giờ của sân chơi */
+  timeSlotId: number;
+  /** Giá cả khung giờ */
   price: number | null;
   label: string | null;
   state: "free" | "booked" | "held" | "blocked" | "past";
@@ -15,7 +17,6 @@ export type AvailabilityCell = {
 export type CourtAvailability = {
   court: { id: number; name: string };
   date: string;
-  step: number;
   units: { id: number; name: string; cells: AvailabilityCell[] }[];
 };
 

@@ -28,19 +28,17 @@ const COLS = "md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.2fr)_7rem_m
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
-/** "6 khung giờ · 2 cột · 120.000đ - 200.000đ" */
+/** "6 khung giờ · 120.000đ - 200.000đ" */
 function summarize(template: PriceTemplate): string {
-  const prices = template.table.rows.flatMap((row) =>
-    row.prices[0] === null ? [] : [row.prices[0]],
-  );
+  const prices = template.slots.map((slot) => slot.price);
   const range = prices.length
     ? ` · ${formatMoney(Math.min(...prices))} - ${formatMoney(Math.max(...prices))}`
     : "";
-  return `${template.table.rows.length} khung giờ · ${template.table.columns.length} cột${range}`;
+  return `${template.slots.length} khung giờ${range}`;
 }
 
 /**
- * Mẫu giá (Price Template của 365sport): bộ cột giá và khung giờ dựng sẵn, áp vào bảng giá của sân bằng cách thay thế hoặc
+ * Mẫu giá (Price Template của 365sport): bộ khung giờ và giá dựng sẵn, áp vào các sân chơi của sân bằng cách thay thế hoặc
  * gộp. Sửa mẫu về sau không đổi sân đã áp.
  */
 export default async function PriceTemplatesPage({

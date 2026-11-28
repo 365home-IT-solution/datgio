@@ -12,8 +12,6 @@ export const slotBody = z
     startMinute: zMinute.refine((minute) => minute < 1440, "Giờ bắt đầu không hợp lệ."),
     /** Quá 1440 là khung giờ qua đêm (sang ngày hôm sau), tối đa 2880 */
     endMinute: z.number().int().min(1).max(2880),
-    /** Cột giá (Cố định, Vãng lai…); bỏ trống = cột gốc. Khách đặt web luôn dùng cột gốc. */
-    columnId: zId.optional(),
   })
   .refine((slot) => slot.startMinute < slot.endMinute, {
     message: "Giờ kết thúc phải sau giờ bắt đầu.",
@@ -216,13 +214,12 @@ export const adminListQuery = zPage.extend({
 export const adminExportQuery = adminListQuery.omit({ page: true, limit: true });
 
 /**
- * Đổi giờ / đổi sân: dịch cả đơn sao cho khung giờ sớm nhất bắt đầu ở `date` lúc `startMinute`; `unitId` chuyển mọi
- * khung giờ sang sân chơi khác của cùng cơ sở (bỏ trống = giữ nguyên). `dryRun`: chỉ xem trước giá, không lưu.
+ * Đổi giờ: dịch cả đơn sao cho khung giờ sớm nhất bắt đầu ở `date` lúc `startMinute` (như bản cũ, giữ nguyên sân chơi).
+ * `dryRun`: chỉ xem trước, không lưu.
  */
 export const rescheduleBody = z.object({
   date: zDate,
   startMinute: zMinute.refine((minute) => minute < 1440, "Giờ bắt đầu không hợp lệ."),
-  unitId: zId.optional(),
   dryRun: z.boolean().default(false),
   /** Chỉ admin: cho phép khung giờ mới đắt hơn (như `allow_price_difference` của 365sport); không đổi tổng tiền của đơn */
   allowPriceDifference: z.boolean().default(false),
@@ -246,8 +243,6 @@ export const seriesCreateBody = z
       .max(26, "Tối đa 26 tuần một lần."),
     startMinute: zMinute.refine((minute) => minute < 1440, "Giờ bắt đầu không hợp lệ."),
     endMinute: zMinute,
-    /** Cột giá (Cố định, Vãng lai…); bỏ trống = cột gốc */
-    columnId: zId.optional(),
     buyer: z.object(buyer),
     note: zText(1000).optional(),
     skipUnavailable: z.boolean().default(false),

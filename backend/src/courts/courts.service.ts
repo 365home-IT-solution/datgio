@@ -7,12 +7,12 @@ import { type MediaImageDto, MediaService } from "../media/media.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { num, slugify } from "../rooms/values.js";
 import {
-  assertPricing,
-  createPriceTable,
-  PRICE_TABLE_INCLUDE,
-  type PriceTableInput,
-  toPriceTable,
-} from "./court-pricing.js";
+  assertUnits,
+  toUnitSlots,
+  UNIT_SLOTS_INCLUDE,
+  writeUnitSlots,
+  type UnitSlot,
+} from "./court-slots.js";
 import type { CourtFilter, CourtInput } from "./courts.schemas.js";
 import { PriceLogsService } from "./price-logs.service.js";
 
@@ -62,13 +62,7 @@ export type CourtDto = CourtSummaryDto & {
   sortOrder: number;
   /** Mốc hoàn tiền khi khách huỷ; null = mặc định 70% */
   cancellationTiers: Tier[] | null;
-  units: {
-    id: number;
-    name: string;
-    priceMode: "shared" | "own";
-    priceTable: PriceTableInput | null;
-  }[];
-  priceTable: PriceTableInput | null;
+  units: { id: number; name: string; slots: UnitSlot[] }[];
   amenityIds: number[];
   services: { serviceId: number; priceOverride: number | null }[];
   photos: MediaImageDto[];
@@ -203,27 +197,34 @@ export class CourtsService {
     };
   }
 
-  /** Giá thấp nhất ở cột gốc ("Cố định") của các bảng giá, theo từng sân */
+  /** Giá thấp nhất của các khung giờ của các sân chơi đang bật, theo từng sân */
   private async priceFrom(courtIds: bigint[]): Promise<Map<bigint, number>> {
-    const cells = await this.prisma.court_price_cells.findMany({
-      where: {
-        court_price_columns: {
-          is_base: true,
-          court_price_tables: { court_id: { in: courtIds } },
-        },
-      },
-      select: {
-        price: true,
-        court_price_columns: { select: { court_price_tables: { select: { court_id: true } } } },
-      },
+    const rows = await this.prisma.court_unit_slots.findMany({
+      where: { court_units: { court_id: { in: courtIds }, is_active: true } },
+      select: { price: true, court_units: { select: { court_id: true } } },
     });
     const lowest = new Map<bigint, number>();
-    for (const cell of cells) {
-      const id = cell.court_price_columns.court_price_tables.court_id;
-      const price = Number(cell.price);
+    for (const row of rows) {
+      const id = row.court_units.court_id;
+      const price = Number(row.price);
       lowest.set(id, Math.min(lowest.get(id) ?? price, price));
     }
     return lowest;
+  }
+
+  /** Khung giờ dùng chung (khung hệ thống và khung của đối tác), xếp theo giờ bắt đầu */
+  async timeSlots() {
+    const rows = await this.prisma.court_time_slots.findMany({
+      orderBy: [{ start_minute: "asc" }, { end_minute: "asc" }, { id: "asc" }],
+      take: 1000,
+    });
+    return rows.map((row) => ({
+      id: Number(row.id),
+      partnerId: row.partner_id,
+      startMinute: row.start_minute,
+      endMinute: row.end_minute,
+      label: row.label,
+    }));
   }
 
   /** Sân đang hiển thị cho trang khách: tên, địa chỉ, số sân chơi, giá từ, ảnh bìa */
@@ -282,18 +283,14 @@ export class CourtsService {
           select: { service_id: true, price_override: true },
           orderBy: { service_id: "asc" },
         },
-        court_units: { orderBy: [{ sort_order: "asc" }, { id: "asc" }] },
-        court_price_tables: { include: PRICE_TABLE_INCLUDE },
+        court_units: {
+          orderBy: [{ sort_order: "asc" }, { id: "asc" }],
+          include: UNIT_SLOTS_INCLUDE,
+        },
       },
     });
     if (!row) throw apiError(404, "court_not_found", "Không tìm thấy sân.");
     const prices = await this.priceFrom([row.id]);
-    const own = new Map(
-      row.court_price_tables.flatMap((t) =>
-        t.unit_id ? [[t.unit_id, toPriceTable(t)] as const] : [],
-      ),
-    );
-    const common = row.court_price_tables.find((t) => !t.unit_id);
     return {
       ...this.toSummary(row, prices.get(row.id) ?? null),
       shortDescription: row.short_description,
@@ -307,10 +304,8 @@ export class CourtsService {
       units: row.court_units.map((unit) => ({
         id: Number(unit.id),
         name: unit.name,
-        priceMode: unit.price_mode === "own" ? "own" : "shared",
-        priceTable: own.get(unit.id) ?? null,
+        slots: toUnitSlots(unit),
       })),
-      priceTable: common ? toPriceTable(common) : null,
       amenityIds: row.court_amenity_assigns.map((a) => Number(a.amenity_id)),
       services: row.court_service_assigns.map((s) => ({
         serviceId: Number(s.service_id),
@@ -390,16 +385,19 @@ export class CourtsService {
   }
 
   /**
-   * Ghi lại sân chơi và bảng giá. Sân chơi đã có (theo id) giữ nguyên id, sân chơi không còn trong danh sách bị
-   * xoá (kéo theo bảng giá riêng); toàn bộ bảng giá được dựng lại từ input.
+   * Ghi lại sân chơi và khung giờ. Sân chơi đã có (theo id) giữ nguyên id, sân chơi không còn trong danh sách bị xoá
+   * (kéo theo khung giờ của nó); khung giờ của từng sân chơi được ghi lại theo input.
    */
-  private async writePricing(
+  private async writeUnits(
     tx: Prisma.TransactionClient,
     courtId: bigint,
     units: CourtInput["units"],
-    common: PriceTableInput | null,
     now: Date,
   ) {
+    const court = await tx.courts.findUniqueOrThrow({
+      where: { id: courtId },
+      select: { partner_id: true },
+    });
     const existing = await tx.court_units.findMany({
       where: { court_id: courtId },
       select: { id: true },
@@ -412,15 +410,8 @@ export class CourtsService {
     }
     const keep = units.flatMap((unit) => (unit.id ? [BigInt(unit.id)] : []));
     await tx.court_units.deleteMany({ where: { court_id: courtId, id: { notIn: keep } } });
-    await tx.court_price_tables.deleteMany({ where: { court_id: courtId } });
-    if (common) await createPriceTable(tx, courtId, null, common, now);
     for (const [index, unit] of units.entries()) {
-      const data = {
-        name: unit.name,
-        price_mode: unit.priceMode,
-        sort_order: index,
-        updated_at: now,
-      };
+      const data = { name: unit.name, sort_order: index, updated_at: now };
       const saved = unit.id
         ? await tx.court_units.update({
             where: { id: BigInt(unit.id) },
@@ -431,9 +422,7 @@ export class CourtsService {
             data: { ...data, court_id: courtId, created_at: now },
             select: { id: true },
           });
-      if (unit.priceMode === "own" && unit.priceTable) {
-        await createPriceTable(tx, courtId, saved.id, unit.priceTable, now);
-      }
+      await writeUnitSlots(tx, saved.id, court.partner_id, unit.slots, now);
     }
   }
 
@@ -445,7 +434,7 @@ export class CourtsService {
     now: Date,
   ) {
     if (input.units) {
-      await this.writePricing(tx, courtId, input.units, input.priceTable ?? null, now);
+      await this.writeUnits(tx, courtId, input.units, now);
     }
     if (input.amenityIds) {
       await tx.court_amenity_assigns.deleteMany({ where: { court_id: courtId } });
@@ -514,7 +503,7 @@ export class CourtsService {
       wardCode: input.wardCode ?? null,
       wardName: input.wardName ?? null,
     });
-    assertPricing(input.units, input.priceTable);
+    assertUnits(input.units);
     await this.checkRefs(input);
     const now = new Date();
     const slug = await this.uniqueSlug(input.name);
@@ -563,14 +552,7 @@ export class CourtsService {
       wardCode: patch.wardCode !== undefined ? patch.wardCode : before.ward_code,
       wardName: patch.wardName !== undefined ? patch.wardName : before.ward_name,
     });
-    if (patch.units) {
-      if (patch.priceTable === undefined) {
-        throw apiError(400, "price_table_required", "Gửi kèm bảng giá chung khi lưu sân chơi.");
-      }
-      assertPricing(patch.units, patch.priceTable);
-    } else if (patch.priceTable !== undefined) {
-      throw apiError(400, "units_required", "Gửi kèm danh sách sân chơi khi lưu bảng giá.");
-    }
+    if (patch.units) assertUnits(patch.units);
     await this.checkRefs(patch);
     const priceBefore = patch.units ? await this.get(id) : null;
     const now = new Date();
@@ -587,27 +569,25 @@ export class CourtsService {
     return after;
   }
 
-  /** Ghi nhật ký đổi giá cho bảng giá chung và bảng giá riêng của từng sân chơi nếu có đổi */
+  /** Ghi nhật ký đổi giá cho từng sân chơi nếu khung giờ hoặc giá có đổi */
   private async logPricing(
     before: CourtDto,
     after: CourtDto,
     meta?: { userId?: string | null; source?: "manual" | "template"; note?: string },
   ) {
-    const base = {
-      courtId: after.id,
-      source: meta?.source ?? ("manual" as const),
-      note: meta?.note,
-      userId: meta?.userId ?? null,
-    };
-    const log = (entry: Parameters<PriceLogsService["record"]>[0]) =>
-      this.priceLogs.record(entry).catch(() => undefined);
-    await log({ ...base, oldTable: before.priceTable, newTable: after.priceTable });
     const old = new Map(before.units.map((unit) => [unit.id, unit]));
     for (const unit of after.units) {
-      const previous = old.get(unit.id);
-      const was = previous?.priceMode === "own" ? previous.priceTable : null;
-      const now = unit.priceMode === "own" ? unit.priceTable : null;
-      await log({ ...base, unitId: unit.id, oldTable: was, newTable: now });
+      await this.priceLogs
+        .record({
+          courtId: after.id,
+          unitId: unit.id,
+          source: meta?.source ?? "manual",
+          note: meta?.note,
+          userId: meta?.userId ?? null,
+          oldSlots: old.get(unit.id)?.slots ?? null,
+          newSlots: unit.slots,
+        })
+        .catch(() => undefined);
     }
   }
 

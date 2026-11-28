@@ -21,45 +21,31 @@ import type { CourtAvailability } from "@/services/backend/court-booking-public"
 import type { CreatedBooking, PaymentStatus } from "@/services/backend/court-booking-public";
 
 const DAYS_SHOWN = 14;
-const MIN_MINUTES = 60;
-const MAX_MINUTES = 8 * 60;
-
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} ₫`;
 const shortMoney = (value: number) => `${Math.round(value / 1000)}k`;
 
 type Slot = { unitId: number; date: string; startMinute: number; endMinute: number };
 
-/** Gom các ô 30 phút đã chọn thành khung giờ liền nhau theo từng sân chơi và ngày */
+/** Khoá của một ô đã chọn: ngày, sân chơi, giờ bắt đầu và kết thúc của khung giờ */
+const cellId = (date: string, unitId: number, start: number, end: number) =>
+  `${date}|${unitId}|${start}|${end}`;
+
+/** Các ô đã chọn → mỗi ô là một khung giờ của đơn (như 365sport: mỗi khung giờ là một mục riêng) */
 function toSlots(selected: Set<string>): Slot[] {
-  const groups = new Map<string, number[]>();
-  for (const key of selected) {
-    const [date, unit, start] = key.split("|");
-    const group = `${date}|${unit}`;
-    groups.set(group, [...(groups.get(group) ?? []), Number(start)]);
-  }
-  const slots: Slot[] = [];
-  for (const [group, starts] of groups) {
-    const [date, unit] = group.split("|");
-    starts.sort((a, b) => a - b);
-    let from = starts[0];
-    let prev = starts[0];
-    for (const start of starts.slice(1)) {
-      if (start !== prev + 30) {
-        slots.push({ unitId: Number(unit), date, startMinute: from, endMinute: prev + 30 });
-        from = start;
-      }
-      prev = start;
-    }
-    slots.push({ unitId: Number(unit), date, startMinute: from, endMinute: prev + 30 });
-  }
-  return slots.sort(
-    (a, b) => a.date.localeCompare(b.date) || a.unitId - b.unitId || a.startMinute - b.startMinute,
-  );
+  return [...selected]
+    .map((key) => {
+      const [date, unit, start, end] = key.split("|");
+      return { unitId: Number(unit), date, startMinute: Number(start), endMinute: Number(end) };
+    })
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) || a.unitId - b.unitId || a.startMinute - b.startMinute,
+    );
 }
 
 /**
- * Form đặt sân ở trang chi tiết sân: chọn ngày, bấm các ô 30 phút trống của từng sân chơi (liền nhau thành một khung
- * giờ, 1 đến 8 giờ), xem giá rồi tạo đơn. Khách đã đăng nhập đặt bằng tài khoản, chưa đăng nhập đặt bằng họ tên và số
+ * Form đặt sân ở trang chi tiết sân: chọn ngày, bấm các khung giờ cố định còn trống của từng sân chơi (mỗi khung có giá
+ * riêng), xem giá rồi tạo đơn. Khách đã đăng nhập đặt bằng tài khoản, chưa đăng nhập đặt bằng họ tên và số
  * điện thoại. Đơn được giữ 60 phút chờ thanh toán.
  */
 export function CourtBookingForm({ courtId, courtName }: { courtId: number; courtName: string }) {
@@ -106,14 +92,9 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
 
   const slots = useMemo(() => toSlots(selected), [selected]);
   const slotsKey = JSON.stringify(slots);
-  const durationError = slots.find(
-    (slot) =>
-      slot.endMinute - slot.startMinute < MIN_MINUTES ||
-      slot.endMinute - slot.startMinute > MAX_MINUTES,
-  );
 
   useEffect(() => {
-    if (slots.length === 0 || durationError) {
+    if (slots.length === 0) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- xoá giá cũ khi chưa có khung giờ hợp lệ
       setPrices(null);
       setQuoteError(null);
@@ -130,17 +111,20 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
     };
     // slotsKey đại diện cho `slots`
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courtId, slotsKey, durationError]);
+  }, [courtId, slotsKey]);
 
   const total = prices?.reduce((sum, price) => sum + price, 0) ?? null;
-  const starts = useMemo(() => {
-    const set = new Set<number>();
-    availability?.units.forEach((unit) => unit.cells.forEach((cell) => set.add(cell.start)));
-    return [...set].sort((a, b) => a - b);
+  // Hàng của bảng: mỗi khung giờ khác nhau (giờ bắt đầu và kết thúc) của mọi sân chơi
+  const rows = useMemo(() => {
+    const map = new Map<string, { start: number; end: number }>();
+    availability?.units.forEach((unit) =>
+      unit.cells.forEach((cell) => map.set(`${cell.start}-${cell.end}`, cell)),
+    );
+    return [...map.values()].sort((a, b) => a.start - b.start || a.end - b.end);
   }, [availability]);
 
-  const toggle = (unitId: number, start: number) => {
-    const key = `${date}|${unitId}|${start}`;
+  const toggle = (unitId: number, start: number, end: number) => {
+    const key = cellId(date, unitId, start, end);
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -152,7 +136,6 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
   const submit = () => {
     setError(null);
     if (slots.length === 0) return setError("Chọn ít nhất một khung giờ.");
-    if (durationError) return setError("Mỗi khung giờ đặt từ 1 đến 8 giờ liền nhau.");
     if (!customer && name.trim().length < 2) return setError("Nhập họ tên.");
     if (!customer && !phone.trim()) return setError("Nhập số điện thoại.");
     startSubmit(async () => {
@@ -196,8 +179,7 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
         Đặt sân
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Chọn ngày và bấm các ô giờ trống của sân chơi. Các ô liền nhau thành một khung giờ (từ 1 đến
-        8 giờ).
+        Chọn ngày rồi bấm các khung giờ còn trống của sân chơi. Mỗi khung giờ có giá riêng.
       </p>
 
       <div className="mt-4 flex gap-2 overflow-x-auto pb-2" role="group" aria-label="Chọn ngày">
@@ -223,7 +205,7 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
           </p>
         ) : !availability ? (
           <p className="text-sm text-muted-foreground">Đang tải giờ trống...</p>
-        ) : starts.length === 0 ? (
+        ) : rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             Sân không mở cửa ngày {formatDay(date)}. Chọn ngày khác.
           </p>
@@ -243,15 +225,17 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
                 </tr>
               </thead>
               <tbody>
-                {starts.map((start) => (
-                  <tr key={start} className="border-t">
+                {rows.map((row) => (
+                  <tr key={`${row.start}-${row.end}`} className="border-t">
                     <th scope="row" className="px-3 py-1 text-left font-normal tabular-nums">
-                      {formatMinute(start)}
+                      {formatMinute(row.start)} - {formatMinute(row.end)}
                     </th>
                     {availability.units.map((unit) => {
-                      const cell = unit.cells.find((item) => item.start === start);
+                      const cell = unit.cells.find(
+                        (item) => item.start === row.start && item.end === row.end,
+                      );
                       if (!cell) return <td key={unit.id} className="px-2 py-1" />;
-                      const key = `${date}|${unit.id}|${start}`;
+                      const key = cellId(date, unit.id, row.start, row.end);
                       const on = selected.has(key);
                       const free = cell.state === "free";
                       return (
@@ -260,8 +244,8 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
                             type="button"
                             disabled={!free}
                             aria-pressed={on}
-                            aria-label={`${unit.name} ${formatMinute(start)}`}
-                            onClick={() => toggle(unit.id, start)}
+                            aria-label={`${unit.name} ${formatMinute(row.start)} - ${formatMinute(row.end)}`}
+                            onClick={() => toggle(unit.id, row.start, row.end)}
                             className={cn(
                               "h-8 w-full min-w-14 rounded-lg border text-xs tabular-nums transition-colors",
                               on
@@ -283,7 +267,8 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
           </div>
         )}
         <p className="mt-2 text-xs text-muted-foreground">
-          Giá hiển thị là giá một giờ (nghìn đồng). Ô gạch ngang là đã có người đặt hoặc đã qua.
+          Giá hiển thị là giá của cả khung giờ (nghìn đồng). Ô gạch ngang là đã có người đặt hoặc đã
+          qua.
         </p>
       </div>
 
@@ -293,7 +278,7 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
           <ul className="mt-2 divide-y rounded-xl border text-sm">
             {slots.map((slot, index) => (
               <li
-                key={`${slot.date}-${slot.unitId}-${slot.startMinute}`}
+                key={`${slot.date}-${slot.unitId}-${slot.startMinute}-${slot.endMinute}`}
                 className="flex justify-between gap-3 px-3 py-2"
               >
                 <span>
@@ -306,9 +291,7 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
               </li>
             ))}
           </ul>
-          <FieldErrors
-            errors={[durationError && "Mỗi khung giờ đặt từ 1 đến 8 giờ liền nhau.", quoteError]}
-          />
+          <FieldErrors errors={[quoteError]} />
           {total !== null && (
             <p className="mt-3 flex justify-between text-base font-semibold">
               <span>Tổng tiền</span>
