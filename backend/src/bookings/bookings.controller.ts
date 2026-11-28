@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Ip, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
@@ -107,13 +107,14 @@ export class CourtBookingsController {
   @Post()
   @ApiBody(doc(createBookingBody))
   @ApiOperation({
-    summary: "Đặt sân: tạo đơn chờ thanh toán (tự huỷ sau 15 phút nếu chưa trả cọc)",
+    summary: "Đặt sân: tạo đơn chờ thanh toán (tự huỷ sau 60 phút nếu chưa trả tiền)",
   })
   create(
     @CurrentUser() user: AuthUser,
     @Body(new ZodBody(createBookingBody)) body: z.infer<typeof createBookingBody>,
+    @Ip() ip: string,
   ) {
-    return this.bookings.createForCustomer(user, body);
+    return this.bookings.createForCustomer(user, body, ip || null);
   }
 
   @Get()

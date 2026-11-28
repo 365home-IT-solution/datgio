@@ -177,7 +177,8 @@ function CancelCourtBooking({
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const [refundText, setRefundText] = useState(() => fromNumber(preview?.amount ?? 0));
+  // Như bản cũ: admin huỷ thì mặc định hoàn toàn bộ số đã thu
+  const [refundText, setRefundText] = useState(() => fromNumber(paidAmount));
   const [refund, setRefund] = useState<number | null>(null);
   const { pending, error, setError, run } = useAction();
 
@@ -239,7 +240,7 @@ function CancelCourtBooking({
                 onChange={setRefundText}
                 hint={
                   preview
-                    ? `Khách đã thanh toán ${formatMoney(paidAmount)}. Theo chính sách huỷ của chi nhánh, huỷ lúc này hoàn ${preview.percent}% = ${formatMoney(preview.amount)}. Sửa được từ 0 đến số đã thanh toán.`
+                    ? `Khách đã thanh toán ${formatMoney(paidAmount)}. Admin huỷ mặc định hoàn toàn bộ số đã thanh toán, sửa được từ 0 đến số đó. (Khách tự huỷ theo chính sách của chi nhánh sẽ được hoàn ${preview.percent}% = ${formatMoney(preview.amount)}.)`
                     : `Khách đã thanh toán ${formatMoney(paidAmount)}.`
                 }
               />

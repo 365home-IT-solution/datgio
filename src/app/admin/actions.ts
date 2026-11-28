@@ -681,6 +681,7 @@ const rescheduleInput = z.object({
   date: dateText,
   startMinute: z.number().int().min(0).max(1439),
   unitId: z.number().int().positive().nullable(),
+  allowPriceDifference: z.boolean(),
   dryRun: z.boolean(),
 });
 

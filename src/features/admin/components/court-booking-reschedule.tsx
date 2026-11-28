@@ -4,6 +4,7 @@ import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { rescheduleCourtBooking } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogClose,
@@ -34,8 +35,8 @@ const Alert = ({ children }: { children: string }) =>
 
 /**
  * Đổi giờ / đổi sân của một đơn: chọn ngày và giờ bắt đầu mới của khung giờ sớm nhất (các khung khác dịch theo, giữ độ
- * dài), tuỳ chọn chuyển sang sân chơi khác. Bấm "Xem giá mới" để thấy tổng tiền mới và khoản hoàn (nếu có) rồi mới xác
- * nhận. Khung giờ cũ được giải phóng; khoản đã thu dư ra thành khoản hoàn chờ xử lý ở trang Hoàn tiền.
+ * dài), tuỳ chọn chuyển sang sân chơi khác. Như 365sport, đổi giờ không đổi tổng tiền của đơn và không hoàn hay thu chênh
+ * lệch; khung giờ mới đắt hơn thì bị từ chối trừ khi tick cho phép chênh giá. Khung giờ cũ được giải phóng.
  */
 export function CourtBookingReschedule({
   id,
@@ -53,6 +54,7 @@ export function CourtBookingReschedule({
   const [date, setDate] = useState(first.date);
   const [start, setStart] = useState(String(first.startMinute));
   const [unitId, setUnitId] = useState("");
+  const [allowDearer, setAllowDearer] = useState(false);
   const [preview, setPreview] = useState<CourtRescheduleResult | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -69,6 +71,7 @@ export function CourtBookingReschedule({
       setDate(first.date);
       setStart(String(first.startMinute));
       setUnitId("");
+      setAllowDearer(false);
       setPreview(null);
       setError("");
     }
@@ -81,6 +84,7 @@ export function CourtBookingReschedule({
       date,
       startMinute: Number(start),
       unitId: unitId ? Number(unitId) : null,
+      allowPriceDifference: allowDearer,
       dryRun,
     }).catch(() => null);
     setPending(false);
@@ -89,8 +93,6 @@ export function CourtBookingReschedule({
     if (dryRun) setPreview(result.data);
     else setOpen(false);
   };
-
-  const diff = preview ? preview.newTotal - preview.oldTotal : 0;
 
   return (
     <Dialog open={open} onOpenChange={reset}>
@@ -103,8 +105,8 @@ export function CourtBookingReschedule({
         <DialogHeader>
           <DialogTitle>Đổi giờ, đổi sân</DialogTitle>
           <DialogDescription>
-            Chọn ngày và giờ bắt đầu mới. Mọi khung giờ của đơn dịch theo, giữ nguyên độ dài. Giá
-            tính lại theo bảng giá hiện hành, chênh lệch thu thêm hoặc hoàn lại.
+            Chọn ngày và giờ bắt đầu mới. Mọi khung giờ của đơn dịch theo, giữ nguyên độ dài. Tổng
+            tiền của đơn giữ nguyên, không thu thêm và không hoàn lại.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -130,6 +132,13 @@ export function CourtBookingReschedule({
           placeholder="Giữ nguyên sân chơi"
           options={units.map((unit) => ({ value: String(unit.id), label: unit.name }))}
         />
+        <label className="flex cursor-pointer items-center gap-3 text-sm">
+          <Checkbox
+            checked={allowDearer}
+            onCheckedChange={(value) => change(() => setAllowDearer(value === true))}
+          />
+          Cho phép khung giờ mới đắt hơn khung giờ hiện tại
+        </label>
         {preview && (
           <div className="flex flex-col gap-2 rounded-2xl bg-muted p-4 text-sm">
             <ul className="flex flex-col gap-1">
@@ -141,16 +150,8 @@ export function CourtBookingReschedule({
               ))}
             </ul>
             <p>
-              Tổng tiền: {formatMoney(preview.oldTotal)} thành{" "}
-              <strong>{formatMoney(preview.newTotal)}</strong>
-              {diff !== 0 && ` (${diff > 0 ? "tăng" : "giảm"} ${formatMoney(Math.abs(diff))})`}
+              Tổng tiền của đơn giữ nguyên: <strong>{formatMoney(preview.newTotal)}</strong>
             </p>
-            {preview.refundDue > 0 && (
-              <p>
-                Đã thu dư <strong>{formatMoney(preview.refundDue)}</strong>: tạo khoản hoàn chờ xử
-                lý ở trang Hoàn tiền.
-              </p>
-            )}
           </div>
         )}
         <Alert>{error}</Alert>
@@ -178,7 +179,7 @@ export function CourtBookingReschedule({
               onClick={() => call(true)}
             >
               {pending && <LoaderCircle aria-hidden className="animate-spin" />}
-              Xem giá mới
+              Xem trước
             </Button>
           )}
         </DialogFooter>

@@ -224,6 +224,8 @@ export const rescheduleBody = z.object({
   startMinute: zMinute.refine((minute) => minute < 1440, "Giờ bắt đầu không hợp lệ."),
   unitId: zId.optional(),
   dryRun: z.boolean().default(false),
+  /** Chỉ admin: cho phép khung giờ mới đắt hơn (như `allow_price_difference` của 365sport); không đổi tổng tiền của đơn */
+  allowPriceDifference: z.boolean().default(false),
 });
 
 export type RescheduleInput = z.infer<typeof rescheduleBody>;

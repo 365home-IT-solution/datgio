@@ -5084,6 +5084,7 @@ model court_bookings {
   court_id                   BigInt
   customer_id                String?                  @db.Uuid
   created_by                 String?                  @db.Uuid
+  creator_ip                 String?                  @db.VarChar(45)
   buyer_name                 String                   @db.VarChar(255)
   buyer_phone                String                   @db.VarChar(20)
   buyer_email                String?                  @db.VarChar(255)
