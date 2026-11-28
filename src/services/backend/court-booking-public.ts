@@ -83,6 +83,18 @@ const fromGuest = (booking: GuestBooking): CreatedBooking => ({
   dueBy: booking.payment.dueBy,
 });
 
+/** Các khoản giảm của một đơn, theo thứ tự áp dụng */
+export type OrderQuote = {
+  subtotal: number;
+  promotionDiscount: number;
+  systemDiscount: number;
+  couponDiscount: number;
+  total: number;
+  promotions: { id: number; name: string; discountAmount: number }[];
+  system: { type: string; label: string; discountAmount: number }[];
+  coupons: { code: string; name: string; type: string; value: number; discountAmount: number }[];
+};
+
 export const courtBookingApi = {
   availability: (courtId: number, date: string) =>
     backendFetch<CourtAvailability>(`/courts/${courtId}/availability?date=${date}`, {
@@ -91,12 +103,18 @@ export const courtBookingApi = {
   quote: (courtId: number, slot: SlotRequest) =>
     backendFetch<{ price: number }>(`/courts/${courtId}/quote`, { body: slot }),
   createGuest: async (
-    body: { courtId: number; slots: SlotRequest[]; buyer: BuyerInfo; note?: string },
+    body: {
+      courtId: number;
+      slots: SlotRequest[];
+      buyer: BuyerInfo;
+      note?: string;
+      couponCodes?: string[];
+    },
     forwardedFor: string | null,
   ) => fromGuest(await backendFetch<GuestBooking>("/guest/court-bookings", { body, forwardedFor })),
   createCustomer: async (
     accessToken: string,
-    body: { courtId: number; slots: SlotRequest[]; note?: string },
+    body: { courtId: number; slots: SlotRequest[]; note?: string; couponCodes?: string[] },
     forwardedFor: string | null,
   ): Promise<CreatedBooking> => {
     const booking = await backendFetch<CourtBooking>("/court-bookings", {
@@ -112,6 +130,15 @@ export const courtBookingApi = {
       dueBy: booking.status === "pending" ? booking.expiresAt : null,
     };
   },
+  /** Báo giá cả đơn: khuyến mãi, giảm nhiều khung hoặc cả ngày, mã giảm giá (khách đăng nhập dùng được mã cá nhân) */
+  quoteOrder: (
+    body: { courtId: number; slots: SlotRequest[]; couponCodes?: string[] },
+    accessToken: string | null,
+  ) =>
+    backendFetch<OrderQuote>(
+      accessToken ? "/court-bookings/quote" : "/guest/court-bookings/quote",
+      { body, ...(accessToken ? { accessToken } : {}) },
+    ),
   guestStatus: (code: string, phone: string) =>
     backendFetch<PaymentStatus>(
       `/guest/court-bookings/${encodeURIComponent(code)}/payment-status?phone=${encodeURIComponent(phone)}`,
@@ -139,6 +166,29 @@ export const courtBookingApi = {
     backendFetch<{ items: GuestOrder[] }>(
       `/guest/court-bookings?phone=${encodeURIComponent(phone)}`,
       { method: "GET", forwardedFor },
+    ),
+  /** Dịch vụ của sân (từ trang chi tiết công khai) để khách chọn đặt thêm */
+  courtServices: async (slug: string) => {
+    const court = await backendFetch<{
+      services: { id: number; name: string; unit: string | null; price: number }[];
+    }>(`/courts/${encodeURIComponent(slug)}`, { method: "GET" });
+    return court.services;
+  },
+  /** Khách vãng lai đặt thêm dịch vụ vào đơn đã thanh toán; `diff` là số còn phải chuyển */
+  guestExtra: (
+    code: string,
+    phone: string,
+    services: { serviceId: number; quantity: number }[],
+    forwardedFor: string | null,
+  ) =>
+    backendFetch<{ diff: number; charge: TransferInfo | null }>(
+      `/guest/court-bookings/${encodeURIComponent(code)}/extra`,
+      { body: { phone, extra: { services, slots: [] } }, forwardedFor },
+    ),
+  guestExtraQr: (code: string, phone: string) =>
+    backendFetch<{ diff: number; charge: TransferInfo | null }>(
+      `/guest/court-bookings/${encodeURIComponent(code)}/extra-charge-qr`,
+      { body: { phone } },
     ),
   /** `null`: đơn không còn chờ thanh toán hoặc chưa cấu hình tài khoản nhận tiền */
   guestTransfer: (code: string, phone: string) =>

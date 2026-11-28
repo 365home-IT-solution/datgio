@@ -11,6 +11,8 @@ import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
   BankAccount,
+  CourtCoupon,
+  CourtPromotion,
   PriceTemplate,
   AdminCustomerDetail,
   Amenity,
@@ -27,7 +29,6 @@ import type {
   CourtRescheduleResult,
   CourtSeriesCancelResult,
   CourtSeriesPlan,
-  CourtWeatherEvent,
   CourtCalendar,
   CourtService,
   SportCategory,
@@ -204,6 +205,7 @@ const sportCategoryInput = z.object({
   imageId: z.number().int().positive().nullable().optional(),
   description: text(5000),
   isActive: z.boolean(),
+  isOutdoor: z.boolean(),
   sortOrder: z.number().int(),
 });
 const courtAmenityInput = z.object({
@@ -262,6 +264,20 @@ const courtInput = z.object({
         id: z.number().int().positive().optional(),
         name: z.string().trim().min(1).max(255),
         slots: unitSlotsInput,
+        fullBookingDiscount: z
+          .string()
+          .regex(/^(\d{1,3}(\.\d+)?%|\d{1,10})$/)
+          .nullable()
+          .optional(),
+        bulkDiscountRules: z
+          .array(
+            z.object({
+              slots: z.number().int().min(2).max(100),
+              discount: z.number().min(1).max(100),
+            }),
+          )
+          .max(20)
+          .optional(),
       }),
     )
     .min(1)
@@ -750,25 +766,6 @@ export async function saveCourtSeries(input: unknown): Promise<ActionResult<Cour
 }
 
 /** Huỷ các buổi chưa diễn ra của một chuỗi đặt định kỳ */
-const weatherInput = z.object({
-  courtId: z.number().int().positive(),
-  dateFrom: dateText,
-  dateTo: dateText,
-  startMinute: z.number().int().min(0).max(1439),
-  endMinute: z.number().int().min(1).max(1440),
-  reason: text(255),
-});
-
-/** Khai báo sự kiện thời tiết xấu cho một sân thể thao; đơn có khung giờ rơi vào đó được hoàn tiền hoặc đổi lịch miễn phí */
-export async function saveCourtWeather(
-  input: unknown,
-): Promise<ActionResult<CourtWeatherEvent & { affectedBookings: number }>> {
-  await requireAdmin();
-  const body = weatherInput.safeParse(input);
-  if (!body.success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.createCourtWeather(token, body.data));
-}
-
 const priceBoardInput = z.object({
   name: z.string().trim().min(2).max(255),
   note: z.string().max(1000).nullable(),
@@ -885,22 +882,6 @@ export async function setCourtCleaning(
   return run((token) => adminApi.setCourtCleaning(token, unitId, status));
 }
 
-/** Kết thúc sớm sự kiện thời tiết */
-export async function endCourtWeather(id: number): Promise<ActionResult<CourtWeatherEvent>> {
-  await requireAdmin();
-  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.endCourtWeather(token, id));
-}
-
-/** Hoàn tiền 100% cho mọi đơn còn bị ảnh hưởng và chưa xử lý của một sự kiện */
-export async function refundAllCourtWeather(
-  id: number,
-): Promise<ActionResult<{ refunded: number; refundDue: number }>> {
-  await requireAdmin();
-  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.refundAllCourtWeather(token, id));
-}
-
 const courtExtraInput = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("service"),
@@ -968,6 +949,24 @@ export async function weatherRefundCourtBooking(
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.weatherRefundCourtBooking(token, id));
+}
+
+const weatherRescheduleInput = z.object({
+  date: dateText,
+  startMinute: z.number().int().min(0).max(1439),
+  fee: z.number().int().min(0).max(100_000_000),
+  dryRun: z.boolean(),
+});
+
+/** Đổi lịch do thời tiết cho một đơn đủ điều kiện, có thể thu phí đổi lịch */
+export async function weatherRescheduleCourtBooking(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<CourtRescheduleResult>> {
+  await requireAdmin();
+  const body = weatherRescheduleInput.safeParse(input);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.weatherRescheduleCourtBooking(token, id, body.data));
 }
 
 export async function cancelCourtSeries(
@@ -1305,4 +1304,152 @@ export async function deleteBankAccount(id: number): Promise<ActionResult<{ id: 
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.deleteBankAccount(token, id));
+}
+
+const courtCouponInput = z.object({
+  code: z.string().min(2).max(50),
+  name: z.string().min(1).max(255),
+  description: z.string().max(500).nullable(),
+  type: z.enum(["percentage", "fixed"]),
+  value: z.number().int().min(0).max(1_000_000_000),
+  applyType: z.enum(["all_courts", "specific_court", "specific_slot"]),
+  courtId: z.number().int().positive().nullable(),
+  timeSlotIds: z.array(z.number().int().positive()).max(200),
+  minOrderValue: z.number().int().min(0).nullable(),
+  maxDiscount: z.number().int().min(0).nullable(),
+  usageLimit: z.number().int().min(1).nullable(),
+  startAt: z.string().min(1),
+  endAt: z.string().nullable(),
+  isActive: z.boolean(),
+  customerId: z.string().uuid().nullable(),
+});
+
+/** Tạo (`id` null) hoặc sửa một mã giảm giá đặt sân */
+export async function saveCourtCoupon(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<CourtCoupon>> {
+  await requireAdmin();
+  const body = courtCouponInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null
+      ? adminApi.createCourtCoupon(token, body.data)
+      : adminApi.updateCourtCoupon(token, id, body.data),
+  );
+}
+
+/** Xoá mã chưa dùng; mã đã dùng backend từ chối, chỉ tắt được */
+export async function deleteCourtCoupon(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteCourtCoupon(token, id));
+}
+
+/** Bật hoặc tắt mã giảm giá */
+export async function setCourtCouponActive(
+  id: number,
+  active: boolean,
+): Promise<ActionResult<CourtCoupon>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run(async (token) => {
+    const coupon = await adminApi.courtCoupon(token, id);
+    return adminApi.updateCourtCoupon(token, id, {
+      code: coupon.code,
+      name: coupon.name,
+      description: coupon.description,
+      type: coupon.type,
+      value: coupon.value,
+      applyType: coupon.applyType,
+      courtId: coupon.courtId,
+      timeSlotIds: coupon.timeSlotIds,
+      minOrderValue: coupon.minOrderValue,
+      maxDiscount: coupon.maxDiscount,
+      usageLimit: coupon.usageLimit,
+      startAt: coupon.startAt ?? new Date().toISOString(),
+      endAt: coupon.endAt,
+      isActive: active,
+      customerId: coupon.customerId,
+    });
+  });
+}
+
+const courtPromotionInput = z.object({
+  name: z.string().min(1).max(255),
+  description: z.string().max(2000).nullable(),
+  labelClient: z.string().max(100).nullable(),
+  type: z.enum(["percentage", "fixed", "increase_percentage", "increase_fixed"]),
+  value: z.number().int().min(0).max(1_000_000_000),
+  startAt: z.string().min(1),
+  endAt: z.string().min(1),
+  isActive: z.boolean(),
+  days: z.array(z.number().int().min(0).max(6)).max(7),
+  excludedDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(366),
+  timeRanges: z
+    .array(
+      z.object({
+        start: z.string().regex(/^\d{2}:\d{2}$/),
+        end: z.string().regex(/^\d{2}:\d{2}$/),
+      }),
+    )
+    .max(10),
+  courtId: z.number().int().positive(),
+  unitIds: z.array(z.number().int().positive()).max(100),
+  timeSlotIds: z.array(z.number().int().positive()).max(200),
+});
+
+/** Tạo (`id` null) hoặc sửa một khuyến mãi theo khung giờ */
+export async function saveCourtPromotion(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<CourtPromotion>> {
+  await requireAdmin();
+  const body = courtPromotionInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null
+      ? adminApi.createCourtPromotion(token, body.data)
+      : adminApi.updateCourtPromotion(token, id, body.data),
+  );
+}
+
+export async function deleteCourtPromotion(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteCourtPromotion(token, id));
+}
+
+/** Bật hoặc tắt khuyến mãi */
+export async function setCourtPromotionActive(
+  id: number,
+  active: boolean,
+): Promise<ActionResult<CourtPromotion>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run(async (token) => {
+    const promo = await adminApi.courtPromotion(token, id);
+    if (promo.courtId === null)
+      throw new BackendError(409, "promotion_empty", "Khuyến mãi chưa gắn sân.");
+    return adminApi.updateCourtPromotion(token, id, {
+      name: promo.name,
+      description: promo.description,
+      labelClient: promo.labelClient,
+      type: promo.type,
+      value: promo.value,
+      startAt: promo.startAt,
+      endAt: promo.endAt,
+      isActive: active,
+      days: promo.days,
+      excludedDates: promo.excludedDates,
+      timeRanges: promo.timeRanges,
+      courtId: promo.courtId,
+      unitIds: promo.unitIds,
+      timeSlotIds: promo.timeSlotIds,
+    });
+  });
 }

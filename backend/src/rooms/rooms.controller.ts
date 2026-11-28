@@ -240,6 +240,12 @@ export class RoomsAdminController {
     return this.today.overview();
   }
 
+  @Get("court-stats")
+  @ApiOperation({ summary: "Số sân đang hiển thị, đang ẩn, chưa có giá, chưa gán đối tác" })
+  courtStats() {
+    return this.today.courtStats();
+  }
+
   @Get("revenue")
   @ApiOperation({
     summary:

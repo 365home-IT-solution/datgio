@@ -34,15 +34,18 @@ import type {
   PriceBoardPreview,
   PriceLogList,
   PriceLogSource,
+  CourtCoupon,
+  AuditLogList,
+  CourtStats,
+  CourtCouponInput,
+  CourtPromotion,
+  CourtPromotionInput,
   PriceTemplate,
   PriceTemplateInput,
   CourtBookingService,
   CourtPricePreview,
   CourtBookingWeather,
   CourtCleaningUnit,
-  CourtWeatherEvent,
-  CourtWeatherInput,
-  CourtWeatherList,
   AdminCustomerDetail,
   AdminCustomerList,
   Partner,
@@ -288,6 +291,21 @@ export const adminApi = {
     }),
   deleteMedia: (token: string, id: number) =>
     backendFetch<null>(`/media/${id}`, { method: "DELETE", accessToken: token }),
+  courtReport: <T>(token: string, kind: "revenue" | "bookings" | "end-of-day", range: string) =>
+    backendFetch<T>(`/admin/court-reports/${kind}?range=${encodeURIComponent(range)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  auditLogs: (
+    token: string,
+    params: { module?: string; action?: string; from?: string; to?: string; page?: number } = {},
+  ) =>
+    backendFetch<AuditLogList>(`/admin/audit-logs${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  courtStats: (token: string) =>
+    backendFetch<CourtStats>("/admin/court-stats", { method: "GET", accessToken: token }),
   roomStats: (token: string) =>
     backendFetch<RoomStats>("/admin/rooms/stats", { method: "GET", accessToken: token }),
   orders: (
@@ -596,35 +614,6 @@ export const adminApi = {
       `/admin/court-cleaning/${unitId}/${status === "clean" ? "clean" : "dirty"}`,
       { body: {}, accessToken: token },
     ),
-  /* Chính sách thời tiết (`backend/src/bookings/court-weather.controller.ts`) */
-  courtWeatherList: (
-    token: string,
-    params: {
-      status?: "active" | "ended" | "all";
-      courtId?: number;
-      page?: number;
-      limit?: number;
-    } = {},
-  ) =>
-    backendFetch<CourtWeatherList>(`/admin/court-weather${query(params)}`, {
-      method: "GET",
-      accessToken: token,
-    }),
-  createCourtWeather: (token: string, body: CourtWeatherInput) =>
-    backendFetch<CourtWeatherEvent & { affectedBookings: number }>("/admin/court-weather", {
-      body,
-      accessToken: token,
-    }),
-  endCourtWeather: (token: string, id: number) =>
-    backendFetch<CourtWeatherEvent>(`/admin/court-weather/${id}/end`, {
-      method: "POST",
-      accessToken: token,
-    }),
-  refundAllCourtWeather: (token: string, id: number) =>
-    backendFetch<{ refunded: number; refundDue: number }>(`/admin/court-weather/${id}/refund-all`, {
-      method: "POST",
-      accessToken: token,
-    }),
   courtBookingExtras: (token: string, id: number) =>
     backendFetch<CourtBookingExtra[]>(`/admin/court-bookings/${id}/extras`, {
       method: "GET",
@@ -666,6 +655,15 @@ export const adminApi = {
       `/admin/court-bookings/${id}/weather-refund`,
       { method: "POST", accessToken: token },
     ),
+  weatherRescheduleCourtBooking: (
+    token: string,
+    id: number,
+    body: { date: string; startMinute: number; fee: number; dryRun: boolean },
+  ) =>
+    backendFetch<CourtRescheduleResult>(`/admin/court-bookings/${id}/weather-reschedule`, {
+      body,
+      accessToken: token,
+    }),
   courtSeriesList: (
     token: string,
     params: {
@@ -705,6 +703,49 @@ export const adminApi = {
   ) =>
     backendFetch<{ id: number; status: "paid" }>(`/admin/court-refunds/${id}/complete`, {
       body,
+      accessToken: token,
+    }),
+  courtCoupons: (token: string, params: { status?: string; search?: string } = {}) =>
+    backendFetch<{ items: CourtCoupon[] }>(`/admin/court-coupons${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  courtCoupon: (token: string, id: number) =>
+    backendFetch<CourtCoupon>(`/admin/court-coupons/${id}`, { method: "GET", accessToken: token }),
+  createCourtCoupon: (token: string, body: CourtCouponInput) =>
+    backendFetch<CourtCoupon>("/admin/court-coupons", { body, accessToken: token }),
+  updateCourtCoupon: (token: string, id: number, body: CourtCouponInput) =>
+    backendFetch<CourtCoupon>(`/admin/court-coupons/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+  deleteCourtCoupon: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/court-coupons/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  courtPromotions: (token: string, params: { status?: string } = {}) =>
+    backendFetch<{ items: CourtPromotion[] }>(`/admin/court-promotions${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  courtPromotion: (token: string, id: number) =>
+    backendFetch<CourtPromotion>(`/admin/court-promotions/${id}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  createCourtPromotion: (token: string, body: CourtPromotionInput) =>
+    backendFetch<CourtPromotion>("/admin/court-promotions", { body, accessToken: token }),
+  updateCourtPromotion: (token: string, id: number, body: CourtPromotionInput) =>
+    backendFetch<CourtPromotion>(`/admin/court-promotions/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+  deleteCourtPromotion: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/court-promotions/${id}`, {
+      method: "DELETE",
       accessToken: token,
     }),
   /** Khung giờ dùng chung (hệ thống và của đối tác) */

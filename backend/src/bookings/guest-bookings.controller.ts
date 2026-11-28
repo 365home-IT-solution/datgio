@@ -4,7 +4,15 @@ import { Throttle } from "@nestjs/throttler";
 import { z } from "zod";
 import { Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { guestCreateBody, guestLookupQuery, guestUpdateBody } from "./bookings.schemas.js";
+import {
+  guestCreateBody,
+  guestLookupQuery,
+  guestPhoneBody,
+  guestSelfExtraBody,
+  guestUpdateBody,
+  quoteOrderBody,
+} from "./bookings.schemas.js";
+import { BookingSelfExtrasService } from "./booking-self-extras.service.js";
 import { BookingsService } from "./bookings.service.js";
 
 type BodySchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>["schema"];
@@ -23,7 +31,10 @@ const GUEST_THROTTLE = { default: { limit: 20, ttl: 60_000 } };
 @ApiTags("guest")
 @Controller("guest/court-bookings")
 export class GuestBookingsController {
-  constructor(private readonly bookings: BookingsService) {}
+  constructor(
+    private readonly bookings: BookingsService,
+    private readonly selfExtras: BookingSelfExtrasService,
+  ) {}
 
   @Public()
   @Throttle(GUEST_THROTTLE)
@@ -39,6 +50,46 @@ export class GuestBookingsController {
     @Ip() ip: string,
   ) {
     return this.bookings.createForGuest(body, ip || null);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Post(":code/extra")
+  @ApiBody(doc(guestSelfExtraBody))
+  @ApiOperation({
+    summary:
+      "Khách vãng lai đặt thêm dịch vụ và khung giờ vào đơn đã thanh toán, nhận QR phát sinh",
+  })
+  async extra(
+    @Param("code") code: string,
+    @Body(new ZodBody(guestSelfExtraBody)) body: z.infer<typeof guestSelfExtraBody>,
+  ) {
+    const row = await this.bookings.guestRow(code, body.phone);
+    return this.selfExtras.add(row, body.extra, `guest:${row.buyer_phone}`, null);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Post(":code/extra-charge-qr")
+  @ApiBody(doc(guestPhoneBody))
+  @ApiOperation({ summary: "Khách vãng lai tạo lại QR cho khoản phát sinh đang chờ" })
+  async extraQr(
+    @Param("code") code: string,
+    @Body(new ZodBody(guestPhoneBody)) body: z.infer<typeof guestPhoneBody>,
+  ) {
+    const row = await this.bookings.guestRow(code, body.phone);
+    return this.selfExtras.qr(row.id);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Post("quote")
+  @ApiBody(doc(quoteOrderBody))
+  @ApiOperation({
+    summary: "Báo giá cả đơn cho khách vãng lai: khuyến mãi, giảm nhiều khung, mã giảm giá",
+  })
+  quote(@Body(new ZodBody(quoteOrderBody)) body: z.infer<typeof quoteOrderBody>) {
+    return this.bookings.quoteOrder(null, body);
   }
 
   @Public()

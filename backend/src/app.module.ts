@@ -3,6 +3,7 @@ import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { TerminusModule } from "@nestjs/terminus";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { AuditModule } from "./audit/audit.module.js";
 import { AuthModule } from "./auth/auth.module.js";
 import { BookingsModule } from "./bookings/bookings.module.js";
 import { JwtAuthGuard, KindsGuard } from "./common/access.js";
@@ -27,6 +28,7 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     TerminusModule,
     PrismaModule,
     AuthModule,
+    AuditModule,
     RoomsModule,
     CourtsModule,
     BookingsModule,

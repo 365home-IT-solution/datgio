@@ -11,13 +11,14 @@ import { routes } from "@/constants/routes";
 import { addDays, formatDay, formatMinute, todayVietnam } from "@/features/admin/court-booking";
 import { useCustomer } from "@/features/auth/use-account";
 import {
+  quoteOrder,
   createCourtBooking,
   loadAvailability,
   loadBookingStatus,
   quoteSlots,
 } from "@/features/court/actions";
 import { cn } from "@/lib/utils";
-import type { CourtAvailability } from "@/services/backend/court-booking-public";
+import type { CourtAvailability, OrderQuote } from "@/services/backend/court-booking-public";
 import type { CreatedBooking, PaymentStatus } from "@/services/backend/court-booking-public";
 
 const DAYS_SHOWN = 14;
@@ -62,6 +63,10 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
+  const [couponInput, setCouponInput] = useState("");
+  const [codes, setCodes] = useState<string[]>([]);
+  const [orderQuote, setOrderQuote] = useState<OrderQuote | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedBooking | null>(null);
   const [pending, startSubmit] = useTransition();
@@ -133,6 +138,41 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
     });
   };
 
+  // Báo giá cả đơn (khuyến mãi, giảm nhiều khung, mã) mỗi khi đổi khung giờ hoặc mã
+  useEffect(() => {
+    if (slots.length === 0) return;
+    let cancelled = false;
+    void quoteOrder(courtId, slots, codes).then((result) => {
+      if (cancelled) return;
+      if (result.ok) setOrderQuote(result.data);
+      else if (codes.length > 0) {
+        setCodes([]);
+        setCouponError(result.message);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // slotsKey đại diện cho `slots`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courtId, slotsKey, codes]);
+
+  const addCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code || codes.includes(code) || slots.length === 0) return;
+    setCouponError(null);
+    const result = await quoteOrder(courtId, slots, [...codes, code]);
+    if (!result.ok) return setCouponError(result.message);
+    setCodes([...codes, code]);
+    setOrderQuote(result.data);
+    setCouponInput("");
+  };
+
+  const removeCoupon = (code: string) => {
+    setCodes(codes.filter((item) => item !== code));
+    setCouponError(null);
+  };
+
   const submit = () => {
     setError(null);
     if (slots.length === 0) return setError("Chọn ít nhất một khung giờ.");
@@ -146,6 +186,7 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
         phone: customer?.phone ?? phone,
         email,
         note,
+        couponCodes: codes.length ? codes : undefined,
       });
       if (result.ok) {
         setCreated(result.data);
@@ -298,10 +339,94 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
               <span className="tabular-nums">{money(total)}</span>
             </p>
           )}
+          {total !== null &&
+            slots.length > 0 &&
+            orderQuote &&
+            orderQuote.subtotal - orderQuote.total > 0 && (
+              <>
+                {orderQuote.promotions.map((item) => (
+                  <p
+                    key={item.id}
+                    className="mt-2 flex justify-between text-sm text-muted-foreground"
+                  >
+                    <span>{item.name}</span>
+                    <span className="tabular-nums">- {money(item.discountAmount)}</span>
+                  </p>
+                ))}
+                {orderQuote.system.map((item) => (
+                  <p
+                    key={item.label}
+                    className="mt-2 flex justify-between text-sm text-muted-foreground"
+                  >
+                    <span>{item.label}</span>
+                    <span className="tabular-nums">- {money(item.discountAmount)}</span>
+                  </p>
+                ))}
+                {orderQuote.coupons.map((item) => (
+                  <p
+                    key={item.code}
+                    className="mt-2 flex justify-between text-sm text-muted-foreground"
+                  >
+                    <span>Mã {item.code}</span>
+                    <span className="tabular-nums">- {money(item.discountAmount)}</span>
+                  </p>
+                ))}
+                <p className="mt-2 flex justify-between text-base font-semibold">
+                  <span>Còn phải trả</span>
+                  <span className="tabular-nums">{money(orderQuote.total)}</span>
+                </p>
+              </>
+            )}
         </div>
       )}
 
       <div className="mt-6 space-y-3">
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <input
+              value={couponInput}
+              onChange={(event) => setCouponInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void addCoupon();
+                }
+              }}
+              placeholder="Mã giảm giá"
+              aria-label="Mã giảm giá"
+              maxLength={50}
+              className="h-12 min-w-0 flex-1 rounded-xl border bg-background px-4 text-base uppercase"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12 rounded-xl px-5"
+              disabled={!couponInput.trim() || slots.length === 0}
+              onClick={() => void addCoupon()}
+            >
+              Áp dụng
+            </Button>
+          </div>
+          {codes.length > 0 && (
+            <ul className="flex flex-wrap gap-2">
+              {codes.map((code) => (
+                <li key={code}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="rounded-full"
+                    aria-label={`Bỏ mã ${code}`}
+                    onClick={() => removeCoupon(code)}
+                  >
+                    {code} ×
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <FieldErrors errors={[couponError]} />
+        </div>
         {customer ? (
           <p className="text-sm text-muted-foreground">
             Đặt với tài khoản{" "}

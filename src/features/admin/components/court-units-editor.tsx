@@ -1,6 +1,7 @@
 "use client";
 
 import { QuantityStepper } from "@/components/form/quantity-stepper";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { SlotDraft } from "../unit-slots";
@@ -16,6 +17,10 @@ export type UnitDraft = {
   id?: number;
   name: string;
   slots: SlotDraft[];
+  /** Giảm đặt cả ngày: "10%" hoặc số tiền; rỗng là không giảm */
+  fullDiscount: string;
+  /** Giảm theo số khung giờ: mỗi dòng gồm số khung và phần trăm giảm */
+  bulk: { slots: string; discount: string }[];
 };
 
 let counter = 0;
@@ -52,6 +57,8 @@ export function CourtUnitsEditor({
         slots: first
           ? first.slots.map((slot) => ({ ...slot, key: `${slot.key}-${next.length}` }))
           : [],
+        fullDiscount: first?.fullDiscount ?? "",
+        bulk: first ? first.bulk.map((row) => ({ ...row })) : [],
       });
     }
     onChange(next);
@@ -98,6 +105,82 @@ export function CourtUnitsEditor({
               value={unit.slots}
               onChange={(next) => patch(unit.key, { slots: next })}
             />
+            <div className="flex flex-col gap-3 rounded-xl bg-muted/50 p-3">
+              <p className="text-sm font-medium">Giảm giá cho khách đặt nhiều</p>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor={`${unit.key}-full`} className="text-sm">
+                  Giảm khi đặt cả ngày
+                </Label>
+                <Input
+                  id={`${unit.key}-full`}
+                  value={unit.fullDiscount}
+                  onChange={(event) => patch(unit.key, { fullDiscount: event.target.value })}
+                  placeholder="Ví dụ 10% hoặc 50000, để trống là không giảm"
+                  maxLength={20}
+                  className={CONTROL}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Khách đặt đủ mọi khung giờ của sân chơi trong một ngày thì chỉ được giảm mức này
+                  (không cộng khuyến mãi và giảm theo số khung).
+                </p>
+              </div>
+              <div className="flex flex-col gap-2">
+                <span className="text-sm">Giảm theo số khung giờ</span>
+                {unit.bulk.map((row, rowIndex) => (
+                  <div key={rowIndex} className="flex items-center gap-2">
+                    <Input
+                      value={row.slots}
+                      onChange={(event) =>
+                        patch(unit.key, {
+                          bulk: unit.bulk.map((item, at) =>
+                            at === rowIndex ? { ...item, slots: event.target.value } : item,
+                          ),
+                        })
+                      }
+                      inputMode="numeric"
+                      aria-label="Từ số khung giờ"
+                      placeholder="Từ số khung"
+                      className={CONTROL}
+                    />
+                    <Input
+                      value={row.discount}
+                      onChange={(event) =>
+                        patch(unit.key, {
+                          bulk: unit.bulk.map((item, at) =>
+                            at === rowIndex ? { ...item, discount: event.target.value } : item,
+                          ),
+                        })
+                      }
+                      inputMode="decimal"
+                      aria-label="Phần trăm giảm"
+                      placeholder="Giảm %"
+                      className={CONTROL}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-12 rounded-xl"
+                      aria-label="Bỏ dòng"
+                      onClick={() =>
+                        patch(unit.key, { bulk: unit.bulk.filter((_, at) => at !== rowIndex) })
+                      }
+                    >
+                      Bỏ
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 w-fit rounded-full"
+                  onClick={() =>
+                    patch(unit.key, { bulk: [...unit.bulk, { slots: "", discount: "" }] })
+                  }
+                >
+                  Thêm mức giảm
+                </Button>
+              </div>
+            </div>
           </li>
         ))}
       </ul>
