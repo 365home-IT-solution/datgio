@@ -1,3 +1,4 @@
+import { priceTableSchema, type PriceTableInput } from "../courts/court-pricing.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import {
@@ -30,7 +31,14 @@ export function parseRanges(value: unknown): BoardRange[] | null {
   return ranges.length > 0 ? ranges : null;
 }
 
+/** Bộ giá riêng lưu dạng JSON → bảng giá đã kiểm tra; không hợp lệ thì coi như không có */
+export function parseSheet(value: unknown): PriceTableInput | null {
+  const parsed = priceTableSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 export function toBoardRule(row: BoardRow): BoardRule {
+  const mode = row.pricing_mode === "override" ? "override" : "adjust";
   return {
     id: Number(row.id),
     name: row.name,
@@ -39,9 +47,12 @@ export function toBoardRule(row: BoardRow): BoardRule {
     startDate: dateText(row.start_date),
     endDate: dateText(row.end_date),
     weekdays: maskToBoardWeekdays(row.weekdays),
+    mode,
     type: row.adjustment_type as AdjustmentType,
     value: Number(row.adjustment_value),
     ranges: parseRanges(row.ranges),
+    // Bảng ghi đè mà bộ giá hỏng thì chuyển về bảng điều chỉnh vô hiệu (không đổi giá) thay vì làm hỏng báo giá
+    sheet: mode === "override" ? parseSheet(row.sheet) : null,
   };
 }
 

@@ -6,7 +6,11 @@
  * của `PriceBoardSyncService`). Chỉ MỘT bảng thắng được áp dụng, không cộng dồn.
  */
 
+import type { PriceTableInput } from "../courts/court-pricing.js";
+
 export type BoardScope = "units" | "courts" | "partner";
+/** `adjust`: điều chỉnh giá của sân (% hoặc cộng tiền); `override`: thay bằng bộ giá riêng của bảng */
+export type BoardMode = "adjust" | "override";
 export type AdjustmentType = "percentage" | "fixed";
 
 /** Phạm vi càng hẹp thì hạng càng cao */
@@ -24,10 +28,13 @@ export type BoardRule = {
   endDate: string | null;
   /** Thứ áp dụng (1 = Thứ 2 … 7 = Chủ nhật); null = mọi ngày */
   weekdays: number[] | null;
+  mode: BoardMode;
   type: AdjustmentType;
   value: number;
   /** Chỉ điều chỉnh các khoảng giờ này; null = mọi khung giờ */
   ranges: BoardRange[] | null;
+  /** Bộ giá riêng của bảng ghi đè (cột giá, khung giờ theo thứ); null với bảng điều chỉnh */
+  sheet: PriceTableInput | null;
 };
 
 /** "2026-11-29" → thứ 1..7 (Thứ 2 … Chủ nhật), tính theo lịch, không phụ thuộc múi giờ máy chủ */

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { priceTableSchema } from "../courts/court-pricing.js";
 import { zId, zPage, zText } from "../rooms/values.js";
 import { zDate } from "./bookings.schemas.js";
 
@@ -32,9 +33,13 @@ export const boardSpecBody = z
     weekdays: z.array(z.number().int().min(1).max(7)).max(7).nullable().optional(),
     priority: z.number().int().min(0, "Độ ưu tiên từ 0 đến 100.").max(100).default(0),
     isActive: z.boolean().default(true),
-    type: z.enum(["percentage", "fixed"], "Chọn cách điều chỉnh giá."),
-    value: z.number().min(-1e9).max(1e9),
+    /** `adjust` điều chỉnh giá của sân (cần `type` và `value`); `override` thay bằng bộ giá riêng `sheet` */
+    mode: z.enum(["adjust", "override"]).default("adjust"),
+    type: z.enum(["percentage", "fixed"], "Chọn cách điều chỉnh giá.").optional(),
+    value: z.number().min(-1e9).max(1e9).optional(),
     ranges: z.array(zRange).max(12).nullable().optional(),
+    /** Bộ giá riêng của bảng ghi đè: cột giá và khung giờ theo thứ như bảng giá của sân */
+    sheet: priceTableSchema.nullable().optional(),
     presetCode: z.enum(["weekend", "holiday", "low_hours", "opening"]).optional(),
   })
   .superRefine((spec, ctx) => {
@@ -54,17 +59,32 @@ export const boardSpecBody = z
         message: "Ngày kết thúc phải từ ngày bắt đầu trở đi.",
       });
     }
-    if (spec.type === "percentage" && (spec.value <= -100 || spec.value > 1000)) {
+    if (spec.mode === "override") {
+      if (!spec.sheet) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["sheet"],
+          message: "Nhập bộ giá riêng cho bảng ghi đè.",
+        });
+      }
+      return;
+    }
+    if (!spec.type) {
+      ctx.addIssue({ code: "custom", path: ["type"], message: "Chọn cách điều chỉnh giá." });
+      return;
+    }
+    const value = spec.value ?? 0;
+    if (spec.type === "percentage" && (value <= -100 || value > 1000)) {
       ctx.addIssue({
         code: "custom",
         path: ["value"],
         message: "Phần trăm điều chỉnh lớn hơn -100 và tối đa 1000.",
       });
     }
-    if (spec.type === "fixed" && Math.abs(spec.value) > 1e8) {
+    if (spec.type === "fixed" && Math.abs(value) > 1e8) {
       ctx.addIssue({ code: "custom", path: ["value"], message: "Số tiền điều chỉnh quá lớn." });
     }
-    if (spec.value === 0) {
+    if (value === 0) {
       ctx.addIssue({ code: "custom", path: ["value"], message: "Mức điều chỉnh phải khác 0." });
     }
   });

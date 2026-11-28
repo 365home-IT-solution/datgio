@@ -6,7 +6,7 @@ import { PrismaService } from "../prisma/prisma.service.js";
 import { PriceLogsService } from "../courts/price-logs.service.js";
 import { openSpans, priceAt } from "./booking-pricing.js";
 import { BookingsService, dateValue, vietnamNow } from "./bookings.service.js";
-import { parseRanges, toBoardRule } from "./price-board-rules.js";
+import { parseRanges, parseSheet, toBoardRule } from "./price-board-rules.js";
 import type { BoardListQuery, BoardPresetUse, BoardSpec } from "./price-boards.schemas.js";
 import {
   BOARD_PRESETS,
@@ -42,11 +42,22 @@ function stateOf(row: { is_active: boolean; start_date: Date | null; end_date: D
   return "running" as const;
 }
 
-/** Tóm tắt cách điều chỉnh để ghi nhật ký: "+15%, ưu tiên 10, đang bật" */
+/** Cách điều chỉnh của bảng điều chỉnh; bảng ghi đè không điều chỉnh (lưu "+0 đồng") */
+function adjustment(spec: BoardSpec): { type: "percentage" | "fixed"; value: number } {
+  return spec.mode === "override"
+    ? { type: "fixed", value: 0 }
+    : { type: spec.type ?? "percentage", value: spec.value ?? 0 };
+}
+
+/** Tóm tắt cách điều chỉnh để ghi nhật ký: "+15%, ưu tiên 10, đang bật" hoặc "bộ giá riêng (3 khung giờ), ..." */
 function describeSpec(spec: BoardSpec): string {
-  const value =
-    spec.type === "percentage" ? `${spec.value}%` : `${spec.value.toLocaleString("vi-VN")}đ`;
-  const sign = spec.value > 0 ? "+" : "";
+  if (spec.mode === "override") {
+    const rows = spec.sheet?.rows.length ?? 0;
+    return `ghi đè bằng bộ giá riêng (${rows} khung giờ), ưu tiên ${spec.priority}, ${spec.isActive ? "đang bật" : "đang tắt"}`;
+  }
+  const { type, value: amount } = adjustment(spec);
+  const value = type === "percentage" ? `${amount}%` : `${amount.toLocaleString("vi-VN")}đ`;
+  const sign = amount > 0 ? "+" : "";
   return `${sign}${value}, ưu tiên ${spec.priority}, ${spec.isActive ? "đang bật" : "đang tắt"}`;
 }
 
@@ -104,9 +115,11 @@ export class PriceBoardsService {
       weekdays: rule.weekdays,
       priority: rule.priority,
       isActive: row.is_active,
+      mode: rule.mode,
       type: rule.type,
       value: rule.value,
       ranges: rule.ranges,
+      sheet: rule.sheet,
       state: stateOf(row),
       createdAt: row.created_at?.toISOString() ?? null,
     };
@@ -257,8 +270,11 @@ export class PriceBoardsService {
       weekdays: boardWeekdaysToMask(spec.weekdays),
       priority: spec.priority,
       is_active: spec.isActive,
-      adjustment_type: spec.type,
-      adjustment_value: spec.value,
+      pricing_mode: spec.mode,
+      adjustment_type: adjustment(spec).type,
+      adjustment_value: adjustment(spec).value,
+      // Chỉ bảng ghi đè mang bộ giá riêng; chuyển về điều chỉnh thì xoá bộ giá cũ
+      sheet: spec.mode === "override" && spec.sheet ? spec.sheet : Prisma.DbNull,
       // Bỏ trống khoảng giờ thì lưu NULL (cũng xoá khoảng giờ cũ khi sửa)
       ranges: spec.ranges && spec.ranges.length > 0 ? spec.ranges : Prisma.DbNull,
     };
@@ -361,9 +377,11 @@ export class PriceBoardsService {
         weekdays: row.weekdays,
         priority: row.priority,
         is_active: false,
+        pricing_mode: row.pricing_mode,
         adjustment_type: row.adjustment_type,
         adjustment_value: row.adjustment_value,
         ranges: parseRanges(row.ranges) ?? Prisma.DbNull,
+        sheet: parseSheet(row.sheet) ?? Prisma.DbNull,
         created_by: user.id,
         created_at: now,
         updated_at: now,
@@ -403,6 +421,7 @@ export class PriceBoardsService {
       weekdays: preset.weekdays,
       priority: preset.priority,
       isActive: false,
+      mode: "adjust",
       type: preset.type,
       value: preset.value,
       ranges: preset.ranges,
@@ -455,9 +474,11 @@ export class PriceBoardsService {
         spec.weekdays && spec.weekdays.length > 0 && spec.weekdays.length < 7
           ? spec.weekdays
           : null,
-      type: spec.type,
-      value: spec.value,
-      ranges: spec.ranges && spec.ranges.length > 0 ? spec.ranges : null,
+      mode: spec.mode,
+      type: adjustment(spec).type,
+      value: adjustment(spec).value,
+      ranges: spec.mode === "adjust" && spec.ranges && spec.ranges.length > 0 ? spec.ranges : null,
+      sheet: spec.mode === "override" ? (spec.sheet ?? null) : null,
     };
     const units = await this.unitsOf(spec);
     const today = vietnamNow().date;
@@ -482,7 +503,11 @@ export class PriceBoardsService {
           .toISOString()
           .slice(0, 10);
         if (candidate.endDate && date > candidate.endDate) break;
-        const span = openSpans(table, date)[0];
+        // Bảng ghi đè: giờ mở cửa do bộ giá riêng quyết định; bảng điều chỉnh: giờ mở cửa của sân chơi
+        const span = openSpans(
+          candidate.mode === "override" ? { ...table, boards: [candidate] } : table,
+          date,
+        )[0];
         if (!span) continue;
         const covered = winningBoard([candidate], date);
         if (!covered) continue;
@@ -499,7 +524,10 @@ export class PriceBoardsService {
       if (!sample) return { ...base, state: "unmatched" as const };
 
       const raw = priceAt({ ...table, boards: [] }, sample.date, sample.minute);
-      if (raw === null) return { ...base, state: "unmatched" as const };
+      // Bảng ghi đè có thể mở giờ mà bảng giá của sân không có (raw rỗng); bảng điều chỉnh thì cần giá gốc để điều chỉnh
+      if (raw === null && candidate.mode === "adjust") {
+        return { ...base, state: "unmatched" as const };
+      }
       const others = (table.boards ?? []).filter((rule) => rule.id !== boardId);
       const winner = winningBoard([...others, candidate], sample.date);
       const state = !spec.isActive
@@ -515,7 +543,10 @@ export class PriceBoardsService {
         sampleDate: sample.date,
         sampleMinute: sample.minute,
         basePrice: raw,
-        adjustedPrice: boardedHourly(raw, sample.minute, candidate),
+        adjustedPrice:
+          candidate.mode === "override"
+            ? priceAt({ ...table, boards: [candidate] }, sample.date, sample.minute)
+            : boardedHourly(raw!, sample.minute, candidate),
         overriddenBy:
           state === "overridden" && winner ? { id: winner.id, name: winner.name } : null,
       };

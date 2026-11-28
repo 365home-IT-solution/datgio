@@ -791,8 +791,10 @@ const priceBoardInput = z.object({
   weekdays: z.array(z.number().int().min(1).max(7)).max(7).nullable(),
   priority: z.number().int().min(0).max(100),
   isActive: z.boolean(),
-  type: z.enum(["percentage", "fixed"]),
-  value: z.number().min(-1e9).max(1e9),
+  mode: z.enum(["adjust", "override"]),
+  type: z.enum(["percentage", "fixed"]).optional(),
+  value: z.number().min(-1e9).max(1e9).optional(),
+  sheet: priceTableInput.nullable().optional(),
   ranges: z
     .array(
       z.object({
@@ -867,9 +869,10 @@ export async function setPriceBoardActive(
       weekdays: board.weekdays,
       priority: board.priority,
       isActive: active,
-      type: board.type,
-      value: board.value,
+      mode: board.mode,
+      ...(board.mode === "adjust" ? { type: board.type, value: board.value } : {}),
       ranges: board.ranges,
+      sheet: board.sheet,
       ...(board.presetCode
         ? { presetCode: board.presetCode as PriceBoardInput["presetCode"] }
         : {}),

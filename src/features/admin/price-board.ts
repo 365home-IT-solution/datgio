@@ -19,8 +19,9 @@ export const STATE_LABEL: Record<
   off: { label: "Đang tắt", tone: "neutral" },
 };
 
-/** "+15%", "-20%", "+10.000đ" */
-export function formatAdjustment(board: Pick<PriceBoard, "type" | "value">): string {
+/** "+15%", "-20%", "+10.000đ"; bảng ghi đè là "Bộ giá riêng" */
+export function formatAdjustment(board: Pick<PriceBoard, "mode" | "type" | "value">): string {
+  if (board.mode === "override") return "Bộ giá riêng";
   const sign = board.value > 0 ? "+" : "-";
   const amount = Math.abs(board.value);
   return board.type === "percentage" ? `${sign}${amount}%` : `${sign}${formatMoney(amount)}`;

@@ -54,6 +54,43 @@ export function assertSlotRange(startMinute: number, endMinute: number) {
 }
 
 /**
+ * Bảng giá thực sự áp dụng cho ngày `date`: nếu bảng giá nâng cao thắng của ngày đó ở chế độ ghi đè thì bộ giá riêng của
+ * bảng thay hoàn toàn các hàng của sân chơi (cả giờ mở cửa); cột của bộ giá khớp theo tên với cột của sân (cột đầu ↔ cột
+ * gốc), cột sân không có trong bộ giá sẽ lấy giá cột gốc. Còn lại trả nguyên bảng, kèm các bảng điều chỉnh.
+ */
+export function effectiveTable(table: PricingTable, date: string): PricingTable {
+  const board = winningBoard(table.boards ?? [], date);
+  if (!board || board.mode !== "override" || !board.sheet) return table;
+  const base = table.columns.find((column) => column.isBase);
+  if (!base) return table;
+  const sheet = board.sheet;
+  // Chỉ số cột của bộ giá → id cột của sân
+  const columnIds = sheet.columns.map((name, index) =>
+    index === 0
+      ? base.id
+      : (table.columns.find(
+          (column) => !column.isBase && column.name.toLowerCase() === name.toLowerCase(),
+        )?.id ?? null),
+  );
+  return {
+    columns: table.columns,
+    rows: sheet.rows.map((row) => ({
+      weekdays: row.weekdays,
+      startMinute: row.startMinute,
+      endMinute: row.endMinute,
+      label: row.label ?? null,
+      prices: new Map(
+        row.prices.flatMap((price, index) => {
+          const id = columnIds[index];
+          return id !== null && price !== null ? [[id, price] as const] : [];
+        }),
+      ),
+    })),
+    boards: [],
+  };
+}
+
+/**
  * Giá một khung giờ theo bảng giá: với mỗi hàng áp dụng cho thứ của ngày đặt, lấy giá (VND/giờ) của cột được chọn
  * nhân số phút giao nhau rồi cộng lại. Ô trống ở cột phụ thì dùng giá cột gốc ("Cố định") của hàng đó.
  * Nếu có bảng giá nâng cao thắng cho ngày đặt thì giá một giờ được điều chỉnh trước khi nhân số phút (xem `price-boards.ts`).
@@ -67,6 +104,7 @@ export function quoteSlot(
   columnId?: number | null,
 ): SlotQuote {
   assertSlotRange(startMinute, endMinute);
+  table = effectiveTable(table, date);
   const base = table.columns.find((column) => column.isBase);
   if (!base) throw apiError(500, "price_table_invalid", "Bảng giá chưa có cột giá gốc.");
   const column = columnId ? table.columns.find((c) => c.id === columnId) : base;
@@ -104,6 +142,7 @@ export function quoteSlot(
 
 /** Các khoảng giờ có giá (giờ mở cửa) của một ngày, đã gộp hàng liền kề; dùng để dựng lưới giờ trống */
 export function openSpans(table: PricingTable, date: string): { start: number; end: number }[] {
+  table = effectiveTable(table, date);
   const weekday = weekdayOf(date);
   const rows = table.rows
     .filter((row) => row.weekdays.includes(weekday))
@@ -119,6 +158,7 @@ export function openSpans(table: PricingTable, date: string): { start: number; e
 
 /** Giá một giờ (cột gốc) tại phút `minute` của ngày `date`; null khi ngoài giờ mở cửa */
 export function priceAt(table: PricingTable, date: string, minute: number): number | null {
+  table = effectiveTable(table, date);
   const base = table.columns.find((column) => column.isBase);
   if (!base) return null;
   const weekday = weekdayOf(date);
@@ -132,6 +172,7 @@ export function priceAt(table: PricingTable, date: string, minute: number): numb
 
 /** Nhãn khung giờ của hàng bảng giá chứa phút `minute` của ngày `date`; null khi chưa đặt nhãn hoặc ngoài giờ mở cửa */
 export function labelAt(table: PricingTable, date: string, minute: number): string | null {
+  table = effectiveTable(table, date);
   const weekday = weekdayOf(date);
   const row = table.rows.find(
     (r) => r.weekdays.includes(weekday) && r.startMinute <= minute && minute < r.endMinute,
