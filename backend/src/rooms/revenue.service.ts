@@ -16,12 +16,12 @@ export type RevenueOverview = {
   range: RevenueRange;
   /** Cách chia cột biểu đồ: giờ (hôm nay, hôm qua), ngày, hoặc tháng (cả năm) */
   bucket: "hour" | "day" | "month";
-  /** Doanh thu = tổng các khoản thanh toán đã nhận (order_payments.status = paid) trong kỳ */
+  /** Doanh thu = tổng các khoản thu đã nhận (court_booking_payments loại thu, đã thanh toán) trong kỳ */
   revenue: number;
   prevRevenue: number;
   orders: number;
   prevOrders: number;
-  /** Đơn đã cọc hoặc đã thanh toán đủ */
+  /** Đơn đã thanh toán (đã xác nhận hoặc hoàn tất) */
   paid: number;
   checkedIn: number;
   staying: number;
@@ -38,7 +38,7 @@ const DAY = 86_400_000;
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Ngày ở Việt Nam dạng YYYY-MM-DD */
-const vnDate = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(d);
+export const vnDate = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(d);
 
 /** 00:00 của ngày Việt Nam (UTC+7, không có giờ mùa hè) */
 const vnMidnight = (ymd: string) => new Date(`${ymd}T00:00:00+07:00`);
@@ -50,10 +50,10 @@ function monthStart(now: Date, offset: number): Date {
   return vnMidnight(`${Math.floor(index / 12)}-${pad((index % 12) + 1)}-01`);
 }
 
-type Window = { since: Date; until: Date; prevSince: Date; prevUntil: Date };
+export type Window = { since: Date; until: Date; prevSince: Date; prevUntil: Date };
 
 /** Khoảng thời gian của kỳ và kỳ liền trước để so sánh */
-function windowOf(range: RevenueRange, now: Date): Window {
+export function windowOf(range: RevenueRange, now: Date): Window {
   const today = vnMidnight(vnDate(now));
   const day = (offset: number) => new Date(today.getTime() + offset * DAY);
   switch (range) {
@@ -105,7 +105,7 @@ function bucketKeys(bucket: RevenueOverview["bucket"], since: Date, until: Date)
   return Array.from({ length: count }, (_, i) => vnDate(new Date(since.getTime() + i * DAY)));
 }
 
-/** Thống kê doanh thu và đơn đặt phòng cho trang Tổng quan (bỏ đơn `exclude_from_stats`) */
+/** Thống kê doanh thu và đơn đặt sân cho trang Tổng quan (đọc `court_bookings` và `court_booking_payments`) */
 @Injectable()
 export class RevenueService {
   constructor(private readonly prisma: PrismaService) {}
@@ -118,53 +118,48 @@ export class RevenueService {
     const format =
       bucket === "hour" ? "YYYY-MM-DD HH24" : bucket === "month" ? "YYYY-MM" : "YYYY-MM-DD";
     const created = { gte: since, lt: until };
-    const live = { exclude_from_stats: false };
-
+    const previous = { gte: prevSince, lt: prevUntil };
+    // Doanh thu = các khoản thu đã nhận (court_booking_payments loại thu, đã thanh toán) trong kỳ, như `KpiService` của 365sport
+    // tính tiền thực thu của đơn đã thanh toán hoặc đã cọc
     const [byBucket, prevRevenue, orders, prevOrders, paid, checkedIn, staying, checkedOut] =
       await Promise.all([
         this.prisma.$queryRaw<{ d: string; total: number }[]>`
           SELECT to_char(p.paid_at AT TIME ZONE ${TZ}, ${format}) AS d,
                  SUM(p.amount)::float8 AS total
-          FROM order_payments p JOIN orders o ON o.id = p.order_id
-          WHERE p.status = 'paid' AND p.paid_at >= ${since} AND p.paid_at < ${until}
-            AND NOT o.exclude_from_stats
+          FROM court_booking_payments p
+          WHERE p.kind = 'payment' AND p.status = 'paid'
+            AND p.paid_at >= ${since} AND p.paid_at < ${until}
           GROUP BY 1`,
-        this.prisma.order_payments.aggregate({
+        this.prisma.court_booking_payments.aggregate({
           _sum: { amount: true },
-          where: { status: "paid", paid_at: { gte: prevSince, lt: prevUntil }, orders: live },
+          where: { kind: "payment", status: "paid", paid_at: previous },
         }),
-        this.prisma.orders.count({ where: { ...live, created_at: created } }),
-        this.prisma.orders.count({
-          where: { ...live, created_at: { gte: prevSince, lt: prevUntil } },
+        this.prisma.court_bookings.count({ where: { created_at: created } }),
+        this.prisma.court_bookings.count({ where: { created_at: previous } }),
+        this.prisma.court_bookings.count({
+          where: { created_at: created, status: { in: ["confirmed", "completed"] } },
         }),
-        this.prisma.orders.count({
-          where: { ...live, created_at: created, status: { in: ["deposit", "paid"] } },
+        this.prisma.court_bookings.count({
+          where: { created_at: created, checked_in_at: { not: null } },
         }),
-        this.prisma.orders.count({
+        this.prisma.court_bookings.count({
           where: {
-            ...live,
             created_at: created,
-            order_status: { in: ["checked_in", "staying", "checked_out"] },
+            checked_in_at: { not: null },
+            checked_out_at: null,
+            status: { not: "completed" },
           },
         }),
-        this.prisma.orders.count({
-          where: { ...live, created_at: created, order_status: "staying" },
-        }),
-        this.prisma.orders.count({
-          where: { ...live, created_at: created, order_status: "checked_out" },
+        this.prisma.court_bookings.count({
+          where: {
+            created_at: created,
+            OR: [{ checked_out_at: { not: null } }, { status: "completed" }],
+          },
         }),
       ]);
     const [cancelled, prevCancelled] = await Promise.all([
-      this.prisma.orders.count({
-        where: { ...live, created_at: created, cancelled_at: { not: null } },
-      }),
-      this.prisma.orders.count({
-        where: {
-          ...live,
-          created_at: { gte: prevSince, lt: prevUntil },
-          cancelled_at: { not: null },
-        },
-      }),
+      this.prisma.court_bookings.count({ where: { created_at: created, status: "cancelled" } }),
+      this.prisma.court_bookings.count({ where: { created_at: previous, status: "cancelled" } }),
     ]);
 
     const totals = new Map(byBucket.map((row) => [row.d, row.total]));

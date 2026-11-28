@@ -35,6 +35,7 @@ import type {
   PriceLogList,
   PriceLogSource,
   CourtCoupon,
+  CourtStats,
   CourtCouponInput,
   CourtPromotion,
   CourtPromotionInput,
@@ -289,6 +290,13 @@ export const adminApi = {
     }),
   deleteMedia: (token: string, id: number) =>
     backendFetch<null>(`/media/${id}`, { method: "DELETE", accessToken: token }),
+  courtReport: <T>(token: string, kind: "revenue" | "bookings" | "end-of-day", range: string) =>
+    backendFetch<T>(`/admin/court-reports/${kind}?range=${encodeURIComponent(range)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  courtStats: (token: string) =>
+    backendFetch<CourtStats>("/admin/court-stats", { method: "GET", accessToken: token }),
   roomStats: (token: string) =>
     backendFetch<RoomStats>("/admin/rooms/stats", { method: "GET", accessToken: token }),
   orders: (

@@ -247,6 +247,15 @@ export const PRICE_UNITS = {
   day: "ngày",
 } as const;
 
+/** Số liệu sân cho trang Tổng quan (`GET /admin/court-stats`) */
+export type CourtStats = {
+  total: number;
+  active: number;
+  hidden: number;
+  noPartner: number;
+  noPrice: number;
+};
+
 /** Doanh thu và đơn đặt phòng trong kỳ (`GET /admin/revenue`), khớp `RevenueOverview` của backend */
 export type RevenueOverview = {
   range: string;
@@ -1242,4 +1251,34 @@ export type CourtPromotionInput = {
   courtId: number;
   unitIds: number[];
   timeSlotIds: number[];
+};
+
+/** Báo cáo đặt sân (`GET /admin/court-reports/*`) */
+export type ReportPeriod = { start: string; end: string };
+
+export type CourtRevenueReport = {
+  period: ReportPeriod;
+  courts: { courtId: number; courtName: string; salesCount: number; revenue: number }[];
+  total: { salesCount: number; revenue: number };
+};
+
+export type CourtBookingReport = {
+  period: ReportPeriod;
+  bookingsOverTime: { date: string; count: number }[];
+  topStaff: { userId: string | null; name: string; bookingsCount: number }[];
+  cancellation: {
+    totalBookings: number;
+    paymentExpiredCount: number;
+    cancelledCount: number;
+    noShowCount: number;
+    stayedCount: number;
+    cancelledRatePct: number;
+  };
+};
+
+export type CourtEndOfDayReport = {
+  period: ReportPeriod;
+  summary: { thu: number; chi: number; thuChi: number };
+  paymentMethods: { cash: number; transfer: number };
+  salesSummary: { totalOrders: number; totalRevenue: number; totalActualCollected: number };
 };
