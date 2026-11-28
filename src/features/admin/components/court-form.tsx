@@ -18,13 +18,7 @@ import { deleteCourt, saveCourt } from "@/app/admin/actions";
 import { brandFont } from "@/config/fonts";
 import { routes } from "@/constants/routes";
 import { formatMoney, fromNumber, toAmount, toDecimal, toText } from "@/features/admin/format";
-import {
-  BASE_COLUMN,
-  emptyPriceTable,
-  fromDraft,
-  type PriceTableDraft,
-  toDraft,
-} from "@/features/admin/price-table";
+import { emptySlot, fromDrafts, toDrafts } from "@/features/admin/unit-slots";
 import { cn } from "@/lib/utils";
 import {
   type Court,
@@ -50,7 +44,6 @@ import {
   TextField,
 } from "./form-fields";
 import { LocationFields } from "./location-fields";
-import { PriceTableEditor } from "./price-table-editor";
 import { photoFromMedia, RoomPhotos, type RoomPhoto } from "./room-photos";
 import type { SearchOption } from "./search-select";
 
@@ -119,22 +112,17 @@ export function CourtForm({
       : null,
     ward: court?.wardCode ? { code: court.wardCode, name: court.wardName ?? "" } : null,
   }));
-  // Sân chơi (thêm mới: một sân "Sân 1" dùng bảng giá chung) và bảng giá chung
+  // Sân chơi, mỗi sân chơi có khung giờ và giá riêng (thêm mới: một sân "Sân 1" với một khung giờ để điền)
   const [units, setUnits] = useState<UnitDraft[]>(() =>
     court?.units.length
       ? court.units.map((unit) => ({
           key: newUnitKey(),
           id: unit.id,
           name: unit.name,
-          priceMode: unit.priceMode,
-          priceTable: unit.priceTable ? toDraft(unit.priceTable) : null,
+          slots: toDrafts(unit.slots),
         }))
-      : [{ key: newUnitKey(), name: "Sân 1", priceMode: "shared", priceTable: null }],
+      : [{ key: newUnitKey(), name: "Sân 1", slots: [emptySlot()] }],
   );
-  const [common, setCommon] = useState<PriceTableDraft>(() =>
-    court?.priceTable ? toDraft(court.priceTable) : emptyPriceTable(),
-  );
-  const anyShared = units.some((unit) => unit.priceMode === "shared");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
@@ -194,28 +182,14 @@ export function CourtForm({
     const names = units.map((unit) => unit.name.trim().toLowerCase());
     if (names.some((name) => !name)) return setError("Nhập tên cho từng sân chơi.");
     if (new Set(names).size !== names.length) return setError("Tên sân chơi bị trùng.");
-    let commonTable: CourtInput["priceTable"] = null;
-    if (anyShared) {
-      const result = fromDraft(common, "Bảng giá chung");
-      if ("error" in result) return setError(result.error);
-      commonTable = result.table;
-    }
     const unitInputs: CourtInput["units"] = [];
     for (const unit of units) {
-      let priceTable: CourtInput["priceTable"] = null;
-      if (unit.priceMode === "own") {
-        const result = fromDraft(
-          unit.priceTable ?? emptyPriceTable(),
-          `Bảng giá riêng của ${unit.name.trim()}`,
-        );
-        if ("error" in result) return setError(result.error);
-        priceTable = result.table;
-      }
+      const result = fromDrafts(unit.slots, `Khung giờ của ${unit.name.trim()}`);
+      if ("error" in result) return setError(result.error);
       unitInputs.push({
         ...(unit.id ? { id: unit.id } : {}),
         name: unit.name.trim(),
-        priceMode: unit.priceMode,
-        priceTable,
+        slots: result.slots,
       });
     }
     if (photos.some((p) => p.status !== "completed" && p.status !== "failed")) {
@@ -252,7 +226,6 @@ export function CourtForm({
       amenityIds: amenityIds.map(Number),
       services: overrides,
       units: unitInputs,
-      priceTable: commonTable,
       photos: photos.flatMap((p) =>
         p.id === null
           ? []
@@ -502,33 +475,16 @@ export function CourtForm({
 
       <FormSection
         title="Sân chơi"
-        description="Một sân thể thao có thể có nhiều sân chơi (Sân 1, Sân 2…). Mỗi sân chơi dùng bảng giá chung hoặc có bảng giá riêng."
+        description="Một sân thể thao có thể có nhiều sân chơi (Sân 1, Sân 2…). Mỗi sân chơi có khung giờ cố định và giá cho từng khung."
       >
         <CourtUnitsEditor
           units={units}
-          common={common}
           onChange={(next) => {
             setUnits(next);
             setSaved(false);
           }}
         />
       </FormSection>
-
-      {anyShared && (
-        <FormSection
-          title="Bảng giá chung"
-          description={`Áp dụng cho các sân chơi chọn "Bảng giá chung". Cột "${BASE_COLUMN}" luôn đứng đầu; thêm cột khác nếu có nhiều loại giá, chọn các thứ áp dụng cho từng khung giờ.`}
-        >
-          <PriceTableEditor
-            label="Bảng giá chung"
-            value={common}
-            onChange={(next) => {
-              setCommon(next);
-              setSaved(false);
-            }}
-          />
-        </FormSection>
-      )}
 
       <FormSection
         title="Chính sách huỷ"

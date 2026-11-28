@@ -6,11 +6,7 @@
  * của `PriceBoardSyncService`). Chỉ MỘT bảng thắng được áp dụng, không cộng dồn.
  */
 
-import type { PriceTableInput } from "../courts/court-pricing.js";
-
 export type BoardScope = "units" | "courts" | "partner";
-/** `adjust`: điều chỉnh giá của sân (% hoặc cộng tiền); `override`: thay bằng bộ giá riêng của bảng */
-export type BoardMode = "adjust" | "override";
 export type AdjustmentType = "percentage" | "fixed";
 
 /** Phạm vi càng hẹp thì hạng càng cao */
@@ -28,13 +24,10 @@ export type BoardRule = {
   endDate: string | null;
   /** Thứ áp dụng (1 = Thứ 2 … 7 = Chủ nhật); null = mọi ngày */
   weekdays: number[] | null;
-  mode: BoardMode;
   type: AdjustmentType;
   value: number;
-  /** Chỉ điều chỉnh các khoảng giờ này; null = mọi khung giờ */
-  ranges: BoardRange[] | null;
-  /** Bộ giá riêng của bảng ghi đè (cột giá, khung giờ theo thứ); null với bảng điều chỉnh */
-  sheet: PriceTableInput | null;
+  /** Chỉ điều chỉnh các khung giờ này (mã khung giờ, như `adjustment_timeslot_ids` của 365sport); null = mọi khung giờ */
+  slotIds: number[] | null;
 };
 
 /** "2026-11-29" → thứ 1..7 (Thứ 2 … Chủ nhật), tính theo lịch, không phụ thuộc múi giờ máy chủ */
@@ -70,40 +63,21 @@ export function winningBoard(rules: BoardRule[], date: string): BoardRule | null
   return covering.sort(compareBoards)[0];
 }
 
-/** Điều chỉnh giá một giờ: % hoặc cộng thêm số tiền, làm tròn 1.000đ sau khi tính và không bao giờ âm */
-export function adjustHourly(price: number, rule: Pick<BoardRule, "type" | "value">): number {
+/** Điều chỉnh giá một khung giờ: % hoặc cộng thêm số tiền, làm tròn 1.000đ sau khi tính và không bao giờ âm */
+export function adjustPrice(price: number, rule: Pick<BoardRule, "type" | "value">): number {
   const raw = rule.type === "fixed" ? price + rule.value : price * (1 + rule.value / 100);
   return Math.max(0, Math.round(raw / 1000) * 1000);
 }
 
-/** Số phút của [from, to) nằm trong các khoảng giờ của bảng (không giới hạn khoảng giờ thì là cả đoạn) */
-export function adjustedMinutes(rule: BoardRule, from: number, to: number): number {
-  if (!rule.ranges || rule.ranges.length === 0) return to - from;
-  let total = 0;
-  for (const range of rule.ranges) {
-    const start = Math.max(range.startMinute, from);
-    const end = Math.min(range.endMinute, to);
-    if (end > start) total += end - start;
-  }
-  return Math.min(total, to - from);
+/** Bảng có điều chỉnh khung giờ `slotId` không (không giới hạn khung thì điều chỉnh mọi khung) */
+export function boardCoversSlot(rule: BoardRule, slotId: number): boolean {
+  return !rule.slotIds || rule.slotIds.length === 0 || rule.slotIds.includes(slotId);
 }
 
-/** Tiền của đoạn [from, to) với giá một giờ `perHour`: phần nằm trong khoảng giờ của bảng tính theo giá đã điều chỉnh */
-export function boardedAmount(
-  perHour: number,
-  from: number,
-  to: number,
-  rule: BoardRule | null,
-): number {
-  if (!rule) return (perHour * (to - from)) / 60;
-  const inside = adjustedMinutes(rule, from, to);
-  return (adjustHourly(perHour, rule) * inside + perHour * (to - from - inside)) / 60;
-}
-
-/** Giá một giờ tại phút `minute` sau khi áp bảng thắng (nếu khung giờ đó thuộc khoảng giờ của bảng) */
-export function boardedHourly(perHour: number, minute: number, rule: BoardRule | null): number {
-  if (!rule) return perHour;
-  return adjustedMinutes(rule, minute, minute + 1) > 0 ? adjustHourly(perHour, rule) : perHour;
+/** Giá của khung giờ sau khi áp bảng thắng (nếu bảng điều chỉnh khung đó); không có bảng thì giữ giá gốc */
+export function boardedPrice(price: number, slotId: number, rule: BoardRule | null): number {
+  if (!rule || !boardCoversSlot(rule, slotId)) return price;
+  return adjustPrice(price, rule);
 }
 
 /** Hai khoảng ngày (null = không giới hạn) có giao nhau không */
@@ -148,6 +122,7 @@ export type BoardPreset = {
   weekdays: number[] | null;
   type: AdjustmentType;
   value: number;
+  /** Khoảng giờ của mẫu: khi dùng mẫu, các khung giờ nằm trọn trong khoảng này thành khung được điều chỉnh */
   ranges: BoardRange[] | null;
   /** Bắt buộc chọn ngày bắt đầu và kết thúc */
   requiresDates: boolean;

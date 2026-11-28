@@ -195,7 +195,6 @@ export class BookingExtrasService {
     await this.bookings.sweepExpired();
     const prepared = await this.bookings.prepare(Number(booking.court_id), input.slots, {
       allowPast: true,
-      allowColumn: true,
     });
     const added = prepared.reduce((sum, slot) => sum + slot.price, 0);
     const holderKey = `admin:${user.id}`;
@@ -210,7 +209,7 @@ export class BookingExtrasService {
             start_minute: slot.startMinute,
             end_minute: slot.endMinute,
             price: slot.price,
-            price_column_id: slot.columnId,
+            time_slot_id: slot.timeSlotId,
           })),
         });
         await tx.court_bookings.update({

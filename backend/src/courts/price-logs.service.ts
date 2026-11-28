@@ -2,7 +2,6 @@ import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import type { PriceTableInput } from "./court-pricing.js";
 
 export const priceLogQuery = z.object({
   courtId: z.coerce.number().int().positive().optional(),
@@ -18,54 +17,57 @@ export type PriceLogEntry = {
   boardId?: number | bigint | null;
   source: "manual" | "template" | "board";
   note?: string | null;
-  oldTable?: PriceTableInput | null;
-  newTable?: PriceTableInput | null;
+  oldSlots?: LoggedSlot[] | null;
+  newSlots?: LoggedSlot[] | null;
   userId?: string | null;
 };
 
-/** Giá gốc (cột đầu) thấp nhất và cao nhất của một bảng giá, để tóm tắt thay đổi */
-function baseRange(table: PriceTableInput | null | undefined): [number, number] | null {
-  const prices = (table?.rows ?? []).flatMap((row) =>
-    row.prices[0] === null ? [] : [row.prices[0]],
-  );
-  return prices.length ? [Math.min(...prices), Math.max(...prices)] : null;
-}
+/** Khung giờ và giá ghi trong nhật ký (như `old_slots` và `new_slots` của price_board_price_logs) */
+export type LoggedSlot = {
+  startMinute: number;
+  endMinute: number;
+  label?: string | null;
+  price: number;
+};
 
+const clock = (minute: number) => {
+  const m = minute > 1440 ? minute - 1440 : minute;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+const slotKey = (slot: LoggedSlot) => `${clock(slot.startMinute)}-${clock(slot.endMinute)}`;
 const money = (value: number) => `${value.toLocaleString("vi-VN")}đ`;
 
-/** Tóm tắt một lần đổi bảng giá bằng một câu tiếng Việt */
+/** Tóm tắt một lần đổi giá bằng một câu tiếng Việt: khung giờ thêm, gỡ và khung đổi giá */
 export function describePriceChange(
-  before: PriceTableInput | null | undefined,
-  after: PriceTableInput | null | undefined,
+  before: LoggedSlot[] | null | undefined,
+  after: LoggedSlot[] | null | undefined,
 ): string {
-  if (!before && after) return `Tạo bảng giá (${after.rows.length} khung giờ).`;
-  if (before && !after) return "Xoá bảng giá.";
+  const old = new Map((before ?? []).map((slot) => [slotKey(slot), slot.price]));
+  const now = new Map((after ?? []).map((slot) => [slotKey(slot), slot.price]));
+  const added = [...now.keys()].filter((key) => !old.has(key));
+  const removed = [...old.keys()].filter((key) => !now.has(key));
+  const changed = [...now.entries()].filter(
+    ([key, price]) => old.has(key) && old.get(key) !== price,
+  );
   const parts: string[] = [];
-  if (before && after) {
-    if (before.rows.length !== after.rows.length) {
-      parts.push(`Khung giờ ${before.rows.length} → ${after.rows.length}`);
-    }
-    if (before.columns.join("|") !== after.columns.join("|")) {
-      parts.push(`Cột giá ${before.columns.length} → ${after.columns.length}`);
-    }
-    const a = baseRange(before);
-    const b = baseRange(after);
-    if (a && b && (a[0] !== b[0] || a[1] !== b[1])) {
-      parts.push(`Giá gốc ${money(a[0])} - ${money(a[1])} → ${money(b[0])} - ${money(b[1])}`);
-    }
+  if (added.length) parts.push(`Thêm ${added.length} khung giờ`);
+  if (removed.length) parts.push(`Gỡ ${removed.length} khung giờ`);
+  for (const [key, price] of changed.slice(0, 3)) {
+    parts.push(`${key}: ${money(old.get(key)!)} → ${money(price)}`);
   }
-  return parts.length ? `${parts.join("; ")}.` : "Đổi giá hoặc giờ trong bảng giá.";
+  if (changed.length > 3) parts.push(`và ${changed.length - 3} khung đổi giá khác`);
+  return parts.length ? `${parts.join("; ")}.` : "Đổi giá hoặc giờ của khung giờ.";
 }
 
-/** Nhật ký đổi giá (price_board_price_logs của 365sport): chỉ ghi khi bảng giá thật sự đổi */
+/** Nhật ký đổi giá (price_board_price_logs của 365sport): chỉ ghi khi giá hoặc khung giờ thật sự đổi */
 @Injectable()
 export class PriceLogsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Ghi một dòng; với `manual`/`template` bỏ qua nếu bảng giá trước và sau giống hệt nhau */
+  /** Ghi một dòng; với `manual`/`template` bỏ qua nếu khung giờ và giá trước và sau giống hệt nhau */
   async record(entry: PriceLogEntry): Promise<void> {
-    const before = entry.oldTable ?? null;
-    const after = entry.newTable ?? null;
+    const before = entry.oldSlots ?? null;
+    const after = entry.newSlots ?? null;
     if (entry.source !== "board" && JSON.stringify(before) === JSON.stringify(after)) return;
     await this.prisma.court_price_logs.create({
       data: {
@@ -74,8 +76,8 @@ export class PriceLogsService {
         board_id: entry.boardId == null ? null : BigInt(entry.boardId),
         source: entry.source,
         note: entry.note ?? (entry.source === "board" ? null : describePriceChange(before, after)),
-        old_table: (before ?? undefined) as Prisma.InputJsonValue | undefined,
-        new_table: (after ?? undefined) as Prisma.InputJsonValue | undefined,
+        old_slots: (before ?? undefined) as Prisma.InputJsonValue | undefined,
+        new_slots: (after ?? undefined) as Prisma.InputJsonValue | undefined,
         changed_by: entry.userId ?? null,
       },
     });

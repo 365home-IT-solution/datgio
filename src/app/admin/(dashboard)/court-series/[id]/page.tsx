@@ -8,7 +8,7 @@ import { CourtSeriesCancel } from "@/features/admin/components/court-series-canc
 import { StatusPill } from "@/features/admin/components/list-ui";
 import { COURT_BOOKING_STATUS, formatDay, formatRange } from "@/features/admin/court-booking";
 import { formatDateTime, formatMoney } from "@/features/admin/format";
-import { WEEKDAY_LABELS } from "@/features/admin/price-table";
+import { WEEKDAY_LABELS } from "@/features/admin/unit-slots";
 import { formatPhone } from "@/lib/phone";
 
 export const metadata: Metadata = { title: "Chi tiết đặt định kỳ" };

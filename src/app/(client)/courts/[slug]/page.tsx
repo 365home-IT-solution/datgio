@@ -9,7 +9,7 @@ import { absoluteUrl } from "@/config/site";
 import { routes } from "@/constants/routes";
 import { CourtBookingForm } from "@/features/court/components/court-booking-form";
 import { PageFrame } from "@/features/court/components/page-frame";
-import { PriceTableView } from "@/features/court/components/price-table-view";
+import { SlotPriceList } from "@/features/court/components/slot-price-list";
 import { getAllCourtSlugs, getPublicCourt } from "@/services/backend/catalog";
 
 const PLACEHOLDER = "__placeholder__";
@@ -60,7 +60,6 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
   if (!court) notFound();
 
   const place = [court.address, court.wardName, court.provinceName].filter(Boolean).join(", ");
-  const ownTables = court.units.filter((unit) => unit.priceTable);
   const cover = court.photos[0];
   const rest = court.photos.slice(1, 5);
 
@@ -150,19 +149,14 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
             </section>
           )}
 
-          {(court.priceTable || ownTables.length > 0) && (
+          {court.units.some((unit) => unit.slots.length > 0) && (
             <section>
-              <h2 className="text-xl font-semibold">Bảng giá</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Đơn vị: đồng mỗi khung giờ.</p>
-              {court.priceTable && (
-                <div className="mt-4">
-                  <PriceTableView table={court.priceTable} />
-                </div>
-              )}
-              {ownTables.map((unit) => (
-                <div key={unit.id} className="mt-6">
+              <h2 className="text-xl font-semibold">Khung giờ và giá</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Đơn vị: đồng cho cả khung giờ.</p>
+              {court.units.map((unit) => (
+                <div key={unit.id} className="mt-4">
                   <h3 className="mb-2 font-medium">{unit.name}</h3>
-                  <PriceTableView table={unit.priceTable!} />
+                  <SlotPriceList slots={unit.slots} />
                 </div>
               ))}
             </section>

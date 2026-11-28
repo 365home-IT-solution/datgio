@@ -1,7 +1,7 @@
 import type { PriceBoard, PriceBoardScope, PriceBoardState } from "@/types/admin";
-import { formatDay, formatMinute } from "./court-booking";
+import { formatDay } from "./court-booking";
 import { formatMoney } from "./format";
-import { WEEKDAY_LABELS } from "./price-table";
+import { WEEKDAY_LABELS } from "./unit-slots";
 
 export const SCOPE_LABEL: Record<PriceBoardScope, string> = {
   partner: "Đối tác",
@@ -19,9 +19,8 @@ export const STATE_LABEL: Record<
   off: { label: "Đang tắt", tone: "neutral" },
 };
 
-/** "+15%", "-20%", "+10.000đ"; bảng ghi đè là "Bộ giá riêng" */
-export function formatAdjustment(board: Pick<PriceBoard, "mode" | "type" | "value">): string {
-  if (board.mode === "override") return "Bộ giá riêng";
+/** "+15%", "-20%", "+10.000đ" */
+export function formatAdjustment(board: Pick<PriceBoard, "type" | "value">): string {
   const sign = board.value > 0 ? "+" : "-";
   const amount = Math.abs(board.value);
   return board.type === "percentage" ? `${sign}${amount}%` : `${sign}${formatMoney(amount)}`;
@@ -43,12 +42,10 @@ export function formatBoardWeekdays(weekdays: number[] | null): string {
   return weekdays.map((day) => WEEKDAY_LABELS[day - 1]).join(", ");
 }
 
-/** "10:00 - 15:00" hoặc "Mọi khung giờ" */
-export function formatBoardRanges(ranges: PriceBoard["ranges"]): string {
-  if (!ranges || ranges.length === 0) return "Mọi khung giờ";
-  return ranges
-    .map((range) => `${formatMinute(range.startMinute)} - ${formatMinute(range.endMinute)}`)
-    .join(", ");
+/** "3 khung giờ" hoặc "Mọi khung giờ" */
+export function formatBoardSlots(slotIds: PriceBoard["timeslotIds"]): string {
+  if (!slotIds || slotIds.length === 0) return "Mọi khung giờ";
+  return `${slotIds.length} khung giờ`;
 }
 
 /** Phạm vi áp dụng, ngắn gọn: tên đối tác, các chi nhánh hoặc các sân chơi */

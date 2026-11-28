@@ -50,13 +50,8 @@ function toGroups(calendar: CourtCalendar | null, selected: Set<string>) {
     for (const slot of calendar.slots) {
       if (!selected.has(cellKey(day.date, slot.start))) continue;
       const price = calendar.cells[day.date]?.[String(slot.start)]?.price ?? 0;
-      const last = groups.at(-1);
-      if (last && last.date === day.date && last.end === slot.start) {
-        last.end = slot.end;
-        last.price += price;
-      } else {
-        groups.push({ date: day.date, start: slot.start, end: slot.end, price });
-      }
+      // Như 365sport: mỗi khung giờ là một mục riêng của đơn, không gộp các khung liền nhau
+      groups.push({ date: day.date, start: slot.start, end: slot.end, price });
     }
   }
   return groups;
@@ -92,7 +87,6 @@ export function CourtBookingForm({
   const [calendar, setCalendar] = useState(initial.calendar);
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState(() => new Set(initial.cells));
-  const [priceType, setPriceType] = useState("");
   const [member, setMember] = useState<CustomerHit | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -189,14 +183,10 @@ export function CourtBookingForm({
 
   const groups = toGroups(calendar, selected);
   const total = groups.reduce((sum, group) => sum + group.price, 0);
-  const columnNames = calendar?.columns.map((column) => column.name) ?? [];
-  const baseName = columnNames[0] ?? "";
-  const chosenType = priceType || baseName;
 
-  /** Khung giờ đã chọn ở dạng gửi cho backend; cột gốc để backend tự chọn, chỉ gửi id khi chọn loại giá khác */
+  /** Khung giờ đã chọn ở dạng gửi cho backend */
   const buildSlots = (): CourtBookingSlotInput[] => {
     if (!calendar || !unitId) return [];
-    const column = calendar.columns.find((candidate) => candidate.name === chosenType);
     const slots: CourtBookingSlotInput[] = [];
     for (const day of calendar.dates) {
       for (const slot of calendar.slots) {
@@ -206,7 +196,6 @@ export function CourtBookingForm({
           date: day.date,
           startMinute: slot.start,
           endMinute: slot.end,
-          ...(column && column.name !== baseName ? { columnId: column.id } : {}),
         });
       }
     }
@@ -233,7 +222,6 @@ export function CourtBookingForm({
     courtId,
     unitId,
     [...selected].sort(),
-    chosenType,
     serviceQty,
     adjustments,
     totalOverride,
@@ -613,15 +601,6 @@ export function CourtBookingForm({
                 </li>
               ))}
             </ul>
-          )}
-
-          {columnNames.length > 1 && (
-            <ChoiceField
-              label="Loại giá"
-              value={chosenType}
-              onChange={(value) => value && setPriceType(value)}
-              options={columnNames.map((column) => ({ value: column, label: column }))}
-            />
           )}
 
           <TextField

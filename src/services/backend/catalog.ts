@@ -81,16 +81,13 @@ export type PublicArea = {
 
 export type PublicAreaPage = PublicArea & { courts: PublicCourt[] };
 
-/** Bảng giá như backend lưu: cột giá và các khung giờ theo thứ trong tuần (1 = Thứ 2 … 7 = Chủ nhật) */
-export type PublicPriceTable = {
-  columns: string[];
-  rows: {
-    weekdays: number[];
-    startMinute: number;
-    endMinute: number;
-    label: string | null;
-    prices: (number | null)[];
-  }[];
+/** Khung giờ của một sân chơi kèm giá của cả khung (như `room_time_slots` của 365sport) */
+export type PublicSlot = {
+  id: number;
+  startMinute: number;
+  endMinute: number;
+  label: string | null;
+  price: number;
 };
 
 /** Chi tiết sân cho khách (API công khai `GET /public/courts/:slug`) */
@@ -107,8 +104,7 @@ export type PublicCourtDetail = {
   latitude: number | null;
   longitude: number | null;
   priceFrom: number | null;
-  units: { id: number; name: string; priceTable: PublicPriceTable | null }[];
-  priceTable: PublicPriceTable | null;
+  units: { id: number; name: string; slots: PublicSlot[] }[];
   /** Mốc hoàn tiền khi huỷ; null = dùng mức mặc định của hệ thống */
   cancellationTiers: { hoursBefore: number; refundPercent: number }[] | null;
   photos: {
@@ -127,8 +123,7 @@ export type PublicPricingCourt = {
   slug: string;
   category: { id: number; name: string };
   provinceName: string | null;
-  priceTable: PublicPriceTable | null;
-  units: { id: number; name: string; priceTable: PublicPriceTable | null }[];
+  units: { id: number; name: string; slots: PublicSlot[] }[];
 };
 
 export type PublicPromotion = {

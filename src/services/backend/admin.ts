@@ -1,6 +1,7 @@
 import "server-only";
 import type {
   AdminPromotion,
+  TimeSlotOption,
   BankAccount,
   BankAccountInput,
   Amenity,
@@ -715,6 +716,12 @@ export const adminApi = {
   ) =>
     backendFetch<{ id: number; status: "paid" }>(`/admin/court-refunds/${id}/complete`, {
       body,
+      accessToken: token,
+    }),
+  /** Khung giờ dùng chung (hệ thống và của đối tác) */
+  courtTimeSlots: (token: string) =>
+    backendFetch<TimeSlotOption[]>("/admin/court-time-slots", {
+      method: "GET",
       accessToken: token,
     }),
   /** Đối tác cho ô "Đối tác" (đã xác nhận hoặc đang sở hữu sân) */

@@ -13,7 +13,7 @@ export default async function EditPriceBoardPage({
   const { id: rawId } = await params;
   const id = Number(rawId);
   if (!Number.isInteger(id) || id <= 0) notFound();
-  const [board, { partners, courts }] = await Promise.all([
+  const [board, { partners, courts, timeSlots }] = await Promise.all([
     loadAdmin((api, token) => api.priceBoard(token, id)),
     loadBoardFormData(),
   ]);
@@ -24,7 +24,13 @@ export default async function EditPriceBoardPage({
         title={board.name}
         description="Sửa có hiệu lực ngay với đơn mới; đơn đã đặt giữ giá cũ."
       />
-      <PriceBoardForm board={board} preset={null} partners={partners} courts={courts} />
+      <PriceBoardForm
+        board={board}
+        preset={null}
+        partners={partners}
+        courts={courts}
+        timeSlots={timeSlots}
+      />
     </>
   );
 }

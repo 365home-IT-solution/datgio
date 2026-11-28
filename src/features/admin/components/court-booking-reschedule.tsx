@@ -35,25 +35,23 @@ const Alert = ({ children }: { children: string }) =>
 
 /**
  * Đổi giờ / đổi sân của một đơn: chọn ngày và giờ bắt đầu mới của khung giờ sớm nhất (các khung khác dịch theo, giữ độ
- * dài), tuỳ chọn chuyển sang sân chơi khác. Như 365sport, đổi giờ không đổi tổng tiền của đơn và không hoàn hay thu chênh
- * lệch; khung giờ mới đắt hơn thì bị từ chối trừ khi tick cho phép chênh giá. Khung giờ cũ được giải phóng.
+ * dài); sân chơi giữ nguyên như 365sport. Giờ mới phải là một khung giờ có của sân chơi. Như 365sport, đổi giờ
+ * không đổi tổng tiền của đơn và không hoàn hay thu chênh lệch; khung giờ mới đắt hơn thì bị từ chối trừ khi tick
+ * cho phép chênh giá. Khung giờ cũ được giải phóng.
  */
 export function CourtBookingReschedule({
   id,
   first,
-  units,
   today,
 }: {
   id: number;
   /** Khung giờ sớm nhất đang có của đơn */
   first: { date: string; startMinute: number; unitId: number };
-  units: { id: number; name: string }[];
   today: string;
 }) {
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(first.date);
   const [start, setStart] = useState(String(first.startMinute));
-  const [unitId, setUnitId] = useState("");
   const [allowDearer, setAllowDearer] = useState(false);
   const [preview, setPreview] = useState<CourtRescheduleResult | null>(null);
   const [pending, setPending] = useState(false);
@@ -70,7 +68,6 @@ export function CourtBookingReschedule({
     if (next) {
       setDate(first.date);
       setStart(String(first.startMinute));
-      setUnitId("");
       setAllowDearer(false);
       setPreview(null);
       setError("");
@@ -83,7 +80,6 @@ export function CourtBookingReschedule({
     const result = await rescheduleCourtBooking(id, {
       date,
       startMinute: Number(start),
-      unitId: unitId ? Number(unitId) : null,
       allowPriceDifference: allowDearer,
       dryRun,
     }).catch(() => null);
@@ -98,12 +94,12 @@ export function CourtBookingReschedule({
     <Dialog open={open} onOpenChange={reset}>
       <DialogTrigger asChild>
         <Button type="button" variant="outline" className="h-10 rounded-full px-5">
-          Đổi giờ, đổi sân
+          Đổi giờ
         </Button>
       </DialogTrigger>
       <DialogContent className={`${brandFont.className} rounded-3xl`}>
         <DialogHeader>
-          <DialogTitle>Đổi giờ, đổi sân</DialogTitle>
+          <DialogTitle>Đổi giờ</DialogTitle>
           <DialogDescription>
             Chọn ngày và giờ bắt đầu mới. Mọi khung giờ của đơn dịch theo, giữ nguyên độ dài. Tổng
             tiền của đơn giữ nguyên, không thu thêm và không hoàn lại.
@@ -124,14 +120,6 @@ export function CourtBookingReschedule({
             options={START_OPTIONS}
           />
         </div>
-        <SelectField
-          label="Sân chơi"
-          value={unitId}
-          onChange={(value) => change(() => setUnitId(value))}
-          clearLabel="Giữ nguyên sân chơi"
-          placeholder="Giữ nguyên sân chơi"
-          options={units.map((unit) => ({ value: String(unit.id), label: unit.name }))}
-        />
         <label className="flex cursor-pointer items-center gap-3 text-sm">
           <Checkbox
             checked={allowDearer}

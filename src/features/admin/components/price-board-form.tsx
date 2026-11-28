@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, Plus, X } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { previewPriceBoard, savePriceBoard } from "@/app/admin/actions";
@@ -10,17 +10,16 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { routes } from "@/constants/routes";
 import { formatDay, formatMinute } from "@/features/admin/court-booking";
 import { formatMoney, toText } from "@/features/admin/format";
-import { emptyPriceTable, fromDraft, toDraft } from "@/features/admin/price-table";
 import { SCOPE_LABEL } from "@/features/admin/price-board";
-import { WEEKDAY_LABELS } from "@/features/admin/price-table";
+import { slotName, WEEKDAY_LABELS } from "@/features/admin/unit-slots";
 import type {
   Partner,
   PriceBoard,
-  PriceBoardMode,
   PriceBoardInput,
   PriceBoardPreset,
   PriceBoardPreview,
   PriceBoardScope,
+  TimeSlotOption,
 } from "@/types/admin";
 import {
   ChoiceField,
@@ -30,7 +29,6 @@ import {
   TextAreaField,
   TextField,
 } from "./form-fields";
-import { PriceTableEditor } from "./price-table-editor";
 
 export type BoardFormCourt = {
   id: number;
@@ -38,14 +36,6 @@ export type BoardFormCourt = {
   partnerId: string | null;
   units: { id: number; name: string }[];
 };
-
-type RangeDraft = { start: string; end: string };
-
-/** Mốc giờ cách 30 phút từ 00:00 đến 24:00 cho ô chọn khoảng giờ */
-const TIME_OPTIONS = Array.from({ length: 49 }, (_, index) => ({
-  value: String(index * 30),
-  label: index === 48 ? "24:00" : formatMinute(index * 30),
-}));
 
 const STATE_TEXT: Record<PriceBoardPreview["units"][number]["state"], string> = {
   applied: "Đang áp dụng",
@@ -74,12 +64,15 @@ export function PriceBoardForm({
   preset,
   partners,
   courts,
+  timeSlots,
 }: {
   board: PriceBoard | null;
   /** Mẫu có sẵn dùng để điền sẵn khi tạo mới (mặc định tắt) */
   preset: PriceBoardPreset | null;
   partners: Partner[];
   courts: BoardFormCourt[];
+  /** Khung giờ dùng chung để chọn khung được điều chỉnh */
+  timeSlots: TimeSlotOption[];
 }) {
   const router = useRouter();
   const source = board ?? preset;
@@ -94,20 +87,9 @@ export function PriceBoardForm({
   const [weekdays, setWeekdays] = useState<number[]>(source?.weekdays ?? []);
   const [priority, setPriority] = useState(String(source?.priority ?? 0));
   const [isActive, setIsActive] = useState(board ? board.isActive : preset ? false : true);
-  const [mode, setMode] = useState<PriceBoardMode>(board?.mode ?? "adjust");
-  const [sheet, setSheet] = useState(() =>
-    board?.sheet ? toDraft(board.sheet) : emptyPriceTable(),
-  );
   const [type, setType] = useState<"percentage" | "fixed">(source?.type ?? "percentage");
-  const [value, setValue] = useState(
-    source && (board ? board.mode === "adjust" : true) ? String(source.value) : "",
-  );
-  const [ranges, setRanges] = useState<RangeDraft[]>(
-    (source?.ranges ?? []).map((range) => ({
-      start: String(range.startMinute),
-      end: String(range.endMinute),
-    })),
-  );
+  const [value, setValue] = useState(source ? String(source.value) : "");
+  const [slotIds, setSlotIds] = useState<number[]>(board?.timeslotIds ?? []);
   const [preview, setPreview] = useState<PriceBoardPreview | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -131,29 +113,14 @@ export function PriceBoardForm({
     if (startDate && endDate && startDate > endDate) {
       return { error: "Ngày kết thúc phải từ ngày bắt đầu trở đi." };
     }
-    let adjust: Pick<PriceBoardInput, "type" | "value" | "sheet"> = {};
-    if (mode === "override") {
-      const built = fromDraft(sheet, "Bộ giá riêng");
-      if ("error" in built) return { error: built.error };
-      adjust = { sheet: built.table };
-    } else {
-      const number = parseNumber(value);
-      if (number === null || number === 0) return { error: "Nhập mức điều chỉnh khác 0." };
-      if (type === "percentage" && (number <= -100 || number > 1000)) {
-        return { error: "Phần trăm điều chỉnh lớn hơn -100 và tối đa 1000." };
-      }
-      adjust = { type, value: number };
+    const number = parseNumber(value);
+    if (number === null || number === 0) return { error: "Nhập mức điều chỉnh khác 0." };
+    if (type === "percentage" && (number <= -100 || number > 1000)) {
+      return { error: "Phần trăm điều chỉnh lớn hơn -100 và tối đa 1000." };
     }
     const prio = Number(priority);
     if (!Number.isInteger(prio) || prio < 0 || prio > 100) {
       return { error: "Độ ưu tiên là số nguyên từ 0 đến 100." };
-    }
-    const parsedRanges = ranges.map((range) => ({
-      startMinute: Number(range.start),
-      endMinute: Number(range.end),
-    }));
-    if (parsedRanges.some((range) => range.startMinute >= range.endMinute)) {
-      return { error: "Giờ kết thúc phải sau giờ bắt đầu ở mỗi khoảng giờ." };
     }
     return {
       input: {
@@ -168,9 +135,9 @@ export function PriceBoardForm({
         weekdays: weekdays.length === 0 || weekdays.length === 7 ? null : weekdays,
         priority: prio,
         isActive,
-        mode,
-        ...adjust,
-        ranges: mode === "adjust" && parsedRanges.length > 0 ? parsedRanges : null,
+        type,
+        value: number,
+        timeslotIds: slotIds.length > 0 ? slotIds : null,
         ...(preset
           ? { presetCode: preset.code }
           : board?.presetCode
@@ -331,114 +298,58 @@ export function PriceBoardForm({
         </FormSection>
 
         <FormSection
-          title="Cách tính giá"
-          description="Điều chỉnh giá của bảng giá sân (tăng giảm theo % hoặc số tiền), hoặc ghi đè bằng một bộ giá riêng thay hoàn toàn bảng giá của sân trong thời gian áp dụng."
+          title="Điều chỉnh giá"
+          description="Điều chỉnh giá của khung giờ (tăng giảm theo % hoặc số tiền), làm tròn 1.000đ và không bao giờ âm. Số âm là giảm giá."
         >
-          <ChoiceField
-            label="Chế độ"
-            value={mode}
-            onChange={(next) => next && setMode(next as PriceBoardMode)}
-            options={[
-              { value: "adjust", label: "Điều chỉnh giá" },
-              { value: "override", label: "Ghi đè bằng bộ giá riêng" },
-            ]}
-          />
-          {mode === "adjust" ? (
-            <>
-              <div className="grid gap-5 md:grid-cols-2">
-                <ChoiceField
-                  label="Cách điều chỉnh"
-                  value={type}
-                  onChange={(next) => next && setType(next as "percentage" | "fixed")}
-                  options={[
-                    { value: "percentage", label: "Theo phần trăm" },
-                    { value: "fixed", label: "Theo số tiền" },
-                  ]}
-                />
-                <TextField
-                  label="Mức điều chỉnh"
-                  suffix={type === "percentage" ? "%" : "đ"}
-                  inputMode="decimal"
-                  value={value}
-                  onChange={setValue}
-                  hint={
-                    type === "percentage"
-                      ? "Ví dụ 15 là tăng 15%, -20 là giảm 20%."
-                      : "Ví dụ 10000 là cộng thêm 10.000đ mỗi giờ."
-                  }
-                />
-              </div>
-
-              <div className="flex flex-col gap-3">
-                <span className="text-sm font-medium">Chỉ điều chỉnh các khoảng giờ</span>
-                {ranges.length === 0 && (
-                  <p className="text-sm text-muted-foreground">
-                    Chưa chọn: điều chỉnh mọi khung giờ.
-                  </p>
-                )}
-                {ranges.map((range, index) => (
-                  <div key={index} className="flex items-end gap-3">
-                    <SelectField
-                      label="Từ"
-                      value={range.start}
-                      onChange={(next) =>
-                        setRanges((current) =>
-                          current.map((row, at) => (at === index ? { ...row, start: next } : row)),
-                        )
-                      }
-                      options={TIME_OPTIONS.slice(0, 48)}
-                      className="flex-1"
-                    />
-                    <SelectField
-                      label="Đến"
-                      value={range.end}
-                      onChange={(next) =>
-                        setRanges((current) =>
-                          current.map((row, at) => (at === index ? { ...row, end: next } : row)),
-                        )
-                      }
-                      options={TIME_OPTIONS.slice(1)}
-                      className="flex-1"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Bỏ khoảng giờ này"
-                      onClick={() =>
-                        setRanges((current) => current.filter((_, at) => at !== index))
-                      }
-                      className="mb-1 size-10 rounded-full"
-                    >
-                      <X aria-hidden />
-                    </Button>
-                  </div>
+          <div className="grid gap-5 md:grid-cols-2">
+            <ChoiceField
+              label="Cách điều chỉnh"
+              value={type}
+              onChange={(next) => next && setType(next as "percentage" | "fixed")}
+              options={[
+                { value: "percentage", label: "Theo phần trăm" },
+                { value: "fixed", label: "Theo số tiền" },
+              ]}
+            />
+            <TextField
+              label="Mức điều chỉnh"
+              suffix={type === "percentage" ? "%" : "đ"}
+              inputMode="decimal"
+              value={value}
+              onChange={setValue}
+              hint={
+                type === "percentage"
+                  ? "Ví dụ 15 là tăng 15%, -20 là giảm 20%."
+                  : "Ví dụ 10000 là cộng thêm 10.000đ cho mỗi khung giờ."
+              }
+            />
+          </div>
+          <div className="flex flex-col gap-3">
+            <span className="text-sm font-medium">Chỉ điều chỉnh các khung giờ</span>
+            <p className="text-sm text-muted-foreground">
+              Không chọn khung nào thì điều chỉnh mọi khung giờ của sân chơi.
+            </p>
+            {timeSlots.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Chưa có khung giờ nào.</p>
+            ) : (
+              <ul className="grid max-h-72 gap-x-6 gap-y-2 overflow-y-auto rounded-2xl border p-4 sm:grid-cols-2 lg:grid-cols-3">
+                {timeSlots.map((slot) => (
+                  <li key={slot.id}>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={slotIds.includes(slot.id)}
+                        onCheckedChange={() => setSlotIds((current) => toggle(current, slot.id))}
+                      />
+                      {slotName(slot)}
+                      {slot.label ? (
+                        <span className="text-muted-foreground">{slot.label}</span>
+                      ) : null}
+                    </label>
+                  </li>
                 ))}
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={ranges.length >= 12}
-                  onClick={() => setRanges((current) => [...current, { start: "600", end: "900" }])}
-                  className="h-10 self-start rounded-full text-sm"
-                >
-                  <Plus aria-hidden />
-                  Thêm khoảng giờ
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex flex-col gap-2">
-                <span className="text-sm font-medium">Bộ giá riêng</span>
-                <p className="text-sm text-muted-foreground">
-                  Trong ngày bảng này thắng, bảng giá dưới đây thay hoàn toàn bảng giá của sân chơi
-                  (cả giờ mở cửa): khung giờ không có trong bộ giá thì không đặt được. Cột giá khớp
-                  theo tên với cột của sân, cột sân không có trong bộ giá lấy giá cột đầu.
-                </p>
-                <PriceTableEditor value={sheet} onChange={setSheet} label="Bộ giá riêng" />
-              </div>
-            </>
-          )}
+              </ul>
+            )}
+          </div>
           <TextField
             label="Độ ưu tiên"
             inputMode="numeric"
@@ -462,8 +373,8 @@ export function PriceBoardForm({
         <section className="flex flex-col gap-4 rounded-3xl bg-background p-5">
           <h2 className="text-base font-semibold">Xem trước</h2>
           <p className="text-sm text-muted-foreground">
-            Không lưu. Cho biết sân chơi nào bị ảnh hưởng, giá một giờ trước và sau, và bảng nào bị
-            trùng.
+            Không lưu. Cho biết sân chơi nào bị ảnh hưởng, giá khung giờ trước và sau, và bảng nào
+            bị trùng.
           </p>
           <Button
             type="button"

@@ -500,26 +500,27 @@ export type CourtServiceInput = Pick<
 /** Thứ trong tuần: 1 = Thứ 2 … 7 = Chủ nhật */
 export type Weekday = number;
 
-/** Một hàng của bảng giá: thứ áp dụng, khung giờ (phút từ 0 giờ, 1440 = hết ngày), giá theo từng cột */
-export type PriceRow = {
-  weekdays: Weekday[];
+/**
+ * Khung giờ của một sân chơi (như `room_time_slots` của 365sport): giờ bắt đầu và kết thúc (phút từ 0 giờ, quá 1440 là khung
+ * qua đêm), nhãn tuỳ chọn và MỘT giá cho cả khung. Khách đặt đúng khung này.
+ */
+export type UnitSlot = {
+  /** Mã khung giờ dùng chung; có khi đã lưu */
+  id?: number;
   startMinute: number;
   endMinute: number;
   /** Nhãn khung giờ (vd "Ca sáng"); rỗng nếu chưa đặt */
   label?: string | null;
-  /** Cùng thứ tự với `columns`; null là ô trống (riêng cột đầu bắt buộc có giá) */
-  prices: (number | null)[];
+  price: number;
+  /** Các ngày bị chặn của khung (YYYY-MM-DD); khi lưu bỏ trống = giữ nguyên */
+  blockedDates?: string[];
 };
-
-/** Bảng giá: `columns[0]` là cột giá gốc "Cố định" (luôn đứng đầu), các cột sau do người dùng thêm */
-export type PriceTable = { columns: string[]; rows: PriceRow[] };
 
 export type CourtUnit = {
   /** Có khi sân chơi đã lưu */
   id?: number;
   name: string;
-  priceMode: "shared" | "own";
-  priceTable?: PriceTable | null;
+  slots: UnitSlot[];
 };
 
 export type CourtSummary = {
@@ -557,8 +558,6 @@ export type Court = CourtSummary & {
   services: { serviceId: number; priceOverride: number | null }[];
   photos: MediaImage[];
   units: (CourtUnit & { id: number })[];
-  /** Bảng giá chung của sân thể thao; null khi mọi sân chơi có bảng giá riêng */
-  priceTable: PriceTable | null;
 };
 
 export type CourtInput = {
@@ -583,7 +582,6 @@ export type CourtInput = {
   services: { serviceId: number; priceOverride: number | null }[];
   photos: RoomPhotoInput[];
   units: CourtUnit[];
-  priceTable: PriceTable | null;
 };
 
 export type CourtList = {
@@ -703,12 +701,9 @@ export type CourtAvailabilityCell = {
 export type CourtAvailability = {
   court: { id: number; name: string };
   date: string;
-  /** Độ dài mỗi ô, tính bằng phút */
-  step: number;
   units: {
     id: number;
     name: string;
-    columns: { id: number; name: string }[];
     cells: CourtAvailabilityCell[];
   }[];
 };
@@ -718,8 +713,6 @@ export type CourtBookingSlotInput = {
   date: string;
   startMinute: number;
   endMinute: number;
-  /** Cột giá (Cố định, Vãng lai…); bỏ trống = cột gốc */
-  columnId?: number;
 };
 
 export type CourtBookingInput = {
@@ -780,7 +773,6 @@ export type CourtCalendar = {
   /** `weekday`: 1 (Thứ 2) đến 7 (Chủ nhật) */
   dates: { date: string; weekday: number }[];
   slots: { start: number; end: number; label: string }[];
-  columns: { id: number; name: string }[];
   /** `cells[ngày][phút bắt đầu]`; không có ô nghĩa là ngày đó không mở khung giờ này */
   cells: Record<string, Record<string, CourtCalendarCell>>;
 };
@@ -1048,7 +1040,6 @@ export type AdminCustomerDetail = {
 /* Bảng giá nâng cao (`backend/src/bookings/price-boards.*`) */
 
 export type PriceBoardScope = "units" | "courts" | "partner";
-export type PriceBoardMode = "adjust" | "override";
 export type PriceBoardState = "off" | "expired" | "waiting" | "running";
 
 /** Một bảng giá nâng cao: điều chỉnh giá theo khoảng ngày, thứ và độ ưu tiên */
@@ -1068,14 +1059,10 @@ export type PriceBoard = {
   weekdays: number[] | null;
   priority: number;
   isActive: boolean;
-  /** `adjust`: điều chỉnh giá của sân; `override`: thay bằng bộ giá riêng `sheet` */
-  mode: PriceBoardMode;
   type: "percentage" | "fixed";
   value: number;
-  /** Chỉ điều chỉnh các khoảng giờ này (phút từ 0 giờ); null = mọi khung giờ */
-  ranges: { startMinute: number; endMinute: number }[] | null;
-  /** Bộ giá riêng của bảng ghi đè; null với bảng điều chỉnh */
-  sheet: PriceTable | null;
+  /** Chỉ điều chỉnh các khung giờ này (mã khung giờ); null = mọi khung giờ */
+  timeslotIds: number[] | null;
   state: PriceBoardState;
   createdAt: string | null;
 };
@@ -1108,13 +1095,10 @@ export type PriceBoardInput = {
   weekdays: number[] | null;
   priority: number;
   isActive: boolean;
-  mode: PriceBoardMode;
-  /** Chỉ với bảng điều chỉnh */
-  type?: "percentage" | "fixed";
-  value?: number;
-  ranges: { startMinute: number; endMinute: number }[] | null;
-  /** Chỉ với bảng ghi đè */
-  sheet?: PriceTable | null;
+  type: "percentage" | "fixed";
+  value: number;
+  /** Chỉ điều chỉnh các khung giờ này (mã khung giờ); null = mọi khung giờ */
+  timeslotIds: number[] | null;
   presetCode?: PriceBoardPreset["code"];
 };
 
@@ -1136,7 +1120,7 @@ export type PriceBoardPreview = {
   summary: { applied: number; waiting: number; overridden: number; off: number; unmatched: number };
 };
 
-/** Mẫu giá: bộ cột giá và khung giờ dựng sẵn; `isSystem` là mẫu hệ thống dùng chung */
+/** Mẫu giá: bộ khung giờ và giá dựng sẵn; `isSystem` là mẫu hệ thống dùng chung */
 export type PriceTemplate = {
   id: number;
   name: string;
@@ -1146,7 +1130,7 @@ export type PriceTemplate = {
   isSystem: boolean;
   partner: { id: string; name: string } | null;
   sourceTemplateId: number | null;
-  table: PriceTable;
+  slots: UnitSlot[];
   updatedAt: string | null;
 };
 
@@ -1156,7 +1140,7 @@ export type PriceTemplateInput = {
   isActive: boolean;
   sortOrder: number;
   partnerId: string | null;
-  table: PriceTable;
+  slots: UnitSlot[];
 };
 
 export type PriceLogSource = "manual" | "template" | "board";
@@ -1213,4 +1197,13 @@ export type BankAccountInput = {
   accountHolder: string;
   note: string | null;
   isActive: boolean;
+};
+
+/** Khung giờ dùng chung (hệ thống hoặc của đối tác) để chọn khi điều chỉnh giá theo khung giờ */
+export type TimeSlotOption = {
+  id: number;
+  partnerId: string | null;
+  startMinute: number;
+  endMinute: number;
+  label: string | null;
 };

@@ -16,7 +16,7 @@ import { PriceBoardRowActions } from "@/features/admin/components/price-board-ac
 import {
   formatAdjustment,
   formatBoardDates,
-  formatBoardRanges,
+  formatBoardSlots,
   formatBoardTargets,
   formatBoardWeekdays,
   SCOPE_LABEL,
@@ -198,7 +198,7 @@ function BoardRow({ board }: { board: PriceBoard }) {
       <span className="hidden min-w-0 text-sm md:block">
         <span className="block truncate">{formatBoardDates(board)}</span>
         <span className="block truncate text-xs text-muted-foreground">
-          {formatBoardWeekdays(board.weekdays)} · {formatBoardRanges(board.ranges)}
+          {formatBoardWeekdays(board.weekdays)} · {formatBoardSlots(board.timeslotIds)}
         </span>
       </span>
       <span className="hidden text-sm font-medium tabular-nums md:block">

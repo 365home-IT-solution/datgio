@@ -1,12 +1,13 @@
 import { loadAdmin } from "./admin-api";
 import type { BoardFormCourt } from "./components/price-board-form";
 
-/** Đối tác, chi nhánh và sân chơi của từng chi nhánh cho các ô chọn phạm vi của form bảng giá */
+/** Đối tác, chi nhánh, sân chơi và khung giờ cho các ô chọn phạm vi và khung được điều chỉnh của form bảng giá */
 export async function loadBoardFormData() {
   return loadAdmin(async (api, token) => {
-    const [partners, list] = await Promise.all([
+    const [partners, list, timeSlots] = await Promise.all([
       api.partners(token),
       api.courts(token, { limit: 100 }),
+      api.courtTimeSlots(token),
     ]);
     const courts: BoardFormCourt[] = await Promise.all(
       list.items.map(async (summary) => {
@@ -19,6 +20,6 @@ export async function loadBoardFormData() {
         };
       }),
     );
-    return { partners, courts };
+    return { partners, courts, timeSlots };
   });
 }

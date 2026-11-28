@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { zId, zPage, zText } from "../rooms/values.js";
 import { tiersSchema } from "../bookings/booking-cancellation.js";
-import { MAX_UNITS, priceTableSchema, unitSchema } from "./court-pricing.js";
+import { MAX_UNITS, unitSchema } from "./court-slots.js";
 
 const zName = (label: string) =>
   z.string().trim().min(2, `Vui lòng nhập ${label}.`).max(255, "Tối đa 255 ký tự.");
@@ -65,13 +65,11 @@ export const courtBody = z.object({
   amenityIds: z.array(zId).max(100),
   services: z.array(z.object({ serviceId: zId, priceOverride: zMoney.nullable() })).max(100),
   photos: z.array(courtPhoto).max(50),
-  /** Sân chơi (Sân 1 … Sân N). Khi sửa phải gửi cùng `priceTable`; sân chơi không còn trong danh sách bị xoá */
+  /** Sân chơi (Sân 1 … Sân N) kèm khung giờ và giá; sân chơi không còn trong danh sách bị xoá */
   units: z
     .array(unitSchema)
     .min(1, "Cần ít nhất một sân chơi.")
     .max(MAX_UNITS, `Tối đa ${MAX_UNITS} sân chơi.`),
-  /** Bảng giá chung của sân thể thao; null khi mọi sân chơi dùng bảng giá riêng */
-  priceTable: priceTableSchema.nullable(),
 });
 
 export const courtQuery = zPage.extend({
