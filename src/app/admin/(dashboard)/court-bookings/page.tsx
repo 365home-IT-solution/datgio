@@ -3,6 +3,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
+import {
+  BookingCheck,
+  BookingSelectionProvider,
+  DeleteSelectedBookings,
+} from "@/features/admin/components/booking-selection";
 import { loadAdmin } from "@/features/admin/admin-api";
 import {
   bookingDays,
@@ -138,148 +143,160 @@ export default async function CourtBookingsPage({
         ]}
       />
 
-      <ListCard
-        label="Danh sách đơn đặt sân"
-        toolbar={
-          <>
-            <form
-              action={routes.adminCourtBookings}
-              role="search"
-              className="relative w-full md:w-72"
-            >
-              {status && <input type="hidden" name="status" value={status} />}
-              {courtId && <input type="hidden" name="court" value={courtId} />}
-              {date && <input type="hidden" name="date" value={date} />}
-              {from && <input type="hidden" name="from" value={from} />}
-              {to && <input type="hidden" name="to" value={to} />}
-              {cancelRequest && <input type="hidden" name="cancelRequest" value="pending" />}
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <input
-                name="q"
-                defaultValue={q}
-                aria-label="Tìm đơn đặt sân"
-                placeholder="Tìm mã đơn, tên khách, SĐT"
-                className="h-10 w-full rounded-full border bg-background pr-4 pl-11 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </form>
-            <FilterPill
-              label="Sân"
-              options={[
-                { label: "Tất cả", href: href({ court: "", page: 1 }), active: !courtId },
-                ...courts.items.map((court) => ({
-                  label: court.name,
-                  href: href({ court: String(court.id), page: 1 }),
-                  active: court.id === courtId,
-                })),
-              ]}
-            />
-            <FilterPill
-              label="Ngày chơi"
-              options={[
-                ...dateOptions.map((option) => ({
-                  label: option.label,
-                  href: href({ date: option.value, from: "", to: "", page: 1 }),
-                  active: option.value === (date ?? ""),
-                })),
-                ...(customDate
-                  ? [
-                      {
-                        label: formatDay(customDate),
-                        href: href({ date: customDate }),
-                        active: true,
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-            <form
-              action={routes.adminCourtBookings}
-              aria-label="Lọc theo khoảng ngày chơi"
-              className="flex items-center gap-2"
-            >
-              {status && <input type="hidden" name="status" value={status} />}
-              {courtId && <input type="hidden" name="court" value={courtId} />}
-              {q && <input type="hidden" name="q" value={q} />}
-              {cancelRequest && <input type="hidden" name="cancelRequest" value="pending" />}
-              <input
-                type="date"
-                name="from"
-                defaultValue={from}
-                aria-label="Từ ngày"
-                className="h-10 rounded-full border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-              <span aria-hidden className="text-muted-foreground">
-                đến
-              </span>
-              <input
-                type="date"
-                name="to"
-                defaultValue={to}
-                aria-label="Đến ngày"
-                className="h-10 rounded-full border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-              <Button type="submit" variant="outline" className="h-10 rounded-full px-4 text-sm">
-                Lọc
-              </Button>
-            </form>
-            <Button
-              asChild
-              variant={cancelRequest ? "default" : "outline"}
-              className="ml-auto h-10 rounded-full px-5 text-sm"
-            >
-              <Link
-                prefetch={false}
-                href={
-                  cancelRequest
-                    ? routes.adminCourtBookings
-                    : `${routes.adminCourtBookings}?cancelRequest=pending`
-                }
+      <BookingSelectionProvider>
+        <ListCard
+          label="Danh sách đơn đặt sân"
+          toolbar={
+            <>
+              <form
+                action={routes.adminCourtBookings}
+                role="search"
+                className="relative w-full md:w-72"
               >
-                Yêu cầu huỷ ({list.cancelRequestsPending})
-              </Link>
-            </Button>
-            <Button asChild variant="outline" className="h-10 rounded-full px-5 text-sm">
-              <a href={exportHref} download>
-                <Download aria-hidden />
-                Xuất Excel
-              </a>
-            </Button>
-            <CourtCheckInScan />
-            <Button asChild variant="outline" className="h-10 rounded-full px-5 text-sm">
-              <Link prefetch={false} href={routes.adminCourtBookingCalendar}>
-                <CalendarDays aria-hidden />
-                Lịch sân
-              </Link>
-            </Button>
-            <Button
-              asChild
-              className="h-10 rounded-full bg-foreground px-5 text-sm text-background hover:bg-foreground/90"
-            >
-              <Link prefetch={false} href={routes.adminCourtBookingNew}>
-                <Plus aria-hidden />
-                Tạo đơn
-              </Link>
-            </Button>
-          </>
-        }
-      >
-        <TableHead
-          cols={COLS}
-          labels={["Khách", "Sân · khung giờ", "Ngày chơi", "Giá trị", "Đã thu", "Trạng thái"]}
-        />
-        {list.items.length === 0 ? (
-          <EmptyRows>
-            {status || courtId || date || from || to || q || cancelRequest
-              ? "Không có đơn nào khớp bộ lọc."
-              : "Chưa có đơn đặt sân nào."}
-          </EmptyRows>
-        ) : (
-          list.items.map((booking) => <BookingRow key={booking.id} booking={booking} />)
-        )}
-      </ListCard>
+                {status && <input type="hidden" name="status" value={status} />}
+                {courtId && <input type="hidden" name="court" value={courtId} />}
+                {date && <input type="hidden" name="date" value={date} />}
+                {from && <input type="hidden" name="from" value={from} />}
+                {to && <input type="hidden" name="to" value={to} />}
+                {cancelRequest && <input type="hidden" name="cancelRequest" value="pending" />}
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <input
+                  name="q"
+                  defaultValue={q}
+                  aria-label="Tìm đơn đặt sân"
+                  placeholder="Tìm mã đơn, tên khách, SĐT"
+                  className="h-10 w-full rounded-full border bg-background pr-4 pl-11 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </form>
+              <FilterPill
+                label="Sân"
+                options={[
+                  { label: "Tất cả", href: href({ court: "", page: 1 }), active: !courtId },
+                  ...courts.items.map((court) => ({
+                    label: court.name,
+                    href: href({ court: String(court.id), page: 1 }),
+                    active: court.id === courtId,
+                  })),
+                ]}
+              />
+              <FilterPill
+                label="Ngày chơi"
+                options={[
+                  ...dateOptions.map((option) => ({
+                    label: option.label,
+                    href: href({ date: option.value, from: "", to: "", page: 1 }),
+                    active: option.value === (date ?? ""),
+                  })),
+                  ...(customDate
+                    ? [
+                        {
+                          label: formatDay(customDate),
+                          href: href({ date: customDate }),
+                          active: true,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+              <form
+                action={routes.adminCourtBookings}
+                aria-label="Lọc theo khoảng ngày chơi"
+                className="flex items-center gap-2"
+              >
+                {status && <input type="hidden" name="status" value={status} />}
+                {courtId && <input type="hidden" name="court" value={courtId} />}
+                {q && <input type="hidden" name="q" value={q} />}
+                {cancelRequest && <input type="hidden" name="cancelRequest" value="pending" />}
+                <input
+                  type="date"
+                  name="from"
+                  defaultValue={from}
+                  aria-label="Từ ngày"
+                  className="h-10 rounded-full border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <span aria-hidden className="text-muted-foreground">
+                  đến
+                </span>
+                <input
+                  type="date"
+                  name="to"
+                  defaultValue={to}
+                  aria-label="Đến ngày"
+                  className="h-10 rounded-full border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <Button type="submit" variant="outline" className="h-10 rounded-full px-4 text-sm">
+                  Lọc
+                </Button>
+              </form>
+              <Button
+                asChild
+                variant={cancelRequest ? "default" : "outline"}
+                className="ml-auto h-10 rounded-full px-5 text-sm"
+              >
+                <Link
+                  prefetch={false}
+                  href={
+                    cancelRequest
+                      ? routes.adminCourtBookings
+                      : `${routes.adminCourtBookings}?cancelRequest=pending`
+                  }
+                >
+                  Yêu cầu huỷ ({list.cancelRequestsPending})
+                </Link>
+              </Button>
+              <Button asChild variant="outline" className="h-10 rounded-full px-5 text-sm">
+                <a href={exportHref} download>
+                  <Download aria-hidden />
+                  Xuất Excel
+                </a>
+              </Button>
+              <CourtCheckInScan />
+              <Button asChild variant="outline" className="h-10 rounded-full px-5 text-sm">
+                <Link prefetch={false} href={routes.adminCourtBookingCalendar}>
+                  <CalendarDays aria-hidden />
+                  Lịch sân
+                </Link>
+              </Button>
+              <Button
+                asChild
+                className="h-10 rounded-full bg-foreground px-5 text-sm text-background hover:bg-foreground/90"
+              >
+                <Link prefetch={false} href={routes.adminCourtBookingNew}>
+                  <Plus aria-hidden />
+                  Tạo đơn
+                </Link>
+              </Button>
+              <DeleteSelectedBookings />
+            </>
+          }
+        >
+          <div className="md:pl-7">
+            <TableHead
+              cols={COLS}
+              labels={["Khách", "Sân · khung giờ", "Ngày chơi", "Giá trị", "Đã thu", "Trạng thái"]}
+            />
+          </div>
+          {list.items.length === 0 ? (
+            <EmptyRows>
+              {status || courtId || date || from || to || q || cancelRequest
+                ? "Không có đơn nào khớp bộ lọc."
+                : "Chưa có đơn đặt sân nào."}
+            </EmptyRows>
+          ) : (
+            list.items.map((booking) => (
+              <div key={booking.id} className="flex items-center gap-2 md:gap-3">
+                <BookingCheck id={booking.id} code={booking.code} />
+                <div className="min-w-0 flex-1">
+                  <BookingRow booking={booking} />
+                </div>
+              </div>
+            ))
+          )}
+        </ListCard>
+      </BookingSelectionProvider>
 
       {pages > 1 && (
         <nav aria-label="Trang" className="flex items-center justify-center gap-3">

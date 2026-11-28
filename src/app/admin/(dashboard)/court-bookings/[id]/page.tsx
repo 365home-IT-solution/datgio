@@ -324,6 +324,18 @@ export default async function CourtBookingPage({
             </section>
           )}
 
+          {canCollect && !transfer && (
+            <section className={CARD} aria-labelledby="qr-heading">
+              <h2 id="qr-heading" className="text-base font-semibold">
+                Mã QR thanh toán
+              </h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Sân này chưa có tài khoản ngân hàng nhận tiền nên chưa tạo được mã QR. Nhập tài
+                khoản ở trang Tài khoản ngân hàng của đối tác.
+              </p>
+            </section>
+          )}
+
           {canCollect && (
             <section className={CARD} aria-labelledby="collect-heading">
               <h2 id="collect-heading" className="mb-4 text-base font-semibold">
