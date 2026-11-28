@@ -22,8 +22,19 @@ import { CourtCleaningService } from "./court-cleaning.service.js";
 import { PriceBoardsAdminController } from "./price-boards.controller.js";
 import { PriceBoardsService } from "./price-boards.service.js";
 import { CourtSeriesAdminController } from "./court-series.controller.js";
-import { CourtWeatherAdminController } from "./court-weather.controller.js";
 import { GuestBookingsController } from "./guest-bookings.controller.js";
+import {
+  CourtCouponsAdminController,
+  CourtCouponsController,
+  GuestCourtCouponsController,
+} from "./court-coupons.controller.js";
+import { BookingSelfExtrasService } from "./booking-self-extras.service.js";
+import { BookingDiscountService } from "./booking-discount.service.js";
+import { CourtReportsAdminController } from "./court-reports.controller.js";
+import { CourtReportsService } from "./court-reports.service.js";
+import { CourtPromotionsAdminController } from "./court-promotions.controller.js";
+import { CourtPromotionsService } from "./court-promotions.service.js";
+import { CourtCouponsService } from "./court-coupons.service.js";
 
 /** Đặt sân thể thao: giờ trống, báo giá theo bảng giá, giữ chỗ, đơn đặt sân */
 @Module({
@@ -34,13 +45,17 @@ import { GuestBookingsController } from "./guest-bookings.controller.js";
     CourtRefundsAdminController,
     CourtBlocksAdminController,
     CourtSeriesAdminController,
-    CourtWeatherAdminController,
     GuestBookingsController,
     BookingExtrasAdminController,
     CourtCleaningAdminController,
     CourtServicesAdminController,
     PriceBoardsAdminController,
     Pay2sWebhookController,
+    CourtCouponsController,
+    GuestCourtCouponsController,
+    CourtCouponsAdminController,
+    CourtPromotionsAdminController,
+    CourtReportsAdminController,
   ],
   providers: [
     BookingsService,
@@ -51,6 +66,11 @@ import { GuestBookingsController } from "./guest-bookings.controller.js";
     PriceBoardsService,
     PriceLogsService,
     BankTransferService,
+    CourtCouponsService,
+    BookingDiscountService,
+    BookingSelfExtrasService,
+    CourtPromotionsService,
+    CourtReportsService,
   ],
   exports: [BookingsService],
 })

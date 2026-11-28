@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zId, zPage, zText } from "../rooms/values.js";
+import { couponCodes } from "./court-coupons.service.js";
 
 export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày có dạng YYYY-MM-DD.");
 const zMinute = z.number().int().min(0).max(1440);
@@ -46,6 +47,8 @@ export const guestCreateBody = z.object({
   slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
   buyer: z.object(buyer),
   note: zText(1000).optional(),
+  /** Mã giảm giá (có thể nhiều mã) */
+  couponCodes,
   deviceToken: z.string().trim().min(1).max(255).optional(),
 });
 
@@ -89,6 +92,25 @@ export const addSlotsBody = z.object({
   slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
 });
 
+/** Khách tự đặt thêm vào đơn đã thanh toán: dịch vụ của sân và khung giờ mới */
+export const selfExtraBody = z
+  .object({
+    services: z
+      .array(z.object({ serviceId: zId, quantity: z.number().int().min(1).max(100).default(1) }))
+      .max(20)
+      .default([]),
+    slots: z.array(slotBody).max(20, "Tối đa 20 khung giờ.").default([]),
+  })
+  .refine((value) => value.services.length + value.slots.length > 0, {
+    message: "Chọn dịch vụ hoặc khung giờ muốn đặt thêm.",
+  });
+
+/** Như `selfExtraBody` cho khách vãng lai, kèm số điện thoại của đơn */
+export const guestSelfExtraBody = z.object({ phone: guestPhone, extra: selfExtraBody });
+
+export const guestPhoneBody = z.object({ phone: guestPhone });
+
+export type SelfExtraInput = z.infer<typeof selfExtraBody>;
 export type ExtraInput = z.infer<typeof extraBody>;
 export type AddSlotsInput = z.infer<typeof addSlotsBody>;
 
@@ -97,8 +119,17 @@ export const createBookingBody = z.object({
   courtId: zId,
   slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
   note: zText(1000).optional(),
+  /** Mã giảm giá (có thể nhiều mã) */
+  couponCodes,
   /** Bỏ trống thì lấy từ hồ sơ khách */
   buyer: z.object(buyer).partial().optional(),
+});
+
+/** Báo giá cả đơn trước khi đặt: các khung giờ đã chọn và mã giảm giá */
+export const quoteOrderBody = z.object({
+  courtId: zId,
+  slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
+  couponCodes,
 });
 
 /** Admin tạo đơn tại quầy: nhập thông tin người đặt, có thể đã thu tiền */
@@ -261,42 +292,17 @@ export type SeriesCreateInput = z.infer<typeof seriesCreateBody>;
 export type SeriesListQuery = z.infer<typeof seriesListQuery>;
 
 /**
- * Sự kiện thời tiết xấu của một sân thể thao trong một khoảng ngày (tối đa 31 ngày) và khoảng giờ (mặc định cả ngày):
- * đơn có khung giờ rơi vào đó được hoàn tiền 100% hoặc đổi lịch miễn phí.
+ * Đổi lịch do thời tiết (admin, từng đơn): ngày giờ bắt đầu mới của khung giờ sớm nhất, kèm phí đổi lịch (0 là miễn phí) cộng
+ * vào tổng tiền của đơn như một khoản phụ thu phải thu thêm. `dryRun` chỉ xem trước.
  */
-export const weatherCreateBody = z
-  .object({
-    courtId: zId,
-    dateFrom: zDate,
-    dateTo: zDate,
-    startMinute: zMinute.default(0),
-    endMinute: zMinute.default(1440),
-    reason: zText(255).optional(),
-  })
-  .refine((event) => event.dateFrom <= event.dateTo, {
-    message: "Ngày kết thúc phải từ ngày bắt đầu trở đi.",
-    path: ["dateTo"],
-  })
-  .refine((event) => event.startMinute < event.endMinute, {
-    message: "Giờ kết thúc phải sau giờ bắt đầu.",
-    path: ["endMinute"],
-  })
-  .refine(
-    (event) =>
-      (new Date(`${event.dateTo}T00:00:00Z`).getTime() -
-        new Date(`${event.dateFrom}T00:00:00Z`).getTime()) /
-        86_400_000 <=
-      30,
-    { message: "Một sự kiện thời tiết tối đa 31 ngày.", path: ["dateTo"] },
-  );
-
-export const weatherListQuery = zPage.extend({
-  status: z.enum(["active", "ended", "all"]).default("active"),
-  courtId: zId.optional(),
+export const weatherRescheduleBody = z.object({
+  date: zDate,
+  startMinute: zMinute.refine((minute) => minute < 1440, "Giờ bắt đầu không hợp lệ."),
+  fee: z.number().int().min(0).max(100_000_000).default(0),
+  dryRun: z.boolean().default(false),
 });
 
-export type WeatherCreateInput = z.infer<typeof weatherCreateBody>;
-export type WeatherListQuery = z.infer<typeof weatherListQuery>;
+export type WeatherRescheduleInput = z.infer<typeof weatherRescheduleBody>;
 
 /** Lọc danh sách khoá khung giờ đang có (ngày kết thúc từ hôm nay), tuỳ chọn theo cơ sở */
 export const blockListQuery = z.object({ courtId: zId.optional() });
@@ -332,6 +338,7 @@ export const blockBody = z
 export type BlockBody = z.infer<typeof blockBody>;
 export type BlockListQuery = z.infer<typeof blockListQuery>;
 export type SlotInput = z.infer<typeof slotBody>;
+export type QuoteOrderInput = z.infer<typeof quoteOrderBody>;
 export type CreateBookingInput = z.infer<typeof createBookingBody>;
 export type AdminCreateBookingInput = z.infer<typeof adminCreateBookingBody>;
 export type AdminListQuery = z.infer<typeof adminListQuery>;

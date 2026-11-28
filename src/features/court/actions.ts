@@ -9,6 +9,7 @@ import { BackendError } from "@/services/backend/client";
 import {
   courtBookingApi,
   type CourtAvailability,
+  type OrderQuote,
   type CreatedBooking,
   type GuestOrder,
   type PaymentStatus,
@@ -64,6 +65,7 @@ const createInput = z.object({
   phone: z.string().trim(),
   email: z.string().trim().max(255).optional(),
   note: z.string().trim().max(1000).optional(),
+  couponCodes: z.array(z.string().trim().min(1).max(50)).max(5).optional(),
 });
 
 /**
@@ -80,7 +82,12 @@ export async function createCourtBooking(input: unknown): Promise<ActionResult<C
       if (token) {
         return courtBookingApi.createCustomer(
           token,
-          { courtId: data.courtId, slots: data.slots, note: data.note || undefined },
+          {
+            courtId: data.courtId,
+            slots: data.slots,
+            note: data.note || undefined,
+            couponCodes: data.couponCodes,
+          },
           forwardedFor,
         );
       }
@@ -94,8 +101,32 @@ export async function createCourtBooking(input: unknown): Promise<ActionResult<C
         slots: data.slots,
         buyer: { name: data.name, phone, email: data.email || null },
         note: data.note || undefined,
+        couponCodes: data.couponCodes,
       },
       forwardedFor,
+    );
+  });
+}
+
+/** Báo giá cả đơn trước khi đặt: khuyến mãi, giảm nhiều khung hoặc cả ngày và mã giảm giá đã nhập */
+export async function quoteOrder(
+  court: number,
+  slots: unknown,
+  couponCodes: string[],
+): Promise<ActionResult<OrderQuote>> {
+  return run(async () => {
+    const data = z
+      .object({
+        court: courtId,
+        slots: z.array(slot).min(1).max(20),
+        codes: z.array(z.string().trim().min(1).max(50)).max(5),
+      })
+      .parse({ court, slots, codes: couponCodes });
+    const account = await getAccount();
+    const token = account?.kind === "customer" ? await getBackendAccessToken() : null;
+    return courtBookingApi.quoteOrder(
+      { courtId: data.court, slots: data.slots, couponCodes: data.codes },
+      token,
     );
   });
 }
@@ -127,6 +158,56 @@ export async function lookupGuestBookings(phoneInput: string): Promise<ActionRes
     }
     const forwardedFor = (await headers()).get("x-forwarded-for");
     return (await courtBookingApi.guestList(phone, forwardedFor)).items;
+  });
+}
+
+/** Dịch vụ của sân để khách chọn đặt thêm vào đơn đã thanh toán */
+export async function loadCourtServices(
+  slug: string,
+): Promise<ActionResult<{ id: number; name: string; unit: string | null; price: number }[]>> {
+  return run(() => courtBookingApi.courtServices(z.string().min(1).max(200).parse(slug)));
+}
+
+/** Khách vãng lai đặt thêm dịch vụ vào đơn đã thanh toán; trả số còn phải chuyển để hiện QR */
+export async function addGuestExtra(
+  code: string,
+  phoneInput: string,
+  services: { serviceId: number; quantity: number }[],
+): Promise<ActionResult<{ diff: number }>> {
+  return run(async () => {
+    const phone = normalizePhone(String(phoneInput ?? ""));
+    if (!phone) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
+    const list = z
+      .array(
+        z.object({
+          serviceId: z.number().int().positive(),
+          quantity: z.number().int().min(1).max(100),
+        }),
+      )
+      .min(1, "Chọn ít nhất một dịch vụ.")
+      .max(20)
+      .parse(services);
+    const forwardedFor = (await headers()).get("x-forwarded-for");
+    const result = await courtBookingApi.guestExtra(
+      z.string().min(1).max(40).parse(code),
+      phone,
+      list,
+      forwardedFor,
+    );
+    return { diff: result.diff };
+  });
+}
+
+/** Tạo lại QR cho khoản phát sinh khi QR cũ hết hạn */
+export async function renewGuestExtraQr(
+  code: string,
+  phoneInput: string,
+): Promise<ActionResult<{ diff: number }>> {
+  return run(async () => {
+    const phone = normalizePhone(String(phoneInput ?? ""));
+    if (!phone) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
+    const result = await courtBookingApi.guestExtraQr(z.string().min(1).max(40).parse(code), phone);
+    return { diff: result.diff };
   });
 }
 

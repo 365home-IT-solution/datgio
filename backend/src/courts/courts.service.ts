@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { readTiers, type Tier } from "../bookings/booking-cancellation.js";
+import { type BulkRule, bulkRulesSchema } from "../bookings/booking-discounts.js";
 import { apiError } from "../common/errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { folderUnder } from "../media/media.constants.js";
@@ -62,10 +63,22 @@ export type CourtDto = CourtSummaryDto & {
   sortOrder: number;
   /** Mốc hoàn tiền khi khách huỷ; null = mặc định 70% */
   cancellationTiers: Tier[] | null;
-  units: { id: number; name: string; slots: UnitSlot[] }[];
+  units: {
+    id: number;
+    name: string;
+    slots: UnitSlot[];
+    fullBookingDiscount: string | null;
+    bulkDiscountRules: BulkRule[];
+  }[];
   amenityIds: number[];
   services: { serviceId: number; priceOverride: number | null }[];
   photos: MediaImageDto[];
+};
+
+/** Quy tắc giảm theo số khung giờ lưu dạng JSON → danh sách hợp lệ (rỗng nếu chưa có hoặc hỏng) */
+const readBulkRules = (value: unknown): BulkRule[] => {
+  const parsed = bulkRulesSchema.safeParse(value ?? []);
+  return parsed.success ? parsed.data : [];
 };
 
 /** Dữ liệu cột của `courts` từ input (chỉ trường có trong input; `null` là xoá giá trị) */
@@ -305,6 +318,8 @@ export class CourtsService {
         id: Number(unit.id),
         name: unit.name,
         slots: toUnitSlots(unit),
+        fullBookingDiscount: unit.full_booking_discount,
+        bulkDiscountRules: readBulkRules(unit.bulk_discount_rules),
       })),
       amenityIds: row.court_amenity_assigns.map((a) => Number(a.amenity_id)),
       services: row.court_service_assigns.map((s) => ({
@@ -411,7 +426,19 @@ export class CourtsService {
     const keep = units.flatMap((unit) => (unit.id ? [BigInt(unit.id)] : []));
     await tx.court_units.deleteMany({ where: { court_id: courtId, id: { notIn: keep } } });
     for (const [index, unit] of units.entries()) {
-      const data = { name: unit.name, sort_order: index, updated_at: now };
+      const data = {
+        name: unit.name,
+        sort_order: index,
+        updated_at: now,
+        // Không gửi thì giữ nguyên (áp mẫu giá không được xoá quy tắc giảm của sân chơi)
+        full_booking_discount: unit.fullBookingDiscount,
+        bulk_discount_rules:
+          unit.bulkDiscountRules === undefined
+            ? undefined
+            : unit.bulkDiscountRules.length
+              ? unit.bulkDiscountRules
+              : Prisma.DbNull,
+      };
       const saved = unit.id
         ? await tx.court_units.update({
             where: { id: BigInt(unit.id) },

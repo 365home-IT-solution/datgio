@@ -247,6 +247,15 @@ export const PRICE_UNITS = {
   day: "ngày",
 } as const;
 
+/** Số liệu sân cho trang Tổng quan (`GET /admin/court-stats`) */
+export type CourtStats = {
+  total: number;
+  active: number;
+  hidden: number;
+  noPartner: number;
+  noPrice: number;
+};
+
 /** Doanh thu và đơn đặt phòng trong kỳ (`GET /admin/revenue`), khớp `RevenueOverview` của backend */
 export type RevenueOverview = {
   range: string;
@@ -461,12 +470,14 @@ export type SportCategory = {
   /** Ảnh của danh mục (bản 400px); null nếu chưa chọn */
   image: { id: number; url: string | null } | null;
   isActive: boolean;
+  /** Sân ngoài trời: áp dụng chính sách thời tiết */
+  isOutdoor: boolean;
   sortOrder: number;
   courtCount: number;
 };
 export type SportCategoryInput = Pick<
   SportCategory,
-  "name" | "icon" | "description" | "isActive" | "sortOrder"
+  "name" | "icon" | "description" | "isActive" | "isOutdoor" | "sortOrder"
 > & {
   /** Id ảnh trong thư viện; null = bỏ ảnh; bỏ trống khi sửa = giữ ảnh */
   imageId?: number | null;
@@ -521,6 +532,9 @@ export type CourtUnit = {
   id?: number;
   name: string;
   slots: UnitSlot[];
+  /** Giảm khi đặt đủ mọi khung giờ trong ngày: "10%" hoặc số tiền */
+  fullBookingDiscount?: string | null;
+  bulkDiscountRules?: BulkDiscountRule[];
 };
 
 export type CourtSummary = {
@@ -921,53 +935,14 @@ export type CourtCleaningUnit = {
 };
 
 /** Sự kiện thời tiết xấu của một sân (`GET /admin/court-weather`) */
-export type CourtWeatherEvent = {
-  id: number;
-  courtId: number;
-  courtName: string;
-  dateFrom: string;
-  dateTo: string;
-  startMinute: number;
-  endMinute: number;
-  reason: string | null;
-  endedAt: string | null;
-  /** Chưa kết thúc và ngày kết thúc chưa qua */
-  active: boolean;
-  /** Số đơn còn bị ảnh hưởng và chưa được xử lý */
-  affectedBookings: number;
-  createdAt: string | null;
-};
-
-export type CourtWeatherList = {
-  items: CourtWeatherEvent[];
-  total: number;
-  page: number;
-  limit: number;
-};
-
-export type CourtWeatherInput = {
-  courtId: number;
-  dateFrom: string;
-  dateTo: string;
-  startMinute: number;
-  endMinute: number;
-  reason: string | null;
-};
-
-/** Đơn có bị ảnh hưởng thời tiết không (`GET /admin/court-bookings/:id/weather`) */
+/** Đơn có áp dụng được chính sách thời tiết không (`GET /admin/court-bookings/:id/weather`) */
 export type CourtBookingWeather = {
-  affected: boolean;
+  eligible: boolean;
+  /** Lý do không áp dụng được */
+  reason: string | null;
   resolution: string | null;
   /** Số tiền được hoàn nếu hoàn tiền do thời tiết: 100% số đã thu */
   refundAmount: number;
-  events: {
-    id: number;
-    reason: string | null;
-    dateFrom: string;
-    dateTo: string;
-    startMinute: number;
-    endMinute: number;
-  }[];
 };
 
 export type CourtRefundList = {
@@ -1194,4 +1169,141 @@ export type TimeSlotOption = {
   startMinute: number;
   endMinute: number;
   label: string | null;
+};
+
+/** Mã giảm giá đặt sân */
+export type CourtCoupon = {
+  id: number;
+  code: string;
+  name: string;
+  description: string | null;
+  type: "percentage" | "fixed";
+  value: number;
+  applyType: "all_courts" | "specific_court" | "specific_slot";
+  courtId: number | null;
+  courtName?: string | null;
+  timeSlotIds: number[];
+  minOrderValue: number | null;
+  maxDiscount: number | null;
+  usageLimit: number | null;
+  usedCount: number;
+  startAt: string | null;
+  endAt: string | null;
+  isActive: boolean;
+  customerId: string | null;
+  assignedCustomerIds: string[];
+};
+
+export type CourtCouponInput = {
+  code: string;
+  name: string;
+  description: string | null;
+  type: "percentage" | "fixed";
+  value: number;
+  applyType: "all_courts" | "specific_court" | "specific_slot";
+  courtId: number | null;
+  timeSlotIds: number[];
+  minOrderValue: number | null;
+  maxDiscount: number | null;
+  usageLimit: number | null;
+  startAt: string;
+  endAt: string | null;
+  isActive: boolean;
+  customerId: string | null;
+};
+
+/** Quy tắc giảm theo số khung giờ đặt của một sân chơi */
+export type BulkDiscountRule = { slots: number; discount: number };
+
+/** Khuyến mãi theo khung giờ */
+export type CourtPromotion = {
+  id: number;
+  name: string;
+  description: string | null;
+  labelClient: string | null;
+  type: "percentage" | "fixed" | "increase_percentage" | "increase_fixed";
+  value: number;
+  startAt: string;
+  endAt: string;
+  isActive: boolean;
+  days: number[];
+  excludedDates: string[];
+  timeRanges: { start: string; end: string }[];
+  courtId: number | null;
+  courtName: string | null;
+  unitIds: number[];
+  timeSlotIds: number[];
+  slotCount: number;
+};
+
+export type CourtPromotionInput = {
+  name: string;
+  description: string | null;
+  labelClient: string | null;
+  type: CourtPromotion["type"];
+  value: number;
+  startAt: string;
+  endAt: string;
+  isActive: boolean;
+  days: number[];
+  excludedDates: string[];
+  timeRanges: { start: string; end: string }[];
+  courtId: number;
+  unitIds: number[];
+  timeSlotIds: number[];
+};
+
+/** Báo cáo đặt sân (`GET /admin/court-reports/*`) */
+export type ReportPeriod = { start: string; end: string };
+
+export type CourtRevenueReport = {
+  period: ReportPeriod;
+  courts: { courtId: number; courtName: string; salesCount: number; revenue: number }[];
+  total: { salesCount: number; revenue: number };
+};
+
+export type CourtBookingReport = {
+  period: ReportPeriod;
+  bookingsOverTime: { date: string; count: number }[];
+  topStaff: { userId: string | null; name: string; bookingsCount: number }[];
+  cancellation: {
+    totalBookings: number;
+    paymentExpiredCount: number;
+    cancelledCount: number;
+    noShowCount: number;
+    stayedCount: number;
+    cancelledRatePct: number;
+  };
+};
+
+export type CourtEndOfDayReport = {
+  period: ReportPeriod;
+  summary: { thu: number; chi: number; thuChi: number };
+  paymentMethods: { cash: number; transfer: number };
+  salesSummary: { totalOrders: number; totalRevenue: number; totalActualCollected: number };
+};
+
+/** Nhật ký thao tác của quản trị (`GET /admin/audit-logs`) */
+export type AuditLogItem = {
+  id: number;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  role: string;
+  action: "create" | "update" | "delete" | string;
+  module: string;
+  targetId: string | null;
+  targetLabel: string | null;
+  oldValues: unknown;
+  newValues: unknown;
+  ip: string | null;
+  createdAt: string;
+};
+
+export type AuditLogList = {
+  items: AuditLogItem[];
+  total: number;
+  page: number;
+  limit: number;
+  modules: string[];
 };

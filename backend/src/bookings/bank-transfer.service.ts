@@ -19,7 +19,8 @@ export type TransferResult =
   | "unmatched"
   | "refund_due"
   | "account_mismatch"
-  | "amount_mismatch";
+  | "amount_mismatch"
+  | "extra_paid";
 
 /** Bảng chữ cái của mã đơn (bỏ ký tự dễ nhầm), khớp `CODE_ALPHABET` trong BookingsService */
 const CODE_PATTERN = /S\d{6}[2-9A-HJ-NP-Z]{5}/g;
@@ -112,6 +113,30 @@ export class BankTransferService {
 
       // Như SePayWebhookController của 365sport: chỉ đơn chờ thanh toán và số tiền khớp TUYỆT ĐỐI mới tự xác nhận; sai số
       // tiền (thiếu hoặc thừa) hoặc đơn đã thanh toán thì bỏ qua để admin đối chiếu và thu tay
+      // Khoản phát sinh do khách tự đặt thêm vào đơn đã xác nhận: tiền về đúng phần chênh `total - paid` thì ghi nhận
+      const extraDue = Number(row.total_amount) - paid;
+      if (row.status === "confirmed" && row.extra_due_at !== null && tx.amount === extraDue) {
+        await db.court_booking_payments.create({
+          data: {
+            booking_id: row.id,
+            kind: "payment",
+            method: "bank_transfer",
+            amount: tx.amount,
+            status: "paid",
+            provider_ref: ref,
+            note: note.slice(0, 255),
+            raw,
+            paid_at: now,
+            created_at: now,
+            updated_at: now,
+          },
+        });
+        await db.court_bookings.update({
+          where: { id: row.id },
+          data: { paid_amount: paid + tx.amount, extra_due_at: null, updated_at: now },
+        });
+        return "extra_paid";
+      }
       const due = Number(row.deposit_amount) - paid;
       if (row.status !== "pending" || tx.amount !== due) return "amount_mismatch";
       const apply = tx.amount;

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { TransferPanel } from "@/features/court/components/transfer-panel";
 import { lookupGuestBookings } from "@/features/court/actions";
+import { OrderExtraPanel } from "@/features/court/components/order-extra-panel";
 import { COURT_BOOKING_STATUS, formatDay, formatRange } from "@/features/admin/court-booking";
 import { formatMoney } from "@/features/admin/format";
 import { useAccountStore } from "@/features/account/account-store";
@@ -159,6 +160,13 @@ export function GuestBookingLookup() {
                       <TransferPanel code={order.code} phone={searched} />
                     )}
                   </>
+                )}
+                {order.status === "confirmed" && order.payment.paid > 0 && searched && (
+                  <OrderExtraPanel
+                    code={order.code}
+                    phone={searched}
+                    courtSlug={order.court.slug}
+                  />
                 )}
                 {order.status === "confirmed" && order.payment.paid > 0 && (
                   <p className="mt-3 text-xs text-muted-foreground">
