@@ -1309,3 +1309,15 @@ export type AuditLogList = {
   limit: number;
   modules: string[];
 };
+
+/** Thông tin chuyển khoản VietQR của một đơn (`GET /admin/court-bookings/:id/transfer`) */
+export type CourtBookingTransfer = {
+  bankName: string | null;
+  bankBin: string;
+  accountNumber: string;
+  accountHolder: string;
+  amount: number;
+  content: string;
+  qrUrl: string;
+  dueBy: string | null;
+};

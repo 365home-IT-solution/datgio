@@ -1479,3 +1479,15 @@ export async function setCourtPromotionActive(
     });
   });
 }
+
+/** Xoá hẳn một hoặc nhiều đơn đặt sân (không khôi phục được) */
+export async function deleteCourtBookings(
+  ids: number[],
+): Promise<ActionResult<{ deleted: { id: number; code: string }[]; notFound: number[] }>> {
+  await requireAdmin();
+  const parsed = z.array(numericId).min(1).max(100).safeParse(ids);
+  if (!parsed.success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.deleteCourtBookings(token, parsed.data));
+  if (result.ok) refresh();
+  return result;
+}

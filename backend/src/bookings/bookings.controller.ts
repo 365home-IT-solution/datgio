@@ -19,6 +19,7 @@ import {
   completeRefundBody,
   checkInScanBody,
   createBookingBody,
+  deleteBookingsBody,
   quoteOrderBody,
   selfExtraBody,
   refundListQuery,
@@ -238,6 +239,22 @@ export class CourtBookingsController {
 export class CourtBookingsAdminController {
   constructor(private readonly bookings: BookingsService) {}
 
+  @Delete()
+  @ApiBody(doc(deleteBookingsBody))
+  @ApiOperation({
+    summary: "Xoá hẳn nhiều đơn đặt sân (không khôi phục được)",
+    description: "Không kiểm tra trạng thái đơn. Mã không tồn tại được bỏ qua và trả ở `notFound`.",
+  })
+  removeMany(@Body(new ZodBody(deleteBookingsBody)) body: z.infer<typeof deleteBookingsBody>) {
+    return this.bookings.deleteBookings(body.ids);
+  }
+
+  @Delete(":id")
+  @ApiOperation({ summary: "Xoá hẳn một đơn đặt sân (không khôi phục được)" })
+  remove(@Param("id", new ZodBody(zId)) id: number) {
+    return this.bookings.deleteBookings([id]);
+  }
+
   @Get()
   @ApiOperation({ summary: "Danh sách đơn đặt sân, kèm số đơn theo trạng thái" })
   list(@Query(new ZodBody(adminListQuery)) query: z.infer<typeof adminListQuery>) {
@@ -305,6 +322,16 @@ export class CourtBookingsAdminController {
   @ApiOperation({ summary: "Trả sân (phải nhận sân trước); đơn chuyển sang hoàn thành" })
   checkOut(@CurrentUser() user: AuthUser, @Param("id", new ZodBody(zId)) id: number) {
     return this.bookings.checkOut(user, id);
+  }
+
+  @Get(":id/transfer")
+  @ApiOperation({
+    summary:
+      "Thông tin chuyển khoản và mã VietQR của đơn (đơn chờ thanh toán hoặc khoản phát sinh còn hạn)",
+    description: "Null khi đơn không cần thu tiền hoặc sân chưa có tài khoản nhận tiền.",
+  })
+  transfer(@Param("id", new ZodBody(zId)) id: number) {
+    return this.bookings.transferById(BigInt(id));
   }
 
   @Get(":id")

@@ -36,6 +36,7 @@ import type {
   PriceLogSource,
   CourtCoupon,
   AuditLogList,
+  CourtBookingTransfer,
   CourtStats,
   CourtCouponInput,
   CourtPromotion,
@@ -650,6 +651,17 @@ export const adminApi = {
       body,
       accessToken: token,
     }),
+  /** Mã VietQR để thu tiền của đơn; null khi không cần thu hoặc chưa có tài khoản nhận tiền */
+  courtBookingTransfer: (token: string, id: number) =>
+    backendFetch<CourtBookingTransfer | null>(`/admin/court-bookings/${id}/transfer`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  deleteCourtBookings: (token: string, ids: number[]) =>
+    backendFetch<{ deleted: { id: number; code: string }[]; notFound: number[] }>(
+      "/admin/court-bookings",
+      { method: "DELETE", body: { ids }, accessToken: token },
+    ),
   courtBookingWeather: (token: string, id: number) =>
     backendFetch<CourtBookingWeather>(`/admin/court-bookings/${id}/weather`, {
       method: "GET",
