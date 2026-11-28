@@ -4,12 +4,7 @@ import { Throttle } from "@nestjs/throttler";
 import { z } from "zod";
 import { Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import {
-  guestCancelBody,
-  guestCreateBody,
-  guestLookupQuery,
-  guestUpdateBody,
-} from "./bookings.schemas.js";
+import { guestCreateBody, guestLookupQuery, guestUpdateBody } from "./bookings.schemas.js";
 import { BookingsService } from "./bookings.service.js";
 
 type BodySchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>["schema"];
@@ -111,21 +106,5 @@ export class GuestBookingsController {
     @Body(new ZodBody(guestUpdateBody)) body: z.infer<typeof guestUpdateBody>,
   ) {
     return this.bookings.guestUpdate(code, body);
-  }
-
-  @Public()
-  @Throttle(GUEST_THROTTLE)
-  @Post(":code/cancel")
-  @ApiBody(doc(guestCancelBody))
-  @ApiOperation({
-    summary: "Huỷ đơn chưa thanh toán",
-    description:
-      "Đơn đã thanh toán (hoặc đã trả một phần) trả 409 `guest_cancel_contact`: liên hệ cơ sở để huỷ và hoàn tiền.",
-  })
-  cancel(
-    @Param("code") code: string,
-    @Body(new ZodBody(guestCancelBody)) body: z.infer<typeof guestCancelBody>,
-  ) {
-    return this.bookings.guestCancel(code, body.phone, body.reason ?? null);
   }
 }

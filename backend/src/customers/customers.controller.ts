@@ -1,10 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
-import { type AuthUser, CurrentUser, Kinds } from "../common/access.js";
+import { Kinds } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId } from "../rooms/values.js";
-import { customerBlockBody, customerListQuery, customerStatusBody } from "./customers.schemas.js";
+import { customerListQuery, customerStatusBody } from "./customers.schemas.js";
 import { CustomersService } from "./customers.service.js";
 
 type BodySchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>["schema"];
@@ -45,26 +44,5 @@ export class CustomersAdminController {
     @Body(new ZodBody(customerStatusBody)) body: z.infer<typeof customerStatusBody>,
   ) {
     return this.customers.setStatus(id, body);
-  }
-
-  @Post(":id/blocks/:courtId")
-  @ApiBody(doc(customerBlockBody))
-  @ApiOperation({ summary: "Chặn khách đặt một sân thể thao (kèm lý do)" })
-  block(
-    @CurrentUser() user: AuthUser,
-    @Param("id", new ZodBody(zCustomerId)) id: string,
-    @Param("courtId", new ZodBody(zId)) courtId: number,
-    @Body(new ZodBody(customerBlockBody)) body: z.infer<typeof customerBlockBody>,
-  ) {
-    return this.customers.block(user, id, courtId, body);
-  }
-
-  @Delete(":id/blocks/:courtId")
-  @ApiOperation({ summary: "Bỏ chặn khách ở một sân" })
-  unblock(
-    @Param("id", new ZodBody(zCustomerId)) id: string,
-    @Param("courtId", new ZodBody(zId)) courtId: number,
-  ) {
-    return this.customers.unblock(id, courtId);
   }
 }

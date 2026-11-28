@@ -457,7 +457,7 @@ export const adminApi = {
     token: string,
     params: {
       q?: string;
-      status?: "all" | "active" | "inactive" | "blocked";
+      status?: "all" | "active" | "inactive";
       page?: number;
       limit?: number;
     } = {},
@@ -476,17 +476,6 @@ export const adminApi = {
       method: "PATCH",
       accessToken: token,
       body: { status },
-    }),
-  blockCustomer: (token: string, id: string, courtId: number, reason: string | null) =>
-    backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}/blocks/${courtId}`, {
-      method: "POST",
-      accessToken: token,
-      body: { reason },
-    }),
-  unblockCustomer: (token: string, id: string, courtId: number) =>
-    backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}/blocks/${courtId}`, {
-      method: "DELETE",
-      accessToken: token,
     }),
   /* Khoá khung giờ / đóng sân tạm (`backend/src/bookings/court-blocks.controller.ts`) */
   courtBlocks: (token: string, params: { courtId?: number } = {}) =>

@@ -130,19 +130,6 @@ export async function lookupGuestBookings(phoneInput: string): Promise<ActionRes
   });
 }
 
-/** Huỷ đơn chưa thanh toán của khách vãng lai; đơn đã thanh toán backend từ chối và hướng dẫn liên hệ */
-export async function cancelGuestBooking(
-  code: string,
-  phoneInput: string,
-): Promise<ActionResult<GuestOrder>> {
-  return run(async () => {
-    const phone = normalizePhone(String(phoneInput ?? ""));
-    if (!phone) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
-    const forwardedFor = (await headers()).get("x-forwarded-for");
-    return courtBookingApi.guestCancel(z.string().min(1).max(40).parse(code), phone, forwardedFor);
-  });
-}
-
 /** Thông tin chuyển khoản VietQR của đơn chờ thanh toán; `null` khi không cần hoặc chưa cấu hình tài khoản nhận tiền */
 export async function loadTransfer(
   code: string,

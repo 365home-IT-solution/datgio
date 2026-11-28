@@ -53,7 +53,6 @@ const VN_OFFSET_MS = 7 * 3600_000;
 /** Giữ chỗ tạm và hạn thanh toán của đơn chờ: 15 phút */
 export const HOLD_MINUTES = 15;
 /** Đặt trước tối đa 90 ngày */
-const MAX_DAYS_AHEAD = 90;
 /** Phần trăm tiền cọc cần trả để giữ chỗ (100 = trả đủ). Cấu hình theo sân sẽ làm sau cùng với thanh toán. */
 const DEPOSIT_PERCENT = 100;
 /** Mỗi số điện thoại của khách vãng lai giữ tối đa chừng này đơn chờ thanh toán cùng lúc */
@@ -114,7 +113,6 @@ export type BookingDto = {
   teamName: string | null;
   description: string | null;
   /** Hoa hồng cho người giới thiệu: phần trăm và số tiền theo tổng tiền hiện tại */
-  commission: { percent: number; amount: number } | null;
   rescheduleCount: number;
   rescheduledAt: string | null;
   /** Cách xử lý do thời tiết (refund hoặc reschedule), nếu có */
@@ -502,9 +500,6 @@ export class BookingsService {
     const today = vietnamNow().date;
     const days = (dateValue(date).getTime() - dateValue(today).getTime()) / 86_400_000;
     if (Number.isNaN(days)) throw apiError(400, "date_invalid", "Ngày không hợp lệ.");
-    if (days > MAX_DAYS_AHEAD) {
-      throw apiError(400, "date_too_far", `Chỉ đặt trước tối đa ${MAX_DAYS_AHEAD} ngày.`);
-    }
   }
 
   /**
@@ -641,21 +636,6 @@ export class BookingsService {
 
   /* ---------- Tạo đơn ---------- */
 
-  /** Khách bị chặn ở sân này thì không đặt được (admin chặn ở trang Khách hàng) */
-  private async assertNotBlocked(customerId: string, courtId: number) {
-    const blocked = await this.prisma.court_customer_blocks.findFirst({
-      where: { customer_id: customerId, court_id: BigInt(courtId) },
-      select: { id: true },
-    });
-    if (blocked) {
-      throw apiError(
-        403,
-        "customer_blocked",
-        "Khách đang bị chặn đặt sân ở cơ sở này. Bỏ chặn ở trang Khách hàng nếu cần đặt.",
-      );
-    }
-  }
-
   /**
    * Chặn đặt liên tục theo IP trình duyệt (như `BookingRateLimiter` của 365sport): vi phạm một trong hai là chặn. (a) IP đang
    * có từ 3 đơn chờ thanh toán trở lên; (b) IP vừa tạo đơn cách đây chưa đến 20 giây. Không lấy được IP thì cho qua.
@@ -700,7 +680,6 @@ export class BookingsService {
     if (customer.status !== "active") {
       throw apiError(403, "account_disabled", "Tài khoản đang bị khoá, không thể đặt sân.");
     }
-    await this.assertNotBlocked(customer.id, input.courtId);
     await this.assertRateLimit(ip);
 
     const name = input.buyer?.name ?? customer.full_name ?? "";
@@ -850,7 +829,6 @@ export class BookingsService {
       where: { phone: input.buyer.phone, deleted_at: null },
       select: { id: true },
     });
-    if (customer) await this.assertNotBlocked(customer.id, input.courtId);
     const now = new Date();
     return this.insert({
       courtId: BigInt(input.courtId),
@@ -874,7 +852,6 @@ export class BookingsService {
         admin_note: input.adminNote ?? null,
         team_name: input.teamName ?? null,
         description: input.description ?? null,
-        commission_percent: input.commissionPercent ?? null,
         ...(plan.extras.length > 0
           ? {
               court_booking_extras: {
@@ -1598,7 +1575,6 @@ export class BookingsService {
       where: { phone, deleted_at: null },
       select: { id: true },
     });
-    if (customer) await this.assertNotBlocked(customer.id, input.courtId);
 
     const courtId = BigInt(input.courtId);
     const unitId = BigInt(input.unitId);
@@ -1893,18 +1869,12 @@ export class BookingsService {
   }
 
   /**
-   * Khách vãng lai đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc, không gắn tài khoản. Từ chối khi số
-   * điện thoại thuộc khách đã đăng ký đang bị chặn ở sân này; mỗi số điện thoại giữ tối đa 3 đơn chờ cùng lúc.
+   * Khách vãng lai đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc, không gắn tài khoản. Mỗi số điện thoại giữ tối đa 3 đơn chờ cùng lúc.
    */
   async createForGuest(input: GuestCreateInput, ip: string | null = null) {
     await this.sweepExpired();
     const phone = normalizePhone(input.buyer.phone);
     if (!phone) throw apiError(400, "phone_invalid", "Số điện thoại không hợp lệ.");
-    const registered = await this.prisma.customers.findFirst({
-      where: { phone, deleted_at: null },
-      select: { id: true },
-    });
-    if (registered) await this.assertNotBlocked(registered.id, input.courtId);
 
     const now = new Date();
     await this.assertRateLimit(ip);
@@ -1963,10 +1933,11 @@ export class BookingsService {
     return this.toGuestDto(await this.guestRow(code, phone));
   }
 
-  /** Cập nhật thông tin liên hệ của đơn đang chờ hoặc đã xác nhận (chưa nhận sân) */
+  /** Cập nhật thông tin liên hệ của đơn đang chờ thanh toán */
   async guestUpdate(code: string, input: GuestUpdateInput) {
     const row = await this.guestRow(code, input.phone);
-    if ((row.status !== "pending" && row.status !== "confirmed") || row.checked_in_at !== null) {
+    // Như bản cũ: chỉ sửa đơn đang chờ thanh toán
+    if (row.status !== "pending") {
       throw apiError(409, "guest_update_closed", "Đơn này không còn cập nhật được.");
     }
     await this.prisma.court_bookings.update({
@@ -1980,30 +1951,6 @@ export class BookingsService {
       },
     });
     return this.guestLookup(code, input.phone);
-  }
-
-  /**
-   * Khách vãng lai tự huỷ đơn chưa thanh toán (chưa có khoản thu nào). Đơn đã thanh toán hoặc đã trả một phần cần liên
-   * hệ cơ sở để huỷ và hoàn tiền.
-   */
-  async guestCancel(code: string, phone: string, reason: string | null) {
-    const row = await this.guestRow(code, phone);
-    if (row.status === "cancelled") {
-      throw apiError(409, "already_cancelled", "Đơn này đã được huỷ.");
-    }
-    if (row.status !== "pending" || Number(row.paid_amount) > 0) {
-      throw apiError(
-        409,
-        "guest_cancel_contact",
-        "Đơn đã thanh toán hoặc đã diễn ra, vui lòng liên hệ cơ sở để huỷ và hoàn tiền.",
-      );
-    }
-    await this.doCancel(row, {
-      reason: reason ?? "Khách huỷ",
-      refundAmount: 0,
-      actorId: null,
-    });
-    return this.guestLookup(code, phone);
   }
 
   /* ---------- Đọc, huỷ ---------- */
@@ -2039,13 +1986,6 @@ export class BookingsService {
       extraAmount: Number(row.extra_amount),
       teamName: row.team_name,
       description: row.description,
-      commission:
-        row.commission_percent === null
-          ? null
-          : {
-              percent: row.commission_percent,
-              amount: Math.round((Number(row.total_amount) * row.commission_percent) / 100),
-            },
       rescheduleCount: row.reschedule_count,
       weatherResolution: row.weather_resolution,
       rescheduledAt: row.rescheduled_at?.toISOString() ?? null,
@@ -2288,6 +2228,9 @@ export class BookingsService {
     }
 
     if (isAdmin) {
+      if (row.status !== "confirmed") {
+        throw apiError(409, "cancel_unpaid", "Chỉ huỷ được đơn đã thanh toán.");
+      }
       // Như bản cũ: admin huỷ thì mặc định hoàn toàn bộ số đã thu (mốc 70% chỉ áp cho khách tự huỷ), admin sửa được
       const refundAmount = input.refundAmount ?? Number(row.paid_amount);
       if (refundAmount > Number(row.paid_amount)) {
@@ -2300,12 +2243,13 @@ export class BookingsService {
       });
     }
 
+    // Như bản cũ: đơn chưa thanh toán thì khách không huỷ được (hết hạn sẽ tự huỷ)
     if (row.status === "pending") {
-      return this.doCancel(row, {
-        reason: input.reason ?? "Khách huỷ",
-        refundAmount: 0,
-        actorId: null,
-      });
+      throw apiError(
+        409,
+        "cancel_unpaid",
+        "Đơn chưa thanh toán nên chưa huỷ được, đơn sẽ tự huỷ khi hết hạn.",
+      );
     }
     if (row.cancel_request_status === "pending") {
       throw apiError(

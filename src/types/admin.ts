@@ -630,7 +630,6 @@ export type CourtBooking = {
   teamName: string | null;
   description: string | null;
   /** Hoa hồng cho người giới thiệu theo tổng tiền hiện tại; null = không có */
-  commission: { percent: number; amount: number } | null;
   /** Số lần đơn đã được đổi giờ hoặc đổi sân */
   rescheduleCount: number;
   rescheduledAt: string | null;
@@ -736,7 +735,6 @@ export type CourtBookingInput = {
   /** Tổng tiền sửa tay; bỏ trống = theo giá tính được */
   totalOverride?: number;
   /** Hoa hồng cho người giới thiệu, phần trăm của tổng tiền */
-  commissionPercent?: number;
 };
 
 /** Kết quả xem trước giá của đơn tạo tại quầy */
@@ -990,7 +988,6 @@ export type AdminCustomer = {
   status: string;
   totalSpending: number;
   bookingCount: number;
-  blockedCourtCount: number;
   createdAt: string | null;
 };
 
@@ -999,7 +996,7 @@ export type AdminCustomerList = {
   total: number;
   page: number;
   limit: number;
-  counts: { all: number; inactive: number; blocked: number };
+  counts: { all: number; inactive: number };
 };
 
 /** Hồ sơ một khách (`GET /admin/customer-accounts/:id`); không có ảnh CCCD, chỉ cho biết đã có giấy tờ hay chưa */
@@ -1017,13 +1014,6 @@ export type AdminCustomerDetail = {
   createdAt: string | null;
   bookingCount: number;
   companions: { id: number; name: string | null; hasCccd: boolean }[];
-  blocks: {
-    id: number;
-    courtId: number;
-    courtName: string;
-    reason: string | null;
-    createdAt: string | null;
-  }[];
   bookings: {
     id: number;
     code: string;
@@ -1033,8 +1023,6 @@ export type AdminCustomerDetail = {
     paidAmount: number;
     createdAt: string | null;
   }[];
-  /** Sân thể thao khách chưa bị chặn: các lựa chọn để chặn */
-  blockableCourts: { id: number; name: string }[];
 };
 
 /* Bảng giá nâng cao (`backend/src/bookings/price-boards.*`) */

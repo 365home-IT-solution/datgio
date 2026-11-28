@@ -1,13 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import type {
-  CustomerBlockBody,
-  CustomerListQuery,
-  CustomerStatusBody,
-} from "./customers.schemas.js";
+import type { CustomerListQuery, CustomerStatusBody } from "./customers.schemas.js";
 
 /** Số đơn đặt sân gần đây hiện trong hồ sơ khách */
 const RECENT_BOOKINGS = 10;
@@ -23,7 +18,6 @@ export class CustomersService {
       deleted_at: null,
       ...(query.status === "active" && { status: "active" }),
       ...(query.status === "inactive" && { status: { not: "active" } }),
-      ...(query.status === "blocked" && { court_customer_blocks: { some: {} } }),
       ...(keyword && {
         OR: [
           { full_name: { contains: keyword, mode: "insensitive" } },
@@ -31,7 +25,7 @@ export class CustomersService {
         ],
       }),
     };
-    const [rows, total, all, inactive, blocked] = await Promise.all([
+    const [rows, total, all, inactive] = await Promise.all([
       this.prisma.customers.findMany({
         where,
         select: {
@@ -41,7 +35,7 @@ export class CustomersService {
           status: true,
           total_spending: true,
           created_at: true,
-          _count: { select: { court_bookings: true, court_customer_blocks: true } },
+          _count: { select: { court_bookings: true } },
         },
         orderBy: [{ created_at: { sort: "desc", nulls: "last" } }, { id: "asc" }],
         skip: (query.page - 1) * query.limit,
@@ -50,9 +44,6 @@ export class CustomersService {
       this.prisma.customers.count({ where }),
       this.prisma.customers.count({ where: { deleted_at: null } }),
       this.prisma.customers.count({ where: { deleted_at: null, status: { not: "active" } } }),
-      this.prisma.customers.count({
-        where: { deleted_at: null, court_customer_blocks: { some: {} } },
-      }),
     ]);
     return {
       items: rows.map((row) => ({
@@ -62,13 +53,12 @@ export class CustomersService {
         status: row.status,
         totalSpending: Number(row.total_spending),
         bookingCount: row._count.court_bookings,
-        blockedCourtCount: row._count.court_customer_blocks,
         createdAt: row.created_at?.toISOString() ?? null,
       })),
       total,
       page: query.page,
       limit: query.limit,
-      counts: { all, inactive, blocked },
+      counts: { all, inactive },
     };
   }
 
@@ -81,18 +71,13 @@ export class CustomersService {
       where: { id, deleted_at: null },
       include: {
         customer_companions: { orderBy: { id: "desc" } },
-        court_customer_blocks: {
-          orderBy: { id: "desc" },
-          include: { courts: { select: { id: true, name: true } } },
-        },
         membership_tiers: { select: { name: true } },
         _count: { select: { court_bookings: true } },
       },
     });
     if (!customer) throw apiError(404, "not_found", "Không tìm thấy khách hàng.");
 
-    const blockedIds = customer.court_customer_blocks.map((block) => block.court_id);
-    const [bookings, courts] = await Promise.all([
+    const [bookings] = await Promise.all([
       this.prisma.court_bookings.findMany({
         where: { customer_id: id },
         orderBy: { id: "desc" },
@@ -106,11 +91,6 @@ export class CustomersService {
           created_at: true,
           courts: { select: { name: true } },
         },
-      }),
-      this.prisma.courts.findMany({
-        where: { id: { notIn: blockedIds } },
-        select: { id: true, name: true },
-        orderBy: { name: "asc" },
       }),
     ]);
 
@@ -132,13 +112,6 @@ export class CustomersService {
         name: companion.full_name,
         hasCccd: Boolean(companion.cccd_front || companion.cccd_qr_image),
       })),
-      blocks: customer.court_customer_blocks.map((block) => ({
-        id: Number(block.id),
-        courtId: Number(block.court_id),
-        courtName: block.courts.name,
-        reason: block.reason,
-        createdAt: block.created_at?.toISOString() ?? null,
-      })),
       bookings: bookings.map((booking) => ({
         id: Number(booking.id),
         code: booking.code,
@@ -148,7 +121,6 @@ export class CustomersService {
         paidAmount: Number(booking.paid_amount),
         createdAt: booking.created_at?.toISOString() ?? null,
       })),
-      blockableCourts: courts.map((court) => ({ id: Number(court.id), name: court.name })),
     };
   }
 
@@ -158,39 +130,6 @@ export class CustomersService {
     await this.prisma.customers.update({
       where: { id },
       data: { status: body.status, updated_at: new Date() },
-    });
-    return this.detail(id);
-  }
-
-  /** Chặn khách đặt một sân thể thao (cơ sở / chi nhánh đặt sân); chặn lại lần nữa thì cập nhật lý do */
-  async block(user: AuthUser, id: string, courtId: number, body: CustomerBlockBody) {
-    await this.mustExist(id);
-    const court = await this.prisma.courts.findUnique({
-      where: { id: BigInt(courtId) },
-      select: { id: true },
-    });
-    if (!court) throw apiError(404, "court_not_found", "Không tìm thấy sân.");
-    const now = new Date();
-    await this.prisma.court_customer_blocks.upsert({
-      where: { customer_id_court_id: { customer_id: id, court_id: court.id } },
-      create: {
-        customer_id: id,
-        court_id: court.id,
-        reason: body.reason ?? null,
-        blocked_by: user.id,
-        created_at: now,
-        updated_at: now,
-      },
-      update: { reason: body.reason ?? null, blocked_by: user.id, updated_at: now },
-    });
-    return this.detail(id);
-  }
-
-  /** Bỏ chặn khách ở một sân (không có chặn thì bỏ qua) */
-  async unblock(id: string, courtId: number) {
-    await this.mustExist(id);
-    await this.prisma.court_customer_blocks.deleteMany({
-      where: { customer_id: id, court_id: BigInt(courtId) },
     });
     return this.detail(id);
   }

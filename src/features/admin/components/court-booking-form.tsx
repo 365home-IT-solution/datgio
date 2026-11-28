@@ -96,7 +96,6 @@ export function CourtBookingForm({
   const [paid, setPaid] = useState("");
   const [teamName, setTeamName] = useState("");
   const [description, setDescription] = useState("");
-  const [commission, setCommission] = useState("");
   const [status, setStatus] = useState<"confirmed" | "pending">("pending");
   const [deposit, setDeposit] = useState("");
   const [method, setMethod] = useState<"cash" | "bank_transfer">("cash");
@@ -276,13 +275,6 @@ export function CourtBookingForm({
     if (overrideValue === null || (overrideValue !== undefined && overrideValue < 0)) {
       return setError("Tổng tiền sửa tay chưa đúng, ví dụ 350000.");
     }
-    const commissionPercent = commission.trim() === "" ? undefined : Number(commission);
-    if (
-      commissionPercent !== undefined &&
-      (!Number.isInteger(commissionPercent) || commissionPercent < 0 || commissionPercent > 100)
-    ) {
-      return setError("Hoa hồng là số nguyên từ 0 đến 100 (phần trăm).");
-    }
     if (adjustments.some((item) => item.label.trim() !== "" || item.amount.trim() !== "")) {
       if (buildAdjustments().length !== adjustments.length) {
         return setError("Phụ thu / giảm giá cần nội dung và số tiền hợp lệ, hoặc bỏ dòng đó đi.");
@@ -306,7 +298,6 @@ export function CourtBookingForm({
       depositAmount,
       paidAmount,
       paymentMethod: method,
-      ...(commissionPercent !== undefined ? { commissionPercent } : {}),
     }).catch(() => null);
     setSaving(false);
     if (!result) return setError("Không tạo được đơn. Vui lòng thử lại.");
@@ -438,15 +429,6 @@ export function CourtBookingForm({
               value={teamName}
               onChange={setTeamName}
               maxLength={255}
-            />
-            <TextField
-              label="Hoa hồng"
-              suffix="%"
-              inputMode="numeric"
-              hint="Phần trăm tổng tiền cho người giới thiệu."
-              value={commission}
-              onChange={setCommission}
-              maxLength={3}
             />
           </div>
           <TextAreaField

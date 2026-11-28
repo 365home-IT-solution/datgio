@@ -7,7 +7,7 @@ import { FieldGroup, FloatingField } from "@/components/form/floating-field";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { TransferPanel } from "@/features/court/components/transfer-panel";
-import { cancelGuestBooking, lookupGuestBookings } from "@/features/court/actions";
+import { lookupGuestBookings } from "@/features/court/actions";
 import { COURT_BOOKING_STATUS, formatDay, formatRange } from "@/features/admin/court-booking";
 import { formatMoney } from "@/features/admin/format";
 import { useAccountStore } from "@/features/account/account-store";
@@ -47,19 +47,6 @@ export function GuestBookingLookup() {
         setOrders(null);
         setError(result.message);
       }
-    });
-  };
-
-  const cancel = (code: string) => {
-    if (!searched || !window.confirm(`Huỷ đơn ${code}?`)) return;
-    setError(null);
-    setNotice(null);
-    startTransition(async () => {
-      const result = await cancelGuestBooking(code, searched);
-      if (!result.ok) return setError(result.message);
-      setNotice(`Đã huỷ đơn ${code}.`);
-      const list = await lookupGuestBookings(searched);
-      if (list.ok) setOrders(list.data);
     });
   };
 
@@ -166,16 +153,6 @@ export function GuestBookingLookup() {
                         className="rounded-lg"
                       >
                         {paying === order.code ? "Ẩn thanh toán" : "Thanh toán"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => cancel(order.code)}
-                        className="rounded-lg"
-                      >
-                        Huỷ đơn
                       </Button>
                     </div>
                     {paying === order.code && searched && (
