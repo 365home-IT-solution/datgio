@@ -1,12 +1,9 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import {
-  endCourtWeather,
-  refundAllCourtWeather,
-  weatherRefundCourtBooking,
-} from "@/app/admin/actions";
+import { weatherRefundCourtBooking, weatherRescheduleCourtBooking } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,7 +16,15 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { brandFont } from "@/config/fonts";
+import { formatDay, formatMinute, formatRange } from "@/features/admin/court-booking";
 import { formatMoney } from "@/features/admin/format";
+import type { CourtRescheduleResult } from "@/types/admin";
+import { SelectField, TextField } from "./form-fields";
+
+const START_OPTIONS = Array.from({ length: 48 }, (_, index) => ({
+  value: String(index * 30),
+  label: formatMinute(index * 30),
+}));
 
 const Alert = ({ children }: { children: string }) =>
   children ? (
@@ -28,168 +33,179 @@ const Alert = ({ children }: { children: string }) =>
     </p>
   ) : null;
 
-/** Kết thúc sớm một sự kiện thời tiết; các đơn chưa xử lý không còn được hoàn tiền hay đổi lịch miễn phí */
-export function CourtWeatherEnd({ id }: { id: number }) {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const end = async () => {
-    setPending(true);
-    setError("");
-    const result = await endCourtWeather(id).catch(() => null);
-    setPending(false);
-    if (!result) setError("Không thực hiện được. Vui lòng thử lại.");
-    else if (!result.ok) setError(result.message);
-  };
-  return (
-    <span className="flex flex-col items-end gap-1">
-      <Button
-        type="button"
-        variant="outline"
-        className="h-9 rounded-full px-4 text-sm"
-        disabled={pending}
-        onClick={end}
-      >
-        {pending && <LoaderCircle aria-hidden className="animate-spin" />}
-        Kết thúc
-      </Button>
-      <Alert>{error}</Alert>
-    </span>
-  );
-}
-
-/** Hoàn tiền 100% cho mọi đơn còn bị ảnh hưởng của sự kiện; đơn chưa thanh toán chỉ bị huỷ */
-export function CourtWeatherRefundAll({ id, affected }: { id: number; affected: number }) {
-  const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const [done, setDone] = useState<{ refunded: number; refundDue: number } | null>(null);
-
-  const confirm = async () => {
-    setPending(true);
-    setError("");
-    const result = await refundAllCourtWeather(id).catch(() => null);
-    setPending(false);
-    if (!result) return setError("Không thực hiện được. Vui lòng thử lại.");
-    if (!result.ok) return setError(result.message);
-    setDone(result.data);
-  };
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) {
-          setDone(null);
-          setError("");
-        }
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button type="button" className="h-9 rounded-full px-4 text-sm">
-          Hoàn tiền {affected} đơn
-        </Button>
-      </DialogTrigger>
-      <DialogContent className={`${brandFont.className} rounded-3xl`}>
-        <DialogHeader>
-          <DialogTitle>Hoàn tiền cả loạt do thời tiết?</DialogTitle>
-          <DialogDescription>
-            {done
-              ? "Đã xử lý xong."
-              : `Huỷ ${affected} đơn đang bị ảnh hưởng và hoàn 100% số đã thu (thành khoản hoàn chờ xử lý ở trang Hoàn tiền). Đơn chưa thanh toán chỉ bị huỷ. Không hoàn tác được.`}
-          </DialogDescription>
-        </DialogHeader>
-        {done ? (
-          <>
-            <p className="rounded-2xl bg-muted p-4 text-sm">
-              Đã huỷ <strong>{done.refunded}</strong> đơn, tiền hoàn chờ xử lý{" "}
-              <strong>{formatMoney(done.refundDue)}</strong>.
-            </p>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button type="button" className="rounded-full">
-                  Đóng
-                </Button>
-              </DialogClose>
-            </DialogFooter>
-          </>
-        ) : (
-          <>
-            <Alert>{error}</Alert>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button type="button" variant="outline" className="rounded-full">
-                  Không hoàn
-                </Button>
-              </DialogClose>
-              <Button
-                type="button"
-                variant="destructive"
-                className="rounded-full"
-                disabled={pending}
-                onClick={confirm}
-              >
-                {pending && <LoaderCircle aria-hidden className="animate-spin" />}
-                Hoàn tiền {affected} đơn
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Hoàn tiền do thời tiết cho một đơn ở trang chi tiết đơn: huỷ đơn và hoàn 100% số đã thu */
+/** Hoàn tiền 100% do thời tiết cho một đơn đủ điều kiện: đơn bị huỷ, số đã thu thành khoản hoàn chờ xử lý */
 export function CourtBookingWeatherRefund({ id, amount }: { id: number; amount: number }) {
-  const [open, setOpen] = useState(false);
+  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-
-  const confirm = async () => {
+  const refund = async () => {
     setPending(true);
     setError("");
     const result = await weatherRefundCourtBooking(id).catch(() => null);
     setPending(false);
     if (!result) return setError("Không thực hiện được. Vui lòng thử lại.");
     if (!result.ok) return setError(result.message);
-    setOpen(false);
+    router.refresh();
   };
-
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog>
       <DialogTrigger asChild>
-        <Button type="button" className="h-10 rounded-full px-5">
-          Hoàn tiền do thời tiết
+        <Button type="button" variant="outline" className="h-10 rounded-full px-5">
+          Hoàn tiền {formatMoney(amount)}
         </Button>
       </DialogTrigger>
       <DialogContent className={`${brandFont.className} rounded-3xl`}>
         <DialogHeader>
-          <DialogTitle>Hoàn tiền do thời tiết?</DialogTitle>
+          <DialogTitle>Hoàn tiền do thời tiết</DialogTitle>
           <DialogDescription>
-            {amount > 0
-              ? `Huỷ đơn và hoàn ${formatMoney(amount)} (100% số đã thu) thành khoản hoàn chờ xử lý ở trang Hoàn tiền.`
-              : "Đơn chưa thu tiền nên chỉ bị huỷ, không có khoản hoàn."}{" "}
-            Đơn đã hoàn không nhận sân được.
+            Đơn bị huỷ, khung giờ được trả lại và {formatMoney(amount)} (100% số đã thu) thành khoản
+            hoàn chờ xử lý ở trang Hoàn tiền.
           </DialogDescription>
         </DialogHeader>
         <Alert>{error}</Alert>
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="outline" className="rounded-full">
-              Không hoàn
+              Đóng
             </Button>
           </DialogClose>
-          <Button
-            type="button"
-            variant="destructive"
-            className="rounded-full"
-            disabled={pending}
-            onClick={confirm}
-          >
+          <Button type="button" className="rounded-full" disabled={pending} onClick={refund}>
             {pending && <LoaderCircle aria-hidden className="animate-spin" />}
-            Huỷ và hoàn tiền
+            Xác nhận hoàn tiền
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Đổi lịch do thời tiết: chọn ngày và giờ bắt đầu mới của khung giờ sớm nhất (các khung khác dịch theo), tuỳ chọn phí đổi
+ * lịch cộng vào tổng tiền như một khoản phụ thu phải thu thêm. Xem trước rồi mới xác nhận.
+ */
+export function CourtBookingWeatherReschedule({
+  id,
+  first,
+  today,
+}: {
+  id: number;
+  first: { date: string; startMinute: number };
+  today: string;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(first.date);
+  const [start, setStart] = useState(String(first.startMinute));
+  const [fee, setFee] = useState("0");
+  const [preview, setPreview] = useState<CourtRescheduleResult | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  const change = (apply: () => void) => {
+    apply();
+    setPreview(null);
+    setError("");
+  };
+
+  const call = async (dryRun: boolean) => {
+    const amount = Number(fee.replace(/[.,\s]/g, "") || "0");
+    if (!Number.isInteger(amount) || amount < 0) return setError("Phí đổi lịch là số nguyên từ 0.");
+    setPending(true);
+    setError("");
+    const result = await weatherRescheduleCourtBooking(id, {
+      date,
+      startMinute: Number(start),
+      fee: amount,
+      dryRun,
+    }).catch(() => null);
+    setPending(false);
+    if (!result) return setError("Không thực hiện được. Vui lòng thử lại.");
+    if (!result.ok) return setError(result.message);
+    if (dryRun) return setPreview(result.data);
+    setOpen(false);
+    router.refresh();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" className="h-10 rounded-full px-5">
+          Đổi lịch do thời tiết
+        </Button>
+      </DialogTrigger>
+      <DialogContent className={`${brandFont.className} rounded-3xl`}>
+        <DialogHeader>
+          <DialogTitle>Đổi lịch do thời tiết</DialogTitle>
+          <DialogDescription>
+            Chọn ngày giờ mới còn trống. Tổng tiền giữ nguyên; nhập phí đổi lịch nếu muốn thu thêm
+            (0 là miễn phí).
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField
+            label="Ngày mới"
+            type="date"
+            min={today}
+            value={date}
+            onChange={(value) => change(() => setDate(value))}
+          />
+          <SelectField
+            label="Giờ bắt đầu mới"
+            value={start}
+            onChange={(value) => change(() => setStart(value))}
+            options={START_OPTIONS}
+          />
+        </div>
+        <TextField
+          label="Phí đổi lịch"
+          suffix="đ"
+          inputMode="numeric"
+          value={fee}
+          onChange={(value) => change(() => setFee(value))}
+        />
+        {preview && (
+          <div className="flex flex-col gap-2 rounded-2xl bg-muted p-4 text-sm">
+            <ul className="flex flex-col gap-1">
+              {preview.slots.map((slot, index) => (
+                <li key={index} className="tabular-nums">
+                  {formatDay(slot.date)} · {formatRange(slot.startMinute, slot.endMinute)} ·{" "}
+                  {slot.unitName}
+                </li>
+              ))}
+            </ul>
+            <p>
+              Tổng tiền sau đổi lịch: <strong>{formatMoney(preview.newTotal)}</strong>
+            </p>
+          </div>
+        )}
+        <Alert>{error}</Alert>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button" variant="outline" className="rounded-full">
+              Đóng
+            </Button>
+          </DialogClose>
+          {preview ? (
+            <Button
+              type="button"
+              className="rounded-full"
+              disabled={pending}
+              onClick={() => call(false)}
+            >
+              {pending && <LoaderCircle aria-hidden className="animate-spin" />}
+              Xác nhận đổi lịch
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              className="rounded-full"
+              disabled={pending || !date}
+              onClick={() => call(true)}
+            >
+              {pending && <LoaderCircle aria-hidden className="animate-spin" />}
+              Xem trước
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -14,7 +14,10 @@ import {
 } from "@/features/admin/court-booking";
 import { CourtBookingExtras } from "@/features/admin/components/court-booking-extras";
 import { CourtBookingReschedule } from "@/features/admin/components/court-booking-reschedule";
-import { CourtBookingWeatherRefund } from "@/features/admin/components/court-weather-actions";
+import {
+  CourtBookingWeatherRefund,
+  CourtBookingWeatherReschedule,
+} from "@/features/admin/components/court-weather-actions";
 import {
   CourtBookingCollect,
   CourtBookingNote,
@@ -60,7 +63,7 @@ export default async function CourtBookingPage({
         name: unit.name,
       }))
     : [];
-  const weather = canReschedule
+  const weather = open
     ? await loadAdmin((api, token) => api.courtBookingWeather(token, booking.id))
     : null;
   const today = todayVietnam();
@@ -95,7 +98,7 @@ export default async function CourtBookingPage({
               {formatDateTime(booking.createdAt)}
               {booking.rescheduleCount > 0 && ` · đã đổi giờ ${booking.rescheduleCount} lần`}
               {booking.weatherResolution === "refund" && " · đã hoàn tiền do thời tiết"}
-              {booking.weatherResolution === "reschedule" && " · đã đổi lịch miễn phí do thời tiết"}
+              {booking.weatherResolution === "reschedule" && " · đã đổi lịch do thời tiết"}
               {booking.seriesId !== null && (
                 <>
                   {" · "}
@@ -134,23 +137,18 @@ export default async function CourtBookingPage({
 
       <div className="grid items-start gap-4 @4xl/main:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex flex-col gap-4">
-          {weather?.affected && (
+          {weather?.eligible && first !== undefined && (
             <section className={CARD} aria-labelledby="weather-heading">
               <h2 id="weather-heading" className="text-base font-semibold">
-                Đơn bị ảnh hưởng bởi thời tiết xấu
+                Chính sách thời tiết
               </h2>
               <p className="mt-2 text-sm text-muted-foreground">
-                {weather.events
-                  .map(
-                    (event) =>
-                      `${event.dateFrom === event.dateTo ? formatDay(event.dateFrom) : `${formatDay(event.dateFrom)} đến ${formatDay(event.dateTo)}`}${event.reason ? ` (${event.reason})` : ""}`,
-                  )
-                  .join("; ")}
-                . Khách được hoàn tiền 100% hoặc đổi lịch miễn phí. Bạn có thể hoàn tiền cho khách
-                tại đây, hoặc dùng nút Đổi giờ để chuyển lịch.
+                Sân ngoài trời, đơn trong hôm nay đến 3 ngày tới. Khi trời mưa không chơi được, hoàn
+                tiền 100% cho khách hoặc đổi lịch (có thể thu phí đổi lịch).
               </p>
-              <div className="mt-4">
+              <div className="mt-4 flex flex-wrap gap-3">
                 <CourtBookingWeatherRefund id={booking.id} amount={weather.refundAmount} />
+                <CourtBookingWeatherReschedule id={booking.id} first={first} today={today} />
               </div>
             </section>
           )}

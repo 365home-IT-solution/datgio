@@ -137,6 +137,7 @@ function CatalogDialog({
   const [unit, setUnit] = useState(item && isService(item) ? (item.unit ?? "") : "");
   const [sortOrder, setSortOrder] = useState(String(item?.sortOrder ?? 0));
   const [isActive, setIsActive] = useState(item?.isActive ?? true);
+  const [isOutdoor, setIsOutdoor] = useState(item && isCategory(item) ? item.isOutdoor : false);
   // Ảnh tuỳ chọn của danh mục (chọn từ thư viện)
   const [image, setImage] = useState<{ id: number; url: string | null } | null>(
     item && isCategory(item) ? item.image : null,
@@ -169,6 +170,7 @@ function CatalogDialog({
             ...base,
             description: toText(description),
             imageId: image?.id ?? null,
+            isOutdoor,
           })
         : kind === "service"
           ? saveCourtService(id, {
@@ -276,6 +278,14 @@ function CatalogDialog({
             inputMode="numeric"
             hint="Số nhỏ hiện trước."
           />
+          {kind === "category" && (
+            <SwitchRow
+              label="Sân ngoài trời"
+              description="Đơn của sân ngoài trời được hoàn tiền hoặc đổi lịch khi trời mưa (admin xử lý từng đơn)."
+              checked={isOutdoor}
+              onCheckedChange={setIsOutdoor}
+            />
+          )}
           <SwitchRow
             label="Đang dùng"
             description={`Tắt thì không chọn được ${label} này cho sân mới.`}

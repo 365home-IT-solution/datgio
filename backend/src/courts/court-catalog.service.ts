@@ -20,6 +20,7 @@ export type CategoryDto = {
   /** Ảnh của danh mục (bản 400px), null nếu chưa chọn */
   image: { id: number; url: string | null } | null;
   isActive: boolean;
+  isOutdoor: boolean;
   sortOrder: number;
   courtCount: number;
 };
@@ -66,6 +67,7 @@ const toCategory = (
     ? { id: Number(row.media_files.id), url: thumbUrl(row.media_files) }
     : null,
   isActive: row.is_active,
+  isOutdoor: row.is_outdoor,
   sortOrder: row.sort_order,
   courtCount,
 });
@@ -188,6 +190,7 @@ export class CourtCatalogService {
           image_id: input.imageId ? BigInt(input.imageId) : null,
           description: input.description,
           is_active: input.isActive,
+          is_outdoor: input.isOutdoor ?? false,
           sort_order: input.sortOrder,
           created_at: now,
           updated_at: now,
@@ -216,6 +219,7 @@ export class CourtCatalogService {
             input.imageId === undefined ? undefined : input.imageId ? BigInt(input.imageId) : null,
           description: input.description,
           is_active: input.isActive,
+          is_outdoor: input.isOutdoor,
           sort_order: input.sortOrder,
           updated_at: new Date(),
         },

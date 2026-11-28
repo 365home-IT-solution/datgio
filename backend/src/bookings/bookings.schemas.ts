@@ -292,42 +292,17 @@ export type SeriesCreateInput = z.infer<typeof seriesCreateBody>;
 export type SeriesListQuery = z.infer<typeof seriesListQuery>;
 
 /**
- * Sự kiện thời tiết xấu của một sân thể thao trong một khoảng ngày (tối đa 31 ngày) và khoảng giờ (mặc định cả ngày):
- * đơn có khung giờ rơi vào đó được hoàn tiền 100% hoặc đổi lịch miễn phí.
+ * Đổi lịch do thời tiết (admin, từng đơn): ngày giờ bắt đầu mới của khung giờ sớm nhất, kèm phí đổi lịch (0 là miễn phí) cộng
+ * vào tổng tiền của đơn như một khoản phụ thu phải thu thêm. `dryRun` chỉ xem trước.
  */
-export const weatherCreateBody = z
-  .object({
-    courtId: zId,
-    dateFrom: zDate,
-    dateTo: zDate,
-    startMinute: zMinute.default(0),
-    endMinute: zMinute.default(1440),
-    reason: zText(255).optional(),
-  })
-  .refine((event) => event.dateFrom <= event.dateTo, {
-    message: "Ngày kết thúc phải từ ngày bắt đầu trở đi.",
-    path: ["dateTo"],
-  })
-  .refine((event) => event.startMinute < event.endMinute, {
-    message: "Giờ kết thúc phải sau giờ bắt đầu.",
-    path: ["endMinute"],
-  })
-  .refine(
-    (event) =>
-      (new Date(`${event.dateTo}T00:00:00Z`).getTime() -
-        new Date(`${event.dateFrom}T00:00:00Z`).getTime()) /
-        86_400_000 <=
-      30,
-    { message: "Một sự kiện thời tiết tối đa 31 ngày.", path: ["dateTo"] },
-  );
-
-export const weatherListQuery = zPage.extend({
-  status: z.enum(["active", "ended", "all"]).default("active"),
-  courtId: zId.optional(),
+export const weatherRescheduleBody = z.object({
+  date: zDate,
+  startMinute: zMinute.refine((minute) => minute < 1440, "Giờ bắt đầu không hợp lệ."),
+  fee: z.number().int().min(0).max(100_000_000).default(0),
+  dryRun: z.boolean().default(false),
 });
 
-export type WeatherCreateInput = z.infer<typeof weatherCreateBody>;
-export type WeatherListQuery = z.infer<typeof weatherListQuery>;
+export type WeatherRescheduleInput = z.infer<typeof weatherRescheduleBody>;
 
 /** Lọc danh sách khoá khung giờ đang có (ngày kết thúc từ hôm nay), tuỳ chọn theo cơ sở */
 export const blockListQuery = z.object({ courtId: zId.optional() });

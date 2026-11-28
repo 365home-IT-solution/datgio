@@ -22,7 +22,6 @@ import { CourtCleaningService } from "./court-cleaning.service.js";
 import { PriceBoardsAdminController } from "./price-boards.controller.js";
 import { PriceBoardsService } from "./price-boards.service.js";
 import { CourtSeriesAdminController } from "./court-series.controller.js";
-import { CourtWeatherAdminController } from "./court-weather.controller.js";
 import { GuestBookingsController } from "./guest-bookings.controller.js";
 import {
   CourtCouponsAdminController,
@@ -44,7 +43,6 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtRefundsAdminController,
     CourtBlocksAdminController,
     CourtSeriesAdminController,
-    CourtWeatherAdminController,
     GuestBookingsController,
     BookingExtrasAdminController,
     CourtCleaningAdminController,

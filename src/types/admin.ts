@@ -461,12 +461,14 @@ export type SportCategory = {
   /** Ảnh của danh mục (bản 400px); null nếu chưa chọn */
   image: { id: number; url: string | null } | null;
   isActive: boolean;
+  /** Sân ngoài trời: áp dụng chính sách thời tiết */
+  isOutdoor: boolean;
   sortOrder: number;
   courtCount: number;
 };
 export type SportCategoryInput = Pick<
   SportCategory,
-  "name" | "icon" | "description" | "isActive" | "sortOrder"
+  "name" | "icon" | "description" | "isActive" | "isOutdoor" | "sortOrder"
 > & {
   /** Id ảnh trong thư viện; null = bỏ ảnh; bỏ trống khi sửa = giữ ảnh */
   imageId?: number | null;
@@ -924,53 +926,14 @@ export type CourtCleaningUnit = {
 };
 
 /** Sự kiện thời tiết xấu của một sân (`GET /admin/court-weather`) */
-export type CourtWeatherEvent = {
-  id: number;
-  courtId: number;
-  courtName: string;
-  dateFrom: string;
-  dateTo: string;
-  startMinute: number;
-  endMinute: number;
-  reason: string | null;
-  endedAt: string | null;
-  /** Chưa kết thúc và ngày kết thúc chưa qua */
-  active: boolean;
-  /** Số đơn còn bị ảnh hưởng và chưa được xử lý */
-  affectedBookings: number;
-  createdAt: string | null;
-};
-
-export type CourtWeatherList = {
-  items: CourtWeatherEvent[];
-  total: number;
-  page: number;
-  limit: number;
-};
-
-export type CourtWeatherInput = {
-  courtId: number;
-  dateFrom: string;
-  dateTo: string;
-  startMinute: number;
-  endMinute: number;
-  reason: string | null;
-};
-
-/** Đơn có bị ảnh hưởng thời tiết không (`GET /admin/court-bookings/:id/weather`) */
+/** Đơn có áp dụng được chính sách thời tiết không (`GET /admin/court-bookings/:id/weather`) */
 export type CourtBookingWeather = {
-  affected: boolean;
+  eligible: boolean;
+  /** Lý do không áp dụng được */
+  reason: string | null;
   resolution: string | null;
   /** Số tiền được hoàn nếu hoàn tiền do thời tiết: 100% số đã thu */
   refundAmount: number;
-  events: {
-    id: number;
-    reason: string | null;
-    dateFrom: string;
-    dateTo: string;
-    startMinute: number;
-    endMinute: number;
-  }[];
 };
 
 export type CourtRefundList = {

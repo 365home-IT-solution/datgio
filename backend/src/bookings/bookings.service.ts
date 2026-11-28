@@ -44,8 +44,7 @@ import type {
   RescheduleInput,
   SeriesCreateInput,
   SeriesListQuery,
-  WeatherCreateInput,
-  WeatherListQuery,
+  WeatherRescheduleInput,
   SlotInput,
 } from "./bookings.schemas.js";
 import { type BankAccount, type TransferInfo, vietQrUrl } from "./payment-transfer.js";
@@ -82,6 +81,9 @@ const BOOKING_INCLUDE = {
 } satisfies Prisma.court_bookingsInclude;
 
 export type BookingRow = Prisma.court_bookingsGetPayload<{ include: typeof BOOKING_INCLUDE }>;
+
+/** Chính sách thời tiết chỉ áp cho đơn có khung giờ từ hôm nay đến số ngày tới này (như WeatherPolicyService) */
+const WEATHER_NEAR_FUTURE_DAYS = 3;
 
 export type BookingDto = {
   id: number;
@@ -1057,7 +1059,7 @@ export class BookingsService {
     input: RescheduleInput,
     actor: "admin" | "customer",
     actorId: string,
-    flags: { weather?: boolean } = {},
+    flags: { weather?: { fee: number } } = {},
   ) {
     await this.sweepExpired();
     const row = await this.prisma.court_bookings.findUnique({
@@ -1070,10 +1072,8 @@ export class BookingsService {
       },
     });
     if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
-    // Đổi lịch do thời tiết miễn phí: không tính vào giới hạn đổi giờ, không ràng buộc 6 giờ, cả đơn chờ thanh toán cũng đổi được
     // Như bản cũ: đổi giờ chỉ cho đơn đã thanh toán, cả khách lẫn admin
-    const allowed = flags.weather ? ["pending", "confirmed"] : ["confirmed"];
-    if (!allowed.includes(row.status)) {
+    if (row.status !== "confirmed") {
       throw apiError(
         409,
         "reschedule_not_allowed",
@@ -1092,7 +1092,7 @@ export class BookingsService {
     }
 
     const now = new Date();
-    if (actor === "customer" && !flags.weather) {
+    if (actor === "customer") {
       if (row.cancel_request_status === "pending") {
         throw apiError(
           409,
@@ -1135,17 +1135,6 @@ export class BookingsService {
       { allowPast: false },
     );
 
-    if (flags.weather) {
-      const clash = await this.weatherEventsFor(row.court_id, prepared);
-      if (clash.length > 0) {
-        throw apiError(
-          409,
-          "weather_new_slot_affected",
-          "Khung giờ mới vẫn nằm trong thời gian thời tiết xấu, vui lòng chọn ngày khác.",
-        );
-      }
-    }
-
     const unchanged = prepared.every(
       (slot, index) =>
         slot.unitId === oldSlots[index].unit_id &&
@@ -1159,18 +1148,10 @@ export class BookingsService {
     const oldTotal = Number(row.total_amount);
     const oldSlotsTotal = oldSlots.reduce((sum, slot) => sum + Number(slot.price), 0);
     const newSlotsTotal = prepared.reduce((sum, slot) => sum + slot.price, 0);
-    // Như bản cũ, đổi giờ KHÔNG đổi tổng tiền của đơn và không hoàn hay thu chênh lệch; riêng đổi lịch do thời tiết giữ cách
-    // tính lại như trước
-    const newTotal = flags.weather
-      ? Math.max(
-          0,
-          newSlotsTotal +
-            Number(row.extra_amount) -
-            Number(row.coupon_discount) -
-            Number(row.promotion_discount) -
-            Number(row.system_discount),
-        )
-      : oldTotal;
+    // Như bản cũ, đổi giờ KHÔNG đổi tổng tiền của đơn và không hoàn hay thu chênh lệch; đổi lịch do thời tiết chỉ cộng thêm phí
+    // đổi lịch (nếu có)
+    const fee = flags.weather?.fee ?? 0;
+    const newTotal = oldTotal + fee;
     const dearer = newSlotsTotal > oldSlotsTotal;
     if (!flags.weather && dearer && !(actor === "admin" && input.allowPriceDifference)) {
       throw apiError(
@@ -1180,8 +1161,7 @@ export class BookingsService {
         { oldTotal: oldSlotsTotal, newTotal: newSlotsTotal },
       );
     }
-    const paid = Number(row.paid_amount);
-    const refundDue = flags.weather ? Math.max(0, paid - newTotal) : 0;
+    const refundDue = 0;
 
     const units = await this.prisma.court_units.findMany({
       where: { id: { in: [...new Set(prepared.map((slot) => slot.unitId))] } },
@@ -1251,30 +1231,28 @@ export class BookingsService {
           data: {
             ...(flags.weather
               ? {
-                  total_amount: newTotal,
-                  paid_amount: Math.min(paid, newTotal),
-                  deposit_amount: Math.min(Number(row.deposit_amount), newTotal),
+                  total_amount: { increment: fee },
+                  extra_amount: { increment: fee },
+                  weather_resolution: "reschedule",
+                  weather_resolved_at: now,
                 }
-              : {}),
-            ...(flags.weather
-              ? { weather_resolution: "reschedule", weather_resolved_at: now }
               : { reschedule_count: { increment: 1 } }),
             rescheduled_at: now,
             updated_at: now,
           },
         });
-        if (refundDue > 0) {
-          await tx.court_booking_payments.create({
+        if (fee > 0) {
+          await tx.court_booking_extras.create({
             data: {
               booking_id: bookingId,
-              kind: "refund",
-              method: null,
-              amount: refundDue,
-              status: "pending",
-              note: "Hoàn chênh lệch do đổi giờ",
+              kind: "surcharge",
+              label: "Phí đổi lịch do thời tiết",
+              quantity: 1,
+              unit_price: fee,
+              amount: fee,
+              note: "Đổi lịch do thời tiết",
               created_by: actorId,
               created_at: now,
-              updated_at: now,
             },
           });
         }
@@ -1294,275 +1272,93 @@ export class BookingsService {
     return { dryRun: false as const, ...summary, booking: await this.byId(bookingId) };
   }
 
-  /* ---------- Thời tiết xấu ---------- */
+  /* ---------- Thời tiết xấu (như WeatherPolicyService của 365sport) ---------- */
 
-  /** Các sự kiện thời tiết còn hiệu lực của sân mà ít nhất một khung giờ rơi vào */
-  private async weatherEventsFor(
-    courtId: bigint,
-    slots: { date: string; startMinute: number; endMinute: number }[],
-  ) {
-    if (slots.length === 0) return [];
-    const dates = slots.map((slot) => slot.date).sort();
-    const events = await this.prisma.court_weather_events.findMany({
-      where: {
-        court_id: courtId,
-        ended_at: null,
-        date_from: { lte: dateValue(dates[dates.length - 1]) },
-        date_to: { gte: dateValue(dates[0]) },
-      },
-      orderBy: { id: "asc" },
+  /**
+   * Đơn có xử lý thời tiết được không: chưa huỷ, chưa từng xử lý thời tiết, đã thanh toán (đã xác nhận), thuộc sân NGOÀI
+   * TRỜI và khung giờ sớm nhất nằm trong khoảng từ hôm nay đến `WEATHER_NEAR_FUTURE_DAYS` ngày tới.
+   */
+  private async weatherCheck(row: BookingRow): Promise<string | null> {
+    if (row.status === "cancelled") return "Đơn này đã bị huỷ.";
+    if (row.weather_resolution !== null) return "Đơn này đã được xử lý do thời tiết.";
+    if (row.status !== "confirmed") {
+      return "Đơn phải đã thanh toán hoặc đã đặt cọc mới áp dụng chính sách thời tiết.";
+    }
+    const court = await this.prisma.courts.findUnique({
+      where: { id: row.court_id },
+      select: { sport_categories: { select: { is_outdoor: true } } },
     });
-    return events.filter((event) =>
-      slots.some(
-        (slot) =>
-          dateText(event.date_from) <= slot.date &&
-          slot.date <= dateText(event.date_to) &&
-          overlaps(slot.startMinute, slot.endMinute, event.start_minute, event.end_minute),
-      ),
-    );
-  }
-
-  /** Đơn có bị ảnh hưởng thời tiết không: chỉ đơn đang chờ hoặc đã xác nhận, chưa nhận sân, chưa được xử lý */
-  private async weatherStatus(row: BookingRow) {
+    if (!court?.sport_categories.is_outdoor) {
+      return "Chính sách thời tiết chỉ áp dụng cho sân ngoài trời.";
+    }
     const active = row.court_booking_slots.filter((slot) => slot.status === "active");
-    const events = await this.weatherEventsFor(
-      row.court_id,
-      active.map((slot) => ({
-        date: dateText(slot.slot_date),
-        startMinute: slot.start_minute,
-        endMinute: slot.end_minute,
-      })),
-    );
-    const open =
-      (row.status === "pending" || row.status === "confirmed") && row.checked_in_at === null;
-    return {
-      affected: open && events.length > 0 && row.weather_resolution === null,
-      resolution: row.weather_resolution,
-      /** Số tiền được hoàn nếu chọn hoàn tiền: 100% số đã thu */
-      refundAmount: Number(row.paid_amount),
-      events: events.map((event) => ({
-        id: Number(event.id),
-        reason: event.reason,
-        dateFrom: dateText(event.date_from),
-        dateTo: dateText(event.date_to),
-        startMinute: event.start_minute,
-        endMinute: event.end_minute,
-      })),
-    };
+    if (active.length === 0) return "Đơn không có khung giờ nào để xét.";
+    const first = active.map((slot) => dateText(slot.slot_date)).sort()[0];
+    const today = vietnamNow().date;
+    if (first < today || first > addDaysText(today, WEATHER_NEAR_FUTURE_DAYS)) {
+      return `Chính sách thời tiết chỉ áp dụng cho đơn từ hôm nay đến ${WEATHER_NEAR_FUTURE_DAYS} ngày tới.`;
+    }
+    return null;
   }
 
-  private async bookingForWeather(user: AuthUser, key: { code?: string; id?: number }) {
+  private async weatherRow(id: number) {
     const row = await this.prisma.court_bookings.findUnique({
-      where: key.code ? { code: key.code } : { id: BigInt(key.id ?? 0) },
+      where: { id: BigInt(id) },
       include: BOOKING_INCLUDE,
     });
-    if (!row || (user.kind !== "admin" && row.customer_id !== user.id)) {
-      throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
-    }
+    if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
     return row;
   }
 
-  /** Đơn này có bị ảnh hưởng thời tiết không, kèm số tiền được hoàn và các sự kiện liên quan */
-  async weatherStatusOf(user: AuthUser, key: { code?: string; id?: number }) {
-    return this.weatherStatus(await this.bookingForWeather(user, key));
+  /** Đơn này áp dụng chính sách thời tiết được không (kèm lý do nếu không) và số tiền được hoàn nếu hoàn 100% */
+  async weatherStatusOf(id: number) {
+    const row = await this.weatherRow(id);
+    const reason = await this.weatherCheck(row);
+    return {
+      eligible: reason === null,
+      reason,
+      resolution: row.weather_resolution,
+      /** Số đã thu: hoàn 100% vì lỗi không phải do khách */
+      refundAmount: Number(row.paid_amount),
+    };
   }
 
   /**
-   * Hoàn tiền do thời tiết: huỷ đơn và hoàn 100% số đã thu (thành khoản hoàn chờ xử lý), không theo chính sách huỷ. Đơn
-   * đã hoàn không nhận sân được. Admin làm cho mọi đơn; khách chỉ làm cho đơn của mình.
+   * Hoàn tiền do thời tiết: huỷ đơn, trả khung giờ và hoàn 100% số đã thu (thành khoản hoàn chờ xử lý), không theo chính
+   * sách huỷ thường.
    */
-  async weatherRefund(user: AuthUser, key: { code?: string; id?: number }) {
-    const row = await this.bookingForWeather(user, key);
-    const status = await this.weatherStatus(row);
-    if (!status.affected) {
-      throw apiError(
-        409,
-        "weather_not_affected",
-        "Đơn này không bị ảnh hưởng bởi thời tiết hoặc đã được xử lý.",
-      );
-    }
+  async weatherRefund(user: AuthUser, id: number) {
+    const row = await this.weatherRow(id);
+    const reason = await this.weatherCheck(row);
+    if (reason) throw apiError(409, "weather_not_eligible", reason);
     return this.doCancel(row, {
       reason: "Hoàn tiền do thời tiết",
-      refundAmount: status.refundAmount,
-      actorId: user.kind === "admin" ? user.id : null,
+      refundAmount: Number(row.paid_amount),
+      actorId: user.id,
       weather: true,
     });
   }
 
-  /** Khách đổi lịch miễn phí cho đơn bị ảnh hưởng thời tiết (không tính vào giới hạn đổi giờ, không đắt hơn) */
-  async weatherRescheduleForCustomer(user: AuthUser, code: string, input: RescheduleInput) {
-    if (user.kind !== "customer") {
-      throw apiError(403, "forbidden", "Chỉ khách hàng mới tự đổi lịch trên website.");
-    }
-    const row = await this.bookingForWeather(user, { code });
-    const status = await this.weatherStatus(row);
-    if (!status.affected) {
-      throw apiError(
-        409,
-        "weather_not_affected",
-        "Đơn này không bị ảnh hưởng bởi thời tiết hoặc đã được xử lý.",
-      );
-    }
-    return this.reschedule(row.id, input, "customer", user.id, { weather: true });
-  }
-
-  private weatherEventDto(
-    event: Prisma.court_weather_eventsGetPayload<{
-      include: { courts: { select: { id: true; name: true } } };
-    }>,
-    affected: number,
-  ) {
-    const today = vietnamNow().date;
-    return {
-      id: Number(event.id),
-      courtId: Number(event.court_id),
-      courtName: event.courts.name,
-      dateFrom: dateText(event.date_from),
-      dateTo: dateText(event.date_to),
-      startMinute: event.start_minute,
-      endMinute: event.end_minute,
-      reason: event.reason,
-      endedAt: event.ended_at?.toISOString() ?? null,
-      active: event.ended_at === null && dateText(event.date_to) >= today,
-      /** Số đơn còn bị ảnh hưởng và chưa được xử lý */
-      affectedBookings: affected,
-      createdAt: event.created_at?.toISOString() ?? null,
-    };
-  }
-
-  /** Mã các đơn đang chờ hoặc đã xác nhận, chưa nhận sân, chưa xử lý, có khung giờ rơi vào sự kiện */
-  private async weatherAffectedIds(event: {
-    court_id: bigint;
-    date_from: Date;
-    date_to: Date;
-    start_minute: number;
-    end_minute: number;
-  }) {
-    const slots = await this.prisma.court_booking_slots.findMany({
-      where: {
-        status: "active",
-        slot_date: { gte: event.date_from, lte: event.date_to },
-        start_minute: { lt: event.end_minute },
-        end_minute: { gt: event.start_minute },
-        court_units: { court_id: event.court_id },
-        court_bookings: {
-          status: { in: ["pending", "confirmed"] },
-          checked_in_at: null,
-          weather_resolution: null,
-        },
+  /**
+   * Đổi lịch do thời tiết: dịch cả đơn sang ngày giờ mới còn trống, tổng tiền giữ nguyên, có thể thu thêm phí đổi lịch (ghi
+   * thành khoản phụ thu phải thu thêm). Không tính vào giới hạn đổi giờ.
+   */
+  async weatherReschedule(user: AuthUser, id: number, input: WeatherRescheduleInput) {
+    const row = await this.weatherRow(id);
+    const reason = await this.weatherCheck(row);
+    if (reason) throw apiError(409, "weather_not_eligible", reason);
+    return this.reschedule(
+      row.id,
+      {
+        date: input.date,
+        startMinute: input.startMinute,
+        dryRun: input.dryRun,
+        allowPriceDifference: true,
       },
-      select: { booking_id: true },
-    });
-    return [...new Set(slots.map((slot) => slot.booking_id))];
-  }
-
-  /** Danh sách sự kiện thời tiết (đang hiệu lực, đã kết thúc hoặc tất cả) kèm số đơn còn bị ảnh hưởng */
-  async listWeatherEvents(query: WeatherListQuery) {
-    const todayValue = dateValue(vietnamNow().date);
-    const where: Prisma.court_weather_eventsWhereInput = {
-      ...(query.courtId && { court_id: BigInt(query.courtId) }),
-      ...(query.status === "active" && { ended_at: null, date_to: { gte: todayValue } }),
-      ...(query.status === "ended" && {
-        OR: [{ ended_at: { not: null } }, { date_to: { lt: todayValue } }],
-      }),
-    };
-    const [rows, total] = await Promise.all([
-      this.prisma.court_weather_events.findMany({
-        where,
-        include: { courts: { select: { id: true, name: true } } },
-        orderBy: { id: "desc" },
-        skip: (query.page - 1) * query.limit,
-        take: query.limit,
-      }),
-      this.prisma.court_weather_events.count({ where }),
-    ]);
-    const items = await Promise.all(
-      rows.map(async (row) => {
-        const active = row.ended_at === null && dateText(row.date_to) >= dateText(todayValue);
-        return this.weatherEventDto(row, active ? (await this.weatherAffectedIds(row)).length : 0);
-      }),
+      "admin",
+      user.id,
+      { weather: { fee: input.fee } },
     );
-    return { items, total, page: query.page, limit: query.limit };
-  }
-
-  /** Admin khai báo sự kiện thời tiết xấu cho một sân thể thao; trả số đơn bị ảnh hưởng */
-  async createWeatherEvent(user: AuthUser, input: WeatherCreateInput) {
-    const court = await this.prisma.courts.findUnique({
-      where: { id: BigInt(input.courtId) },
-      select: { id: true },
-    });
-    if (!court) throw apiError(404, "court_not_found", "Không tìm thấy sân.");
-    if (input.dateTo < vietnamNow().date) {
-      throw apiError(400, "weather_in_past", "Khoảng ngày đã qua, không cần khai báo.");
-    }
-    const now = new Date();
-    const row = await this.prisma.court_weather_events.create({
-      data: {
-        court_id: court.id,
-        date_from: dateValue(input.dateFrom),
-        date_to: dateValue(input.dateTo),
-        start_minute: input.startMinute,
-        end_minute: input.endMinute,
-        reason: input.reason ?? null,
-        created_by: user.id,
-        created_at: now,
-        updated_at: now,
-      },
-      include: { courts: { select: { id: true, name: true } } },
-    });
-    return this.weatherEventDto(row, (await this.weatherAffectedIds(row)).length);
-  }
-
-  /** Kết thúc sớm sự kiện thời tiết: các đơn chưa xử lý không còn được hoàn tiền hay đổi lịch miễn phí */
-  async endWeatherEvent(id: number) {
-    const row = await this.prisma.court_weather_events.findUnique({
-      where: { id: BigInt(id) },
-      include: { courts: { select: { id: true, name: true } } },
-    });
-    if (!row) throw apiError(404, "weather_not_found", "Không tìm thấy sự kiện thời tiết.");
-    if (row.ended_at) throw apiError(409, "weather_already_ended", "Sự kiện đã kết thúc.");
-    const now = new Date();
-    const updated = await this.prisma.court_weather_events.update({
-      where: { id: row.id },
-      data: { ended_at: now, updated_at: now },
-      include: { courts: { select: { id: true, name: true } } },
-    });
-    return this.weatherEventDto(updated, 0);
-  }
-
-  /** Hoàn tiền 100% cho mọi đơn còn bị ảnh hưởng và chưa xử lý của một sự kiện (đơn chưa thanh toán chỉ bị huỷ) */
-  async refundAllWeather(user: AuthUser, id: number) {
-    const event = await this.prisma.court_weather_events.findUnique({
-      where: { id: BigInt(id) },
-    });
-    if (!event) throw apiError(404, "weather_not_found", "Không tìm thấy sự kiện thời tiết.");
-    if (event.ended_at) {
-      throw apiError(
-        409,
-        "weather_already_ended",
-        "Sự kiện đã kết thúc, không hoàn tiền hàng loạt.",
-      );
-    }
-    const ids = await this.weatherAffectedIds(event);
-    if (ids.length === 0) {
-      throw apiError(409, "weather_nothing_to_refund", "Không còn đơn nào cần hoàn tiền.");
-    }
-    let refundDue = 0;
-    for (const bookingId of ids) {
-      const row = await this.prisma.court_bookings.findUnique({
-        where: { id: bookingId },
-        include: BOOKING_INCLUDE,
-      });
-      if (!row) continue;
-      const result = await this.doCancel(row, {
-        reason: "Hoàn tiền do thời tiết",
-        refundAmount: Number(row.paid_amount),
-        actorId: user.id,
-        weather: true,
-      });
-      refundDue += result.refundDue;
-    }
-    return { refunded: ids.length, refundDue };
   }
 
   /* ---------- Đặt định kỳ ---------- */
