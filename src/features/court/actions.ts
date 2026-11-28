@@ -68,7 +68,7 @@ const createInput = z.object({
 
 /**
  * Tạo đơn đặt sân: khách đã đăng nhập thì đơn gắn tài khoản (xem được ở /tai-khoan/), chưa đăng nhập thì đặt như
- * khách vãng lai bằng họ tên và số điện thoại. Backend giữ chỗ 15 phút, chưa thanh toán thì đơn tự huỷ.
+ * khách vãng lai bằng họ tên và số điện thoại. Backend giữ chỗ 60 phút, chưa thanh toán thì đơn tự huỷ.
  */
 export async function createCourtBooking(input: unknown): Promise<ActionResult<CreatedBooking>> {
   return run(async () => {

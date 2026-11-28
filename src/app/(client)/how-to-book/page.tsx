@@ -29,7 +29,7 @@ const STEPS = [
   },
   {
     title: "Thanh toán tiền cọc",
-    text: "Quét mã QR để chuyển tiền cọc. Đơn chưa thanh toán sau 15 phút sẽ tự huỷ và khung giờ được mở lại cho người khác.",
+    text: "Quét mã QR để chuyển khoản. Đơn chưa thanh toán sau 60 phút sẽ tự huỷ và khung giờ được mở lại cho người khác.",
   },
   {
     title: "Nhận mã đặt sân và đến chơi",

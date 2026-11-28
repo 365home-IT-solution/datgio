@@ -59,7 +59,11 @@ const MAX_DAYS_AHEAD = 90;
 /** Phần trăm tiền cọc cần trả để giữ chỗ (100 = trả đủ). Cấu hình theo sân sẽ làm sau cùng với thanh toán. */
 const DEPOSIT_PERCENT = 100;
 /** Mỗi số điện thoại của khách vãng lai giữ tối đa chừng này đơn chờ thanh toán cùng lúc */
-const GUEST_MAX_PENDING = 3;
+/** Giới hạn đặt liên tục theo IP (như `BookingRateLimiter` của 365sport) */
+const MAX_PENDING_PER_IP = 3;
+const COOLDOWN_SECONDS = 20;
+/** Hạn thanh toán của đơn chuyển khoản: 60 phút (PayOS của bản cũ chỉ 15 phút, web mới chỉ có chuyển khoản) */
+export const PAYMENT_MINUTES = 60;
 
 /** Số đơn tối đa của một lần xuất file */
 const EXPORT_LIMIT = 5000;
@@ -305,7 +309,8 @@ export class BookingsService {
       where: { date_to: { lt: dateValue(vietnamNow(now).date) } },
     });
     const expired = await this.prisma.court_bookings.findMany({
-      where: { status: "pending", expires_at: { lt: now } },
+      // Đơn đã nhận tiền (kể cả chuyển thiếu) không bị tự huỷ: như bản cũ, chỉ đơn chưa có đồng nào mới hết hạn
+      where: { status: "pending", expires_at: { lt: now }, paid_amount: 0 },
       select: { id: true },
     });
     if (expired.length === 0) return 0;
@@ -316,7 +321,7 @@ export class BookingsService {
         data: { status: "cancelled" },
       }),
       this.prisma.court_bookings.updateMany({
-        where: { id: { in: ids }, status: "pending" },
+        where: { id: { in: ids }, status: "pending", paid_amount: 0 },
         data: {
           status: "cancelled",
           cancelled_at: now,
@@ -708,8 +713,38 @@ export class BookingsService {
     }
   }
 
+  /**
+   * Chặn đặt liên tục theo IP trình duyệt (như `BookingRateLimiter` của 365sport): vi phạm một trong hai là chặn. (a) IP đang
+   * có từ 3 đơn chờ thanh toán trở lên; (b) IP vừa tạo đơn cách đây chưa đến 20 giây. Không lấy được IP thì cho qua.
+   */
+  private async assertRateLimit(ip: string | null) {
+    if (!ip) return;
+    const pending = await this.prisma.court_bookings.count({
+      where: { creator_ip: ip, status: "pending" },
+    });
+    if (pending >= MAX_PENDING_PER_IP) {
+      throw apiError(
+        429,
+        "too_many_pending",
+        "Bạn đang có quá nhiều đơn chờ thanh toán. Vui lòng hoàn tất hoặc chờ các đơn cũ hết hạn trước khi đặt thêm.",
+      );
+    }
+    const last = await this.prisma.court_bookings.findFirst({
+      where: { creator_ip: ip },
+      orderBy: { id: "desc" },
+      select: { created_at: true },
+    });
+    if (last?.created_at && Date.now() - last.created_at.getTime() < COOLDOWN_SECONDS * 1000) {
+      throw apiError(
+        429,
+        "booking_cooldown",
+        "Bạn vừa đặt sân xong, vui lòng đợi ít giây trước khi đặt tiếp.",
+      );
+    }
+  }
+
   /** Khách đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc */
-  async createForCustomer(user: AuthUser, input: CreateBookingInput) {
+  async createForCustomer(user: AuthUser, input: CreateBookingInput, ip: string | null = null) {
     if (user.kind !== "customer") {
       throw apiError(403, "forbidden", "Chỉ khách hàng mới đặt sân trên website.");
     }
@@ -723,6 +758,7 @@ export class BookingsService {
       throw apiError(403, "account_disabled", "Tài khoản đang bị khoá, không thể đặt sân.");
     }
     await this.assertNotBlocked(customer.id, input.courtId);
+    await this.assertRateLimit(ip);
 
     const name = input.buyer?.name ?? customer.full_name ?? "";
     const phone = input.buyer?.phone ?? customer.phone;
@@ -740,6 +776,7 @@ export class BookingsService {
       slots,
       data: {
         customer_id: customer.id,
+        creator_ip: ip,
         buyer_name: name,
         buyer_phone: phone,
         buyer_email: input.buyer?.email ?? null,
@@ -748,7 +785,7 @@ export class BookingsService {
         total_amount: total,
         deposit_amount: Math.round((total * DEPOSIT_PERCENT) / 100),
         note: input.note ?? null,
-        expires_at: new Date(now.getTime() + HOLD_MINUTES * 60_000),
+        expires_at: new Date(now.getTime() + PAYMENT_MINUTES * 60_000),
       },
     });
   }
@@ -1000,15 +1037,15 @@ export class BookingsService {
     return this.reschedule(row.id, input, "customer", user.id);
   }
 
-  /** Admin đổi giờ / đổi sân: không giới hạn số lần hay thời gian, cho phép chênh giá (đắt hơn thì thu thêm, rẻ hơn thì hoàn) */
+  /** Admin đổi giờ / đổi sân: không giới hạn số lần hay thời gian; khung giờ mới đắt hơn thì cần `allowPriceDifference`; không đổi tổng tiền */
   rescheduleForAdmin(user: AuthUser, id: number, input: RescheduleInput) {
     return this.reschedule(BigInt(id), input, "admin", user.id);
   }
 
   /**
    * Dịch cả đơn (giữ độ dài từng khung giờ), có thể chuyển sang sân chơi khác của cùng cơ sở. Khung giờ cũ chuyển
-   * `cancelled`, khung giờ mới thêm vào cùng đơn, trong một transaction nên không bao giờ đặt trùng. Tổng tiền tính lại
-   * theo bảng giá hiện hành; khoản đã thu dư ra thành khoản hoàn chờ xử lý. `dryRun` chỉ tính và kiểm tra, không lưu.
+   * `cancelled`, khung giờ mới thêm vào cùng đơn, trong một transaction nên không bao giờ đặt trùng. Như bản cũ, tổng tiền
+   * của đơn giữ nguyên (không hoàn, không thu chênh lệch). `dryRun` chỉ tính và kiểm tra, không lưu.
    */
   private async reschedule(
     bookingId: bigint,
@@ -1029,18 +1066,20 @@ export class BookingsService {
     });
     if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
     // Đổi lịch do thời tiết miễn phí: không tính vào giới hạn đổi giờ, không ràng buộc 6 giờ, cả đơn chờ thanh toán cũng đổi được
-    const allowed = actor === "admin" || flags.weather ? ["pending", "confirmed"] : ["confirmed"];
+    // Như bản cũ: đổi giờ chỉ cho đơn đã thanh toán, cả khách lẫn admin
+    const allowed = flags.weather ? ["pending", "confirmed"] : ["confirmed"];
     if (!allowed.includes(row.status)) {
       throw apiError(
         409,
         "reschedule_not_allowed",
-        actor === "admin"
-          ? "Chỉ đổi giờ được đơn đang chờ thanh toán hoặc đã xác nhận."
-          : "Chỉ đơn đã thanh toán và chưa diễn ra mới đổi giờ được.",
+        "Chỉ đơn đã thanh toán và chưa diễn ra mới đổi giờ được.",
       );
     }
     if (row.checked_in_at) {
       throw apiError(409, "reschedule_checked_in", "Đơn đã nhận sân, không đổi giờ được.");
+    }
+    if (row.no_show_at) {
+      throw apiError(409, "reschedule_no_show", "Đơn đã bị đánh dấu vắng mặt, không đổi giờ được.");
     }
     const oldSlots = row.court_booking_slots;
     if (oldSlots.length === 0) {
@@ -1122,18 +1161,22 @@ export class BookingsService {
     }
 
     const oldTotal = Number(row.total_amount);
-    // Khoản phát sinh (dịch vụ, phụ thu, giảm giá) không đổi khi dời giờ
-    const newTotal = prepared.reduce((sum, slot) => sum + slot.price, 0) + Number(row.extra_amount);
-    if (actor === "customer" && newTotal > oldTotal) {
+    const oldSlotsTotal = oldSlots.reduce((sum, slot) => sum + Number(slot.price), 0);
+    const newSlotsTotal = prepared.reduce((sum, slot) => sum + slot.price, 0);
+    // Như bản cũ, đổi giờ KHÔNG đổi tổng tiền của đơn và không hoàn hay thu chênh lệch; riêng đổi lịch do thời tiết giữ cách
+    // tính lại như trước
+    const newTotal = flags.weather ? newSlotsTotal + Number(row.extra_amount) : oldTotal;
+    const dearer = newSlotsTotal > oldSlotsTotal;
+    if (!flags.weather && dearer && !(actor === "admin" && input.allowPriceDifference)) {
       throw apiError(
         409,
         "reschedule_more_expensive",
         "Khung giờ mới đắt hơn đơn hiện tại. Chọn khung giờ có giá bằng hoặc rẻ hơn, hoặc liên hệ chi nhánh.",
-        { oldTotal, newTotal },
+        { oldTotal: oldSlotsTotal, newTotal: newSlotsTotal },
       );
     }
     const paid = Number(row.paid_amount);
-    const refundDue = Math.max(0, paid - newTotal);
+    const refundDue = flags.weather ? Math.max(0, paid - newTotal) : 0;
 
     const units = await this.prisma.court_units.findMany({
       where: { id: { in: [...new Set(prepared.map((slot) => slot.unitId))] } },
@@ -1201,9 +1244,13 @@ export class BookingsService {
         await tx.court_bookings.update({
           where: { id: bookingId },
           data: {
-            total_amount: newTotal,
-            paid_amount: Math.min(paid, newTotal),
-            deposit_amount: Math.min(Number(row.deposit_amount), newTotal),
+            ...(flags.weather
+              ? {
+                  total_amount: newTotal,
+                  paid_amount: Math.min(paid, newTotal),
+                  deposit_amount: Math.min(Number(row.deposit_amount), newTotal),
+                }
+              : {}),
             ...(flags.weather
               ? { weather_resolution: "reschedule", weather_resolved_at: now }
               : { reschedule_count: { increment: 1 } }),
@@ -1918,7 +1965,7 @@ export class BookingsService {
    * Khách vãng lai đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc, không gắn tài khoản. Từ chối khi số
    * điện thoại thuộc khách đã đăng ký đang bị chặn ở sân này; mỗi số điện thoại giữ tối đa 3 đơn chờ cùng lúc.
    */
-  async createForGuest(input: GuestCreateInput) {
+  async createForGuest(input: GuestCreateInput, ip: string | null = null) {
     await this.sweepExpired();
     const phone = normalizePhone(input.buyer.phone);
     if (!phone) throw apiError(400, "phone_invalid", "Số điện thoại không hợp lệ.");
@@ -1929,16 +1976,7 @@ export class BookingsService {
     if (registered) await this.assertNotBlocked(registered.id, input.courtId);
 
     const now = new Date();
-    const pending = await this.prisma.court_bookings.count({
-      where: { buyer_phone: phone, customer_id: null, status: "pending", expires_at: { gt: now } },
-    });
-    if (pending >= GUEST_MAX_PENDING) {
-      throw apiError(
-        429,
-        "guest_too_many_pending",
-        `Số điện thoại này đang giữ ${GUEST_MAX_PENDING} đơn chờ thanh toán. Thanh toán hoặc huỷ bớt rồi đặt tiếp.`,
-      );
-    }
+    await this.assertRateLimit(ip);
 
     const slots = await this.prepare(input.courtId, input.slots, {
       allowPast: false,
@@ -1951,6 +1989,7 @@ export class BookingsService {
       slots,
       data: {
         customer_id: null,
+        creator_ip: ip,
         buyer_name: input.buyer.name,
         buyer_phone: phone,
         buyer_email: input.buyer.email ?? null,
@@ -1960,7 +1999,7 @@ export class BookingsService {
         deposit_amount: Math.round((total * DEPOSIT_PERCENT) / 100),
         note: input.note ?? null,
         guest_device_token: input.deviceToken ?? null,
-        expires_at: new Date(now.getTime() + HOLD_MINUTES * 60_000),
+        expires_at: new Date(now.getTime() + PAYMENT_MINUTES * 60_000),
       },
     });
     return this.guestLookup(created.code, phone);
@@ -2319,7 +2358,8 @@ export class BookingsService {
     }
 
     if (isAdmin) {
-      const refundAmount = input.refundAmount ?? this.refundOf(row).amount;
+      // Như bản cũ: admin huỷ thì mặc định hoàn toàn bộ số đã thu (mốc 70% chỉ áp cho khách tự huỷ), admin sửa được
+      const refundAmount = input.refundAmount ?? Number(row.paid_amount);
       if (refundAmount > Number(row.paid_amount)) {
         throw apiError(400, "refund_too_much", "Số tiền hoàn lớn hơn số đã thu.");
       }

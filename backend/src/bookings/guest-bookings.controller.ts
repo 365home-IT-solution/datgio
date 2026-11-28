@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Ip, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import { ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { z } from "zod";
@@ -35,12 +35,15 @@ export class GuestBookingsController {
   @Post()
   @ApiBody(doc(guestCreateBody))
   @ApiOperation({
-    summary: "Khách vãng lai đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc",
+    summary: "Khách vãng lai đặt sân: đơn chờ thanh toán, tự huỷ sau 60 phút nếu chưa trả tiền",
     description:
-      "Mỗi số điện thoại giữ tối đa 3 đơn chờ cùng lúc (429 `guest_too_many_pending`). Số điện thoại thuộc khách đã đăng ký đang bị chặn ở sân thì bị từ chối.",
+      "Giới hạn theo IP như bản cũ: tối đa 3 đơn chờ cùng lúc và cách nhau 20 giây (429). Số điện thoại thuộc khách đã đăng ký đang bị chặn ở sân thì bị từ chối.",
   })
-  create(@Body(new ZodBody(guestCreateBody)) body: z.infer<typeof guestCreateBody>) {
-    return this.bookings.createForGuest(body);
+  create(
+    @Body(new ZodBody(guestCreateBody)) body: z.infer<typeof guestCreateBody>,
+    @Ip() ip: string,
+  ) {
+    return this.bookings.createForGuest(body, ip || null);
   }
 
   @Public()

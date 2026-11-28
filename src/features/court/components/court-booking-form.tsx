@@ -60,7 +60,7 @@ function toSlots(selected: Set<string>): Slot[] {
 /**
  * Form đặt sân ở trang chi tiết sân: chọn ngày, bấm các ô 30 phút trống của từng sân chơi (liền nhau thành một khung
  * giờ, 1 đến 8 giờ), xem giá rồi tạo đơn. Khách đã đăng nhập đặt bằng tài khoản, chưa đăng nhập đặt bằng họ tên và số
- * điện thoại. Đơn được giữ 15 phút chờ thanh toán.
+ * điện thoại. Đơn được giữ 60 phút chờ thanh toán.
  */
 export function CourtBookingForm({ courtId, courtName }: { courtId: number; courtName: string }) {
   const { customer } = useCustomer();
@@ -373,7 +373,7 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
           {pending ? "Đang tạo đơn..." : `Đặt sân ${courtName}`}
         </Button>
         <p className="text-xs text-muted-foreground">
-          Đơn được giữ chỗ 15 phút. Chưa thanh toán trong thời gian này, đơn sẽ tự huỷ và khung giờ
+          Đơn được giữ chỗ 60 phút. Chưa thanh toán trong thời gian này, đơn sẽ tự huỷ và khung giờ
           được mở lại.
         </p>
       </div>
