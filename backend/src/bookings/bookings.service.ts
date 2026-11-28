@@ -802,8 +802,9 @@ export class BookingsService {
    * sửa tay. Tổng sửa tay khác tổng tính được thì phần chênh ghi thành một khoản điều chỉnh để vẫn xem và gỡ được.
    */
   private async planAdmin(input: AdminPricingInput) {
+    // Như 365sport: admin tạo đơn cũng đi qua cùng luồng đặt nên khung giờ đã qua bị từ chối
     const slots = await this.prepare(input.courtId, input.slots, {
-      allowPast: true,
+      allowPast: false,
     });
     const slotsTotal = slots.reduce((sum, slot) => sum + slot.price, 0);
 

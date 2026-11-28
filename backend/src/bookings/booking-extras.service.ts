@@ -122,13 +122,9 @@ export class BookingExtrasService {
     const amount = (data.kind === "discount" ? -1 : 1) * data.unit * data.quantity;
     const total = Number(booking.total_amount) + amount;
     if (total < 0) throw apiError(400, "extra_negative", "Giảm giá lớn hơn tổng tiền của đơn.");
-    if (total < Number(booking.paid_amount)) {
-      throw apiError(
-        409,
-        "extra_below_paid",
-        "Giảm giá này làm tổng tiền thấp hơn số đã thu. Hoàn tiền cho khách trước.",
-      );
-    }
+    // Như 365sport: giảm giá làm tổng tiền thấp hơn số đã thu thì tự ghi khoản hoàn chờ xử lý cho phần dư
+    const paid = Number(booking.paid_amount);
+    const refundDue = Math.max(0, paid - total);
     const now = new Date();
     await this.prisma.$transaction([
       this.prisma.court_booking_extras.create({
@@ -150,9 +146,27 @@ export class BookingExtrasService {
         data: {
           total_amount: { increment: amount },
           extra_amount: { increment: amount },
+          ...(refundDue > 0 && { paid_amount: total }),
           updated_at: now,
         },
       }),
+      ...(refundDue > 0
+        ? [
+            this.prisma.court_booking_payments.create({
+              data: {
+                booking_id: booking.id,
+                kind: "refund",
+                method: null,
+                amount: refundDue,
+                status: "pending",
+                note: "Hoàn phần dư do giảm giá",
+                created_by: user.id,
+                created_at: now,
+                updated_at: now,
+              },
+            }),
+          ]
+        : []),
     ]);
     return this.bookings.byId(booking.id);
   }
@@ -194,7 +208,7 @@ export class BookingExtrasService {
     const booking = await this.editable(id);
     await this.bookings.sweepExpired();
     const prepared = await this.bookings.prepare(Number(booking.court_id), input.slots, {
-      allowPast: true,
+      allowPast: false,
     });
     const added = prepared.reduce((sum, slot) => sum + slot.price, 0);
     const holderKey = `admin:${user.id}`;
