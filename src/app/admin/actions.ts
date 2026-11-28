@@ -729,7 +729,7 @@ const seriesInput = z.object({
   courtId: z.number().int().positive(),
   unitId: z.number().int().positive(),
   startDate: dateText,
-  weeks: z.number().int().min(2).max(26),
+  weeks: z.number().int().min(1).max(26),
   startMinute: z.number().int().min(0).max(1439),
   endMinute: z.number().int().min(1).max(1440),
   buyer: z.object({

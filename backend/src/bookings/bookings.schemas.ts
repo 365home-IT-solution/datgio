@@ -267,13 +267,13 @@ export const seriesCreateBody = z
     weeks: z
       .number()
       .int()
-      .min(2, "Đặt định kỳ cần ít nhất 2 tuần.")
+      .min(1, "Đặt định kỳ cần ít nhất 1 tuần.")
       .max(26, "Tối đa 26 tuần một lần."),
     startMinute: zMinute.refine((minute) => minute < 1440, "Giờ bắt đầu không hợp lệ."),
     endMinute: zMinute,
     buyer: z.object(buyer),
     note: zText(1000).optional(),
-    skipUnavailable: z.boolean().default(false),
+    skipUnavailable: z.boolean().default(true),
     dryRun: z.boolean().default(false),
   })
   .refine((series) => series.startMinute < series.endMinute, {

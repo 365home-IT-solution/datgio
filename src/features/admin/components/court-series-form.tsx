@@ -58,7 +58,7 @@ export function CourtSeriesForm({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
-  const [skip, setSkip] = useState(false);
+  const [skip, setSkip] = useState(true);
   const [plan, setPlan] = useState<CourtSeriesPlan | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -95,8 +95,8 @@ export function CourtSeriesForm({
     if (!/^(0|\+?84)\d{9}$/.test(phone.trim())) return setError("Số điện thoại chưa đúng.");
     if (Number(start) >= Number(end)) return setError("Giờ kết thúc phải sau giờ bắt đầu.");
     const count = Number(weeks);
-    if (!Number.isInteger(count) || count < 2 || count > 26) {
-      return setError("Số tuần từ 2 đến 26.");
+    if (!Number.isInteger(count) || count < 1 || count > 26) {
+      return setError("Số tuần từ 1 đến 26.");
     }
     setPending(true);
     setError("");
