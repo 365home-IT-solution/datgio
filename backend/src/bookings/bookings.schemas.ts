@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zId, zPage, zText } from "../rooms/values.js";
+import { couponCodes } from "./court-coupons.service.js";
 
 export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày có dạng YYYY-MM-DD.");
 const zMinute = z.number().int().min(0).max(1440);
@@ -46,6 +47,8 @@ export const guestCreateBody = z.object({
   slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
   buyer: z.object(buyer),
   note: zText(1000).optional(),
+  /** Mã giảm giá (có thể nhiều mã) */
+  couponCodes,
   deviceToken: z.string().trim().min(1).max(255).optional(),
 });
 
@@ -97,6 +100,8 @@ export const createBookingBody = z.object({
   courtId: zId,
   slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
   note: zText(1000).optional(),
+  /** Mã giảm giá (có thể nhiều mã) */
+  couponCodes,
   /** Bỏ trống thì lấy từ hồ sơ khách */
   buyer: z.object(buyer).partial().optional(),
 });

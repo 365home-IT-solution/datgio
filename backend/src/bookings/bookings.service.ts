@@ -30,6 +30,7 @@ import {
 } from "./booking-reschedule.js";
 import { bookingsToCsv } from "./booking-export.js";
 import { isBlocked } from "./court-blocks.js";
+import { type AppliedCoupon, CourtCouponsService } from "./court-coupons.service.js";
 import { loadBoardRules } from "./price-board-rules.js";
 import type {
   AdminCreateBookingInput,
@@ -110,6 +111,9 @@ export type BookingDto = {
   cancelReason: string | null;
   /** Tổng khoản phát sinh (dịch vụ, phụ thu, giảm giá), đã nằm trong totalAmount */
   extraAmount: number;
+  /** Số tiền đã giảm bởi mã giảm giá và các mã đã áp */
+  couponDiscount: number;
+  coupons: { code: string; name: string; type: string; value: number; discountAmount: number }[];
   teamName: string | null;
   description: string | null;
   /** Hoa hồng cho người giới thiệu: phần trăm và số tiền theo tổng tiền hiện tại */
@@ -216,6 +220,22 @@ const newCode = (date: string) =>
 /** Dùng để huỷ (rollback) transaction khi chỉ xem trước đổi giờ */
 class DryRunDone extends Error {}
 
+/** Cột lưu mã giảm giá đã áp của đơn */
+function couponFields(coupon: { discount: number; applied: AppliedCoupon[] }) {
+  return coupon.applied.length
+    ? {
+        coupon_codes: coupon.applied.map((item) => ({
+          code: item.code,
+          name: item.name,
+          type: item.type,
+          value: item.value,
+          discountAmount: item.discountAmount,
+        })),
+        coupon_discount: coupon.discount,
+      }
+    : {};
+}
+
 export type PreparedSlot = {
   unitId: bigint;
   date: string;
@@ -236,6 +256,7 @@ export class BookingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
+    private readonly coupons: CourtCouponsService,
   ) {}
 
   /* ---------- Bảng giá và dọn dẹp ---------- */
@@ -689,13 +710,22 @@ export class BookingsService {
     const slots = await this.prepare(input.courtId, input.slots, {
       allowPast: false,
     });
-    const total = slots.reduce((sum, slot) => sum + slot.price, 0);
+    const subtotal = slots.reduce((sum, slot) => sum + slot.price, 0);
+    const coupon = await this.coupons.apply(input.couponCodes, {
+      courtId: BigInt(input.courtId),
+      timeSlotIds: slots.map((slot) => slot.timeSlotId),
+      customerId: customer.id,
+      amount: subtotal,
+    });
+    const total = subtotal - coupon.discount;
     const now = new Date();
     return this.insert({
       courtId: BigInt(input.courtId),
       holderKey: `customer:${user.id}`,
       slots,
+      coupons: coupon.applied,
       data: {
+        ...couponFields(coupon),
         customer_id: customer.id,
         creator_ip: ip,
         buyer_name: name,
@@ -874,6 +904,8 @@ export class BookingsService {
     paidCash?: number;
     paidMethod?: "cash" | "bank_transfer";
     createdBy?: string;
+    /** Mã giảm giá đã áp: tăng lượt dùng trong cùng transaction tạo đơn */
+    coupons?: AppliedCoupon[];
     data: Omit<
       Prisma.court_bookingsUncheckedCreateInput,
       "code" | "court_id" | "created_at" | "updated_at" | "created_by"
@@ -883,6 +915,7 @@ export class BookingsService {
     try {
       const id = await this.prisma.$transaction(async (tx) => {
         await this.assertSlotsFree(tx, args.courtId, args.slots, args.holderKey);
+        if (args.coupons?.length) await this.coupons.consume(tx, args.coupons);
         const booking = await tx.court_bookings.create({
           data: {
             ...args.data,
@@ -1074,7 +1107,9 @@ export class BookingsService {
     const newSlotsTotal = prepared.reduce((sum, slot) => sum + slot.price, 0);
     // Như bản cũ, đổi giờ KHÔNG đổi tổng tiền của đơn và không hoàn hay thu chênh lệch; riêng đổi lịch do thời tiết giữ cách
     // tính lại như trước
-    const newTotal = flags.weather ? newSlotsTotal + Number(row.extra_amount) : oldTotal;
+    const newTotal = flags.weather
+      ? Math.max(0, newSlotsTotal + Number(row.extra_amount) - Number(row.coupon_discount))
+      : oldTotal;
     const dearer = newSlotsTotal > oldSlotsTotal;
     if (!flags.weather && dearer && !(actor === "admin" && input.allowPriceDifference)) {
       throw apiError(
@@ -1882,12 +1917,21 @@ export class BookingsService {
     const slots = await this.prepare(input.courtId, input.slots, {
       allowPast: false,
     });
-    const total = slots.reduce((sum, slot) => sum + slot.price, 0);
+    const subtotal = slots.reduce((sum, slot) => sum + slot.price, 0);
+    const coupon = await this.coupons.apply(input.couponCodes, {
+      courtId: BigInt(input.courtId),
+      timeSlotIds: slots.map((slot) => slot.timeSlotId),
+      customerId: null,
+      amount: subtotal,
+    });
+    const total = subtotal - coupon.discount;
     const created = await this.insert({
       courtId: BigInt(input.courtId),
       holderKey: `guest:${phone}`,
       slots,
+      coupons: coupon.applied,
       data: {
+        ...couponFields(coupon),
         customer_id: null,
         creator_ip: ip,
         buyer_name: input.buyer.name,
@@ -1984,6 +2028,8 @@ export class BookingsService {
       cancelledAt: row.cancelled_at?.toISOString() ?? null,
       cancelReason: row.cancel_reason,
       extraAmount: Number(row.extra_amount),
+      couponDiscount: Number(row.coupon_discount),
+      coupons: Array.isArray(row.coupon_codes) ? (row.coupon_codes as BookingDto["coupons"]) : [],
       teamName: row.team_name,
       description: row.description,
       rescheduleCount: row.reschedule_count,

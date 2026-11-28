@@ -11,6 +11,7 @@ import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
   BankAccount,
+  CourtCoupon,
   PriceTemplate,
   AdminCustomerDetail,
   Amenity,
@@ -1305,4 +1306,75 @@ export async function deleteBankAccount(id: number): Promise<ActionResult<{ id: 
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.deleteBankAccount(token, id));
+}
+
+const courtCouponInput = z.object({
+  code: z.string().min(2).max(50),
+  name: z.string().min(1).max(255),
+  description: z.string().max(500).nullable(),
+  type: z.enum(["percentage", "fixed"]),
+  value: z.number().int().min(0).max(1_000_000_000),
+  applyType: z.enum(["all_courts", "specific_court", "specific_slot"]),
+  courtId: z.number().int().positive().nullable(),
+  timeSlotIds: z.array(z.number().int().positive()).max(200),
+  minOrderValue: z.number().int().min(0).nullable(),
+  maxDiscount: z.number().int().min(0).nullable(),
+  usageLimit: z.number().int().min(1).nullable(),
+  startAt: z.string().min(1),
+  endAt: z.string().nullable(),
+  isActive: z.boolean(),
+  customerId: z.string().uuid().nullable(),
+});
+
+/** Tạo (`id` null) hoặc sửa một mã giảm giá đặt sân */
+export async function saveCourtCoupon(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<CourtCoupon>> {
+  await requireAdmin();
+  const body = courtCouponInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null
+      ? adminApi.createCourtCoupon(token, body.data)
+      : adminApi.updateCourtCoupon(token, id, body.data),
+  );
+}
+
+/** Xoá mã chưa dùng; mã đã dùng backend từ chối, chỉ tắt được */
+export async function deleteCourtCoupon(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteCourtCoupon(token, id));
+}
+
+/** Bật hoặc tắt mã giảm giá */
+export async function setCourtCouponActive(
+  id: number,
+  active: boolean,
+): Promise<ActionResult<CourtCoupon>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run(async (token) => {
+    const coupon = await adminApi.courtCoupon(token, id);
+    return adminApi.updateCourtCoupon(token, id, {
+      code: coupon.code,
+      name: coupon.name,
+      description: coupon.description,
+      type: coupon.type,
+      value: coupon.value,
+      applyType: coupon.applyType,
+      courtId: coupon.courtId,
+      timeSlotIds: coupon.timeSlotIds,
+      minOrderValue: coupon.minOrderValue,
+      maxDiscount: coupon.maxDiscount,
+      usageLimit: coupon.usageLimit,
+      startAt: coupon.startAt ?? new Date().toISOString(),
+      endAt: coupon.endAt,
+      isActive: active,
+      customerId: coupon.customerId,
+    });
+  });
 }

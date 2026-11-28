@@ -24,6 +24,12 @@ import { PriceBoardsService } from "./price-boards.service.js";
 import { CourtSeriesAdminController } from "./court-series.controller.js";
 import { CourtWeatherAdminController } from "./court-weather.controller.js";
 import { GuestBookingsController } from "./guest-bookings.controller.js";
+import {
+  CourtCouponsAdminController,
+  CourtCouponsController,
+  GuestCourtCouponsController,
+} from "./court-coupons.controller.js";
+import { CourtCouponsService } from "./court-coupons.service.js";
 
 /** Đặt sân thể thao: giờ trống, báo giá theo bảng giá, giữ chỗ, đơn đặt sân */
 @Module({
@@ -41,6 +47,9 @@ import { GuestBookingsController } from "./guest-bookings.controller.js";
     CourtServicesAdminController,
     PriceBoardsAdminController,
     Pay2sWebhookController,
+    CourtCouponsController,
+    GuestCourtCouponsController,
+    CourtCouponsAdminController,
   ],
   providers: [
     BookingsService,
@@ -51,6 +60,7 @@ import { GuestBookingsController } from "./guest-bookings.controller.js";
     PriceBoardsService,
     PriceLogsService,
     BankTransferService,
+    CourtCouponsService,
   ],
   exports: [BookingsService],
 })

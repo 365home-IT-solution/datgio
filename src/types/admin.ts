@@ -1195,3 +1195,44 @@ export type TimeSlotOption = {
   endMinute: number;
   label: string | null;
 };
+
+/** Mã giảm giá đặt sân */
+export type CourtCoupon = {
+  id: number;
+  code: string;
+  name: string;
+  description: string | null;
+  type: "percentage" | "fixed";
+  value: number;
+  applyType: "all_courts" | "specific_court" | "specific_slot";
+  courtId: number | null;
+  courtName?: string | null;
+  timeSlotIds: number[];
+  minOrderValue: number | null;
+  maxDiscount: number | null;
+  usageLimit: number | null;
+  usedCount: number;
+  startAt: string | null;
+  endAt: string | null;
+  isActive: boolean;
+  customerId: string | null;
+  assignedCustomerIds: string[];
+};
+
+export type CourtCouponInput = {
+  code: string;
+  name: string;
+  description: string | null;
+  type: "percentage" | "fixed";
+  value: number;
+  applyType: "all_courts" | "specific_court" | "specific_slot";
+  courtId: number | null;
+  timeSlotIds: number[];
+  minOrderValue: number | null;
+  maxDiscount: number | null;
+  usageLimit: number | null;
+  startAt: string;
+  endAt: string | null;
+  isActive: boolean;
+  customerId: string | null;
+};

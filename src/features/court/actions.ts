@@ -9,6 +9,7 @@ import { BackendError } from "@/services/backend/client";
 import {
   courtBookingApi,
   type CourtAvailability,
+  type CouponCheck,
   type CreatedBooking,
   type GuestOrder,
   type PaymentStatus,
@@ -64,6 +65,7 @@ const createInput = z.object({
   phone: z.string().trim(),
   email: z.string().trim().max(255).optional(),
   note: z.string().trim().max(1000).optional(),
+  couponCodes: z.array(z.string().trim().min(1).max(50)).max(5).optional(),
 });
 
 /**
@@ -80,7 +82,12 @@ export async function createCourtBooking(input: unknown): Promise<ActionResult<C
       if (token) {
         return courtBookingApi.createCustomer(
           token,
-          { courtId: data.courtId, slots: data.slots, note: data.note || undefined },
+          {
+            courtId: data.courtId,
+            slots: data.slots,
+            note: data.note || undefined,
+            couponCodes: data.couponCodes,
+          },
           forwardedFor,
         );
       }
@@ -94,8 +101,32 @@ export async function createCourtBooking(input: unknown): Promise<ActionResult<C
         slots: data.slots,
         buyer: { name: data.name, phone, email: data.email || null },
         note: data.note || undefined,
+        couponCodes: data.couponCodes,
       },
       forwardedFor,
+    );
+  });
+}
+
+/** Kiểm tra các mã giảm giá khách đã nhập: số tiền được giảm trên tổng tiền khung giờ */
+export async function checkCoupons(
+  court: number,
+  codes: string[],
+  amount: number,
+): Promise<ActionResult<CouponCheck>> {
+  return run(async () => {
+    const data = z
+      .object({
+        court: courtId,
+        codes: z.array(z.string().trim().min(1).max(50)).min(1).max(5),
+        amount: z.number().int().min(0),
+      })
+      .parse({ court, codes, amount });
+    const account = await getAccount();
+    const token = account?.kind === "customer" ? await getBackendAccessToken() : null;
+    return courtBookingApi.checkCoupons(
+      { codes: data.codes, courtId: data.court, amount: data.amount },
+      token,
     );
   });
 }
