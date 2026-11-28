@@ -344,6 +344,14 @@ export const deleteBookingsBody = z.object({
   ids: z.array(zId).min(1, "Chọn ít nhất một đơn.").max(100, "Tối đa 100 đơn một lần."),
 });
 
+/** Danh sách giao dịch thanh toán và hoàn tiền (admin) */
+export const paymentListQuery = zPage.extend({
+  kind: z.enum(["payment", "refund"]).optional(),
+  status: z.enum(["pending", "paid", "failed"]).optional(),
+  method: z.enum(["cash", "bank_transfer"]).optional(),
+});
+
+export type PaymentListQuery = z.infer<typeof paymentListQuery>;
 export type CreateBookingInput = z.infer<typeof createBookingBody>;
 export type AdminCreateBookingInput = z.infer<typeof adminCreateBookingBody>;
 export type AdminListQuery = z.infer<typeof adminListQuery>;

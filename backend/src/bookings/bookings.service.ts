@@ -44,6 +44,7 @@ import type {
   RescheduleInput,
   SeriesCreateInput,
   SeriesListQuery,
+  PaymentListQuery,
   WeatherRescheduleInput,
   SlotInput,
 } from "./bookings.schemas.js";
@@ -778,6 +779,7 @@ export class BookingsService {
       throw apiError(403, "account_disabled", "Tài khoản đang bị khoá, không thể đặt sân.");
     }
     await this.assertRateLimit(ip);
+    await this.assertPaymentReady(BigInt(input.courtId));
 
     const name = input.buyer?.name ?? customer.full_name ?? "";
     const phone = input.buyer?.phone ?? customer.phone;
@@ -1806,6 +1808,7 @@ export class BookingsService {
 
     const now = new Date();
     await this.assertRateLimit(ip);
+    await this.assertPaymentReady(BigInt(input.courtId));
 
     const slots = await this.prepare(input.courtId, input.slots, {
       allowPast: false,
@@ -1977,6 +1980,72 @@ export class BookingsService {
    * Tài khoản nhận tiền của một sân: tài khoản đang bật của đối tác sở hữu sân (ưu tiên đúng chi nhánh), không có thì
    * tài khoản mặc định của nền tảng trong biến môi trường, không có nữa thì `null` (chưa bật chuyển khoản).
    */
+  /**
+   * Như `payment_not_configured` của 365sport: sân chưa có tài khoản nhận tiền (của đối tác hoặc mặc định nền tảng) thì không
+   * nhận đặt online, để khách không bị đẩy tới bước thanh toán rồi mới lỗi.
+   */
+  private async assertPaymentReady(courtId: bigint) {
+    if (!(await this.bankAccountFor(courtId))) {
+      throw apiError(
+        422,
+        "payment_not_configured",
+        "Sân này chưa nhận đặt online: chủ sân chưa thiết lập tài khoản nhận tiền. Vui lòng liên hệ sân để đặt.",
+      );
+    }
+  }
+
+  /**
+   * Danh sách giao dịch thanh toán và hoàn tiền của mọi đơn (mới nhất trước): lọc theo loại, trạng thái và phương thức, kèm
+   * mã đơn và sân. Dùng cho trang Giao dịch của admin.
+   */
+  async listPayments(query: PaymentListQuery) {
+    const where: Prisma.court_booking_paymentsWhereInput = {
+      ...(query.kind && { kind: query.kind }),
+      ...(query.status && { status: query.status }),
+      ...(query.method && { method: query.method }),
+    };
+    const [rows, total, paidSum] = await Promise.all([
+      this.prisma.court_booking_payments.findMany({
+        where,
+        orderBy: { id: "desc" },
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+        include: {
+          court_bookings: {
+            select: { id: true, code: true, buyer_name: true, courts: { select: { name: true } } },
+          },
+        },
+      }),
+      this.prisma.court_booking_payments.count({ where }),
+      this.prisma.court_booking_payments.aggregate({
+        where: { ...where, status: "paid" },
+        _sum: { amount: true },
+      }),
+    ]);
+    return {
+      items: rows.map((row) => ({
+        id: Number(row.id),
+        bookingId: Number(row.court_bookings.id),
+        bookingCode: row.court_bookings.code,
+        buyer: row.court_bookings.buyer_name,
+        court: row.court_bookings.courts.name,
+        kind: row.kind,
+        method: row.method,
+        amount: Number(row.amount),
+        status: row.status,
+        providerRef: row.provider_ref,
+        note: row.note,
+        paidAt: row.paid_at?.toISOString() ?? null,
+        createdAt: row.created_at?.toISOString() ?? null,
+      })),
+      total,
+      page: query.page,
+      limit: query.limit,
+      /** Tổng tiền các giao dịch đã thanh toán khớp bộ lọc */
+      paidTotal: Number(paidSum._sum.amount ?? 0),
+    };
+  }
+
   async bankAccountFor(courtId: bigint): Promise<BankAccount | null> {
     const court = await this.prisma.courts.findUnique({
       where: { id: courtId },

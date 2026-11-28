@@ -3,6 +3,7 @@ import {
   CourtAvailabilityController,
   CourtBookingsAdminController,
   CourtBookingsController,
+  CourtPaymentsAdminController,
   CourtRefundsAdminController,
 } from "./bookings.controller.js";
 import {
@@ -48,6 +49,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtBookingsController,
     CourtBookingsAdminController,
     CourtRefundsAdminController,
+    CourtPaymentsAdminController,
     CourtBlocksAdminController,
     CourtSeriesAdminController,
     GuestBookingsController,

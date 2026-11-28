@@ -20,6 +20,7 @@ import {
   checkInScanBody,
   createBookingBody,
   deleteBookingsBody,
+  paymentListQuery,
   quoteOrderBody,
   selfExtraBody,
   refundListQuery,
@@ -472,5 +473,22 @@ export class CourtRefundsAdminController {
     @Body(new ZodBody(completeRefundBody)) body: z.infer<typeof completeRefundBody>,
   ) {
     return this.bookings.completeRefund(user, id, body);
+  }
+}
+
+/** Giao dịch thanh toán và hoàn tiền của mọi đơn (chỉ admin) */
+@ApiTags("admin")
+@ApiBearerAuth()
+@Kinds("admin")
+@Controller("admin/court-payments")
+export class CourtPaymentsAdminController {
+  constructor(private readonly bookings: BookingsService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: "Danh sách giao dịch (thu và hoàn), lọc theo loại, trạng thái, phương thức",
+  })
+  list(@Query(new ZodBody(paymentListQuery)) query: z.infer<typeof paymentListQuery>) {
+    return this.bookings.listPayments(query);
   }
 }
