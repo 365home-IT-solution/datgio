@@ -32,6 +32,7 @@ import { bookingsToCsv } from "./booking-export.js";
 import { isBlocked } from "./court-blocks.js";
 import { type OrderPricing, BookingDiscountService } from "./booking-discount.service.js";
 import { type AppliedCoupon, CourtCouponsService } from "./court-coupons.service.js";
+import { CourtPackagesService } from "./court-packages.service.js";
 import { CourtWaitlistService } from "./court-waitlist.service.js";
 import { loadBoardRules } from "./price-board-rules.js";
 import type {
@@ -269,6 +270,7 @@ export class BookingsService {
     private readonly coupons: CourtCouponsService,
     private readonly discounts: BookingDiscountService,
     private readonly waitlist: CourtWaitlistService,
+    private readonly packages: CourtPackagesService,
   ) {}
 
   /* ---------- Bảng giá và dọn dẹp ---------- */
@@ -830,6 +832,32 @@ export class BookingsService {
     const slots = await this.prepare(input.courtId, input.slots, {
       allowPast: false,
     });
+    // Gói nhiều buổi: các khung giờ sớm nhất do gói chi trả (giá 0 trên khung), như `package_covered` của 365sport; phần còn lại vẫn
+    // tính tiền
+    let packageUse: { id: bigint; covered: Set<number> } | null = null;
+    if (input.customerPackageId) {
+      const pack = await this.prisma.court_customer_packages.findUnique({
+        where: { id: BigInt(input.customerPackageId) },
+        select: { id: true, sessions_remaining: true, expires_at: true },
+      });
+      if (
+        !pack ||
+        !(pack.sessions_remaining > 0 && (!pack.expires_at || pack.expires_at > new Date()))
+      ) {
+        throw apiError(422, "package_invalid", "Gói không tồn tại, đã hết buổi hoặc đã hết hạn.");
+      }
+      const order = slots
+        .map((slot, index) => ({ slot, index }))
+        .sort(
+          (a, b) =>
+            a.slot.date.localeCompare(b.slot.date) || a.slot.startMinute - b.slot.startMinute,
+        );
+      const covered = new Set(order.slice(0, pack.sessions_remaining).map((item) => item.index));
+      covered.forEach((index) => {
+        slots[index] = { ...slots[index], price: 0 };
+      });
+      packageUse = { id: pack.id, covered };
+    }
     const slotsTotal = slots.reduce((sum, slot) => sum + slot.price, 0);
 
     const extras: {
@@ -889,7 +917,7 @@ export class BookingsService {
       });
     }
     const extraTotal = extras.reduce((sum, extra) => sum + extra.amount, 0);
-    return { slots, extras, slotsTotal, extraTotal, total: slotsTotal + extraTotal };
+    return { slots, extras, slotsTotal, extraTotal, total: slotsTotal + extraTotal, packageUse };
   }
 
   /** Xem trước giá của đơn tạo tại quầy (không giữ chỗ, không lưu): từng khung giờ, khoản phát sinh và tổng */
@@ -925,6 +953,14 @@ export class BookingsService {
     await this.sweepExpired();
     const plan = await this.planAdmin(input);
     const { total } = plan;
+    if (input.customerPackageId) {
+      await this.packages.assertUsable(
+        input.customerPackageId,
+        input.buyer.phone,
+        BigInt(input.courtId),
+        plan.slots.map((slot) => slot.unitId),
+      );
+    }
     if (input.paidAmount > total) {
       throw apiError(400, "paid_too_much", "Số tiền đã thu lớn hơn tổng tiền của đơn.");
     }
@@ -933,9 +969,11 @@ export class BookingsService {
     }
     // Như bản cũ: đơn tiền mặt mặc định "chờ thanh toán", admin có thể chọn "đã thanh toán"; đã thu đủ cọc (hoặc đã
     // thu tiền khi không có cọc) thì xác nhận luôn, giống thao tác thu tiền sau đó
+    // Đơn do gói chi trả hết (không còn tiền phải thu) thì xác nhận luôn như đơn "customer_package" của 365sport
     const confirmed =
       input.status === "confirmed" ||
-      (input.paidAmount > 0 && input.paidAmount >= input.depositAmount);
+      (input.paidAmount > 0 && input.paidAmount >= input.depositAmount) ||
+      (plan.packageUse !== null && total === 0);
     const customer = await this.prisma.customers.findFirst({
       where: { phone: input.buyer.phone, deleted_at: null },
       select: { id: true },
@@ -948,6 +986,7 @@ export class BookingsService {
       paidCash: input.paidAmount,
       paidMethod: input.paymentMethod,
       createdBy: user.id,
+      packageUse: plan.packageUse,
       data: {
         customer_id: customer?.id ?? null,
         buyer_name: input.buyer.name,
@@ -987,6 +1026,8 @@ export class BookingsService {
     createdBy?: string;
     /** Mã giảm giá đã áp: tăng lượt dùng trong cùng transaction tạo đơn */
     coupons?: AppliedCoupon[];
+    /** Gói nhiều buổi chi trả một số khung giờ (chỉ số trong `slots`): trừ buổi trong cùng transaction tạo đơn */
+    packageUse?: { id: bigint; covered: Set<number> } | null;
     data: Omit<
       Prisma.court_bookingsUncheckedCreateInput,
       "code" | "court_id" | "created_at" | "updated_at" | "created_by"
@@ -1032,8 +1073,40 @@ export class BookingsService {
                 }
               : {}),
           },
-          select: { id: true },
+          select: {
+            id: true,
+            court_booking_slots: {
+              select: { id: true, unit_id: true, slot_date: true, start_minute: true },
+            },
+          },
         });
+        const use = args.packageUse;
+        if (use && use.covered.size > 0) {
+          // Trừ buổi có điều kiện còn đủ buổi: hai đơn cùng lúc không trừ vượt số buổi
+          const taken =
+            await tx.$executeRaw`update court_customer_packages set sessions_remaining = sessions_remaining - ${use.covered.size} where id = ${use.id} and sessions_remaining >= ${use.covered.size}`;
+          if (taken === 0) {
+            throw apiError(
+              409,
+              "package_exhausted",
+              "Gói vừa bị dùng hết buổi bởi một đơn khác. Vui lòng thử lại.",
+            );
+          }
+          const coveredSlots = [...use.covered].map((index) => args.slots[index]);
+          await tx.court_package_redemptions.createMany({
+            data: coveredSlots.map((slot) => ({
+              package_id: use.id,
+              booking_id: booking.id,
+              slot_id:
+                booking.court_booking_slots.find(
+                  (row) =>
+                    row.unit_id === slot.unitId &&
+                    dateText(row.slot_date) === slot.date &&
+                    row.start_minute === slot.startMinute,
+                )?.id ?? null,
+            })),
+          });
+        }
         return booking.id;
       });
       return this.byId(id);
@@ -1403,8 +1476,13 @@ export class BookingsService {
       where: { booking_id: { in: rows.map((row) => row.id) }, status: "active" },
       select: { unit_id: true, slot_date: true, time_slot_id: true },
     });
-    await this.prisma.court_bookings.deleteMany({
-      where: { id: { in: rows.map((row) => row.id) } },
+    await this.prisma.$transaction(async (tx) => {
+      // Đơn dùng gói bị xoá: trả lại buổi cho gói trước khi xoá nhật ký trừ buổi
+      await this.packages.refundForBookings(
+        tx,
+        rows.map((row) => row.id),
+      );
+      await tx.court_bookings.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
     });
     await this.waitlist.notifyFreed(
       freed.flatMap((slot) =>
@@ -2284,6 +2362,8 @@ export class BookingsService {
         });
       }
     });
+    // Đơn dùng gói nhiều buổi bị huỷ: trả lại buổi cho gói
+    await this.prisma.$transaction((tx) => this.packages.refundForBookings(tx, [row.id]));
     // Khung giờ của đơn huỷ được nhả: báo người đang chờ
     await this.waitlist.notifyFreed(await this.waitlist.freedByBookings([row.id]));
     return { ...(await this.byId(row.id)), refundDue: options.refundAmount };

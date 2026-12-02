@@ -20,6 +20,15 @@ const doc = (schema: z.ZodType) => ({
 
 const publicQuery = z.object({ courtId: zId.optional() });
 
+const usableQuery = z.object({
+  phone: z.string().trim().min(8).max(20),
+  courtId: zId,
+  unitIds: z
+    .string()
+    .optional()
+    .transform((text) => (text ? text.split(",").map(Number).filter(Number.isInteger) : [])),
+});
+
 /** Gói nhiều buổi dành cho khách: xem gói đang bán và gói của tôi (như `CustomerPackageApiController` của 365sport) */
 @ApiTags("court-packages")
 @Controller()
@@ -54,6 +63,14 @@ export class CourtPackagesAdminController {
   @ApiOperation({ summary: "Danh sách gói bán sẵn" })
   plans(@Query(new ZodBody(planQuery)) query: z.infer<typeof planQuery>) {
     return this.packages.listPlans(query);
+  }
+
+  @Get("usable")
+  @ApiOperation({
+    summary: "Gói còn dùng được của khách (theo số điện thoại) cho một sân, hết hạn sớm nhất trước",
+  })
+  usable(@Query(new ZodBody(usableQuery)) query: z.infer<typeof usableQuery>) {
+    return this.packages.usable(query.phone, query.courtId, query.unitIds);
   }
 
   @Post("plans")

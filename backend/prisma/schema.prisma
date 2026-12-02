@@ -5035,6 +5035,7 @@ model court_booking_slots {
 }
 
 model court_bookings {
+  court_package_redemptions   court_package_redemptions[]
   court_invoice_requests      court_invoice_requests?
   court_booking_notifications court_booking_notifications[]
   id                          BigInt                        @id @default(autoincrement())
@@ -5484,26 +5485,42 @@ model court_package_plans {
 
 /// Gói khách đã mua (như `customer_packages` của 365sport): giữ bản chụp phạm vi, số buổi và hạn tại lúc mua
 model court_customer_packages {
-  id                  BigInt               @id @default(autoincrement())
-  plan_id             BigInt?
-  partner_id          String?              @db.Uuid
-  customer_id         String?              @db.Uuid
-  buyer_phone         String               @db.VarChar(20)
-  buyer_name          String               @db.VarChar(255)
-  court_id            BigInt
-  unit_ids            Json?
-  name                String               @db.VarChar(255)
-  sessions_total      Int
-  sessions_remaining  Int
-  price_paid          BigInt               @default(0)
-  purchased_at        DateTime             @default(now()) @db.Timestamptz(6)
-  expires_at          DateTime?            @db.Timestamptz(6)
-  sale_channel        String               @default("admin") @db.VarChar(10)
-  created_by          String?              @db.Uuid
-  court_package_plans court_package_plans? @relation(fields: [plan_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_customer_packages_plan_foreign")
-  customers           customers?           @relation(fields: [customer_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_customer_packages_customer_foreign")
-  courts              courts               @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_customer_packages_court_foreign")
+  court_package_redemptions court_package_redemptions[]
+  id                        BigInt                      @id @default(autoincrement())
+  plan_id                   BigInt?
+  partner_id                String?                     @db.Uuid
+  customer_id               String?                     @db.Uuid
+  buyer_phone               String                      @db.VarChar(20)
+  buyer_name                String                      @db.VarChar(255)
+  court_id                  BigInt
+  unit_ids                  Json?
+  name                      String                      @db.VarChar(255)
+  sessions_total            Int
+  sessions_remaining        Int
+  price_paid                BigInt                      @default(0)
+  purchased_at              DateTime                    @default(now()) @db.Timestamptz(6)
+  expires_at                DateTime?                   @db.Timestamptz(6)
+  sale_channel              String                      @default("admin") @db.VarChar(10)
+  created_by                String?                     @db.Uuid
+  court_package_plans       court_package_plans?        @relation(fields: [plan_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_customer_packages_plan_foreign")
+  customers                 customers?                  @relation(fields: [customer_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_customer_packages_customer_foreign")
+  courts                    courts                      @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_customer_packages_court_foreign")
 
   @@index([buyer_phone, expires_at], map: "court_customer_packages_phone_index")
   @@index([customer_id], map: "court_customer_packages_customer_index")
+}
+
+/// Nhật ký trừ buổi của gói nhiều buổi (như `package_redemptions` của 365sport)
+model court_package_redemptions {
+  id                      BigInt                  @id @default(autoincrement())
+  package_id              BigInt
+  booking_id              BigInt
+  slot_id                 BigInt?
+  redeemed_at             DateTime                @default(now()) @db.Timestamptz(6)
+  refunded_at             DateTime?               @db.Timestamptz(6)
+  court_customer_packages court_customer_packages @relation(fields: [package_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_package_redemptions_package_foreign")
+  court_bookings          court_bookings          @relation(fields: [booking_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_package_redemptions_booking_foreign")
+
+  @@index([booking_id, refunded_at], map: "court_package_redemptions_booking_index")
+  @@index([package_id], map: "court_package_redemptions_package_index")
 }

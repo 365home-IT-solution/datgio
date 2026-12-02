@@ -513,6 +513,7 @@ const courtPricingInput = z.object({
     )
     .max(20),
   totalOverride: z.number().int().min(0).max(1e10).optional(),
+  customerPackageId: z.number().int().positive().optional(),
 });
 
 const courtBookingInput = courtPricingInput.extend({
@@ -1579,4 +1580,33 @@ export async function sellCourtPackage(
   const result = await run((token) => adminApi.sellCourtPackage(token, body.data));
   if (result.ok) refresh();
   return result;
+}
+
+/** Gói nhiều buổi còn dùng được của khách (theo số điện thoại) cho một sân, để chọn "dùng gói" khi tạo đơn */
+export async function loadUsablePackages(
+  phone: string,
+  courtId: number,
+  unitIds: number[],
+): Promise<CourtCustomerPackage[]> {
+  await requireAdmin();
+  const body = z
+    .object({
+      phone: z.string().trim().min(8).max(20),
+      courtId: z.number().int().positive(),
+      unitIds: z.array(z.number().int().positive()).max(100),
+    })
+    .safeParse({ phone, courtId, unitIds });
+  if (!body.success) return [];
+  try {
+    const token = await adminToken();
+    const result = await adminApi.usableCourtPackages(token, {
+      phone: body.data.phone,
+      courtId: body.data.courtId,
+      ...(body.data.unitIds.length > 0 ? { unitIds: body.data.unitIds.join(",") } : {}),
+    });
+    return result.items;
+  } catch (error) {
+    if (error instanceof BackendError) return [];
+    throw error;
+  }
 }
