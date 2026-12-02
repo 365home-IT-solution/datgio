@@ -1427,3 +1427,26 @@ export type CourtCustomerPackageList = {
   page: number;
   limit: number;
 };
+
+/** Vai trò và quyền (như Shield của 365sport): `permissions` là tên quyền dạng `view_any_court_booking` */
+export type AdminRole = {
+  id: number;
+  name: string;
+  /** Vai trò toàn quyền (ADMIN_ROLES), không sửa quyền */
+  full: boolean;
+  users: number;
+  permissions: string[];
+};
+export type PermissionCatalog = {
+  actions: { key: string; label: string }[];
+  modules: { key: string; label: string }[];
+};
+export type StaffUser = {
+  id: string;
+  fullName: string | null;
+  email: string | null;
+  phone: string | null;
+  roles: string[];
+};
+/** Quyền của tài khoản admin đang đăng nhập; `full` là toàn quyền */
+export type MyPermissions = { full: boolean; permissions: string[] };

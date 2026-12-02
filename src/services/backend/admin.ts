@@ -1,6 +1,10 @@
 import "server-only";
 import type {
   AdminPromotion,
+  AdminRole,
+  MyPermissions,
+  PermissionCatalog,
+  StaffUser,
   TimeSlotOption,
   BankAccount,
   BankAccountInput,
@@ -878,6 +882,26 @@ export const adminApi = {
   deleteBankAccount: (token: string, id: number) =>
     backendFetch<{ id: number }>(`/admin/bank-accounts/${id}`, {
       method: "DELETE",
+      accessToken: token,
+    }),
+  myPermissions: (token: string) =>
+    backendFetch<MyPermissions>("/admin/me/permissions", { method: "GET", accessToken: token }),
+  permissionCatalog: (token: string) =>
+    backendFetch<PermissionCatalog>("/admin/roles/catalog", { method: "GET", accessToken: token }),
+  roles: (token: string) =>
+    backendFetch<AdminRole[]>("/admin/roles", { method: "GET", accessToken: token }),
+  createRole: (token: string, body: { name: string; permissions: string[] }) =>
+    backendFetch<AdminRole>("/admin/roles", { body, accessToken: token }),
+  updateRole: (token: string, id: number, body: { name: string; permissions: string[] }) =>
+    backendFetch<AdminRole>(`/admin/roles/${id}`, { method: "PUT", body, accessToken: token }),
+  deleteRole: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/roles/${id}`, { method: "DELETE", accessToken: token }),
+  staffUsers: (token: string) =>
+    backendFetch<StaffUser[]>("/admin/staff-users", { method: "GET", accessToken: token }),
+  setStaffRoles: (token: string, id: string, roles: string[]) =>
+    backendFetch<StaffUser>(`/admin/staff-users/${id}/roles`, {
+      method: "PUT",
+      body: { roles },
       accessToken: token,
     }),
 };

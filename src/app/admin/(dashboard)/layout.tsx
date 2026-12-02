@@ -9,6 +9,8 @@ import { AdminTopbar } from "@/features/admin/components/admin-topbar";
 import { loadAdmin } from "@/features/admin/admin-api";
 import { AdminNav } from "@/features/admin/components/admin-nav";
 import { requireAdmin } from "@/features/auth/session";
+import { adminApi } from "@/services/backend/admin";
+import { adminToken } from "@/features/admin/admin-api";
 
 /**
  * Khung admin theo mẫu dashboard: nền xám ấm, sidebar là thẻ bo tròn bên trái (logo, menu, thẻ tài
@@ -39,7 +41,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
         </Link>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <Suspense fallback={null}>
-            <AdminNav variant="side" />
+            <NavWithGrants variant="side" />
           </Suspense>
         </div>
         <Suspense fallback={<Skeleton className="h-14 w-full rounded-2xl" />}>
@@ -75,7 +77,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
       </div>
 
       <Suspense fallback={null}>
-        <AdminNav variant="bottom" />
+        <NavWithGrants variant="bottom" />
       </Suspense>
     </div>
   );
@@ -83,7 +85,8 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
 
 async function Topbar({ wordpressAdminUrl }: { wordpressAdminUrl: string | null }) {
   const admin = await requireAdmin();
-  const branches = await loadAdmin((api, token) => api.branches(token));
+  // Vai trò không có quyền xem chi nhánh thì bộ chọn chi nhánh để trống
+  const branches = await loadAdmin((api, token) => api.branches(token)).catch(() => []);
   const firstName = admin.fullName?.trim().split(/s+/).at(-1);
   return (
     <AdminTopbar
@@ -116,6 +119,13 @@ async function SidebarUser() {
       </span>
     </div>
   );
+}
+
+/** Menu chỉ hiện các mục vai trò của tài khoản được xem */
+async function NavWithGrants({ variant }: { variant: "side" | "bottom" }) {
+  const token = await adminToken();
+  const grants = await adminApi.myPermissions(token).catch(() => null);
+  return <AdminNav variant={variant} grants={grants ?? undefined} />;
 }
 
 async function AdminGate({ children }: { children: React.ReactNode }) {

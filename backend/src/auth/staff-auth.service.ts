@@ -45,11 +45,19 @@ export class StaffAuthService {
   private async toProfile(row: users): Promise<StaffProfile> {
     const roles = await this.rolesOf(row.id);
     const adminRoles = this.config.get("ADMIN_ROLES", { infer: true });
-    const kind = roles.some((role) => adminRoles.includes(role))
-      ? "admin"
-      : row.partner_id
-        ? "partner"
-        : "staff";
+    // Vai trò toàn quyền, hoặc vai trò tuỳ chỉnh đã được gán quyền (nhân viên không thuộc đối tác), vào khu admin
+    const scoped =
+      !row.partner_id &&
+      roles.length > 0 &&
+      (await this.prisma.role_has_permissions.count({
+        where: { roles: { name: { in: roles } } },
+      })) > 0;
+    const kind =
+      roles.some((role) => adminRoles.includes(role)) || scoped
+        ? "admin"
+        : row.partner_id
+          ? "partner"
+          : "staff";
     return {
       id: row.id,
       kind,

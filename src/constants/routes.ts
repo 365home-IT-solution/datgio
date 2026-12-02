@@ -116,4 +116,7 @@ export const routes = {
   adminAreas: "/admin/areas/",
   adminPromotions: "/admin/promotions/",
   adminBankAccounts: "/admin/bank-accounts/",
+  adminRoles: "/admin/roles/",
+  adminStaffUsers: "/admin/staff-users/",
+  adminForbidden: "/admin/forbidden/",
 } as const;
