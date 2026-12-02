@@ -7,11 +7,11 @@ import {
   TableHead,
   TableRow,
 } from "@/features/admin/components/list-ui";
-import { RoleDelete, RoleDialog } from "@/features/admin/components/role-dialog";
+import { RoleDialog } from "@/features/admin/components/role-dialog";
 
 export const metadata: Metadata = { title: "Vai trò và quyền" };
 
-const COLS = "md:grid-cols-[minmax(0,1fr)_8rem_8rem_14rem]";
+const COLS = "md:grid-cols-[minmax(0,1fr)_8rem_8rem_6rem]";
 
 /**
  * Vai trò và quyền theo mô-đun (như Shield của 365sport). Vai trò toàn quyền (cấu hình ADMIN_ROLES ở máy chủ) vào được
@@ -57,7 +57,6 @@ export default async function RolesPage() {
                     catalog={catalog}
                   />
                 )}
-                {!role.full && <RoleDelete role={role} />}
               </span>
             </TableRow>
           ))
