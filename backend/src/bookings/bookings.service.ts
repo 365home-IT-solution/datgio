@@ -56,6 +56,8 @@ import { type BankAccount, type TransferInfo, vietQrUrl } from "./payment-transf
 const VN_OFFSET_MS = 7 * 3600_000;
 /** Giữ chỗ tạm và hạn thanh toán của đơn chờ: 15 phút */
 export const HOLD_MINUTES = 15;
+/** Admin đang chọn ô khi tạo đơn: giữ ngắn như `TimeslotHold` của 365sport, trang tạo đơn tự làm mới khi còn mở */
+export const ADMIN_HOLD_MINUTES = 5;
 /** Đặt trước tối đa 90 ngày */
 /** Phần trăm tiền cọc cần trả để giữ chỗ (100 = trả đủ). Cấu hình theo sân sẽ làm sau cùng với thanh toán. */
 const DEPOSIT_PERCENT = 100;
@@ -618,15 +620,15 @@ export class BookingsService {
 
   /* ---------- Giữ chỗ tạm ---------- */
 
-  /** Giữ chỗ một khung giờ trong 15 phút; giữ lại cùng khung giờ của chính mình thì làm mới hạn */
-  async hold(user: AuthUser, courtId: number, slot: SlotInput) {
+  /** Giữ chỗ một khung giờ (mặc định 15 phút); giữ lại cùng khung giờ của chính mình thì làm mới hạn */
+  async hold(user: AuthUser, courtId: number, slot: SlotInput, minutes = HOLD_MINUTES) {
     await this.sweepExpired();
     const [prepared] = await this.prepare(courtId, [slot], {
       allowPast: false,
     });
     const holderKey = `${user.kind}:${user.id}`;
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + HOLD_MINUTES * 60_000);
+    const expiresAt = new Date(now.getTime() + minutes * 60_000);
     try {
       const hold = await this.prisma.$transaction(async (tx) => {
         await this.assertSlotsFree(tx, BigInt(courtId), [prepared], holderKey);

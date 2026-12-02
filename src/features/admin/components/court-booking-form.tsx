@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   loadCourtCalendar,
+  holdCourtSlot,
   loadCourtServices,
   loadCourtUnits,
   loadUsablePackages,
   previewCourtBooking,
+  releaseCourtHold,
   saveCourtBooking,
 } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
@@ -156,7 +158,11 @@ export function CourtBookingForm({
         setCalendar(result);
         const lost = [...picked].filter((key) => {
           const [day, start] = key.split("|");
-          return result.cells[day]?.[start]?.state !== "free";
+          // "held" là chính mình đang giữ chỗ nên không tính là mất
+          const state = result.cells[day]?.[start]?.state;
+          return (
+            state === undefined || state === "booked" || state === "blocked" || state === "past"
+          );
         });
         if (lost.length > 0) {
           setSelected((current) => new Set([...current].filter((key) => !lost.includes(key))));
@@ -165,6 +171,64 @@ export function CourtBookingForm({
       })
       .catch(() => undefined);
   });
+
+  // Giữ chỗ tạm các ô đang chọn (như TimeslotHold của 365sport): khách và admin khác thấy ô bị khoá ngay, không đặt trùng
+  // được. Bỏ chọn, đổi sân hoặc rời trang thì bỏ giữ; hết 5 phút tự nhả nên trang tự làm mới hạn khi còn mở.
+  const holds = useRef(new Map<string, number>());
+  const holding = useRef(new Set<string>());
+  const slotOf = (key: string) => {
+    const [date, start] = key.split("|");
+    const row = calendar?.slots.find((item) => String(item.start) === start);
+    return row && unitId
+      ? { unitId: Number(unitId), date, startMinute: row.start, endMinute: row.end }
+      : null;
+  };
+  const slotOfRef = useRef(slotOf);
+  useEffect(() => {
+    slotOfRef.current = slotOf;
+    live.current.selected = selected;
+    for (const [key, id] of holds.current) {
+      if (selected.has(key)) continue;
+      holds.current.delete(key);
+      void releaseCourtHold(id);
+    }
+    if (!courtId || !calendar) return;
+    for (const key of selected) {
+      const slot = slotOf(key);
+      if (!slot || holds.current.has(key) || holding.current.has(key)) continue;
+      holding.current.add(key);
+      void holdCourtSlot(Number(courtId), slot)
+        .then((result) => {
+          if (result.ok) {
+            // Đã bỏ chọn trong lúc chờ: nhả luôn
+            if (live.current.selected.has(key)) holds.current.set(key, result.data.id);
+            else void releaseCourtHold(result.data.id);
+          } else {
+            setSelected((current) => new Set([...current].filter((item) => item !== key)));
+            setError(result.message);
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => holding.current.delete(key));
+    }
+    // slotOf chỉ phụ thuộc calendar và unitId
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, courtId, unitId, calendar]);
+
+  useEffect(() => {
+    const refresh = setInterval(() => {
+      for (const key of holds.current.keys()) {
+        const slot = slotOfRef.current(key);
+        if (slot && live.current.courtId) void holdCourtSlot(Number(live.current.courtId), slot);
+      }
+    }, 3 * 60_000);
+    const held = holds.current;
+    return () => {
+      clearInterval(refresh);
+      for (const id of held.values()) void releaseCourtHold(id);
+      held.clear();
+    };
+  }, []);
 
   const pickPartner = (value: string) => {
     request.current += 1;
