@@ -1,6 +1,9 @@
 import { Module } from "@nestjs/common";
 import { MediaModule } from "../media/media.module.js";
-import { BankAccountsAdminController } from "./bank-accounts.controller.js";
+import {
+  BankAccountsAdminController,
+  PartnerBankAccountController,
+} from "./bank-accounts.controller.js";
 import { BankAccountsService } from "./bank-accounts.service.js";
 import { CourtCatalogService } from "./court-catalog.service.js";
 import { CourtsAdminController, CourtsPublicController } from "./courts.controller.js";
@@ -19,6 +22,7 @@ import { PublicCourtsService } from "./public-courts.service.js";
     PublicCourtsController,
     AdminPromotionsController,
     BankAccountsAdminController,
+    PartnerBankAccountController,
   ],
   providers: [
     CourtCatalogService,
