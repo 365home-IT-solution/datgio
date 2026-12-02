@@ -1696,3 +1696,41 @@ export async function cancelPackageOrder(id: number): Promise<ActionResult<Court
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.cancelPackageOrder(token, id));
 }
+
+const holdSlotInput = z.object({
+  unitId: numericId,
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startMinute: z.number().int().min(0).max(1439),
+  endMinute: z.number().int().min(1).max(2880),
+});
+
+/**
+ * Giữ chỗ tạm một ô khi admin chọn nó lúc tạo đơn: khách và admin khác thấy ô đang giữ ngay và không đặt trùng được. Không
+ * làm tải lại trang (khác các action khác) vì chỉ là trạng thái tạm.
+ */
+export async function holdCourtSlot(
+  courtId: number,
+  slot: unknown,
+): Promise<ActionResult<{ id: number }>> {
+  const token = await adminToken();
+  const body = holdSlotInput.safeParse(slot);
+  if (!body.success || !numericId.safeParse(courtId).success) {
+    return { ok: false, message: INVALID };
+  }
+  try {
+    const held = await adminApi.holdCourtSlot(token, courtId, body.data);
+    return { ok: true, data: { id: held.id } };
+  } catch (error) {
+    if (error instanceof BackendError) {
+      return { ok: false, message: error.message, code: error.code };
+    }
+    throw error;
+  }
+}
+
+/** Bỏ giữ chỗ tạm của chính mình khi bỏ chọn ô hoặc rời trang tạo đơn */
+export async function releaseCourtHold(id: number): Promise<void> {
+  const token = await adminToken();
+  if (!numericId.safeParse(id).success) return;
+  await adminApi.releaseCourtHold(token, id).catch(() => undefined);
+}

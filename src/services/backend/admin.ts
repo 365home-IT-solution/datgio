@@ -761,6 +761,20 @@ export const adminApi = {
       body: {},
       accessToken: token,
     }),
+  holdCourtSlot: (
+    token: string,
+    courtId: number,
+    slot: { unitId: number; date: string; startMinute: number; endMinute: number },
+  ) =>
+    backendFetch<{ id: number; expiresAt: string }>(`/admin/court-bookings/holds/${courtId}`, {
+      body: slot,
+      accessToken: token,
+    }),
+  releaseCourtHold: (token: string, id: number) =>
+    backendFetch<{ ok: true }>(`/admin/court-bookings/holds/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
   approveCourtTransfer: (token: string, id: number) =>
     backendFetch<CourtBooking>(`/admin/court-bookings/${id}/approve-transfer`, {
       body: {},

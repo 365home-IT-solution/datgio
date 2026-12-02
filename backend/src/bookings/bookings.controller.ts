@@ -30,7 +30,7 @@ import {
   slotBody,
 } from "./bookings.schemas.js";
 import { BookingSelfExtrasService } from "./booking-self-extras.service.js";
-import { BookingsService } from "./bookings.service.js";
+import { ADMIN_HOLD_MINUTES, BookingsService } from "./bookings.service.js";
 
 type BodySchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>["schema"];
 
@@ -239,6 +239,27 @@ export class CourtBookingsController {
 @Controller("admin/court-bookings")
 export class CourtBookingsAdminController {
   constructor(private readonly bookings: BookingsService) {}
+
+  @Post("holds/:courtId")
+  @ApiBody(doc(slotBody))
+  @ApiOperation({
+    summary: "Admin giữ chỗ tạm 5 phút một khung giờ đang chọn khi tạo đơn",
+    description:
+      "Khách và admin khác thấy ô này đang giữ và không đặt trùng được; gọi lại để làm mới hạn. Đơn tạo xong tự dùng lại ô đã giữ.",
+  })
+  hold(
+    @CurrentUser() user: AuthUser,
+    @Param("courtId", new ZodBody(zId)) courtId: number,
+    @Body(new ZodBody(slotBody)) body: z.infer<typeof slotBody>,
+  ) {
+    return this.bookings.hold(user, courtId, body, ADMIN_HOLD_MINUTES);
+  }
+
+  @Delete("holds/:holdId")
+  @ApiOperation({ summary: "Admin bỏ giữ chỗ của chính mình" })
+  release(@CurrentUser() user: AuthUser, @Param("holdId", new ZodBody(zId)) holdId: number) {
+    return this.bookings.releaseHold(user, holdId);
+  }
 
   @Delete()
   @ApiBody(doc(deleteBookingsBody))
