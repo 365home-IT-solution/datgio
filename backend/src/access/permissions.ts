@@ -49,7 +49,13 @@ export const MODULES: PermissionModule[] = [
   {
     key: "court_marketing",
     label: "Mã giảm giá, khuyến mãi, gói nhiều buổi",
-    segments: ["court-coupons", "court-promotions", "promotions", "court-packages"],
+    segments: [
+      "court-coupons",
+      "court-promotions",
+      "promotions",
+      "court-packages",
+      "court-package-orders",
+    ],
   },
   { key: "court_report", label: "Báo cáo sân", segments: ["court-reports", "court-stats"] },
   {

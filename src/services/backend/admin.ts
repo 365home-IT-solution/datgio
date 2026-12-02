@@ -2,6 +2,8 @@ import "server-only";
 import type {
   AdminPromotion,
   AdminRole,
+  CourtPackageOrder,
+  CourtPackageOrderList,
   MyPermissions,
   PermissionCatalog,
   StaffUser,
@@ -734,6 +736,29 @@ export const adminApi = {
   soldCourtPackages: (token: string, params: { status?: string; q?: string; page?: number } = {}) =>
     backendFetch<CourtCustomerPackageList>(`/admin/court-packages/sold${query(params)}`, {
       method: "GET",
+      accessToken: token,
+    }),
+  courtPackageOrders: (
+    token: string,
+    params: { status?: string; proof?: string; page?: number } = {},
+  ) =>
+    backendFetch<CourtPackageOrderList>(`/admin/court-package-orders${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  confirmPackageOrder: (token: string, id: number) =>
+    backendFetch<CourtPackageOrder>(`/admin/court-package-orders/${id}/confirm`, {
+      body: {},
+      accessToken: token,
+    }),
+  rejectPackageProof: (token: string, id: number, reason: string) =>
+    backendFetch<CourtPackageOrder>(`/admin/court-package-orders/${id}/reject-proof`, {
+      body: reason ? { reason } : {},
+      accessToken: token,
+    }),
+  cancelPackageOrder: (token: string, id: number) =>
+    backendFetch<CourtPackageOrder>(`/admin/court-package-orders/${id}/cancel`, {
+      body: {},
       accessToken: token,
     }),
   approveCourtTransfer: (token: string, id: number) =>

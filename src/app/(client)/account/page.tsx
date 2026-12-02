@@ -1,3 +1,4 @@
+import { PackagePurchase } from "@/features/account/components/package-purchase";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -197,7 +198,7 @@ async function AccountView() {
           <p className="mt-4 text-sm text-muted-foreground">
             Bạn chưa có gói nào.{" "}
             {plans.length > 0
-              ? "Liên hệ sân để mua một trong các gói đang bán bên dưới."
+              ? "Mua một trong các gói đang bán bên dưới."
               : "Liên hệ sân để mua gói nhiều buổi."}
           </p>
         ) : (
@@ -240,7 +241,10 @@ async function AccountView() {
                       {plan.validityDays ? ` · dùng trong ${plan.validityDays} ngày` : ""}
                     </p>
                   </div>
-                  <p className="font-medium tabular-nums">{formatMoney(plan.price)}</p>
+                  <div className="flex items-center gap-3">
+                    <p className="font-medium tabular-nums">{formatMoney(plan.price)}</p>
+                    <PackagePurchase planId={plan.id} name={plan.name} />
+                  </div>
                 </li>
               ))}
             </ul>

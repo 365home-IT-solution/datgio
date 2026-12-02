@@ -12,6 +12,11 @@ import {
   CourtServicesAdminController,
 } from "./booking-extras.controller.js";
 import { BankTransferService } from "./bank-transfer.service.js";
+import {
+  CourtPackageOrdersAdminController,
+  CourtPackageOrdersController,
+} from "./court-package-orders.controller.js";
+import { CourtPackageOrdersService } from "./court-package-orders.service.js";
 import { Pay2sWebhookController } from "./pay2s-webhook.controller.js";
 import { BookingExtrasService } from "./booking-extras.service.js";
 import { BookingLifecycleService } from "./booking-lifecycle.service.js";
@@ -89,12 +94,15 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtInvoicesAdminController,
     CourtPackagesController,
     CourtPackagesAdminController,
+    CourtPackageOrdersController,
+    CourtPackageOrdersAdminController,
     CourtProofsController,
     GuestProofsController,
     CourtProofsAdminController,
     GuestCourtNotificationsController,
   ],
   providers: [
+    CourtPackageOrdersService,
     BookingsService,
     CourtBlocksService,
     BookingExtrasService,
