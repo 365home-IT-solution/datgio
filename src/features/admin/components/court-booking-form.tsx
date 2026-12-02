@@ -7,6 +7,7 @@ import {
   loadCourtCalendar,
   loadCourtServices,
   loadCourtUnits,
+  loadUsablePackages,
   previewCourtBooking,
   saveCourtBooking,
 } from "@/app/admin/actions";
@@ -19,6 +20,7 @@ import type {
   CourtBookingService,
   CourtBookingSlotInput,
   CourtCalendar,
+  CourtCustomerPackage,
   CourtPricePreview,
   CustomerHit,
   Partner,
@@ -100,6 +102,8 @@ export function CourtBookingForm({
   const [deposit, setDeposit] = useState("");
   const [method, setMethod] = useState<"cash" | "bank_transfer">("cash");
   const [totalOverride, setTotalOverride] = useState("");
+  const [packages, setPackages] = useState<CourtCustomerPackage[]>([]);
+  const [packageId, setPackageId] = useState("");
   const [courtServices, setCourtServices] = useState<CourtBookingService[]>([]);
   /** Số lượng dịch vụ đã chọn theo mã dịch vụ */
   const [serviceQty, setServiceQty] = useState<Record<number, string>>({});
@@ -224,7 +228,32 @@ export function CourtBookingForm({
     serviceQty,
     adjustments,
     totalOverride,
+    packageId,
   ]);
+  // Gói nhiều buổi còn dùng được của khách (theo số điện thoại) cho sân đang chọn
+  const phoneKey = phone.trim();
+  useEffect(() => {
+    let cancelled = false;
+    if (!courtId || !/^(0|\+?84)\d{9}$/.test(phoneKey)) {
+      void Promise.resolve([] as CourtCustomerPackage[]).then((items) => {
+        if (cancelled) return;
+        setPackages(items);
+        setPackageId("");
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    void loadUsablePackages(phoneKey, Number(courtId), []).then((items) => {
+      if (cancelled) return;
+      setPackages(items);
+      setPackageId((current) => (items.some((item) => String(item.id) === current) ? current : ""));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [courtId, phoneKey]);
+
   const previewRequest = useRef(0);
   useEffect(() => {
     const id = ++previewRequest.current;
@@ -239,6 +268,7 @@ export function CourtBookingForm({
         ...(overrideValue !== undefined && overrideValue !== null
           ? { totalOverride: overrideValue }
           : {}),
+        ...(packageId ? { customerPackageId: Number(packageId) } : {}),
       }).catch(() => null);
       if (id !== previewRequest.current) return;
       if (result?.ok) {
@@ -289,6 +319,7 @@ export function CourtBookingForm({
       services: buildServices(),
       adjustments: buildAdjustments(),
       ...(overrideValue !== undefined ? { totalOverride: overrideValue } : {}),
+      ...(packageId ? { customerPackageId: Number(packageId) } : {}),
       buyer: { name: name.trim(), phone: phone.trim(), email: toText(email) },
       note: toText(note),
       adminNote: toText(adminNote),
@@ -396,6 +427,20 @@ export function CourtBookingForm({
               onChange={setPhone}
               maxLength={20}
             />
+            {packages.length > 0 && (
+              <SelectField
+                label="Dùng gói nhiều buổi"
+                value={packageId}
+                onChange={setPackageId}
+                placeholder="Không dùng gói"
+                clearLabel="Không dùng gói"
+                options={packages.map((item) => ({
+                  value: String(item.id),
+                  label: `${item.name} · còn ${item.sessionsRemaining}/${item.sessionsTotal} buổi`,
+                }))}
+                hint="Các khung giờ sớm nhất do gói chi trả (giá 0), mỗi khung trừ một buổi; huỷ đơn thì trả lại buổi."
+              />
+            )}
             <TextField
               label="Email (không bắt buộc)"
               type="email"

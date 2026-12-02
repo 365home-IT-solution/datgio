@@ -312,4 +312,82 @@ export class CourtPackagesService {
     });
     return { items: rows.map((row) => this.packageDto(row)) };
   }
+
+  /* ---------- Dùng gói khi đặt sân ---------- */
+
+  /** Gói có áp cho sân và các sân chơi này không (gói không giới hạn sân chơi thì áp mọi sân chơi của sân) */
+  static appliesTo(
+    row: { court_id: bigint; unit_ids: unknown },
+    courtId: bigint,
+    unitIds: bigint[],
+  ): boolean {
+    if (row.court_id !== courtId) return false;
+    const limited = parseUnitIds(row.unit_ids);
+    return !limited || unitIds.every((id) => limited.includes(Number(id)));
+  }
+
+  /**
+   * Gói còn dùng được của khách (theo số điện thoại như 365sport) cho một sân, hết hạn sớm nhất trước, để chọn "dùng gói" khi
+   * đặt sân. `unitIds` bỏ trống là chỉ xét sân.
+   */
+  async usable(phone: string, courtId: number, unitIds: number[] = []) {
+    const normalized = normalizePhone(phone);
+    if (!normalized) return { items: [] };
+    const rows = await this.prisma.court_customer_packages.findMany({
+      where: {
+        buyer_phone: normalized,
+        court_id: BigInt(courtId),
+        sessions_remaining: { gt: 0 },
+        OR: [{ expires_at: null }, { expires_at: { gt: new Date() } }],
+      },
+      orderBy: [{ expires_at: { sort: "asc", nulls: "last" } }, { id: "asc" }],
+      include: { courts: { select: { name: true } } },
+    });
+    return {
+      items: rows
+        .filter((row) => CourtPackagesService.appliesTo(row, BigInt(courtId), unitIds.map(BigInt)))
+        .map((row) => this.packageDto(row)),
+    };
+  }
+
+  /** Kiểm tra gói dùng được cho đơn này: còn buổi và hạn, đúng số điện thoại người đặt, đúng sân và sân chơi */
+  async assertUsable(packageId: number, phone: string, courtId: bigint, unitIds: bigint[]) {
+    const row = await this.prisma.court_customer_packages.findUnique({
+      where: { id: BigInt(packageId) },
+    });
+    const fail = (message: string) => apiError(422, "package_invalid", message);
+    if (!row || !isValidPackage(row)) throw fail("Gói không tồn tại, đã hết buổi hoặc đã hết hạn.");
+    if (row.buyer_phone !== (normalizePhone(phone) ?? phone)) {
+      throw fail("Gói này không thuộc về khách đang đặt (số điện thoại không khớp).");
+    }
+    if (!CourtPackagesService.appliesTo(row, courtId, unitIds)) {
+      throw fail("Gói này không áp dụng cho sân đang đặt.");
+    }
+    return row;
+  }
+
+  /**
+   * Trả lại buổi cho gói khi đơn dùng gói bị huỷ hoặc xoá (như `refundRedemptionsForOrder`): chỉ các lượt chưa hoàn, nên gọi lại
+   * không hoàn hai lần. Chạy trong transaction của việc huỷ.
+   */
+  async refundForBookings(tx: Prisma.TransactionClient, bookingIds: bigint[]): Promise<number> {
+    if (bookingIds.length === 0) return 0;
+    const rows = await tx.court_package_redemptions.findMany({
+      where: { booking_id: { in: bookingIds }, refunded_at: null },
+      select: { id: true, package_id: true },
+    });
+    if (rows.length === 0) return 0;
+    const claimed = await tx.court_package_redemptions.updateMany({
+      where: { id: { in: rows.map((row) => row.id) }, refunded_at: null },
+      data: { refunded_at: new Date() },
+    });
+    if (claimed.count === 0) return 0;
+    const perPackage = new Map<bigint, number>();
+    for (const row of rows)
+      perPackage.set(row.package_id, (perPackage.get(row.package_id) ?? 0) + 1);
+    for (const [id, count] of perPackage) {
+      await tx.$executeRaw`update court_customer_packages set sessions_remaining = least(sessions_total, sessions_remaining + ${count}) where id = ${id}`;
+    }
+    return claimed.count;
+  }
 }

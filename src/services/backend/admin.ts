@@ -716,6 +716,17 @@ export const adminApi = {
     body: { planId: number; buyerName: string; buyerPhone: string; pricePaid?: number },
   ) =>
     backendFetch<CourtCustomerPackage>("/admin/court-packages/sell", { body, accessToken: token }),
+  usableCourtPackages: (
+    token: string,
+    params: { phone: string; courtId: number; unitIds?: string },
+  ) =>
+    backendFetch<{ items: CourtCustomerPackage[] }>(
+      `/admin/court-packages/usable${query(params)}`,
+      {
+        method: "GET",
+        accessToken: token,
+      },
+    ),
   soldCourtPackages: (token: string, params: { status?: string; q?: string; page?: number } = {}) =>
     backendFetch<CourtCustomerPackageList>(`/admin/court-packages/sold${query(params)}`, {
       method: "GET",

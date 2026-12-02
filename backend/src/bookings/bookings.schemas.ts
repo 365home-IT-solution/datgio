@@ -139,6 +139,8 @@ export const quoteOrderBody = z.object({
  */
 export const adminPricingBody = z.object({
   courtId: zId,
+  /** Dùng gói nhiều buổi của khách: các khung giờ đầu tiên do gói chi trả (giá 0), mỗi khung trừ một buổi */
+  customerPackageId: zId.optional(),
   slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(50),
   services: z
     .array(
