@@ -3,6 +3,7 @@
 import { CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StepHeading } from "@/features/partner/components/step-heading";
+import { PaymentSection } from "@/features/partner/dashboard/payment-section";
 import { BusinessProfileSections } from "@/features/partner/dashboard/business-profile-sections";
 import { isProfileComplete } from "@/features/partner/partner-data";
 import { usePartnerStore } from "@/features/partner/partner-store";
@@ -31,6 +32,7 @@ export function AccountPage() {
           </Button>
         </div>
       </section>
+      <PaymentSection />
       <section className="flex flex-col gap-6">
         <div className="flex flex-col gap-1">
           <h2 id="business-info" className="text-2xl font-semibold tracking-tight">

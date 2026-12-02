@@ -23,6 +23,10 @@ export const bankAccountBody = z.object({
 });
 export type BankAccountInput = z.infer<typeof bankAccountBody>;
 
+/** Đối tác tự khai báo tài khoản nhận tiền: như `bankAccountBody` nhưng không chọn đối tác, luôn đang bật */
+export const ownBankAccountBody = bankAccountBody.omit({ partnerId: true, isActive: true });
+export type OwnBankAccountInput = z.infer<typeof ownBankAccountBody>;
+
 type Row = Prisma.partner_sepay_accountsGetPayload<{
   include: { partners: { select: { name: true } } };
 }>;
@@ -137,6 +141,40 @@ export class BankAccountsService {
       include: INCLUDE,
     });
     return this.toDto(row);
+  }
+
+  /** Tài khoản đang bật của đối tác (dùng dựng VietQR cho sân của họ), chưa có thì null */
+  async mine(partnerId: string | null) {
+    const id = this.needPartner(partnerId);
+    const row = await this.prisma.partner_sepay_accounts.findFirst({
+      where: { partner_id: id, is_active: true },
+      include: INCLUDE,
+      orderBy: { id: "desc" },
+    });
+    return row ? this.toDto(row) : null;
+  }
+
+  private needPartner(partnerId: string | null) {
+    if (!partnerId) throw apiError(403, "partner_required", "Tài khoản chưa thuộc đối tác nào.");
+    return partnerId;
+  }
+
+  /**
+   * Đối tác tự lưu tài khoản nhận tiền, không cần admin duyệt: sửa tài khoản đang bật nếu có, chưa có thì tạo mới. Mỗi đối
+   * tác chỉ dùng một tài khoản đang bật tại một thời điểm.
+   */
+  async saveMine(userId: string, partnerId: string | null, input: OwnBankAccountInput) {
+    const full: BankAccountInput = {
+      ...input,
+      partnerId: this.needPartner(partnerId),
+      isActive: true,
+    };
+    const current = await this.prisma.partner_sepay_accounts.findFirst({
+      where: { partner_id: full.partnerId, is_active: true },
+      select: { id: true },
+      orderBy: { id: "desc" },
+    });
+    return current ? this.update(userId, Number(current.id), full) : this.create(userId, full);
   }
 
   async remove(id: number) {
