@@ -10,6 +10,8 @@ import { BackendError } from "@/services/backend/client";
 import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
+  AdminRole,
+  StaffUser,
   BankAccount,
   CourtCoupon,
   CourtCustomerPackage,
@@ -1631,4 +1633,40 @@ export async function rejectCourtTransfer(
   const result = await run((token) => adminApi.rejectCourtTransfer(token, id, text.data));
   if (result.ok) refresh();
   return result;
+}
+
+const roleInput = z.object({
+  name: z.string().min(2).max(50),
+  permissions: z.array(z.string().max(100)).max(200),
+});
+
+/** Thêm (id rỗng) hoặc sửa vai trò và quyền; backend kiểm tra tên quyền và chặn sửa vai trò toàn quyền */
+export async function saveRole(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<AdminRole>> {
+  await requireAdmin();
+  const body = roleInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null ? adminApi.createRole(token, body.data) : adminApi.updateRole(token, id, body.data),
+  );
+}
+
+export async function deleteRole(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteRole(token, id));
+}
+
+/** Gán vai trò cho nhân viên (thay toàn bộ vai trò hiện có) */
+export async function setStaffRoles(id: string, roles: string[]): Promise<ActionResult<StaffUser>> {
+  await requireAdmin();
+  const ok =
+    z.string().uuid().safeParse(id).success &&
+    z.array(z.string().max(255)).safeParse(roles).success;
+  if (!ok) return { ok: false, message: INVALID };
+  return run((token) => adminApi.setStaffRoles(token, id, roles));
 }

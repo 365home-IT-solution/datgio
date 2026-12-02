@@ -27,10 +27,14 @@ import {
   Layers,
   Repeat,
   ScrollText,
+  ShieldCheck,
+  UserCog,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import { routes } from "@/constants/routes";
+import { canViewPage } from "@/features/admin/permissions";
+import type { MyPermissions } from "@/types/admin";
 
 /** Một liên kết trong menu admin */
 export type AdminNavLeaf = {
@@ -124,6 +128,8 @@ export const adminNavTree: AdminNavNode[] = [
     items: [
       { href: routes.adminMedia, title: "Thư viện ảnh", icon: Images },
       { href: routes.adminSeo, title: "Kiểm tra SEO", icon: SearchCheck },
+      { href: routes.adminRoles, title: "Vai trò và quyền", icon: ShieldCheck },
+      { href: routes.adminStaffUsers, title: "Nhân viên", icon: UserCog },
     ],
   },
   {
@@ -142,6 +148,17 @@ export const adminNavTree: AdminNavNode[] = [
 /** Mọi liên kết của menu, theo thứ tự hiện */
 export function flattenNav(nodes: AdminNavNode[] = adminNavTree): AdminNavLeaf[] {
   return nodes.flatMap((node) => (isNavGroup(node) ? flattenNav(node.items) : [node]));
+}
+
+/** Chỉ giữ các mục tài khoản này được xem; nhóm hết mục thì bỏ. Liên kết ngoài (Xem website) luôn giữ */
+export function filterNav(nodes: AdminNavNode[], grants: MyPermissions): AdminNavNode[] {
+  return nodes.flatMap((node): AdminNavNode[] => {
+    if (isNavGroup(node)) {
+      const items = filterNav(node.items, grants);
+      return items.length > 0 ? [{ ...node, items }] : [];
+    }
+    return node.external || canViewPage(grants, node.href) ? [node] : [];
+  });
 }
 
 /** Các mục hiện ở thanh dưới cùng của điện thoại (những mục có `mobileTitle`) */

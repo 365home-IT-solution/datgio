@@ -34,6 +34,8 @@ export async function loadAdmin<T>(read: (api: AdminApi, token: string) => Promi
   } catch (error) {
     if (error instanceof BackendError && error.status === 404) notFound();
     if (error instanceof BackendError && error.status === 401) redirect(routes.adminLogin);
+    // Vai trò không có quyền với mô-đun này
+    if (error instanceof BackendError && error.status === 403) redirect(routes.adminForbidden);
     throw error;
   }
 }

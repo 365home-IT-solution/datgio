@@ -7,10 +7,12 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
+import type { MyPermissions } from "@/types/admin";
 import {
   activeNavHref,
   adminMobileNav,
   adminNavTree,
+  filterNav,
   groupContains,
   isNavGroup,
   type AdminNavGroup,
@@ -25,7 +27,18 @@ import {
  * Liên kết admin đều `prefetch={false}`: Next.js tự tải trước mọi liên kết đang hiển thị, mở một trang đã tạo hàng chục
  * request cùng lúc và vượt hạn mức của nginx (429). Trang admin cần đăng nhập nên tải trước ít lợi.
  */
-export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
+export function AdminNav({
+  variant,
+  grants,
+}: {
+  variant: "side" | "bottom";
+  /** Quyền của tài khoản để ẩn mục không dùng được; bỏ trống thì hiện đủ */
+  grants?: MyPermissions;
+}) {
+  const tree = grants ? filterNav(adminNavTree, grants) : adminNavTree;
+  const mobileNav = grants
+    ? adminMobileNav.filter((item) => filterNav([item], grants).length > 0)
+    : adminMobileNav;
   const pathname = usePathname();
   const active = activeNavHref(pathname);
   // Người dùng bấm mở / thu gọn một nhóm thì nhớ lựa chọn đó; chưa bấm thì nhóm chứa mục đang mở tự bung
@@ -37,7 +50,7 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
         aria-label="Quản trị"
         className="fixed inset-x-0 bottom-0 z-40 grid h-16 auto-cols-fr grid-flow-col border-t bg-background md:hidden"
       >
-        {adminMobileNav.map((item) => {
+        {mobileNav.map((item) => {
           const current = item.href === active;
           const Icon = item.icon;
           return (
@@ -61,9 +74,7 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
   }
 
   // Mở sẵn nhóm `defaultOpen` chỉ khi mục đang mở không nằm trong nhóm nào (vd trang Tổng quan)
-  const activeInGroup = adminNavTree.some(
-    (node) => isNavGroup(node) && groupContains(node, active),
-  );
+  const activeInGroup = tree.some((node) => isNavGroup(node) && groupContains(node, active));
 
   const renderLeaf = (leaf: AdminNavLeaf) => {
     const current = !leaf.external && leaf.href === active;
@@ -141,7 +152,7 @@ export function AdminNav({ variant }: { variant: "side" | "bottom" }) {
 
   return (
     <nav aria-label="Quản trị" className="flex flex-col gap-0.5">
-      {adminNavTree.map((node) => renderNode(node, 0, ""))}
+      {tree.map((node) => renderNode(node, 0, ""))}
     </nav>
   );
 }

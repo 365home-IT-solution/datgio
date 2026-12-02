@@ -3,6 +3,8 @@ import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { TerminusModule } from "@nestjs/terminus";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { AccessModule } from "./access/access.module.js";
+import { PermissionsGuard } from "./access/permissions.guard.js";
 import { AuditModule } from "./audit/audit.module.js";
 import { AuthModule } from "./auth/auth.module.js";
 import { BookingsModule } from "./bookings/bookings.module.js";
@@ -27,6 +29,7 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
     TerminusModule,
     PrismaModule,
+    AccessModule,
     AuthModule,
     AuditModule,
     RoomsModule,
@@ -41,6 +44,8 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: KindsGuard },
+    // Admin có vai trò hạn chế chỉ vào được mô-đun đã được gán quyền
+    { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })
 export class AppModule {}
