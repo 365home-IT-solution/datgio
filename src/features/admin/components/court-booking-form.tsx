@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { cellKey, formatDay, formatRange } from "@/features/admin/court-booking";
+import { useCourtEvents } from "@/features/court/use-court-events";
 import { formatMoney, toAmount, toText } from "@/features/admin/format";
 import { cn } from "@/lib/utils";
 import type {
@@ -139,6 +140,31 @@ export function CourtBookingForm({
     setCalendar(result);
     if (!result) setError("Không tải được lịch của sân này. Vui lòng thử lại.");
   };
+
+  // Thời gian thực: có đơn mới hoặc huỷ ở sân đang chọn thì tải lại lịch, giữ các ô đang chọn còn trống
+  const live = useRef({ courtId, unitId, selected });
+  useEffect(() => {
+    live.current = { courtId, unitId, selected };
+  });
+  useCourtEvents(courtId ? Number(courtId) : null, () => {
+    const { courtId: court, unitId: unit, selected: picked } = live.current;
+    if (!court || !unit) return;
+    const id = request.current;
+    void loadCourtCalendar(Number(court), Number(unit))
+      .then((result) => {
+        if (!result || id !== request.current) return;
+        setCalendar(result);
+        const lost = [...picked].filter((key) => {
+          const [day, start] = key.split("|");
+          return result.cells[day]?.[start]?.state !== "free";
+        });
+        if (lost.length > 0) {
+          setSelected((current) => new Set([...current].filter((key) => !lost.includes(key))));
+          setError("Có khung giờ bạn chọn vừa được người khác đặt, đã bỏ chọn khung giờ đó.");
+        }
+      })
+      .catch(() => undefined);
+  });
 
   const pickPartner = (value: string) => {
     request.current += 1;

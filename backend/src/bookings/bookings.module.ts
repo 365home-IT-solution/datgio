@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { APP_INTERCEPTOR } from "@nestjs/core";
 import { MediaModule } from "../media/media.module.js";
 import {
   CourtAvailabilityController,
@@ -12,6 +13,9 @@ import {
   CourtServicesAdminController,
 } from "./booking-extras.controller.js";
 import { BankTransferService } from "./bank-transfer.service.js";
+import { CourtEventsController } from "./court-events.controller.js";
+import { CourtEventsInterceptor } from "./court-events.interceptor.js";
+import { CourtEventsService } from "./court-events.service.js";
 import {
   CourtPackageOrdersAdminController,
   CourtPackageOrdersController,
@@ -95,6 +99,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtPackagesController,
     CourtPackagesAdminController,
     CourtPackageOrdersController,
+    CourtEventsController,
     CourtPackageOrdersAdminController,
     CourtProofsController,
     GuestProofsController,
@@ -103,6 +108,8 @@ import { CourtCouponsService } from "./court-coupons.service.js";
   ],
   providers: [
     CourtPackageOrdersService,
+    CourtEventsService,
+    { provide: APP_INTERCEPTOR, useClass: CourtEventsInterceptor },
     BookingsService,
     CourtBlocksService,
     BookingExtrasService,

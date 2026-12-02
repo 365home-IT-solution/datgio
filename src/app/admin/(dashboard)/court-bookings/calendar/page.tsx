@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { loadAdmin } from "@/features/admin/admin-api";
 import { CourtBlockPanel } from "@/features/admin/components/court-block-panel";
+import { LiveRefresh } from "@/features/admin/components/live-refresh";
 import { FilterPill } from "@/features/admin/components/filter-pill";
 import {
   addDays,
@@ -113,6 +114,7 @@ export default async function CourtCalendarPage({
 
   return (
     <>
+      <LiveRefresh />
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-background p-5">
         <div className="flex min-w-0 items-center gap-3">
           <Link
