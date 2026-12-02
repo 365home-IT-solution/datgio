@@ -19,6 +19,7 @@ const PAGE_MODULES: Record<string, string> = {
   "court-promotions": "court_marketing",
   "court-coupons": "court_marketing",
   "court-packages": "court_marketing",
+  "court-package-orders": "court_marketing",
   promotions: "court_marketing",
   "court-reports": "court_report",
   bookings: "room",

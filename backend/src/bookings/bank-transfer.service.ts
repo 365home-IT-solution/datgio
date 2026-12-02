@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { BookingsService } from "./bookings.service.js";
+import { CourtPackageOrdersService } from "./court-package-orders.service.js";
 
 /** Một giao dịch tiền vào từ ngân hàng (webhook Pay2S đã chuẩn hoá) */
 export type BankTransaction = {
@@ -20,7 +21,8 @@ export type TransferResult =
   | "refund_due"
   | "account_mismatch"
   | "amount_mismatch"
-  | "extra_paid";
+  | "extra_paid"
+  | "package_confirmed";
 
 /** Bảng chữ cái của mã đơn (bỏ ký tự dễ nhầm), khớp `CODE_ALPHABET` trong BookingsService */
 const CODE_PATTERN = /S\d{6}[2-9A-HJ-NP-Z]{5}/g;
@@ -46,6 +48,7 @@ export class BankTransferService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly bookings: BookingsService,
+    private readonly packageOrders: CourtPackageOrdersService,
   ) {}
 
   async receive(tx: BankTransaction): Promise<TransferResult> {
@@ -62,6 +65,9 @@ export class BankTransferService {
       if (booking) break;
     }
     if (!booking) {
+      // Không phải đơn đặt sân: thử đơn khách mua gói (mã bắt đầu bằng G)
+      const bought = await this.packageOrders.receive(tx);
+      if (bought) return bought;
       this.logger.log(`Giao dịch ${tx.id} (${tx.amount}) không có mã đơn trong nội dung, bỏ qua`);
       return "unmatched";
     }

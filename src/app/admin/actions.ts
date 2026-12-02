@@ -11,6 +11,7 @@ import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
   AdminRole,
+  CourtPackageOrder,
   StaffUser,
   BankAccount,
   CourtCoupon,
@@ -1669,4 +1670,29 @@ export async function setStaffRoles(id: string, roles: string[]): Promise<Action
     z.array(z.string().max(255)).safeParse(roles).success;
   if (!ok) return { ok: false, message: INVALID };
   return run((token) => adminApi.setStaffRoles(token, id, roles));
+}
+
+/** Xác nhận đã nhận tiền đơn mua gói: kích hoạt gói cho khách và báo khách */
+export async function confirmPackageOrder(id: number): Promise<ActionResult<CourtPackageOrder>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.confirmPackageOrder(token, id));
+}
+
+/** Từ chối biên lai đơn mua gói kèm lý do: khách tải lại, đơn vẫn chờ */
+export async function rejectPackageProof(
+  id: number,
+  reason: string,
+): Promise<ActionResult<CourtPackageOrder>> {
+  await requireAdmin();
+  const text = z.string().trim().max(500).safeParse(reason);
+  if (!text.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.rejectPackageProof(token, id, text.data));
+}
+
+/** Huỷ đơn mua gói chưa thanh toán */
+export async function cancelPackageOrder(id: number): Promise<ActionResult<CourtPackageOrder>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.cancelPackageOrder(token, id));
 }

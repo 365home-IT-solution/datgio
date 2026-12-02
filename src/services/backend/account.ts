@@ -1,6 +1,8 @@
 import "server-only";
+import { env } from "@/config/env";
 import type { CourtBooking } from "@/types/admin";
-import { backendFetch } from "./client";
+import type { TransferInfo } from "./court-booking-public";
+import { BackendError, backendFetch } from "./client";
 
 /** Đơn đặt sân của khách đang đăng nhập (API `GET /court-bookings`) */
 export type MyCourtBookings = { items: CourtBooking[]; total: number; page: number; limit: number };
@@ -23,6 +25,19 @@ export type PlanOnSale = {
   sessionsCount: number;
   price: number;
   validityDays: number | null;
+};
+
+/** Đơn mua gói bằng QR (API `court-package-orders`): chờ thanh toán thì kèm thông tin chuyển khoản */
+export type PackageOrder = {
+  code: string;
+  name: string;
+  courtName: string;
+  sessionsCount: number;
+  amount: number;
+  status: "pending" | "paid" | "expired" | "cancelled";
+  expiresAt: string;
+  bankTransferStatus: "pending" | "rejected" | "approved" | null;
+  transfer: TransferInfo | null;
 };
 
 /** Yêu cầu hoá đơn VAT của tôi (API `GET /court-invoices`) */
@@ -63,6 +78,40 @@ export const accountApi = {
     get<MyCourtBookings>(`/court-bookings?page=${page}&limit=${limit}`, accessToken),
   packages: (accessToken: string) => get<{ items: MyPackage[] }>("/court-my-packages", accessToken),
   plansOnSale: () => get<{ items: PlanOnSale[] }>("/court-packages"),
+  buyPackage: (accessToken: string, planId: number) =>
+    backendFetch<PackageOrder>("/court-package-orders", { body: { planId }, accessToken }),
+  packageOrder: (accessToken: string, code: string) =>
+    get<PackageOrder>(`/court-package-orders/${encodeURIComponent(code)}`, accessToken),
+  /** Tải ảnh biên lai cho đơn mua gói (multipart) */
+  uploadPackageProof: async (accessToken: string, code: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file, file.name);
+    let response: Response;
+    try {
+      response = await fetch(
+        `${env.backendUrl}/court-package-orders/${encodeURIComponent(code)}/payment-proof`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}` },
+          body,
+          cache: "no-store",
+          signal: AbortSignal.timeout(60_000),
+        },
+      );
+    } catch {
+      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ 365home.");
+    }
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = (data ?? {}) as { code?: unknown; message?: unknown };
+      throw new BackendError(
+        response.status,
+        typeof error.code === "string" ? error.code : "upload_failed",
+        typeof error.message === "string" ? error.message : "Không tải được ảnh lên.",
+      );
+    }
+    return data as PackageOrder;
+  },
   invoices: (accessToken: string) => get<{ items: MyInvoice[] }>("/court-invoices", accessToken),
   requestInvoice: (
     accessToken: string,

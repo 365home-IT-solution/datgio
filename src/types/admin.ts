@@ -1450,3 +1450,28 @@ export type StaffUser = {
 };
 /** Quyền của tài khoản admin đang đăng nhập; `full` là toàn quyền */
 export type MyPermissions = { full: boolean; permissions: string[] };
+
+/** Đơn khách mua gói bằng QR (`GET /admin/court-package-orders`) */
+export type CourtPackageOrder = {
+  id: number;
+  code: string;
+  courtName: string;
+  name: string;
+  sessionsCount: number;
+  amount: number;
+  status: "pending" | "paid" | "expired" | "cancelled";
+  expiresAt: string;
+  paidAt: string | null;
+  buyerName: string;
+  buyerPhone: string;
+  createdAt: string;
+  bankTransferStatus: "pending" | "rejected" | "approved" | null;
+  /** Đường dẫn ảnh biên lai (riêng tư) */
+  paymentProof: string | null;
+};
+export type CourtPackageOrderList = {
+  items: CourtPackageOrder[];
+  total: number;
+  page: number;
+  limit: number;
+};

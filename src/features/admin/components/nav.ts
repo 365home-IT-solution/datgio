@@ -94,6 +94,7 @@ export const adminNavTree: AdminNavNode[] = [
       { href: routes.adminCustomers, title: "Khách hàng", icon: Users },
       { href: routes.adminCourtPayments, title: "Giao dịch", icon: Receipt },
       { href: routes.adminCourtPackages, title: "Gói nhiều buổi", icon: Layers },
+      { href: routes.adminCourtPackageOrders, title: "Đơn mua gói", icon: Receipt },
       { href: routes.adminCourtInvoices, title: "Hoá đơn VAT", icon: FileText },
       { href: routes.adminCourtReports, title: "Báo cáo", icon: ChartColumn },
       { href: routes.adminAuditLogs, title: "Nhật ký thao tác", icon: ScrollText },
