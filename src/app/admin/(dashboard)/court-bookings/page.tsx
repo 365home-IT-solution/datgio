@@ -22,6 +22,7 @@ import {
 } from "@/features/admin/court-booking";
 import { CourtCheckInScan } from "@/features/admin/components/court-booking-actions";
 import { FilterPill } from "@/features/admin/components/filter-pill";
+import { LiveRefresh } from "@/features/admin/components/live-refresh";
 import {
   EmptyRows,
   Initial,
@@ -130,6 +131,7 @@ export default async function CourtBookingsPage({
 
   return (
     <>
+      <LiveRefresh />
       <StageStrip
         arrows={false}
         tiles={[

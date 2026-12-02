@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,6 +10,7 @@ import { FieldGroup, FloatingField } from "@/components/form/floating-field";
 import { routes } from "@/constants/routes";
 import { addDays, formatDay, formatMinute, todayVietnam } from "@/features/admin/court-booking";
 import { useCustomer } from "@/features/auth/use-account";
+import { useCourtEvents } from "@/features/court/use-court-events";
 import {
   quoteOrder,
   registerWaitlist,
@@ -74,9 +75,11 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
   const [pending, startSubmit] = useTransition();
 
   const reload = useCallback(
-    async (day: string) => {
-      setLoadError(null);
+    async (day: string, quiet = false) => {
+      if (!quiet) setLoadError(null);
       const result = await loadAvailability(courtId, day);
+      // Tải lại nền (thời gian thực) thất bại thì giữ lưới đang hiện, không xoá
+      if (quiet && !result.ok) return;
       if (result.ok) {
         setAvailability(result.data);
         setUnitNames((prev) => {
@@ -96,6 +99,34 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
     // eslint-disable-next-line react-hooks/set-state-in-effect -- tải lưới giờ của ngày vừa chọn
     void reload(date);
   }, [date, reload]);
+
+  // Thời gian thực: có người đặt hoặc huỷ thì tải lại lưới của ngày đang xem
+  const dateRef = useRef(date);
+  const selectedRef = useRef(selected);
+  useEffect(() => {
+    dateRef.current = date;
+    selectedRef.current = selected;
+  });
+  useCourtEvents(courtId, () => void reload(dateRef.current, true));
+
+  // Ô đang chọn mà vừa bị người khác lấy thì bỏ chọn và báo
+  useEffect(() => {
+    if (!availability || created) return;
+    const free = new Set<string>();
+    for (const unit of availability.units) {
+      for (const cell of unit.cells) {
+        if (cell.state === "free") {
+          free.add(cellId(availability.date, unit.id, cell.start, cell.end));
+        }
+      }
+    }
+    const lost = [...selectedRef.current].filter(
+      (key) => key.startsWith(`${availability.date}|`) && !free.has(key),
+    );
+    if (lost.length === 0) return;
+    setSelected((prev) => new Set([...prev].filter((key) => !lost.includes(key))));
+    setWaitNotice("Có khung giờ bạn chọn vừa được người khác đặt, đã bỏ chọn khung giờ đó.");
+  }, [availability, created]);
 
   const slots = useMemo(() => toSlots(selected), [selected]);
   const slotsKey = JSON.stringify(slots);
