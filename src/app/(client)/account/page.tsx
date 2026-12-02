@@ -4,14 +4,31 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
-import { COURT_BOOKING_STATUS, formatDay, slotSummary } from "@/features/admin/court-booking";
+import {
+  COURT_BOOKING_STATUS,
+  formatDay,
+  formatMinute,
+  slotSummary,
+} from "@/features/admin/court-booking";
 import { formatMoney } from "@/features/admin/format";
 import { getBackendAccessToken } from "@/features/auth/backend-token";
 import { getAccount } from "@/features/auth/session";
 import { GuestBookingLookup } from "@/features/court/components/guest-booking-lookup";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { formatPhone } from "@/lib/phone";
-import { accountApi, type MyCourtBookings } from "@/services/backend/account";
+import {
+  InvoiceRequestButton,
+  WaitlistRemoveButton,
+} from "@/features/account/components/account-court-actions";
+import {
+  accountApi,
+  type MyCourtBookings,
+  type MyInvoice,
+  type MyNotification,
+  type MyPackage,
+  type MyWaitlist,
+  type PlanOnSale,
+} from "@/services/backend/account";
 import { BackendError } from "@/services/backend/client";
 
 /** Trang cá nhân: không index (nội dung theo từng người). */
@@ -41,14 +58,34 @@ async function AccountView() {
   if (account?.kind !== "customer") return <GuestBookingLookup />;
 
   let bookings: MyCourtBookings | null = null;
+  let packages: MyPackage[] = [];
+  let plans: PlanOnSale[] = [];
+  let invoices: MyInvoice[] = [];
+  let waitlist: MyWaitlist[] = [];
+  let notices: { items: MyNotification[]; unread: number } = { items: [], unread: 0 };
   try {
     const token = await getBackendAccessToken();
     if (!token) redirect(routes.login);
     bookings = await accountApi.courtBookings(token);
+    // Phần phụ: lỗi một phần không làm mất lịch sử đặt sân
+    const extra = await Promise.allSettled([
+      accountApi.packages(token),
+      accountApi.plansOnSale(),
+      accountApi.invoices(token),
+      accountApi.waitlist(token),
+      accountApi.notifications(token),
+    ]);
+    if (extra[0].status === "fulfilled") packages = extra[0].value.items;
+    if (extra[1].status === "fulfilled") plans = extra[1].value.items;
+    if (extra[2].status === "fulfilled") invoices = extra[2].value.items;
+    if (extra[3].status === "fulfilled") waitlist = extra[3].value.items;
+    if (extra[4].status === "fulfilled") notices = extra[4].value;
   } catch (error) {
     if (!(error instanceof BackendError)) throw error;
     if (error.status === 401) redirect(routes.login);
   }
+
+  const invoiceOf = new Map(invoices.map((item) => [item.bookingCode, item]));
 
   return (
     <div className="mt-8 grid gap-10 lg:grid-cols-[18rem_minmax(0,1fr)]">
@@ -105,6 +142,29 @@ async function AccountView() {
                   <div className="text-right text-sm">
                     <p className="font-medium">{COURT_BOOKING_STATUS[booking.status].label}</p>
                     <p className="mt-1 text-muted-foreground">{formatMoney(booking.totalAmount)}</p>
+                    {(booking.status === "confirmed" || booking.status === "completed") &&
+                      (() => {
+                        const invoice = invoiceOf.get(booking.code);
+                        if (!invoice || invoice.status === "rejected") {
+                          return (
+                            <div className="mt-2 space-y-1">
+                              {invoice?.rejectReason && (
+                                <p className="text-xs text-destructive">
+                                  Hoá đơn bị từ chối: {invoice.rejectReason}
+                                </p>
+                              )}
+                              <InvoiceRequestButton code={booking.code} resend={Boolean(invoice)} />
+                            </div>
+                          );
+                        }
+                        return (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {invoice.status === "issued"
+                              ? `Hoá đơn số ${invoice.invoiceNumber ?? ""} đã xuất`
+                              : "Đang chờ xuất hoá đơn"}
+                          </p>
+                        );
+                      })()}
                   </div>
                 </li>
               );
@@ -112,6 +172,108 @@ async function AccountView() {
           </ul>
         )}
       </section>
+
+      {notices.items.length > 0 && (
+        <section aria-labelledby="notices" className="lg:col-start-2">
+          <h2 id="notices" className="text-xl font-semibold">
+            Thông báo{notices.unread > 0 ? ` (${notices.unread} chưa đọc)` : ""}
+          </h2>
+          <ul className="mt-4 divide-y rounded-2xl border">
+            {notices.items.slice(0, 8).map((item) => (
+              <li key={item.id} className="px-5 py-3 text-sm">
+                <p className={item.read ? "font-medium" : "font-semibold"}>{item.title}</p>
+                <p className="mt-0.5 text-muted-foreground">{item.body}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section aria-labelledby="packages" className="lg:col-start-2">
+        <h2 id="packages" className="text-xl font-semibold">
+          Gói nhiều buổi của tôi
+        </h2>
+        {packages.length === 0 ? (
+          <p className="mt-4 text-sm text-muted-foreground">
+            Bạn chưa có gói nào.{" "}
+            {plans.length > 0
+              ? "Liên hệ sân để mua một trong các gói đang bán bên dưới."
+              : "Liên hệ sân để mua gói nhiều buổi."}
+          </p>
+        ) : (
+          <ul className="mt-4 divide-y rounded-2xl border">
+            {packages.map((item) => (
+              <li key={item.id} className="flex flex-wrap justify-between gap-3 px-5 py-3 text-sm">
+                <div className="min-w-0">
+                  <p className="font-medium">{item.name}</p>
+                  <p className="text-muted-foreground">{item.courtName}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-medium tabular-nums">
+                    Còn {item.sessionsRemaining}/{item.sessionsTotal} buổi
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {item.valid
+                      ? item.expiresAt
+                        ? `Hạn ${new Date(item.expiresAt).toLocaleDateString("vi-VN")}`
+                        : "Không hết hạn"
+                      : "Hết buổi hoặc hết hạn"}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {plans.length > 0 && (
+          <>
+            <h3 className="mt-6 font-medium">Gói đang bán</h3>
+            <ul className="mt-3 divide-y rounded-2xl border">
+              {plans.map((plan) => (
+                <li
+                  key={plan.id}
+                  className="flex flex-wrap justify-between gap-3 px-5 py-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium">{plan.name}</p>
+                    <p className="text-muted-foreground">
+                      {plan.courtName} · {plan.sessionsCount} buổi
+                      {plan.validityDays ? ` · dùng trong ${plan.validityDays} ngày` : ""}
+                    </p>
+                  </div>
+                  <p className="font-medium tabular-nums">{formatMoney(plan.price)}</p>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+
+      {waitlist.length > 0 && (
+        <section aria-labelledby="waitlist" className="lg:col-start-2">
+          <h2 id="waitlist" className="text-xl font-semibold">
+            Đang chờ chỗ trống
+          </h2>
+          <ul className="mt-4 divide-y rounded-2xl border">
+            {waitlist.map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    {item.court} · {item.unit}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {formatDay(item.date)} · {formatMinute(item.startMinute)} -{" "}
+                    {formatMinute(item.endMinute)}
+                  </p>
+                </div>
+                <WaitlistRemoveButton id={item.id} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
