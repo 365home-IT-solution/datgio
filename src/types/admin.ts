@@ -640,6 +640,10 @@ export type CourtBooking = {
   cancelledAt: string | null;
   cancelReason: string | null;
   /** Tổng khoản phát sinh (dịch vụ, phụ thu, giảm giá), đã nằm trong totalAmount */
+  /** Biên lai chuyển khoản: null chưa có, pending chờ duyệt, rejected bị từ chối, approved đã duyệt */
+  bankTransferStatus: "pending" | "rejected" | "approved" | null;
+  /** Đường dẫn ảnh biên lai (riêng tư) */
+  paymentProof: string | null;
   extraAmount: number;
   teamName: string | null;
   description: string | null;

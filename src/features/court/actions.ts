@@ -259,3 +259,31 @@ export async function registerWaitlist(
     return { message: result.message };
   });
 }
+
+/** Tải ảnh biên lai chuyển khoản cho đơn chờ thanh toán (khách đăng nhập hoặc vãng lai kèm số điện thoại) */
+export async function uploadPaymentProof(
+  formData: FormData,
+): Promise<ActionResult<{ status: string }>> {
+  return run(async () => {
+    const code = z.string().min(1).max(40).parse(formData.get("code"));
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) {
+      throw new BackendError(400, "file_required", "Vui lòng chọn ảnh biên lai.");
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      throw new BackendError(413, "file_too_large", "Ảnh quá lớn, tối đa 8 MB.");
+    }
+    const account = await getAccount();
+    if (account?.kind === "customer") {
+      const token = await getBackendAccessToken();
+      if (token) {
+        const result = await courtBookingApi.uploadProof(code, file, { accessToken: token });
+        return { status: result.bankTransferStatus };
+      }
+    }
+    const phone = normalizePhone(String(formData.get("phone") ?? ""));
+    if (!phone) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
+    const result = await courtBookingApi.uploadProof(code, file, { phone });
+    return { status: result.bankTransferStatus };
+  });
+}

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CopyButton } from "@/components/site/copy-button";
 import { routes } from "@/constants/routes";
-import { loadTransfer } from "@/features/court/actions";
+import { loadTransfer, uploadPaymentProof } from "@/features/court/actions";
 import type { TransferInfo } from "@/services/backend/court-booking-public";
 
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} ₫`;
@@ -89,10 +89,86 @@ export function TransferPanel({ code, phone }: { code: string; phone: string }) 
           <Row label="Nội dung" value={info.content} copy={info.content} />
         </dl>
       </div>
+      <ProofUpload
+        code={code}
+        phone={phone}
+        status={info.proofStatus}
+        onUploaded={setInfo}
+        info={info}
+      />
       <p className="mt-3 text-xs text-muted-foreground">
         Sau khi chuyển, sân xác nhận thủ công nên đơn có thể mất vài phút để chuyển sang &quot;Đã
         xác nhận&quot;. Chưa nhận được tiền trước hạn giữ chỗ thì đơn tự huỷ.
       </p>
+    </div>
+  );
+}
+
+/**
+ * Tải ảnh biên lai sau khi chuyển khoản (như 365sport): đơn chuyển sang "chờ duyệt", hạn giữ chỗ kéo dài để sân kịp đối chiếu;
+ * biên lai bị từ chối thì tải lại được.
+ */
+function ProofUpload({
+  code,
+  phone,
+  status,
+  info,
+  onUploaded,
+}: {
+  code: string;
+  phone: string;
+  status: TransferInfo["proofStatus"];
+  info: TransferInfo;
+  onUploaded: (next: TransferInfo) => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const send = async (file: File | undefined) => {
+    if (!file) return;
+    setPending(true);
+    setError(null);
+    const data = new FormData();
+    data.set("code", code);
+    data.set("phone", phone);
+    data.set("file", file);
+    const result = await uploadPaymentProof(data).catch(() => null);
+    setPending(false);
+    if (!result) return setError("Không tải được ảnh. Vui lòng thử lại.");
+    if (!result.ok) return setError(result.message);
+    onUploaded({ ...info, proofStatus: "pending" });
+  };
+
+  return (
+    <div className="mt-4 rounded-xl bg-muted p-3 text-sm">
+      {status === "pending" ? (
+        <p>Đã gửi biên lai, sân đang đối chiếu. Đơn được giữ chỗ trong lúc chờ duyệt.</p>
+      ) : (
+        <>
+          {status === "rejected" && (
+            <p className="mb-2 font-medium text-destructive">
+              Biên lai chưa hợp lệ. Vui lòng tải lại ảnh biên lai.
+            </p>
+          )}
+          <label htmlFor={`proof-${code}`} className="font-medium">
+            Đã chuyển khoản? Tải ảnh biên lai
+          </label>
+          <input
+            id={`proof-${code}`}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            disabled={pending}
+            onChange={(event) => void send(event.target.files?.[0])}
+            className="mt-2 block w-full text-sm file:mr-3 file:rounded-lg file:border file:bg-background file:px-3 file:py-1.5"
+          />
+          {pending && <p className="mt-2 text-xs text-muted-foreground">Đang tải ảnh...</p>}
+          {error && (
+            <p role="alert" className="mt-2 text-xs text-destructive">
+              {error}
+            </p>
+          )}
+        </>
+      )}
     </div>
   );
 }

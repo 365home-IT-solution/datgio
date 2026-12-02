@@ -1610,3 +1610,25 @@ export async function loadUsablePackages(
     throw error;
   }
 }
+
+/** Duyệt biên lai chuyển khoản: ghi nhận tiền còn thiếu và xác nhận đơn, khách được báo */
+export async function approveCourtTransfer(id: number): Promise<ActionResult<CourtBooking>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.approveCourtTransfer(token, id));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Từ chối biên lai chưa hợp lệ kèm lý do: khách tải lại, đơn không bị huỷ */
+export async function rejectCourtTransfer(
+  id: number,
+  reason: string,
+): Promise<ActionResult<CourtBooking>> {
+  await requireAdmin();
+  const text = z.string().trim().max(500).safeParse(reason);
+  if (!text.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.rejectCourtTransfer(token, id, text.data));
+  if (result.ok) refresh();
+  return result;
+}
