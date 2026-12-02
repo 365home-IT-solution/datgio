@@ -6,7 +6,6 @@ import {
   AddPlanButton,
   EditIcon,
   PackagePlanDialog,
-  PlanRowActions,
   SellPackageDialog,
 } from "@/features/admin/components/court-package-admin";
 import { FilterPill } from "@/features/admin/components/filter-pill";
@@ -22,7 +21,7 @@ import { loadBoardFormData } from "@/features/admin/price-board-data";
 
 export const metadata: Metadata = { title: "Gói nhiều buổi" };
 
-const PLAN_COLS = "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem_7rem_minmax(0,1.3fr)]";
+const PLAN_COLS = "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem_7rem_4rem]";
 const SOLD_COLS = "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_8rem_minmax(0,1fr)_7rem]";
 const STATUSES = [
   { value: "valid", label: "Còn dùng" },
@@ -108,7 +107,6 @@ export default async function CourtPackagesPage({
                     <EditIcon />
                   </button>
                 </PackagePlanDialog>
-                <PlanRowActions plan={plan} />
               </span>
             </TableRow>
           ))

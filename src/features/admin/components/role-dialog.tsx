@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
+import { LoaderCircle, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { deleteRole, saveRole } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
@@ -53,6 +53,21 @@ export function RoleDialog({
       }
       return next;
     });
+
+  /** Xoá vai trò ngay trong hộp sửa; nhân viên đang mang vai trò này sẽ mất vai trò đó */
+  const remove = async () => {
+    if (!role) return;
+    const warning =
+      role.users > 0 ? ` ${role.users} nhân viên đang mang vai trò này sẽ mất vai trò.` : "";
+    if (!window.confirm(`Xoá vai trò ${role.name}?${warning}`)) return;
+    setSaving(true);
+    setError("");
+    const result = await deleteRole(role.id).catch(() => null);
+    setSaving(false);
+    if (!result) return setError("Không xoá được. Vui lòng thử lại.");
+    if (!result.ok) return setError(result.message);
+    setOpen(false);
+  };
 
   const submit = async () => {
     setSaving(true);
@@ -169,6 +184,17 @@ export function RoleDialog({
             </p>
           )}
           <DialogFooter>
+            {role && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 rounded-full text-destructive sm:mr-auto"
+                disabled={saving}
+                onClick={() => void remove()}
+              >
+                Xoá vai trò
+              </Button>
+            )}
             <DialogClose asChild>
               <Button type="button" variant="outline" className="h-11 rounded-full">
                 Đóng
@@ -186,44 +212,5 @@ export function RoleDialog({
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** Xoá một vai trò ngay trên dòng danh sách (nhân viên đang mang vai trò sẽ mất vai trò đó) */
-export function RoleDelete({ role }: { role: AdminRole }) {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-
-  const remove = async () => {
-    const warning =
-      role.users > 0 ? ` ${role.users} nhân viên đang mang vai trò này sẽ mất vai trò.` : "";
-    if (!window.confirm(`Xoá vai trò ${role.name}?${warning}`)) return;
-    setPending(true);
-    setError("");
-    const result = await deleteRole(role.id).catch(() => null);
-    setPending(false);
-    if (!result) setError("Không thực hiện được. Vui lòng thử lại.");
-    else if (!result.ok) setError(result.message);
-  };
-
-  return (
-    <span className="flex flex-col items-end gap-1">
-      <Button
-        type="button"
-        variant="outline"
-        disabled={pending}
-        onClick={() => void remove()}
-        className="h-9 rounded-full px-3 text-sm text-destructive"
-        aria-label={`Xoá vai trò ${role.name}`}
-      >
-        {pending ? <LoaderCircle aria-hidden className="animate-spin" /> : <Trash2 aria-hidden />}
-        Xoá
-      </Button>
-      {error && (
-        <span role="alert" className="text-xs text-destructive">
-          {error}
-        </span>
-      )}
-    </span>
   );
 }

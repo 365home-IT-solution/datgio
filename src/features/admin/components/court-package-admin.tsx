@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, Pencil, Plus, Power, Trash2 } from "lucide-react";
+import { LoaderCircle, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import {
   deleteCourtPackagePlan,
@@ -51,6 +51,18 @@ export function PackagePlanDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const court = courts.find((item) => String(item.id) === courtId);
+
+  /** Xoá gói ngay trong hộp sửa; gói khách đã mua giữ nguyên */
+  const remove = async () => {
+    if (!plan || !window.confirm(`Xoá gói ${plan.name}? Gói khách đã mua vẫn giữ nguyên.`)) return;
+    setPending(true);
+    setError("");
+    const result: Result | null = await deleteCourtPackagePlan(plan.id).catch(() => null);
+    setPending(false);
+    if (!result) return setError("Không xoá được. Vui lòng thử lại.");
+    if (!result.ok) return setError(result.message);
+    setOpen(false);
+  };
 
   const submit = async () => {
     const count = num(sessions);
@@ -162,6 +174,17 @@ export function PackagePlanDialog({
             </p>
           )}
           <DialogFooter>
+            {plan && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="rounded-full text-destructive sm:mr-auto"
+                disabled={pending}
+                onClick={remove}
+              >
+                Xoá gói
+              </Button>
+            )}
             <DialogClose asChild>
               <Button type="button" variant="outline" className="rounded-full">
                 Đóng
@@ -187,61 +210,6 @@ export const AddPlanButton = () => (
     Thêm gói
   </Button>
 );
-
-/** Bật tắt và xoá một gói bán sẵn */
-export function PlanRowActions({ plan }: { plan: CourtPackagePlan }) {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const run = async (call: () => Promise<Result>) => {
-    setPending(true);
-    setError("");
-    const result = await call().catch(() => null);
-    setPending(false);
-    if (!result) setError("Không thực hiện được.");
-    else if (!result.ok) setError(result.message);
-  };
-  return (
-    <span className="flex flex-col items-end gap-1">
-      <span className="flex gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="rounded-full"
-          disabled={pending}
-          onClick={() =>
-            run(() =>
-              saveCourtPackagePlan(plan.id, {
-                courtId: plan.courtId,
-                unitIds: plan.unitIds,
-                name: plan.name,
-                sessionsCount: plan.sessionsCount,
-                price: plan.price,
-                validityDays: plan.validityDays,
-                isActive: !plan.isActive,
-              }),
-            )
-          }
-        >
-          <Power aria-hidden />
-          {plan.isActive ? "Tắt" : "Bật"}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-sm"
-          className="rounded-full"
-          disabled={pending}
-          aria-label={`Xoá ${plan.name}`}
-          onClick={() => run(() => deleteCourtPackagePlan(plan.id))}
-        >
-          <Trash2 aria-hidden />
-        </Button>
-      </span>
-      {error && <span className="text-xs text-destructive">{error}</span>}
-    </span>
-  );
-}
 
 export const EditIcon = () => <Pencil aria-hidden className="size-4" />;
 
