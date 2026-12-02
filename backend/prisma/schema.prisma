@@ -1242,6 +1242,7 @@ model customer_membership_logs {
 }
 
 model customers {
+  court_customer_packages                    court_customer_packages[]
   court_invoice_requests                     court_invoice_requests[]
   court_slot_waitlists                       court_slot_waitlists[]
   court_booking_notifications                court_booking_notifications[]
@@ -4899,6 +4900,8 @@ model court_service_assigns {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model courts {
+  court_customer_packages   court_customer_packages[]
+  court_package_plans       court_package_plans[]
   court_coupons             court_coupons[]
   court_price_board_targets court_price_board_targets[]
   court_booking_series      court_booking_series[]
@@ -5460,4 +5463,47 @@ model court_invoice_requests {
   customers      customers?     @relation(fields: [customer_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_invoice_requests_customer_foreign")
 
   @@index([status, created_at], map: "court_invoice_requests_status_index")
+}
+
+/// Gói nhiều buổi bán sẵn (như `package_plans` của 365sport): phạm vi một chi nhánh hoặc một số sân chơi của chi nhánh
+model court_package_plans {
+  id                      BigInt                    @id @default(autoincrement())
+  partner_id              String?                   @db.Uuid
+  court_id                BigInt
+  unit_ids                Json?
+  name                    String                    @db.VarChar(255)
+  sessions_count          Int
+  price                   BigInt
+  validity_days           Int?
+  is_active               Boolean                   @default(true)
+  created_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  courts                  courts                    @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_package_plans_court_foreign")
+  court_customer_packages court_customer_packages[]
+}
+
+/// Gói khách đã mua (như `customer_packages` của 365sport): giữ bản chụp phạm vi, số buổi và hạn tại lúc mua
+model court_customer_packages {
+  id                  BigInt               @id @default(autoincrement())
+  plan_id             BigInt?
+  partner_id          String?              @db.Uuid
+  customer_id         String?              @db.Uuid
+  buyer_phone         String               @db.VarChar(20)
+  buyer_name          String               @db.VarChar(255)
+  court_id            BigInt
+  unit_ids            Json?
+  name                String               @db.VarChar(255)
+  sessions_total      Int
+  sessions_remaining  Int
+  price_paid          BigInt               @default(0)
+  purchased_at        DateTime             @default(now()) @db.Timestamptz(6)
+  expires_at          DateTime?            @db.Timestamptz(6)
+  sale_channel        String               @default("admin") @db.VarChar(10)
+  created_by          String?              @db.Uuid
+  court_package_plans court_package_plans? @relation(fields: [plan_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_customer_packages_plan_foreign")
+  customers           customers?           @relation(fields: [customer_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_customer_packages_customer_foreign")
+  courts              courts               @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_customer_packages_court_foreign")
+
+  @@index([buyer_phone, expires_at], map: "court_customer_packages_phone_index")
+  @@index([customer_id], map: "court_customer_packages_customer_index")
 }

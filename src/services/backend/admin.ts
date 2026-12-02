@@ -40,6 +40,10 @@ import type {
   CourtPaymentList,
   CourtInvoiceList,
   CourtInvoiceRequest,
+  CourtCustomerPackage,
+  CourtCustomerPackageList,
+  CourtPackagePlan,
+  CourtPackagePlanInput,
   CourtStats,
   CourtCouponInput,
   CourtPromotion,
@@ -690,6 +694,31 @@ export const adminApi = {
   rejectCourtInvoice: (token: string, id: number, body: { reason: string }) =>
     backendFetch<CourtInvoiceRequest>(`/admin/court-invoices/${id}/reject`, {
       body,
+      accessToken: token,
+    }),
+  courtPackagePlans: (token: string) =>
+    backendFetch<{ items: CourtPackagePlan[] }>("/admin/court-packages/plans", {
+      method: "GET",
+      accessToken: token,
+    }),
+  saveCourtPackagePlan: (token: string, id: number | null, body: CourtPackagePlanInput) =>
+    backendFetch<CourtPackagePlan>(
+      id === null ? "/admin/court-packages/plans" : `/admin/court-packages/plans/${id}`,
+      { method: id === null ? "POST" : "PATCH", body, accessToken: token },
+    ),
+  deleteCourtPackagePlan: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/court-packages/plans/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  sellCourtPackage: (
+    token: string,
+    body: { planId: number; buyerName: string; buyerPhone: string; pricePaid?: number },
+  ) =>
+    backendFetch<CourtCustomerPackage>("/admin/court-packages/sell", { body, accessToken: token }),
+  soldCourtPackages: (token: string, params: { status?: string; q?: string; page?: number } = {}) =>
+    backendFetch<CourtCustomerPackageList>(`/admin/court-packages/sold${query(params)}`, {
+      method: "GET",
       accessToken: token,
     }),
   courtBookingWeather: (token: string, id: number) =>

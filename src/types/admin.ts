@@ -1374,3 +1374,52 @@ export type CourtInvoiceList = {
   limit: number;
   pending: number;
 };
+
+/** Gói nhiều buổi bán sẵn (`GET /admin/court-packages/plans`) */
+export type CourtPackagePlan = {
+  id: number;
+  courtId: number;
+  courtName: string;
+  unitIds: number[];
+  name: string;
+  sessionsCount: number;
+  price: number;
+  validityDays: number | null;
+  isActive: boolean;
+};
+
+export type CourtPackagePlanInput = {
+  courtId: number;
+  unitIds: number[];
+  name: string;
+  sessionsCount: number;
+  price: number;
+  validityDays: number | null;
+  isActive: boolean;
+};
+
+/** Gói khách đã mua (`GET /admin/court-packages/sold`) */
+export type CourtCustomerPackage = {
+  id: number;
+  planId: number | null;
+  courtId: number;
+  courtName: string;
+  unitIds: number[];
+  name: string;
+  buyerName: string;
+  buyerPhone: string;
+  sessionsTotal: number;
+  sessionsRemaining: number;
+  pricePaid: number;
+  purchasedAt: string;
+  expiresAt: string | null;
+  saleChannel: string;
+  valid: boolean;
+};
+
+export type CourtCustomerPackageList = {
+  items: CourtCustomerPackage[];
+  total: number;
+  page: number;
+  limit: number;
+};
