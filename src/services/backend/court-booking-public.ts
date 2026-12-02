@@ -1,6 +1,7 @@
 import "server-only";
 import type { CourtBooking } from "@/types/admin";
-import { backendFetch } from "./client";
+import { env } from "@/config/env";
+import { BackendError, backendFetch } from "./client";
 
 /** Một ô 30 phút của lưới giờ (API công khai `GET /courts/:id/availability`) */
 export type AvailabilityCell = {
@@ -67,6 +68,8 @@ export type TransferInfo = {
   content: string;
   qrUrl: string;
   dueBy: string | null;
+  /** Biên lai chuyển khoản: null chưa có, pending chờ duyệt, rejected bị từ chối, approved đã duyệt */
+  proofStatus: "pending" | "rejected" | "approved" | null;
 };
 
 export type PaymentStatus = {
@@ -192,6 +195,42 @@ export const courtBookingApi = {
       { body: { phone } },
     ),
   /** `null`: đơn không còn chờ thanh toán hoặc chưa cấu hình tài khoản nhận tiền */
+  /** Tải ảnh biên lai chuyển khoản (multipart): khách đăng nhập kèm token, khách vãng lai kèm số điện thoại */
+  uploadProof: async (
+    code: string,
+    file: File,
+    auth: { accessToken: string } | { phone: string },
+  ): Promise<{ bankTransferStatus: string }> => {
+    const body = new FormData();
+    if ("phone" in auth) body.append("phone", auth.phone);
+    body.append("file", file, file.name);
+    const path =
+      "phone" in auth
+        ? `/guest/court-bookings/${encodeURIComponent(code)}/payment-proof`
+        : `/court-bookings/${encodeURIComponent(code)}/payment-proof`;
+    let response: Response;
+    try {
+      response = await fetch(`${env.backendUrl}${path}`, {
+        method: "POST",
+        headers: "accessToken" in auth ? { Authorization: `Bearer ${auth.accessToken}` } : {},
+        body,
+        cache: "no-store",
+        signal: AbortSignal.timeout(60_000),
+      });
+    } catch {
+      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ 365home.");
+    }
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = (data ?? {}) as { code?: unknown; message?: unknown };
+      throw new BackendError(
+        response.status,
+        typeof error.code === "string" ? error.code : "upload_failed",
+        typeof error.message === "string" ? error.message : "Không tải được ảnh lên.",
+      );
+    }
+    return data as { bankTransferStatus: string };
+  },
   guestTransfer: (code: string, phone: string) =>
     backendFetch<TransferInfo | null>(
       `/guest/court-bookings/${encodeURIComponent(code)}/transfer?phone=${encodeURIComponent(phone)}`,

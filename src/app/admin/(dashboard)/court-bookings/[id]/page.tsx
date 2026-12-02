@@ -15,6 +15,7 @@ import {
 import { CourtBookingExtras } from "@/features/admin/components/court-booking-extras";
 import { CourtBookingReschedule } from "@/features/admin/components/court-booking-reschedule";
 import { CourtBookingDelete } from "@/features/admin/components/court-booking-delete";
+import { CourtBookingProof } from "@/features/admin/components/court-booking-proof";
 import { CourtBookingQr } from "@/features/admin/components/court-booking-qr";
 import {
   CourtBookingWeatherRefund,
@@ -314,6 +315,28 @@ export default async function CourtBookingPage({
               </p>
             )}
           </section>
+
+          {booking.bankTransferStatus === "pending" && booking.paymentProof && (
+            <section className={CARD} aria-labelledby="proof-heading">
+              <h2 id="proof-heading" className="mb-4 text-base font-semibold">
+                Biên lai chuyển khoản chờ duyệt
+              </h2>
+              <CourtBookingProof
+                id={booking.id}
+                path={booking.paymentProof}
+                due={
+                  booking.status === "pending" && booking.depositAmount > booking.paidAmount
+                    ? booking.depositAmount - booking.paidAmount
+                    : remaining
+                }
+              />
+            </section>
+          )}
+          {booking.bankTransferStatus === "rejected" && (
+            <p className="rounded-3xl bg-background p-5 text-sm">
+              Biên lai gần nhất đã bị từ chối. Đang chờ khách tải lại ảnh khác.
+            </p>
+          )}
 
           {transfer && (
             <section className={CARD} aria-labelledby="qr-heading">

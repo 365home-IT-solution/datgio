@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { MediaModule } from "../media/media.module.js";
 import {
   CourtAvailabilityController,
   CourtBookingsAdminController,
@@ -48,6 +49,12 @@ import {
   CourtPackagesController,
 } from "./court-packages.controller.js";
 import { CourtPackagesService } from "./court-packages.service.js";
+import {
+  CourtProofsAdminController,
+  CourtProofsController,
+  GuestProofsController,
+} from "./court-proofs.controller.js";
+import { CourtProofsService } from "./court-proofs.service.js";
 import { CourtReportsAdminController } from "./court-reports.controller.js";
 import { CourtReportsService } from "./court-reports.service.js";
 import { CourtPromotionsAdminController } from "./court-promotions.controller.js";
@@ -56,6 +63,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
 
 /** Đặt sân thể thao: giờ trống, báo giá theo bảng giá, giữ chỗ, đơn đặt sân */
 @Module({
+  imports: [MediaModule],
   controllers: [
     CourtAvailabilityController,
     CourtBookingsController,
@@ -81,6 +89,9 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtInvoicesAdminController,
     CourtPackagesController,
     CourtPackagesAdminController,
+    CourtProofsController,
+    GuestProofsController,
+    CourtProofsAdminController,
     GuestCourtNotificationsController,
   ],
   providers: [
@@ -92,6 +103,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtWaitlistService,
     CourtInvoicesService,
     CourtPackagesService,
+    CourtProofsService,
     CourtCleaningService,
     PriceBoardsService,
     PriceLogsService,

@@ -12,6 +12,8 @@ export type TransferInfo = {
   qrUrl: string;
   /** Hạn thanh toán: quá hạn thì đơn tự huỷ */
   dueBy: string | null;
+  /** Biên lai chuyển khoản: null chưa có, pending chờ duyệt, rejected bị từ chối, approved đã duyệt */
+  proofStatus: string | null;
 };
 
 export type BankAccount = {

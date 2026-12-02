@@ -117,6 +117,10 @@ export type BookingDto = {
   cancelReason: string | null;
   /** Tổng khoản phát sinh (dịch vụ, phụ thu, giảm giá), đã nằm trong totalAmount */
   extraAmount: number;
+  /** Biên lai chuyển khoản: null chưa có, pending chờ duyệt, rejected bị từ chối, approved đã duyệt */
+  bankTransferStatus: string | null;
+  /** Đường dẫn ảnh biên lai (riêng tư, chỉ admin xem) */
+  paymentProof: string | null;
   /** Số tiền đã giảm bởi mã giảm giá và các mã đã áp */
   couponDiscount: number;
   promotionDiscount: number;
@@ -1866,6 +1870,7 @@ export class BookingsService {
       slots: dto.slots.filter((slot) => slot.status === "active"),
       buyer: dto.buyer,
       note: dto.note,
+      bankTransferStatus: dto.bankTransferStatus,
       checkedInAt: dto.checkedInAt,
       cancelledAt: dto.cancelledAt,
       cancelReason: dto.cancelReason,
@@ -2023,6 +2028,8 @@ export class BookingsService {
       cancelledAt: row.cancelled_at?.toISOString() ?? null,
       cancelReason: row.cancel_reason,
       extraAmount: Number(row.extra_amount),
+      bankTransferStatus: row.bank_transfer_status,
+      paymentProof: row.payment_proof,
       couponDiscount: Number(row.coupon_discount),
       promotionDiscount: Number(row.promotion_discount),
       systemDiscount: Number(row.system_discount),
@@ -2207,6 +2214,7 @@ export class BookingsService {
       content: row.code,
       qrUrl: vietQrUrl(account, amount, row.code),
       dueBy: (extra ? row.extra_due_at : row.expires_at)?.toISOString() ?? null,
+      proofStatus: row.bank_transfer_status,
     };
   }
 
@@ -2242,6 +2250,7 @@ export class BookingsService {
       content: row.code,
       qrUrl: vietQrUrl(account, amount, row.code),
       dueBy: row.status === "pending" ? (row.expires_at?.toISOString() ?? null) : null,
+      proofStatus: row.bank_transfer_status,
     };
   }
 

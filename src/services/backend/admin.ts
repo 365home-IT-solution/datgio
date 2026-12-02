@@ -732,6 +732,16 @@ export const adminApi = {
       method: "GET",
       accessToken: token,
     }),
+  approveCourtTransfer: (token: string, id: number) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}/approve-transfer`, {
+      body: {},
+      accessToken: token,
+    }),
+  rejectCourtTransfer: (token: string, id: number, reason: string) =>
+    backendFetch<CourtBooking>(`/admin/court-bookings/${id}/reject-transfer`, {
+      body: reason ? { reason } : {},
+      accessToken: token,
+    }),
   courtBookingWeather: (token: string, id: number) =>
     backendFetch<CourtBookingWeather>(`/admin/court-bookings/${id}/weather`, {
       method: "GET",
