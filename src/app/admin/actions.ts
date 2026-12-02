@@ -12,6 +12,8 @@ import { wpTags } from "@/services/wordpress/api";
 import type {
   BankAccount,
   CourtCoupon,
+  CourtCustomerPackage,
+  CourtPackagePlan,
   CourtInvoiceRequest,
   CourtPromotion,
   PriceTemplate,
@@ -1522,6 +1524,59 @@ export async function rejectCourtInvoice(
   const result = await run((token) =>
     adminApi.rejectCourtInvoice(token, id, { reason: body.data }),
   );
+  if (result.ok) refresh();
+  return result;
+}
+
+const packagePlanInput = z.object({
+  courtId: z.number().int().positive(),
+  unitIds: z.array(z.number().int().positive()).max(100),
+  name: z.string().trim().min(1).max(255),
+  sessionsCount: z.number().int().min(1).max(1000),
+  price: z.number().int().min(0).max(1_000_000_000),
+  validityDays: z.number().int().min(1).max(3650).nullable(),
+  isActive: z.boolean(),
+});
+
+/** Tạo (`id` null) hoặc sửa một gói nhiều buổi bán sẵn */
+export async function saveCourtPackagePlan(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<CourtPackagePlan>> {
+  await requireAdmin();
+  const body = packagePlanInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  const result = await run((token) => adminApi.saveCourtPackagePlan(token, id, body.data));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Xoá gói bán sẵn; gói khách đã mua giữ nguyên */
+export async function deleteCourtPackagePlan(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.deleteCourtPackagePlan(token, id));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Bán gói cho khách bằng họ tên và số điện thoại (trùng khách đã đăng ký thì gắn vào tài khoản) */
+export async function sellCourtPackage(
+  input: unknown,
+): Promise<ActionResult<CourtCustomerPackage>> {
+  await requireAdmin();
+  const body = z
+    .object({
+      planId: z.number().int().positive(),
+      buyerName: z.string().trim().min(1).max(255),
+      buyerPhone: z.string().trim().min(8).max(20),
+      pricePaid: z.number().int().min(0).max(1_000_000_000).optional(),
+    })
+    .safeParse(input);
+  if (!body.success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.sellCourtPackage(token, body.data));
   if (result.ok) refresh();
   return result;
 }

@@ -43,6 +43,11 @@ import {
   CourtInvoicesController,
 } from "./court-invoices.controller.js";
 import { CourtInvoicesService } from "./court-invoices.service.js";
+import {
+  CourtPackagesAdminController,
+  CourtPackagesController,
+} from "./court-packages.controller.js";
+import { CourtPackagesService } from "./court-packages.service.js";
 import { CourtReportsAdminController } from "./court-reports.controller.js";
 import { CourtReportsService } from "./court-reports.service.js";
 import { CourtPromotionsAdminController } from "./court-promotions.controller.js";
@@ -74,6 +79,8 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtWaitlistController,
     CourtInvoicesController,
     CourtInvoicesAdminController,
+    CourtPackagesController,
+    CourtPackagesAdminController,
     GuestCourtNotificationsController,
   ],
   providers: [
@@ -84,6 +91,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     BookingRemindersService,
     CourtWaitlistService,
     CourtInvoicesService,
+    CourtPackagesService,
     CourtCleaningService,
     PriceBoardsService,
     PriceLogsService,
