@@ -12,6 +12,7 @@ import { wpTags } from "@/services/wordpress/api";
 import type {
   BankAccount,
   CourtCoupon,
+  CourtInvoiceRequest,
   CourtPromotion,
   PriceTemplate,
   AdminCustomerDetail,
@@ -1488,6 +1489,39 @@ export async function deleteCourtBookings(
   const parsed = z.array(numericId).min(1).max(100).safeParse(ids);
   if (!parsed.success) return { ok: false, message: INVALID };
   const result = await run((token) => adminApi.deleteCourtBookings(token, parsed.data));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Xuất hoá đơn VAT cho một yêu cầu đang chờ; khách được báo */
+export async function issueCourtInvoice(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<CourtInvoiceRequest>> {
+  await requireAdmin();
+  const body = z
+    .object({
+      number: z.string().trim().min(1).max(50),
+      fileUrl: z.string().trim().url().max(500).nullable(),
+    })
+    .safeParse(input);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.issueCourtInvoice(token, id, body.data));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Từ chối yêu cầu hoá đơn kèm lý do; khách được báo và gửi lại được */
+export async function rejectCourtInvoice(
+  id: number,
+  reason: string,
+): Promise<ActionResult<CourtInvoiceRequest>> {
+  await requireAdmin();
+  const body = z.string().trim().min(1).max(500).safeParse(reason);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) =>
+    adminApi.rejectCourtInvoice(token, id, { reason: body.data }),
+  );
   if (result.ok) refresh();
   return result;
 }

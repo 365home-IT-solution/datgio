@@ -1346,3 +1346,31 @@ export type CourtPaymentList = {
   limit: number;
   paidTotal: number;
 };
+
+/** Yêu cầu hoá đơn VAT của đơn đặt sân (`GET /admin/court-invoices`) */
+export type CourtInvoiceRequest = {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  buyer: string;
+  totalAmount: number;
+  companyName: string;
+  taxCode: string;
+  address: string;
+  email: string;
+  note: string | null;
+  status: "pending" | "issued" | "rejected";
+  invoiceNumber: string | null;
+  invoiceFile: string | null;
+  issuedAt: string | null;
+  rejectReason: string | null;
+  createdAt: string;
+};
+
+export type CourtInvoiceList = {
+  items: CourtInvoiceRequest[];
+  total: number;
+  page: number;
+  limit: number;
+  pending: number;
+};

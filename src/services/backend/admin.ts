@@ -38,6 +38,8 @@ import type {
   AuditLogList,
   CourtBookingTransfer,
   CourtPaymentList,
+  CourtInvoiceList,
+  CourtInvoiceRequest,
   CourtStats,
   CourtCouponInput,
   CourtPromotion,
@@ -669,6 +671,25 @@ export const adminApi = {
   ) =>
     backendFetch<CourtPaymentList>(`/admin/court-payments${query(params)}`, {
       method: "GET",
+      accessToken: token,
+    }),
+  courtInvoices: (token: string, params: { status?: string; page?: number } = {}) =>
+    backendFetch<CourtInvoiceList>(`/admin/court-invoices${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  issueCourtInvoice: (
+    token: string,
+    id: number,
+    body: { number: string; fileUrl: string | null },
+  ) =>
+    backendFetch<CourtInvoiceRequest>(`/admin/court-invoices/${id}/issue`, {
+      body,
+      accessToken: token,
+    }),
+  rejectCourtInvoice: (token: string, id: number, body: { reason: string }) =>
+    backendFetch<CourtInvoiceRequest>(`/admin/court-invoices/${id}/reject`, {
+      body,
       accessToken: token,
     }),
   courtBookingWeather: (token: string, id: number) =>

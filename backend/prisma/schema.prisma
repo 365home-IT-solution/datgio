@@ -1242,6 +1242,7 @@ model customer_membership_logs {
 }
 
 model customers {
+  court_invoice_requests                     court_invoice_requests[]
   court_slot_waitlists                       court_slot_waitlists[]
   court_booking_notifications                court_booking_notifications[]
   court_coupon_customers                     court_coupon_customers[]
@@ -5031,6 +5032,7 @@ model court_booking_slots {
 }
 
 model court_bookings {
+  court_invoice_requests      court_invoice_requests?
   court_booking_notifications court_booking_notifications[]
   id                          BigInt                        @id @default(autoincrement())
   code                        String                        @unique(map: "court_bookings_code_unique") @db.VarChar(20)
@@ -5433,4 +5435,29 @@ model court_slot_waitlists {
 
   @@index([unit_id, slot_date, time_slot_id, notified_at], map: "court_slot_waitlists_lookup_index")
   @@index([customer_id, notified_at], map: "court_slot_waitlists_customer_index")
+}
+
+/// Yêu cầu hoá đơn VAT của đơn đặt sân (như `invoice_requests` của 365sport)
+model court_invoice_requests {
+  id             BigInt         @id @default(autoincrement())
+  booking_id     BigInt         @unique(map: "court_invoice_requests_booking_unique")
+  customer_id    String?        @db.Uuid
+  partner_id     String?        @db.Uuid
+  company_name   String         @db.VarChar(255)
+  tax_code       String         @db.VarChar(20)
+  address        String         @db.VarChar(500)
+  email          String         @db.VarChar(255)
+  note           String?        @db.VarChar(500)
+  status         String         @default("pending") @db.VarChar(10)
+  invoice_number String?        @db.VarChar(50)
+  invoice_file   String?        @db.VarChar(500)
+  issued_at      DateTime?      @db.Timestamptz(6)
+  reject_reason  String?        @db.VarChar(500)
+  handled_by     String?        @db.Uuid
+  created_at     DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime       @default(now()) @db.Timestamptz(6)
+  court_bookings court_bookings @relation(fields: [booking_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_invoice_requests_booking_foreign")
+  customers      customers?     @relation(fields: [customer_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_invoice_requests_customer_foreign")
+
+  @@index([status, created_at], map: "court_invoice_requests_status_index")
 }
