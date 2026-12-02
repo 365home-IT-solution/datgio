@@ -119,14 +119,14 @@ export class BookingRemindersService {
     body: string;
     created_at: Date;
     read_at: Date | null;
-    court_bookings: { code: string };
+    court_bookings: { code: string } | null;
   }) {
     return {
       id: Number(row.id),
       kind: row.kind,
       title: row.title,
       body: row.body,
-      bookingCode: row.court_bookings.code,
+      bookingCode: row.court_bookings?.code ?? null,
       createdAt: row.created_at.toISOString(),
       read: row.read_at !== null,
     };

@@ -12,6 +12,7 @@ import { addDays, formatDay, formatMinute, todayVietnam } from "@/features/admin
 import { useCustomer } from "@/features/auth/use-account";
 import {
   quoteOrder,
+  registerWaitlist,
   createCourtBooking,
   loadAvailability,
   loadBookingStatus,
@@ -63,6 +64,7 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
+  const [waitNotice, setWaitNotice] = useState<string | null>(null);
   const [couponInput, setCouponInput] = useState("");
   const [codes, setCodes] = useState<string[]>([]);
   const [orderQuote, setOrderQuote] = useState<OrderQuote | null>(null);
@@ -127,6 +129,13 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
     );
     return [...map.values()].sort((a, b) => a.start - b.start || a.end - b.end);
   }, [availability]);
+
+  /** Ô đã kín: khách đăng nhập đăng ký báo khi có chỗ trống */
+  const wait = async (unitId: number, timeSlotId: number) => {
+    setWaitNotice(null);
+    const result = await registerWaitlist(unitId, date, timeSlotId);
+    setWaitNotice(result.ok ? result.data.message : result.message);
+  };
 
   const toggle = (unitId: number, start: number, end: number) => {
     const key = cellId(date, unitId, start, end);
@@ -279,14 +288,23 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
                       const key = cellId(date, unit.id, row.start, row.end);
                       const on = selected.has(key);
                       const free = cell.state === "free";
+                      const waitable =
+                        !free &&
+                        Boolean(customer) &&
+                        (cell.state === "booked" || cell.state === "held");
                       return (
                         <td key={unit.id} className="px-2 py-1 text-center">
                           <button
                             type="button"
-                            disabled={!free}
+                            disabled={!free && !waitable}
+                            title={waitable ? "Đã kín. Bấm để báo khi có chỗ trống" : undefined}
                             aria-pressed={on}
                             aria-label={`${unit.name} ${formatMinute(row.start)} - ${formatMinute(row.end)}`}
-                            onClick={() => toggle(unit.id, row.start, row.end)}
+                            onClick={() =>
+                              waitable
+                                ? void wait(unit.id, cell.timeSlotId)
+                                : toggle(unit.id, row.start, row.end)
+                            }
                             className={cn(
                               "h-8 w-full min-w-14 rounded-lg border text-xs tabular-nums transition-colors",
                               on
@@ -309,8 +327,13 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
         )}
         <p className="mt-2 text-xs text-muted-foreground">
           Giá hiển thị là giá của cả khung giờ (nghìn đồng). Ô gạch ngang là đã có người đặt hoặc đã
-          qua.
+          qua.{customer ? " Bấm vào ô đã kín để được báo khi có chỗ trống." : ""}
         </p>
+        {waitNotice && (
+          <p role="status" className="mt-2 rounded-xl bg-muted p-3 text-sm">
+            {waitNotice}
+          </p>
+        )}
       </div>
 
       {slots.length > 0 && (

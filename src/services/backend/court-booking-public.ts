@@ -197,6 +197,11 @@ export const courtBookingApi = {
       `/guest/court-bookings/${encodeURIComponent(code)}/transfer?phone=${encodeURIComponent(phone)}`,
       { method: "GET" },
     ),
+  /** Đăng ký báo khi một khung giờ đã kín có chỗ trống (khách đăng nhập) */
+  registerWaitlist: (
+    accessToken: string,
+    body: { unitId: number; date: string; timeSlotId: number },
+  ) => backendFetch<{ id: number; message: string }>("/court-waitlist", { body, accessToken }),
   customerTransfer: (accessToken: string, code: string) =>
     backendFetch<TransferInfo | null>(`/court-bookings/${encodeURIComponent(code)}/transfer`, {
       method: "GET",

@@ -231,3 +231,31 @@ export async function loadTransfer(
     return courtBookingApi.guestTransfer(orderCode, z.string().min(1).max(20).parse(phone));
   });
 }
+
+/** Đăng ký "báo khi có chỗ trống" cho một khung giờ đã kín; chỉ khách đã đăng nhập */
+export async function registerWaitlist(
+  unitId: number,
+  day: string,
+  timeSlotId: number,
+): Promise<ActionResult<{ message: string }>> {
+  return run(async () => {
+    const data = z
+      .object({
+        unitId: z.number().int().positive(),
+        day: date,
+        timeSlotId: z.number().int().positive(),
+      })
+      .parse({ unitId, day, timeSlotId });
+    const account = await getAccount();
+    const token = account?.kind === "customer" ? await getBackendAccessToken() : null;
+    if (!token) {
+      throw new BackendError(401, "login_required", "Đăng nhập để đăng ký báo khi có chỗ trống.");
+    }
+    const result = await courtBookingApi.registerWaitlist(token, {
+      unitId: data.unitId,
+      date: data.day,
+      timeSlotId: data.timeSlotId,
+    });
+    return { message: result.message };
+  });
+}

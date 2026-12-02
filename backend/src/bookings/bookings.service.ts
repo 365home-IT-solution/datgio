@@ -32,6 +32,7 @@ import { bookingsToCsv } from "./booking-export.js";
 import { isBlocked } from "./court-blocks.js";
 import { type OrderPricing, BookingDiscountService } from "./booking-discount.service.js";
 import { type AppliedCoupon, CourtCouponsService } from "./court-coupons.service.js";
+import { CourtWaitlistService } from "./court-waitlist.service.js";
 import { loadBoardRules } from "./price-board-rules.js";
 import type {
   AdminCreateBookingInput,
@@ -267,6 +268,7 @@ export class BookingsService {
     private readonly config: ConfigService<Env, true>,
     private readonly coupons: CourtCouponsService,
     private readonly discounts: BookingDiscountService,
+    private readonly waitlist: CourtWaitlistService,
   ) {}
 
   /* ---------- Bảng giá và dọn dẹp ---------- */
@@ -322,6 +324,7 @@ export class BookingsService {
       select: { id: true, coupon_codes: true },
     });
     let cancelled = 0;
+    const released: bigint[] = [];
     for (const row of expired) {
       // Từng đơn một transaction: chỉ tiến trình thắng việc huỷ mới trả lượt mã, nên chạy lặp không trả hai lần
       const done = await this.prisma.$transaction(async (tx) => {
@@ -350,8 +353,13 @@ export class BookingsService {
         }
         return true;
       });
-      if (done) cancelled += 1;
+      if (done) {
+        cancelled += 1;
+        released.push(row.id);
+      }
     }
+    // Khung giờ của đơn hết hạn được nhả: báo người đang chờ
+    await this.waitlist.notifyFreed(await this.waitlist.freedByBookings(released));
     return cancelled;
   }
 
@@ -1286,6 +1294,8 @@ export class BookingsService {
       }
       throw error;
     }
+    // Khung giờ cũ của đơn vừa đổi giờ được nhả: báo người đang chờ
+    await this.waitlist.notifyFreed(await this.waitlist.freedByBookings([bookingId]));
     return { dryRun: false as const, ...summary, booking: await this.byId(bookingId) };
   }
 
@@ -1389,9 +1399,26 @@ export class BookingsService {
       where: { id: { in: unique.map((id) => BigInt(id)) } },
       select: { id: true, code: true },
     });
+    const freed = await this.prisma.court_booking_slots.findMany({
+      where: { booking_id: { in: rows.map((row) => row.id) }, status: "active" },
+      select: { unit_id: true, slot_date: true, time_slot_id: true },
+    });
     await this.prisma.court_bookings.deleteMany({
       where: { id: { in: rows.map((row) => row.id) } },
     });
+    await this.waitlist.notifyFreed(
+      freed.flatMap((slot) =>
+        slot.time_slot_id
+          ? [
+              {
+                unitId: slot.unit_id,
+                date: dateText(slot.slot_date),
+                timeSlotId: slot.time_slot_id,
+              },
+            ]
+          : [],
+      ),
+    );
     const done = new Set(rows.map((row) => Number(row.id)));
     return {
       deleted: rows.map((row) => ({ id: Number(row.id), code: row.code })),
@@ -2257,6 +2284,8 @@ export class BookingsService {
         });
       }
     });
+    // Khung giờ của đơn huỷ được nhả: báo người đang chờ
+    await this.waitlist.notifyFreed(await this.waitlist.freedByBookings([row.id]));
     return { ...(await this.byId(row.id)), refundDue: options.refundAmount };
   }
 

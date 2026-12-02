@@ -1242,6 +1242,7 @@ model customer_membership_logs {
 }
 
 model customers {
+  court_slot_waitlists                       court_slot_waitlists[]
   court_booking_notifications                court_booking_notifications[]
   court_coupon_customers                     court_coupon_customers[]
   court_coupons                              court_coupons[]
@@ -4965,6 +4966,7 @@ model sport_categories {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model court_units {
+  court_slot_waitlists      court_slot_waitlists[]
   court_promotion_slots     court_promotion_slots[]
   court_unit_slots          court_unit_slots[]
   court_price_board_targets court_price_board_targets[]
@@ -5275,6 +5277,7 @@ model court_price_logs {
 
 /// Khung giờ cố định (như `time_slots` của 365sport): partner_id rỗng = khung hệ thống dùng chung
 model court_time_slots {
+  court_slot_waitlists     court_slot_waitlists[]
   court_price_board_prices court_price_board_prices[]
   court_promotion_slots    court_promotion_slots[]
   id                       BigInt                     @id @default(autoincrement())
@@ -5398,19 +5401,36 @@ model court_price_board_prices {
 
 /// Thông báo trong ứng dụng của đơn đặt sân (nhắc nhận sân, nhắc hết hạn); mỗi loại một thông báo cho mỗi đơn
 model court_booking_notifications {
-  id             BigInt         @id @default(autoincrement())
-  booking_id     BigInt
-  customer_id    String?        @db.Uuid
-  buyer_phone    String         @db.VarChar(20)
-  kind           String         @db.VarChar(30)
-  title          String         @db.VarChar(255)
+  id             BigInt          @id @default(autoincrement())
+  booking_id     BigInt?
+  customer_id    String?         @db.Uuid
+  buyer_phone    String          @db.VarChar(20)
+  kind           String          @db.VarChar(30)
+  title          String          @db.VarChar(255)
   body           String
-  created_at     DateTime       @default(now()) @db.Timestamptz(6)
-  read_at        DateTime?      @db.Timestamptz(6)
-  court_bookings court_bookings @relation(fields: [booking_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_booking_notifications_booking_foreign")
-  customers      customers?     @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_booking_notifications_customer_foreign")
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  read_at        DateTime?       @db.Timestamptz(6)
+  court_bookings court_bookings? @relation(fields: [booking_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_booking_notifications_booking_foreign")
+  customers      customers?      @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_booking_notifications_customer_foreign")
 
   @@unique([booking_id, kind], map: "court_booking_notifications_unique")
   @@index([customer_id, created_at], map: "court_booking_notifications_customer_index")
   @@index([buyer_phone, created_at], map: "court_booking_notifications_phone_index")
+}
+
+/// Đăng ký "báo khi có chỗ trống" của khách cho một khung giờ đã kín (như `slot_waitlists` của 365sport)
+model court_slot_waitlists {
+  id               BigInt           @id @default(autoincrement())
+  customer_id      String           @db.Uuid
+  unit_id          BigInt
+  slot_date        DateTime         @db.Date
+  time_slot_id     BigInt
+  notified_at      DateTime?        @db.Timestamptz(6)
+  created_at       DateTime         @default(now()) @db.Timestamptz(6)
+  customers        customers        @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_slot_waitlists_customer_foreign")
+  court_units      court_units      @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_slot_waitlists_unit_foreign")
+  court_time_slots court_time_slots @relation(fields: [time_slot_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_slot_waitlists_slot_foreign")
+
+  @@index([unit_id, slot_date, time_slot_id, notified_at], map: "court_slot_waitlists_lookup_index")
+  @@index([customer_id, notified_at], map: "court_slot_waitlists_customer_index")
 }
