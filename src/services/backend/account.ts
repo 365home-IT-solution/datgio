@@ -10,6 +10,9 @@ export type MyCourtBookings = { items: CourtBooking[]; total: number; page: numb
 /** Gói nhiều buổi của tôi (API `GET /court-my-packages`) và gói đang bán (`GET /court-packages`) */
 export type MyPackage = {
   id: number;
+  courtId: number;
+  /** Sân chơi được dùng gói; rỗng là mọi sân chơi của sân */
+  unitIds: number[];
   courtName: string;
   name: string;
   sessionsTotal: number;

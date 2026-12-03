@@ -725,9 +725,18 @@ export class BookingsService {
    */
   async quoteOrder(
     user: AuthUser | null,
-    input: { courtId: number; slots: SlotInput[]; couponCodes?: string[] },
+    input: {
+      courtId: number;
+      slots: SlotInput[];
+      couponCodes?: string[];
+      customerPackageId?: number;
+    },
   ) {
     const slots = await this.prepare(input.courtId, input.slots, { allowPast: false });
+    const packageUse =
+      input.customerPackageId && user?.kind === "customer"
+        ? await this.coverWithPackage(user.id, input.courtId, slots, input.customerPackageId)
+        : null;
     const pricing = await this.price(
       input.courtId,
       slots,
@@ -735,6 +744,7 @@ export class BookingsService {
       user?.kind === "customer" ? user.id : null,
     );
     return {
+      packageSessions: packageUse?.covered.size ?? 0,
       subtotal: pricing.subtotal,
       promotionDiscount: pricing.promotionDiscount,
       systemDiscount: pricing.systemDiscount,
@@ -796,6 +806,39 @@ export class BookingsService {
     }
   }
 
+  /**
+   * Khách dùng gói nhiều buổi của mình: kiểm tra gói, rồi các khung giờ sớm nhất do gói chi trả (giá 0 trên khung) như
+   * `package_covered` của 365sport. Sửa trực tiếp giá trong `slots`.
+   */
+  private async coverWithPackage(
+    customerId: string,
+    courtId: number,
+    slots: PreparedSlot[],
+    packageId: number,
+  ): Promise<{ id: bigint; covered: Set<number> }> {
+    const customer = await this.prisma.customers.findUnique({
+      where: { id: customerId },
+      select: { phone: true },
+    });
+    const pack = await this.packages.assertUsable(
+      packageId,
+      customer?.phone ?? "",
+      BigInt(courtId),
+      slots.map((slot) => slot.unitId),
+      customerId,
+    );
+    const order = slots
+      .map((slot, index) => ({ slot, index }))
+      .sort(
+        (a, b) => a.slot.date.localeCompare(b.slot.date) || a.slot.startMinute - b.slot.startMinute,
+      );
+    const covered = new Set(order.slice(0, pack.sessions_remaining).map((item) => item.index));
+    covered.forEach((index) => {
+      slots[index] = { ...slots[index], price: 0 };
+    });
+    return { id: pack.id, covered };
+  }
+
   /** Khách đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc */
   async createForCustomer(user: AuthUser, input: CreateBookingInput, ip: string | null = null) {
     if (user.kind !== "customer") {
@@ -811,7 +854,6 @@ export class BookingsService {
       throw apiError(403, "account_disabled", "Tài khoản đang bị khoá, không thể đặt sân.");
     }
     await this.assertRateLimit(ip);
-    await this.assertPaymentReady(BigInt(input.courtId));
 
     const name = input.buyer?.name ?? customer.full_name ?? "";
     const phone = input.buyer?.phone ?? customer.phone;
@@ -820,14 +862,21 @@ export class BookingsService {
     const slots = await this.prepare(input.courtId, input.slots, {
       allowPast: false,
     });
+    const packageUse = input.customerPackageId
+      ? await this.coverWithPackage(customer.id, input.courtId, slots, input.customerPackageId)
+      : null;
     const pricing = await this.price(input.courtId, slots, input.couponCodes, customer.id);
     const total = pricing.total;
+    // Đơn do gói chi trả hết thì không cần thu tiền, nên không đòi sân phải có tài khoản nhận tiền
+    const free = packageUse !== null && total === 0;
+    if (!free) await this.assertPaymentReady(BigInt(input.courtId));
     const now = new Date();
     return this.insert({
       courtId: BigInt(input.courtId),
       holderKey: `customer:${user.id}`,
       slots,
       coupons: pricing.coupons,
+      packageUse,
       data: {
         ...pricingFields(pricing),
         customer_id: customer.id,
@@ -836,11 +885,11 @@ export class BookingsService {
         buyer_phone: phone,
         buyer_email: input.buyer?.email ?? null,
         source: "web",
-        status: "pending",
+        status: free ? "confirmed" : "pending",
         total_amount: total,
         deposit_amount: Math.round((total * DEPOSIT_PERCENT) / 100),
         note: input.note ?? null,
-        expires_at: new Date(now.getTime() + PAYMENT_MINUTES * 60_000),
+        expires_at: free ? null : new Date(now.getTime() + PAYMENT_MINUTES * 60_000),
       },
     });
   }

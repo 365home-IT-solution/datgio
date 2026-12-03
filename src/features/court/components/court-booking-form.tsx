@@ -17,9 +17,11 @@ import {
   createCourtBooking,
   loadAvailability,
   loadBookingStatus,
+  loadUsablePackages,
   quoteSlots,
 } from "@/features/court/actions";
 import { cn } from "@/lib/utils";
+import type { MyPackage } from "@/services/backend/account";
 import type { CourtAvailability, OrderQuote } from "@/services/backend/court-booking-public";
 import type { CreatedBooking, PaymentStatus } from "@/services/backend/court-booking-public";
 
@@ -70,6 +72,8 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
   const [codes, setCodes] = useState<string[]>([]);
   const [orderQuote, setOrderQuote] = useState<OrderQuote | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
+  const [myPackages, setMyPackages] = useState<MyPackage[]>([]);
+  const [packageId, setPackageId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedBooking | null>(null);
   const [pending, startSubmit] = useTransition();
@@ -99,6 +103,19 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
     // eslint-disable-next-line react-hooks/set-state-in-effect -- tải lưới giờ của ngày vừa chọn
     void reload(date);
   }, [date, reload]);
+
+  // Gói nhiều buổi còn dùng được của khách đăng nhập tại sân này
+  const customerId = customer?.id;
+  useEffect(() => {
+    if (!customerId) return;
+    let cancelled = false;
+    void loadUsablePackages(courtId).then((result) => {
+      if (!cancelled && result.ok) setMyPackages(result.data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [courtId, customerId]);
 
   // Thời gian thực: có người đặt hoặc huỷ thì tải lại lưới của ngày đang xem
   const dateRef = useRef(date);
@@ -182,10 +199,13 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
   useEffect(() => {
     if (slots.length === 0) return;
     let cancelled = false;
-    void quoteOrder(courtId, slots, codes).then((result) => {
+    void quoteOrder(courtId, slots, codes, packageId ?? undefined).then((result) => {
       if (cancelled) return;
       if (result.ok) setOrderQuote(result.data);
-      else if (codes.length > 0) {
+      else if (packageId !== null) {
+        setPackageId(null);
+        setCouponError(result.message);
+      } else if (codes.length > 0) {
         setCodes([]);
         setCouponError(result.message);
       }
@@ -195,13 +215,13 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
     };
     // slotsKey đại diện cho `slots`
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courtId, slotsKey, codes]);
+  }, [courtId, slotsKey, codes, packageId]);
 
   const addCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
     if (!code || codes.includes(code) || slots.length === 0) return;
     setCouponError(null);
-    const result = await quoteOrder(courtId, slots, [...codes, code]);
+    const result = await quoteOrder(courtId, slots, [...codes, code], packageId ?? undefined);
     if (!result.ok) return setCouponError(result.message);
     setCodes([...codes, code]);
     setOrderQuote(result.data);
@@ -227,6 +247,7 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
         email,
         note,
         couponCodes: codes.length ? codes : undefined,
+        customerPackageId: packageId ?? undefined,
       });
       if (result.ok) {
         setCreated(result.data);
@@ -396,8 +417,14 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
           {total !== null &&
             slots.length > 0 &&
             orderQuote &&
-            orderQuote.subtotal - orderQuote.total > 0 && (
+            (orderQuote.subtotal - orderQuote.total > 0 || orderQuote.packageSessions > 0) && (
               <>
+                {orderQuote.packageSessions > 0 && (
+                  <p className="mt-2 flex justify-between text-sm text-muted-foreground">
+                    <span>Gói nhiều buổi chi trả</span>
+                    <span className="tabular-nums">{orderQuote.packageSessions} khung giờ</span>
+                  </p>
+                )}
                 {orderQuote.promotions.map((item) => (
                   <p
                     key={item.id}
@@ -435,6 +462,29 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
       )}
 
       <div className="mt-6 space-y-3">
+        {myPackages.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Dùng gói nhiều buổi</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Chọn gói nhiều buổi">
+              {myPackages.map((item) => (
+                <Button
+                  key={item.id}
+                  type="button"
+                  variant={packageId === item.id ? "default" : "outline"}
+                  size="sm"
+                  className="h-auto rounded-xl px-3 py-2 text-left"
+                  aria-pressed={packageId === item.id}
+                  onClick={() => {
+                    setCouponError(null);
+                    setPackageId(packageId === item.id ? null : item.id);
+                  }}
+                >
+                  {item.name} (còn {item.sessionsRemaining} buổi)
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="space-y-2">
           <div className="flex gap-2">
             <input

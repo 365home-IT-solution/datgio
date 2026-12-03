@@ -351,13 +351,20 @@ export class CourtPackagesService {
   }
 
   /** Kiểm tra gói dùng được cho đơn này: còn buổi và hạn, đúng số điện thoại người đặt, đúng sân và sân chơi */
-  async assertUsable(packageId: number, phone: string, courtId: bigint, unitIds: bigint[]) {
+  async assertUsable(
+    packageId: number,
+    phone: string,
+    courtId: bigint,
+    unitIds: bigint[],
+    customerId: string | null = null,
+  ) {
     const row = await this.prisma.court_customer_packages.findUnique({
       where: { id: BigInt(packageId) },
     });
     const fail = (message: string) => apiError(422, "package_invalid", message);
     if (!row || !isValidPackage(row)) throw fail("Gói không tồn tại, đã hết buổi hoặc đã hết hạn.");
-    if (row.buyer_phone !== (normalizePhone(phone) ?? phone)) {
+    const owned = customerId !== null && row.customer_id === customerId;
+    if (!owned && row.buyer_phone !== (normalizePhone(phone) ?? phone)) {
       throw fail("Gói này không thuộc về khách đang đặt (số điện thoại không khớp).");
     }
     if (!CourtPackagesService.appliesTo(row, courtId, unitIds)) {

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getBackendAccessToken } from "@/features/auth/backend-token";
 import { getAccount } from "@/features/auth/session";
 import { normalizePhone } from "@/lib/phone";
+import { accountApi, type MyPackage } from "@/services/backend/account";
 import { BackendError } from "@/services/backend/client";
 import {
   courtBookingApi,
@@ -66,6 +67,7 @@ const createInput = z.object({
   email: z.string().trim().max(255).optional(),
   note: z.string().trim().max(1000).optional(),
   couponCodes: z.array(z.string().trim().min(1).max(50)).max(5).optional(),
+  customerPackageId: z.number().int().positive().optional(),
 });
 
 /**
@@ -87,6 +89,7 @@ export async function createCourtBooking(input: unknown): Promise<ActionResult<C
             slots: data.slots,
             note: data.note || undefined,
             couponCodes: data.couponCodes,
+            customerPackageId: data.customerPackageId,
           },
           forwardedFor,
         );
@@ -113,6 +116,7 @@ export async function quoteOrder(
   court: number,
   slots: unknown,
   couponCodes: string[],
+  customerPackageId?: number,
 ): Promise<ActionResult<OrderQuote>> {
   return run(async () => {
     const data = z
@@ -122,12 +126,30 @@ export async function quoteOrder(
         codes: z.array(z.string().trim().min(1).max(50)).max(5),
       })
       .parse({ court, slots, codes: couponCodes });
+    const packageId = z.number().int().positive().optional().parse(customerPackageId);
     const account = await getAccount();
     const token = account?.kind === "customer" ? await getBackendAccessToken() : null;
     return courtBookingApi.quoteOrder(
-      { courtId: data.court, slots: data.slots, couponCodes: data.codes },
+      {
+        courtId: data.court,
+        slots: data.slots,
+        couponCodes: data.codes,
+        ...(token && packageId ? { customerPackageId: packageId } : {}),
+      },
       token,
     );
+  });
+}
+
+/** Gói nhiều buổi còn dùng được của khách đang đăng nhập cho sân này (rỗng nếu chưa đăng nhập) */
+export async function loadUsablePackages(court: number): Promise<ActionResult<MyPackage[]>> {
+  return run(async () => {
+    const id = courtId.parse(court);
+    const account = await getAccount();
+    const token = account?.kind === "customer" ? await getBackendAccessToken() : null;
+    if (!token) return [];
+    const { items } = await accountApi.packages(token);
+    return items.filter((item) => item.courtId === id && item.valid && item.sessionsRemaining > 0);
   });
 }
 

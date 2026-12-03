@@ -121,6 +121,8 @@ export const createBookingBody = z.object({
   note: zText(1000).optional(),
   /** Mã giảm giá (có thể nhiều mã) */
   couponCodes,
+  /** Dùng gói nhiều buổi của khách: các khung giờ sớm nhất do gói chi trả */
+  customerPackageId: zId.optional(),
   /** Bỏ trống thì lấy từ hồ sơ khách */
   buyer: z.object(buyer).partial().optional(),
 });
@@ -130,6 +132,7 @@ export const quoteOrderBody = z.object({
   courtId: zId,
   slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
   couponCodes,
+  customerPackageId: zId.optional(),
 });
 
 /** Admin tạo đơn tại quầy: nhập thông tin người đặt, có thể đã thu tiền */
