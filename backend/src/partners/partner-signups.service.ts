@@ -1,0 +1,217 @@
+import { randomInt, randomUUID } from "node:crypto";
+import { Injectable } from "@nestjs/common";
+import { z } from "zod";
+import { apiError } from "../common/errors.js";
+import { hashPassword, normalizePhone } from "../auth/credentials.js";
+import { Prisma } from "../generated/prisma/client.js";
+import { PrismaService } from "../prisma/prisma.service.js";
+import { zPage } from "../rooms/values.js";
+import { PartnerSubscriptionsService, addMonths } from "./partner-subscriptions.service.js";
+import { SubscriptionPlansService } from "./subscription-plans.service.js";
+
+/** Số tháng dùng thử mặc định khi gói không đặt riêng (config/subscription.php của 365sport) */
+const DEFAULT_TRIAL_MONTHS = 1;
+const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export const signupBody = z.object({
+  name: z.string().trim().min(2, "Vui lòng nhập tên cơ sở.").max(255),
+  partnerType: z.enum(["court", "homestay"]).default("court"),
+  representativeName: z.string().trim().min(2, "Vui lòng nhập tên người đại diện.").max(255),
+  phone: z.string().trim().min(1, "Vui lòng nhập số điện thoại."),
+  email: z.string().trim().email("Email không hợp lệ.").max(255).nullish().or(z.literal("")),
+  address: z.string().trim().max(255).nullish(),
+  note: z.string().trim().max(1000).nullish(),
+});
+export const signupQuery = zPage.extend({
+  status: z.enum(["pending", "approved", "rejected"]).optional(),
+});
+export const approveBody = z.object({
+  planId: z.number().int().positive().nullish(),
+  trialMonths: z.number().int().min(0).max(24).nullish(),
+});
+export const rejectBody = z.object({
+  reason: z.string().trim().min(1, "Vui lòng nhập lý do.").max(1000),
+});
+
+const INCLUDE = {
+  partner_subscriptions: { include: { subscription_plans: { select: { name: true } } } },
+} satisfies Prisma.partnersInclude;
+
+type Row = Prisma.partnersGetPayload<{ include: typeof INCLUDE }>;
+
+const toDto = (row: Row) => ({
+  id: row.id,
+  name: row.name,
+  partnerType: row.partner_type,
+  representativeName: row.representative_name,
+  phone: row.phone,
+  email: row.email,
+  address: row.address,
+  status: row.verification_status as "pending" | "approved" | "rejected",
+  note: row.verification_note,
+  submittedAt:
+    row.verification_submitted_at?.toISOString() ?? row.created_at?.toISOString() ?? null,
+  verifiedAt: row.verified_at?.toISOString() ?? null,
+  planName: row.partner_subscriptions?.subscription_plans.name ?? null,
+  expiresAt: row.partner_subscriptions?.expires_at?.toISOString() ?? null,
+});
+
+/**
+ * Đăng ký đối tác công khai rồi admin duyệt (như PartnerOnboardingService của 365sport): duyệt thì tạo tài khoản chủ
+ * đăng nhập bằng số điện thoại với mật khẩu tạm (hiện một lần cho admin) và tặng gói dùng thử.
+ */
+@Injectable()
+export class PartnerSignupsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly plans: SubscriptionPlansService,
+    private readonly subscriptions: PartnerSubscriptionsService,
+  ) {}
+
+  /** Khách gửi đăng ký: chưa có tài khoản, chờ admin duyệt */
+  async submit(body: z.infer<typeof signupBody>) {
+    const phone = normalizePhone(body.phone);
+    if (!phone) throw apiError(422, "invalid_phone", "Số điện thoại không hợp lệ.");
+    const taken = await this.prisma.users.count({ where: { phone, deleted_at: null } });
+    const pending = await this.prisma.partners.count({
+      where: { phone, deleted_at: null, verification_status: { in: ["pending", "approved"] } },
+    });
+    if (taken + pending > 0) {
+      throw apiError(
+        409,
+        "phone_taken",
+        "Số điện thoại này đã đăng ký. Vui lòng đăng nhập hoặc liên hệ công ty.",
+      );
+    }
+    const now = new Date();
+    await this.prisma.partners.create({
+      data: {
+        id: randomUUID(),
+        name: body.name,
+        partner_type: body.partnerType,
+        representative_name: body.representativeName,
+        phone,
+        email: body.email || null,
+        address: body.address ?? null,
+        verification_status: "pending",
+        verification_submitted_at: now,
+        verification_note: body.note ?? null,
+        is_active: false,
+        created_at: now,
+        updated_at: now,
+      },
+    });
+    return { ok: true };
+  }
+
+  async list(query: z.infer<typeof signupQuery>) {
+    const base: Prisma.partnersWhereInput = { deleted_at: null, is_platform_partner: false };
+    const where: Prisma.partnersWhereInput = {
+      ...base,
+      ...(query.status ? { verification_status: query.status } : {}),
+    };
+    const [rows, total, pending] = await Promise.all([
+      this.prisma.partners.findMany({
+        where,
+        include: INCLUDE,
+        orderBy: { created_at: "desc" },
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+      this.prisma.partners.count({ where }),
+      this.prisma.partners.count({ where: { ...base, verification_status: "pending" } }),
+    ]);
+    return { items: rows.map(toDto), total, pending, page: query.page, limit: query.limit };
+  }
+
+  /** Duyệt: bật đối tác, tạo tài khoản chủ, gán gói dùng thử. Trả mật khẩu tạm đúng một lần. */
+  async approve(id: string, adminId: string, body: z.infer<typeof approveBody>) {
+    const partner = await this.prisma.partners.findFirst({ where: { id, deleted_at: null } });
+    if (!partner) throw apiError(404, "not_found", "Không tìm thấy đăng ký.");
+    if (partner.verification_status === "approved") {
+      throw apiError(409, "already_approved", "Đăng ký này đã được duyệt.");
+    }
+    const phone = partner.phone ? normalizePhone(partner.phone) : null;
+    if (!phone) throw apiError(422, "invalid_phone", "Đăng ký thiếu số điện thoại hợp lệ.");
+    if ((await this.prisma.users.count({ where: { phone, deleted_at: null } })) > 0) {
+      throw apiError(409, "phone_taken", "Số điện thoại đã có tài khoản khác.");
+    }
+    const plan = body.planId
+      ? await this.prisma.subscription_plans.findUnique({ where: { id: BigInt(body.planId) } })
+      : await this.plans.defaultPlan();
+    if (!plan) throw apiError(422, "no_plan", "Chưa có gói dịch vụ nào đang bán để gán dùng thử.");
+    const months = body.trialMonths ?? (plan.trial_months || DEFAULT_TRIAL_MONTHS);
+    const password = Array.from(
+      { length: 10 },
+      () => PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)],
+    ).join("");
+    const passwordHash = await hashPassword(password);
+    const now = new Date();
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.partners.update({
+        where: { id },
+        data: {
+          verification_status: "approved",
+          verified_at: now,
+          verified_by: adminId,
+          verification_note: null,
+          is_active: true,
+          updated_at: now,
+        },
+      });
+      await tx.users.create({
+        data: {
+          id: randomUUID(),
+          full_name: partner.representative_name,
+          phone,
+          phone_verified_at: now,
+          email: partner.email,
+          partner_id: id,
+          password: passwordHash,
+          created_at: now,
+          updated_at: now,
+        },
+      });
+      await tx.partner_status_logs.create({
+        data: {
+          partner_id: id,
+          from_status: partner.verification_status,
+          to_status: "approved",
+          changed_by: adminId,
+          created_at: now,
+          updated_at: now,
+        },
+      });
+      await this.subscriptions.assignPlan(tx, id, plan.id, addMonths(now, months), true);
+    });
+    return { ok: true, phone, password, trialMonths: months, planName: plan.name };
+  }
+
+  async reject(id: string, adminId: string, body: z.infer<typeof rejectBody>) {
+    const partner = await this.prisma.partners.findFirst({ where: { id, deleted_at: null } });
+    if (!partner) throw apiError(404, "not_found", "Không tìm thấy đăng ký.");
+    if (partner.verification_status !== "pending") {
+      throw apiError(409, "not_pending", "Chỉ từ chối được đăng ký đang chờ duyệt.");
+    }
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.partners.update({
+        where: { id },
+        data: { verification_status: "rejected", verification_note: body.reason, updated_at: now },
+      }),
+      this.prisma.partner_status_logs.create({
+        data: {
+          partner_id: id,
+          from_status: "pending",
+          to_status: "rejected",
+          note: body.reason,
+          changed_by: adminId,
+          created_at: now,
+          updated_at: now,
+        },
+      }),
+    ]);
+    return { ok: true };
+  }
+}

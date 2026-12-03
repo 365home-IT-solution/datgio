@@ -12,6 +12,9 @@ import { wpTags } from "@/services/wordpress/api";
 import type {
   AdminRole,
   MembershipTier,
+  PartnerSignupApproved,
+  SubscriptionPayment,
+  SubscriptionPlan,
   CourtSettlement,
   CourtPackageOrder,
   StaffUser,
@@ -1884,4 +1887,78 @@ export async function setPartnerCommissionRate(
   const result = await run((token) => adminApi.setPartnerRate(token, id, rate.trim()));
   if (result.ok) refresh();
   return result;
+}
+
+const planInput = z.object({
+  name: z.string().trim().min(1).max(255),
+  description: z.string().trim().max(2000).nullish(),
+  priceVnd: z.number().int().min(0).max(10_000_000_000),
+  periodMonths: z.number().int().min(1).max(12),
+  trialMonths: z.number().int().min(0).max(24),
+  periodDiscounts: z.record(z.string(), z.number().int().min(0).max(100)),
+  isDefault: z.boolean(),
+  isActive: z.boolean(),
+  sortOrder: z.number().int().min(0).max(1000),
+});
+
+/** Thêm (id rỗng) hoặc sửa gói dịch vụ của đối tác */
+export async function saveSubscriptionPlan(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<SubscriptionPlan>> {
+  await requireAdmin();
+  const body = planInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) =>
+    id === null
+      ? adminApi.createSubscriptionPlan(token, body.data)
+      : adminApi.updateSubscriptionPlan(token, id, body.data),
+  );
+}
+
+export async function deleteSubscriptionPlan(id: number): Promise<ActionResult<{ ok: true }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteSubscriptionPlan(token, id));
+}
+
+/** Duyệt đăng ký đối tác: trả mật khẩu tạm của tài khoản chủ, chỉ hiện một lần */
+export async function approvePartnerSignup(
+  id: string,
+  planId: number | null,
+  trialMonths: number | null,
+): Promise<ActionResult<PartnerSignupApproved>> {
+  await requireAdmin();
+  const valid =
+    z.string().uuid().safeParse(id).success &&
+    (planId === null || numericId.safeParse(planId).success) &&
+    (trialMonths === null ||
+      (Number.isInteger(trialMonths) && trialMonths >= 0 && trialMonths <= 24));
+  if (!valid) return { ok: false, message: INVALID };
+  return run((token) => adminApi.approvePartnerSignup(token, id, { planId, trialMonths }));
+}
+
+export async function rejectPartnerSignup(
+  id: string,
+  reason: string,
+): Promise<ActionResult<{ ok: true }>> {
+  await requireAdmin();
+  if (!z.string().uuid().safeParse(id).success || !reason.trim()) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.rejectPartnerSignup(token, id, reason.trim()));
+}
+
+/** Xác nhận đã nhận tiền phí gói (yêu cầu chưa có phí, hoặc tiền về nhưng chưa khớp tự động) */
+export async function confirmSubscriptionPayment(
+  id: number,
+  amount: number,
+): Promise<ActionResult<SubscriptionPayment>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success || !numericId.safeParse(amount).success) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.confirmSubscriptionPayment(token, id, amount));
 }

@@ -62,6 +62,11 @@ import type {
   CourtCleaningUnit,
   AdminCustomerDetail,
   CourtSettlement,
+  PartnerSignupApproved,
+  PartnerSignupList,
+  SubscriptionPayment,
+  SubscriptionPaymentList,
+  SubscriptionPlan,
   CourtSettlementList,
   PartnerCommissionRate,
   CustomerLoyalty,
@@ -552,6 +557,54 @@ export const adminApi = {
   ) =>
     backendFetch<CourtSettlement>(`/admin/court-settlements/${id}/pay`, {
       body,
+      accessToken: token,
+    }),
+  /* Đối tác đăng ký và gói dịch vụ (`backend/src/partners/partners.controller.ts`) */
+  partnerSignups: (token: string, params: { page?: number; status?: string }) =>
+    backendFetch<PartnerSignupList>(`/admin/partner-signups${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  approvePartnerSignup: (
+    token: string,
+    id: string,
+    body: { planId: number | null; trialMonths: number | null },
+  ) =>
+    backendFetch<PartnerSignupApproved>(`/admin/partner-signups/${id}/approve`, {
+      body,
+      accessToken: token,
+    }),
+  rejectPartnerSignup: (token: string, id: string, reason: string) =>
+    backendFetch<{ ok: true }>(`/admin/partner-signups/${id}/reject`, {
+      body: { reason },
+      accessToken: token,
+    }),
+  subscriptionPlans: (token: string) =>
+    backendFetch<SubscriptionPlan[]>("/admin/subscription-plans", {
+      method: "GET",
+      accessToken: token,
+    }),
+  createSubscriptionPlan: (token: string, body: unknown) =>
+    backendFetch<SubscriptionPlan>("/admin/subscription-plans", { body, accessToken: token }),
+  updateSubscriptionPlan: (token: string, id: number, body: unknown) =>
+    backendFetch<SubscriptionPlan>(`/admin/subscription-plans/${id}`, {
+      method: "PUT",
+      body,
+      accessToken: token,
+    }),
+  deleteSubscriptionPlan: (token: string, id: number) =>
+    backendFetch<{ ok: true }>(`/admin/subscription-plans/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  subscriptionPayments: (token: string, params: { page?: number; status?: string }) =>
+    backendFetch<SubscriptionPaymentList>(`/admin/subscription-plans/payments${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  confirmSubscriptionPayment: (token: string, id: number, amount: number) =>
+    backendFetch<SubscriptionPayment>(`/admin/subscription-plans/payments/${id}/confirm`, {
+      body: { amount },
       accessToken: token,
     }),
   /* Hạng thành viên và điểm thưởng (`backend/src/customers/membership.controller.ts`) */

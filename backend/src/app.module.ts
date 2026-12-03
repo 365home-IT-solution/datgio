@@ -13,6 +13,8 @@ import { loggerModule } from "./common/logger.js";
 import { validateEnv } from "./config/env.js";
 import { CourtsModule } from "./courts/courts.module.js";
 import { CustomersModule } from "./customers/customers.module.js";
+import { PartnersModule } from "./partners/partners.module.js";
+import { SubscriptionGuard } from "./partners/subscription.guard.js";
 import { HealthController } from "./health.controller.js";
 import { MediaModule } from "./media/media.module.js";
 import { PrismaModule } from "./prisma/prisma.service.js";
@@ -36,6 +38,7 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     CourtsModule,
     BookingsModule,
     CustomersModule,
+    PartnersModule,
     MediaModule,
   ],
   controllers: [HealthController],
@@ -46,6 +49,8 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     { provide: APP_GUARD, useClass: KindsGuard },
     // Admin có vai trò hạn chế chỉ vào được mô-đun đã được gán quyền
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    // Đối tác hết hạn gói dịch vụ chỉ còn trang gói để gia hạn (402)
+    { provide: APP_GUARD, useClass: SubscriptionGuard },
   ],
 })
 export class AppModule {}
