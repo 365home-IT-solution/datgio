@@ -1,3 +1,4 @@
+import { MembershipService } from "../customers/membership.service.js";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -277,6 +278,7 @@ export class BookingsService {
     private readonly discounts: BookingDiscountService,
     private readonly waitlist: CourtWaitlistService,
     private readonly packages: CourtPackagesService,
+    private readonly membership: MembershipService,
   ) {}
 
   /* ---------- Bảng giá và dọn dẹp ---------- */
@@ -2375,6 +2377,8 @@ export class BookingsService {
     });
     // Đơn dùng gói nhiều buổi bị huỷ: trả lại buổi cho gói
     await this.prisma.$transaction((tx) => this.packages.refundForBookings(tx, [row.id]));
+    // Như 365sport: đơn huỷ thu hồi điểm đã tích và trừ lại chi tiêu của hạng thành viên
+    await this.membership.onBookingCancelled(row.id);
     // Khung giờ của đơn huỷ được nhả: báo người đang chờ
     await this.waitlist.notifyFreed(await this.waitlist.freedByBookings([row.id]));
     return { ...(await this.byId(row.id)), refundDue: options.refundAmount };
@@ -3030,6 +3034,7 @@ export class BookingsService {
         },
       }),
     ]);
+    if (confirm) await this.membership.onBookingPaid(row.id);
     return this.byId(row.id);
   }
 }

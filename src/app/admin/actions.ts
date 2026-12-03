@@ -11,6 +11,7 @@ import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
   AdminRole,
+  MembershipTier,
   CourtPackageOrder,
   StaffUser,
   BankAccount,
@@ -1733,4 +1734,79 @@ export async function releaseCourtHold(id: number): Promise<void> {
   const token = await adminToken();
   if (!numericId.safeParse(id).success) return;
   await adminApi.releaseCourtHold(token, id).catch(() => undefined);
+}
+
+const tierInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().max(500).nullish(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  sortOrder: z.number().int().min(0).max(1000),
+  minSpending: z.number().int().min(0).max(100_000_000_000),
+  welcomeCoupon: z.object({
+    prefix: z.string().trim().max(20).nullish(),
+    type: z.enum(["percentage", "fixed"]),
+    value: z.number().int().min(0).max(100_000_000),
+    days: z.number().int().min(0).max(3650),
+    usageLimit: z.number().int().min(1).max(1000).nullable(),
+  }),
+  isActive: z.boolean(),
+});
+
+/** Thêm (id rỗng) hoặc sửa hạng thành viên */
+export async function saveMembershipTier(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<MembershipTier>> {
+  await requireAdmin();
+  const body = tierInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  const result = await run((token) =>
+    id === null
+      ? adminApi.createMembershipTier(token, body.data)
+      : adminApi.updateMembershipTier(token, id, body.data),
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function deleteMembershipTier(id: number): Promise<ActionResult<{ ok: true }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.deleteMembershipTier(token, id));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Gán hạng thành viên cho khách (ghi nhật ký, phát mã của hạng) */
+export async function assignCustomerTier(
+  id: string,
+  tierId: number,
+): Promise<ActionResult<{ ok: true }>> {
+  await requireAdmin();
+  if (!customerId.safeParse(id).success || !numericId.safeParse(tierId).success) {
+    return { ok: false, message: INVALID };
+  }
+  const result = await run((token) => adminApi.assignCustomerTier(token, id, tierId));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Cộng (số dương) hoặc trừ (số âm) điểm thưởng của khách, kèm lý do */
+export async function adjustCustomerPoints(
+  id: string,
+  input: unknown,
+): Promise<ActionResult<{ balance: number }>> {
+  await requireAdmin();
+  const body = z
+    .object({
+      points: z.number().int().min(-1_000_000).max(1_000_000),
+      note: z.string().trim().min(1).max(255),
+    })
+    .safeParse(input);
+  if (!body.success || !customerId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.adjustCustomerPoints(token, id, body.data));
+  if (result.ok) refresh();
+  return result;
 }

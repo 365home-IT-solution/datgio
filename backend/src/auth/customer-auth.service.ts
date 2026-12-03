@@ -6,6 +6,7 @@ import { RateLimiter } from "../common/rate-limiter.js";
 import type { customers } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { hashPassword, hasUsablePassword, normalizePhone, verifyPassword } from "./credentials.js";
+import { MembershipService } from "../customers/membership.service.js";
 import { OtpService } from "./otp.service.js";
 import { TokensService } from "./tokens.service.js";
 
@@ -48,6 +49,7 @@ export class CustomerAuthService {
     private readonly prisma: PrismaService,
     private readonly otp: OtpService,
     private readonly tokens: TokensService,
+    private readonly membership: MembershipService,
   ) {}
 
   private phoneOrFail(input: string): string {
@@ -120,6 +122,7 @@ export class CustomerAuthService {
         updated_at: now,
       },
     });
+    await this.membership.assignWelcomeTier(row.id);
     return this.session(row);
   }
 

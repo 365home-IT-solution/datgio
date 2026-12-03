@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { routes } from "@/constants/routes";
 import { loadAdmin } from "@/features/admin/admin-api";
 import { CustomerStatusButton } from "@/features/admin/components/customer-actions";
+import { CustomerPointsForm, CustomerTierForm } from "@/features/admin/components/customer-loyalty";
 import { StatusPill } from "@/features/admin/components/list-ui";
 import { COURT_BOOKING_STATUS } from "@/features/admin/court-booking";
 import { formatDateTime, formatMoney } from "@/features/admin/format";
@@ -14,13 +15,25 @@ export const metadata: Metadata = { title: "Hồ sơ khách hàng" };
 
 const CARD = "rounded-3xl bg-background p-5";
 
+const TIER_REASON = {
+  registration: "đăng ký",
+  spending_upgrade: "theo chi tiêu",
+  manual: "gán tay",
+} as const;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Hồ sơ một khách: thông tin, người đi cùng, đơn gần đây; khoá tài khoản và chặn theo sân */
 export default async function CustomerPage({ params }: PageProps<"/admin/customers/[id]">) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const customer = await loadAdmin((api, token) => api.customer(token, id));
+  const [customer, tiers, loyalty] = await loadAdmin((api, token) =>
+    Promise.all([
+      api.customer(token, id),
+      api.membershipTiers(token),
+      api.customerLoyalty(token, id),
+    ]),
+  );
   const active = customer.status === "active";
 
   return (
@@ -135,6 +148,59 @@ export default async function CustomerPage({ params }: PageProps<"/admin/custome
               {formatMoney(customer.totalSpending)}
             </p>
             <p className="mt-4 text-sm opacity-90">{customer.bookingCount} đơn đặt sân</p>
+          </section>
+
+          <section className={CARD} aria-labelledby="tier-heading">
+            <h2 id="tier-heading" className="text-base font-semibold">
+              Hạng thành viên
+            </h2>
+            <div className="mt-3">
+              <CustomerTierForm
+                key={customer.membershipTierId ?? "none"}
+                customerId={customer.id}
+                current={customer.membershipTierId}
+                tiers={tiers}
+              />
+            </div>
+            {loyalty.tierLogs.length > 0 && (
+              <ul className="mt-4 flex flex-col gap-1 text-xs text-muted-foreground">
+                {loyalty.tierLogs.slice(0, 5).map((log) => (
+                  <li key={log.id}>
+                    {formatDateTime(log.createdAt)}: {log.from ?? "Mới"} → {log.to} (
+                    {TIER_REASON[log.reason]})
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className={CARD} aria-labelledby="points-heading">
+            <h2 id="points-heading" className="text-base font-semibold">
+              Điểm thưởng
+              <span className="ml-2 text-sm font-normal text-muted-foreground tabular-nums">
+                {loyalty.balance} điểm
+              </span>
+            </h2>
+            <div className="mt-3">
+              <CustomerPointsForm key={loyalty.balance} customerId={customer.id} />
+            </div>
+            {loyalty.transactions.length > 0 && (
+              <ul className="mt-4 flex flex-col divide-y text-sm">
+                {loyalty.transactions.slice(0, 10).map((tx) => (
+                  <li key={tx.id} className="flex items-center justify-between gap-3 py-2">
+                    <span className="min-w-0">
+                      <span className="block truncate">{tx.note ?? tx.type}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {formatDateTime(tx.createdAt)}
+                      </span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {tx.points > 0 ? `+${tx.points}` : tx.points}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </aside>
       </div>

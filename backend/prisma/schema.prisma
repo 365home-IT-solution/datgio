@@ -1271,6 +1271,8 @@ model customers {
   deleted_at                                 DateTime?                     @db.Timestamptz(6)
   membership_tier_id                         BigInt?
   total_spending                             Decimal                       @default(0.00) @db.Decimal(15, 2)
+  loyalty_points                             Int                           @default(0)
+  loyalty_transactions                       loyalty_transactions[]
   welcome_coupon_sent_at                     DateTime?                     @db.Timestamptz(6)
   province_id                                BigInt?
   province_name                              String?                       @db.VarChar(255)
@@ -5036,6 +5038,8 @@ model court_booking_slots {
 
 model court_bookings {
   court_package_redemptions   court_package_redemptions[]
+  spending_counted_at         DateTime?                     @db.Timestamptz(6)
+  loyalty_transactions        loyalty_transactions[]
   court_invoice_requests      court_invoice_requests?
   court_booking_notifications court_booking_notifications[]
   id                          BigInt                        @id @default(autoincrement())
@@ -5557,4 +5561,23 @@ model court_package_redemptions {
 
   @@index([booking_id, refunded_at], map: "court_package_redemptions_booking_index")
   @@index([package_id], map: "court_package_redemptions_package_index")
+}
+
+/// Điểm thưởng của khách (như `loyalty_transactions` của 365sport): tích khi đơn đủ tiền, thu hồi khi huỷ, đổi lấy mã giảm giá, admin chỉnh tay
+model loyalty_transactions {
+  id             BigInt          @id @default(autoincrement())
+  customer_id    String          @db.Uuid
+  booking_id     BigInt?
+  type           String          @db.VarChar(10)
+  points         Int
+  balance_after  Int
+  coupon_code    String?         @db.VarChar(50)
+  note           String?         @db.VarChar(255)
+  created_by     String?         @db.Uuid
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  customers      customers       @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "loyalty_transactions_customer_foreign")
+  court_bookings court_bookings? @relation(fields: [booking_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "loyalty_transactions_booking_foreign")
+
+  @@index([customer_id, id])
+  @@index([booking_id])
 }

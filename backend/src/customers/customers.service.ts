@@ -71,7 +71,7 @@ export class CustomersService {
       where: { id, deleted_at: null },
       include: {
         customer_companions: { orderBy: { id: "desc" } },
-        membership_tiers: { select: { name: true } },
+        membership_tiers: { select: { id: true, name: true } },
         _count: { select: { court_bookings: true } },
       },
     });
@@ -103,6 +103,8 @@ export class CustomersService {
       dateOfBirth: customer.date_of_birth?.toISOString().slice(0, 10) ?? null,
       province: customer.province_name,
       membershipTier: customer.membership_tiers?.name ?? null,
+      membershipTierId: customer.membership_tiers ? Number(customer.membership_tiers.id) : null,
+      loyaltyPoints: customer.loyalty_points,
       totalSpending: Number(customer.total_spending),
       hasCccd: Boolean(customer.cccd_front || customer.cccd_qr_image),
       createdAt: customer.created_at?.toISOString() ?? null,

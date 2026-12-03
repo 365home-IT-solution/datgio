@@ -27,6 +27,7 @@ const PAGE_MODULES: Record<string, string> = {
   branches: "room",
   catalog: "room",
   customers: "customer",
+  "membership-tiers": "customer",
   "bank-accounts": "bank_account",
   media: "media",
   "audit-logs": "audit_log",

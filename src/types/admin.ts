@@ -988,6 +988,8 @@ export type AdminCustomerDetail = {
   dateOfBirth: string | null;
   province: string | null;
   membershipTier: string | null;
+  membershipTierId: number | null;
+  loyaltyPoints: number;
   totalSpending: number;
   hasCccd: boolean;
   createdAt: string | null;
@@ -1474,4 +1476,46 @@ export type CourtPackageOrderList = {
   total: number;
   page: number;
   limit: number;
+};
+
+/** Hạng thành viên (`/admin/membership-tiers`): mã chào mừng cấp riêng cho khách khi vào hạng */
+export type MembershipTier = {
+  id: number;
+  name: string;
+  description: string | null;
+  color: string;
+  sortOrder: number;
+  minSpending: number;
+  welcomeCoupon: {
+    prefix: string | null;
+    type: "percentage" | "fixed";
+    value: number;
+    days: number;
+    usageLimit: number | null;
+  };
+  isActive: boolean;
+  customers: number;
+};
+
+/** Điểm thưởng của một khách và nhật ký đổi hạng (`GET /admin/customer-accounts/:id/loyalty`) */
+export type LoyaltyTransaction = {
+  id: number;
+  type: "earn" | "revoke" | "redeem" | "adjust";
+  points: number;
+  balanceAfter: number;
+  couponCode: string | null;
+  note: string | null;
+  createdAt: string;
+};
+export type CustomerLoyalty = {
+  balance: number;
+  transactions: LoyaltyTransaction[];
+  tierLogs: {
+    id: number;
+    from: string | null;
+    to: string;
+    reason: "registration" | "spending_upgrade" | "manual";
+    spendingAtChange: number;
+    createdAt: string | null;
+  }[];
 };
