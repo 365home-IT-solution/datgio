@@ -70,12 +70,41 @@ export type MyNotification = {
   read: boolean;
 };
 
+/** Điểm thưởng của tôi (API `GET /court-my-points`) và mã giảm giá sinh ra khi đổi điểm */
+export type MyPoints = {
+  balance: number;
+  rules: {
+    earnVndPerPoint: number;
+    pointValueVnd: number;
+    minRedeemPoints: number;
+    couponDays: number;
+  };
+  transactions: {
+    id: number;
+    type: "earn" | "revoke" | "redeem" | "adjust";
+    points: number;
+    balanceAfter: number;
+    couponCode: string | null;
+    note: string | null;
+    createdAt: string;
+  }[];
+};
+export type RedeemedCoupon = {
+  code: string;
+  value: number;
+  expiresAt: string | null;
+  balance: number;
+};
+
 const get = <T>(path: string, accessToken?: string) =>
   backendFetch<T>(path, { method: "GET", ...(accessToken ? { accessToken } : {}) });
 
 export const accountApi = {
   courtBookings: (accessToken: string, page = 1, limit = 20) =>
     get<MyCourtBookings>(`/court-bookings?page=${page}&limit=${limit}`, accessToken),
+  points: (accessToken: string) => get<MyPoints>("/court-my-points", accessToken),
+  redeemPoints: (accessToken: string, points: number) =>
+    backendFetch<RedeemedCoupon>("/court-my-points/redeem", { body: { points }, accessToken }),
   packages: (accessToken: string) => get<{ items: MyPackage[] }>("/court-my-packages", accessToken),
   plansOnSale: () => get<{ items: PlanOnSale[] }>("/court-packages"),
   buyPackage: (accessToken: string, planId: number) =>

@@ -103,6 +103,7 @@ export const routes = {
   adminPriceTemplate: (id: number) => `/admin/court-price-templates/${id}/`,
   adminPriceLogs: "/admin/court-price-logs/",
   adminCustomers: "/admin/customers/",
+  adminMembershipTiers: "/admin/membership-tiers/",
   adminCustomer: (id: string) => `/admin/customers/${id}/`,
   adminCourtBooking: (id: number) => `/admin/court-bookings/${id}/`,
   adminCourts: "/admin/courts/",

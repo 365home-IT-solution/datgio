@@ -61,6 +61,8 @@ import type {
   CourtBookingWeather,
   CourtCleaningUnit,
   AdminCustomerDetail,
+  CustomerLoyalty,
+  MembershipTier,
   AdminCustomerList,
   Partner,
   CourtInput,
@@ -508,6 +510,41 @@ export const adminApi = {
       method: "PATCH",
       accessToken: token,
       body: { status },
+    }),
+  /* Hạng thành viên và điểm thưởng (`backend/src/customers/membership.controller.ts`) */
+  membershipTiers: (token: string) =>
+    backendFetch<MembershipTier[]>("/admin/membership-tiers", {
+      method: "GET",
+      accessToken: token,
+    }),
+  createMembershipTier: (token: string, body: unknown) =>
+    backendFetch<MembershipTier>("/admin/membership-tiers", { body, accessToken: token }),
+  updateMembershipTier: (token: string, id: number, body: unknown) =>
+    backendFetch<MembershipTier>(`/admin/membership-tiers/${id}`, {
+      method: "PUT",
+      body,
+      accessToken: token,
+    }),
+  deleteMembershipTier: (token: string, id: number) =>
+    backendFetch<{ ok: true }>(`/admin/membership-tiers/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  assignCustomerTier: (token: string, id: string, tierId: number) =>
+    backendFetch<{ ok: true }>(`/admin/customer-accounts/${id}/tier`, {
+      method: "PATCH",
+      body: { tierId },
+      accessToken: token,
+    }),
+  adjustCustomerPoints: (token: string, id: string, body: { points: number; note: string }) =>
+    backendFetch<{ balance: number }>(`/admin/customer-accounts/${id}/points`, {
+      body,
+      accessToken: token,
+    }),
+  customerLoyalty: (token: string, id: string) =>
+    backendFetch<CustomerLoyalty>(`/admin/customer-accounts/${id}/loyalty`, {
+      method: "GET",
+      accessToken: token,
     }),
   /* Khoá khung giờ / đóng sân tạm (`backend/src/bookings/court-blocks.controller.ts`) */
   courtBlocks: (token: string, params: { courtId?: number } = {}) =>

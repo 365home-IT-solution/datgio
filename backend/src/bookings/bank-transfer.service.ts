@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { MembershipService } from "../customers/membership.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { BookingsService } from "./bookings.service.js";
 import { CourtPackageOrdersService } from "./court-package-orders.service.js";
@@ -49,6 +50,7 @@ export class BankTransferService {
     private readonly prisma: PrismaService,
     private readonly bookings: BookingsService,
     private readonly packageOrders: CourtPackageOrdersService,
+    private readonly membership: MembershipService,
   ) {}
 
   async receive(tx: BankTransaction): Promise<TransferResult> {
@@ -82,7 +84,7 @@ export class BankTransferService {
     }
 
     const bookingId = booking.id;
-    return this.prisma.$transaction(async (db): Promise<TransferResult> => {
+    const result = await this.prisma.$transaction(async (db): Promise<TransferResult> => {
       // Khoá theo mã giao dịch: webhook gửi lại cùng lúc vẫn chỉ ghi một lần
       await db.$executeRaw`select pg_advisory_xact_lock(hashtext(${ref}))`;
       const again = await db.court_booking_payments.findFirst({
@@ -174,6 +176,8 @@ export class BankTransferService {
       });
       return confirm ? "confirmed" : "partial";
     });
+    if (result === "confirmed") await this.membership.onBookingPaid(bookingId);
+    return result;
   }
 
   private async recorded(ref: string): Promise<boolean> {

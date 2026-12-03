@@ -1,3 +1,4 @@
+import { PointsCard } from "@/features/account/components/points-card";
 import { PackagePurchase } from "@/features/account/components/package-purchase";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -27,6 +28,7 @@ import {
   type MyInvoice,
   type MyNotification,
   type MyPackage,
+  type MyPoints,
   type MyWaitlist,
   type PlanOnSale,
 } from "@/services/backend/account";
@@ -63,6 +65,7 @@ async function AccountView() {
   let plans: PlanOnSale[] = [];
   let invoices: MyInvoice[] = [];
   let waitlist: MyWaitlist[] = [];
+  let points: MyPoints | null = null;
   let notices: { items: MyNotification[]; unread: number } = { items: [], unread: 0 };
   try {
     const token = await getBackendAccessToken();
@@ -75,12 +78,14 @@ async function AccountView() {
       accountApi.invoices(token),
       accountApi.waitlist(token),
       accountApi.notifications(token),
+      accountApi.points(token),
     ]);
     if (extra[0].status === "fulfilled") packages = extra[0].value.items;
     if (extra[1].status === "fulfilled") plans = extra[1].value.items;
     if (extra[2].status === "fulfilled") invoices = extra[2].value.items;
     if (extra[3].status === "fulfilled") waitlist = extra[3].value.items;
     if (extra[4].status === "fulfilled") notices = extra[4].value;
+    if (extra[5].status === "fulfilled") points = extra[5].value;
   } catch (error) {
     if (!(error instanceof BackendError)) throw error;
     if (error.status === 401) redirect(routes.login);
@@ -104,6 +109,7 @@ async function AccountView() {
             <dd className="font-medium">{formatPhone(account.phone)}</dd>
           </div>
         </dl>
+        {points && <PointsCard points={points} />}
       </section>
 
       <section aria-labelledby="history">
