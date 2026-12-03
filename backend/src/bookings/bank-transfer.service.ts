@@ -4,9 +4,12 @@ import { PartnerSubscriptionsService } from "../partners/partner-subscriptions.s
 import { PrismaService } from "../prisma/prisma.service.js";
 import { BookingsService } from "./bookings.service.js";
 import { CourtPackageOrdersService } from "./court-package-orders.service.js";
+import { type TransferProvider, transferRef } from "./payment-transfer.js";
 
-/** Một giao dịch tiền vào từ ngân hàng (webhook Pay2S đã chuẩn hoá) */
+/** Một giao dịch tiền vào từ ngân hàng (webhook đã chuẩn hoá) */
 export type BankTransaction = {
+  /** Nhà cung cấp; bỏ trống là Pay2S */
+  provider?: TransferProvider;
   /** Mã giao dịch của nhà cung cấp, dùng làm khoá chống ghi trùng */
   id: string;
   amount: number;
@@ -57,7 +60,7 @@ export class BankTransferService {
   ) {}
 
   async receive(tx: BankTransaction): Promise<TransferResult> {
-    const ref = `pay2s:${tx.id}`;
+    const ref = transferRef(tx);
     if (await this.recorded(ref)) return "duplicate";
 
     await this.bookings.sweepExpired();
@@ -102,7 +105,7 @@ export class BankTransferService {
       const row = await db.court_bookings.findUniqueOrThrow({ where: { id: bookingId } });
       const now = new Date();
       const paid = Number(row.paid_amount);
-      const note = `Pay2S ${tx.id}: ${tx.content}`;
+      const note = `${(tx.provider ?? "pay2s").toUpperCase()} ${tx.id}: ${tx.content}`;
       const raw = tx.raw as object;
       const refund = (amount: number, reason: string, key: string) =>
         db.court_booking_payments.create({

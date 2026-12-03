@@ -7,7 +7,7 @@ import type { Env } from "../config/env.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { zPage } from "../rooms/values.js";
-import { vietQrUrl } from "../bookings/payment-transfer.js";
+import { type TransferProvider, transferRef, vietQrUrl } from "../bookings/payment-transfer.js";
 import { amountFor, PERIOD_OPTIONS, toPlanDto } from "./subscription-plans.service.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -429,7 +429,13 @@ export class PartnerSubscriptionsService {
   }
 
   /** Tiền chuyển khoản về có mã `SB...` trong nội dung: khớp giao dịch đang chờ thì ghi nhận. Trả null nếu không phải tiền gói. */
-  async receive(tx: { id: string; amount: number; content: string; accountNumber: string | null }) {
+  async receive(tx: {
+    provider?: TransferProvider;
+    id: string;
+    amount: number;
+    content: string;
+    accountNumber: string | null;
+  }) {
     const clean = tx.content.toUpperCase().replace(/[^A-Z0-9]/g, "");
     const codes = [...new Set(clean.match(SUBSCRIPTION_CODE) ?? [])];
     if (codes.length === 0) return null;
@@ -441,7 +447,7 @@ export class PartnerSubscriptionsService {
     if (account && tx.accountNumber && tx.accountNumber !== account.accountNumber) {
       return "account_mismatch" as const;
     }
-    const done = await this.markPaid(payment.id, tx.amount, `pay2s:${tx.id}`);
+    const done = await this.markPaid(payment.id, tx.amount, transferRef(tx));
     return done ? ("subscription_confirmed" as const) : ("amount_mismatch" as const);
   }
 

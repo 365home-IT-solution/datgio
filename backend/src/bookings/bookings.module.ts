@@ -24,6 +24,8 @@ import {
 } from "./court-package-orders.controller.js";
 import { CourtPackageOrdersService } from "./court-package-orders.service.js";
 import { Pay2sWebhookController } from "./pay2s-webhook.controller.js";
+import { PayosWebhookController } from "./payos-webhook.controller.js";
+import { SepayWebhookController } from "./sepay-webhook.controller.js";
 import { BookingExtrasService } from "./booking-extras.service.js";
 import { BookingLifecycleService } from "./booking-lifecycle.service.js";
 import {
@@ -94,6 +96,8 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtServicesAdminController,
     PriceBoardsAdminController,
     Pay2sWebhookController,
+    SepayWebhookController,
+    PayosWebhookController,
     CourtCouponsController,
     GuestCourtCouponsController,
     CourtCouponsAdminController,

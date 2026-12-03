@@ -1,3 +1,10 @@
+/** Nhà cung cấp báo biến động số dư: mỗi nhà có không gian mã giao dịch riêng nên khoá chống trùng gắn kèm tên nhà */
+export type TransferProvider = "pay2s" | "sepay" | "payos";
+
+/** Khoá chống ghi trùng của một giao dịch, vd `sepay:1234`; bỏ trống nhà cung cấp là Pay2S */
+export const transferRef = (tx: { provider?: TransferProvider; id: string }) =>
+  `${tx.provider ?? "pay2s"}:${tx.id}`;
+
 /** Thông tin để khách chuyển khoản trả một đơn đặt sân (mã VietQR, số tiền và nội dung đã điền sẵn) */
 export type TransferInfo = {
   bankName: string | null;
