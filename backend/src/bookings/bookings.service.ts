@@ -753,27 +753,41 @@ export class BookingsService {
   }
 
   /**
-   * Chặn đặt liên tục theo IP trình duyệt (như `BookingRateLimiter` của 365sport): vi phạm một trong hai là chặn. (a) IP đang
-   * có từ 3 đơn chờ thanh toán trở lên; (b) IP vừa tạo đơn cách đây chưa đến 20 giây. Không lấy được IP thì cho qua.
+   * Chặn tạo đơn liên tục theo IP trình duyệt (như `BookingRateLimiter` của 365sport): vi phạm một trong hai là chặn. (a) IP
+   * đang có từ 3 đơn chờ thanh toán trở lên; (b) IP vừa tạo đơn cách đây chưa đến 20 giây. Đơn đặt sân và đơn mua gói tính
+   * chung (bản cũ để cả hai trong bảng `orders`). Không lấy được IP thì cho qua.
    */
-  private async assertRateLimit(ip: string | null) {
+  async assertRateLimit(ip: string | null) {
     if (!ip) return;
-    const pending = await this.prisma.court_bookings.count({
-      where: { creator_ip: ip, status: "pending" },
-    });
-    if (pending >= MAX_PENDING_PER_IP) {
+    const now = new Date();
+    const [pendingBookings, pendingPackages, lastBooking, lastPackage] = await Promise.all([
+      this.prisma.court_bookings.count({ where: { creator_ip: ip, status: "pending" } }),
+      this.prisma.court_package_orders.count({
+        where: { creator_ip: ip, status: "pending", expires_at: { gt: now } },
+      }),
+      this.prisma.court_bookings.findFirst({
+        where: { creator_ip: ip },
+        orderBy: { id: "desc" },
+        select: { created_at: true },
+      }),
+      this.prisma.court_package_orders.findFirst({
+        where: { creator_ip: ip },
+        orderBy: { id: "desc" },
+        select: { created_at: true },
+      }),
+    ]);
+    if (pendingBookings + pendingPackages >= MAX_PENDING_PER_IP) {
       throw apiError(
         429,
         "too_many_pending",
         "Bạn đang có quá nhiều đơn chờ thanh toán. Vui lòng hoàn tất hoặc chờ các đơn cũ hết hạn trước khi đặt thêm.",
       );
     }
-    const last = await this.prisma.court_bookings.findFirst({
-      where: { creator_ip: ip },
-      orderBy: { id: "desc" },
-      select: { created_at: true },
-    });
-    if (last?.created_at && Date.now() - last.created_at.getTime() < COOLDOWN_SECONDS * 1000) {
+    const last = Math.max(
+      lastBooking?.created_at?.getTime() ?? 0,
+      lastPackage?.created_at?.getTime() ?? 0,
+    );
+    if (last > 0 && now.getTime() - last < COOLDOWN_SECONDS * 1000) {
       throw apiError(
         429,
         "booking_cooldown",

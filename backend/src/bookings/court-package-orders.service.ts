@@ -106,7 +106,7 @@ export class CourtPackageOrdersService {
   /* ---------- Khách ---------- */
 
   /** Tạo đơn mua gói; khách đang có đơn chờ thanh toán cho đúng gói này thì trả lại đơn đó, không tạo thêm */
-  async create(user: AuthUser, planId: number) {
+  async create(user: AuthUser, planId: number, ip: string | null = null) {
     await this.sweepExpired();
     const plan = await this.prisma.court_package_plans.findUnique({
       where: { id: BigInt(planId) },
@@ -133,11 +133,14 @@ export class CourtPackageOrdersService {
       where: { customer_id: customer.id, plan_id: plan.id, status: "pending" },
     });
     if (open) return this.dto(open);
+    // Như 365sport: mua gói cũng bị giới hạn tạo đơn theo IP, tính chung với đơn đặt sân
+    await this.bookings.assertRateLimit(ip);
 
     const now = new Date();
     const row = await this.prisma.court_package_orders.create({
       data: {
         code: newCode(),
+        creator_ip: ip,
         plan_id: plan.id,
         partner_id: plan.partner_id,
         court_id: plan.court_id,

@@ -107,8 +107,12 @@ export const accountApi = {
     backendFetch<RedeemedCoupon>("/court-my-points/redeem", { body: { points }, accessToken }),
   packages: (accessToken: string) => get<{ items: MyPackage[] }>("/court-my-packages", accessToken),
   plansOnSale: () => get<{ items: PlanOnSale[] }>("/court-packages"),
-  buyPackage: (accessToken: string, planId: number) =>
-    backendFetch<PackageOrder>("/court-package-orders", { body: { planId }, accessToken }),
+  buyPackage: (accessToken: string, planId: number, forwardedFor: string | null) =>
+    backendFetch<PackageOrder>("/court-package-orders", {
+      body: { planId },
+      accessToken,
+      forwardedFor,
+    }),
   packageOrder: (accessToken: string, code: string) =>
     get<PackageOrder>(`/court-package-orders/${encodeURIComponent(code)}`, accessToken),
   /** Tải ảnh biên lai cho đơn mua gói (multipart) */

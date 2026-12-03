@@ -5520,6 +5520,7 @@ model court_customer_packages {
 /// Đơn khách tự mua gói bằng QR (như đơn `package_purchase` của 365sport): chờ thanh toán, tiền về đúng thì kích hoạt gói
 model court_package_orders {
   id                   BigInt    @id @default(autoincrement())
+  creator_ip           String?   @db.VarChar(45)
   code                 String    @unique(map: "court_package_orders_code_key") @db.VarChar(20)
   plan_id              BigInt?
   partner_id           String?   @db.Uuid

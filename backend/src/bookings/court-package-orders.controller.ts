@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Ip,
   Param,
   Post,
   Query,
@@ -44,8 +45,9 @@ export class CourtPackageOrdersController {
   create(
     @CurrentUser() user: AuthUser,
     @Body(new ZodBody(createOrderBody)) body: z.infer<typeof createOrderBody>,
+    @Ip() ip: string,
   ) {
-    return this.orders.create(user, body.planId);
+    return this.orders.create(user, body.planId, ip || null);
   }
 
   @Get(":code")
