@@ -315,7 +315,11 @@ export const adminApi = {
     }),
   deleteMedia: (token: string, id: number) =>
     backendFetch<null>(`/media/${id}`, { method: "DELETE", accessToken: token }),
-  courtReport: <T>(token: string, kind: "revenue" | "bookings" | "end-of-day", range: string) =>
+  courtReport: <T>(
+    token: string,
+    kind: "revenue" | "bookings" | "end-of-day" | "customers" | "courts" | "reception" | "finance",
+    range: string,
+  ) =>
     backendFetch<T>(`/admin/court-reports/${kind}?range=${encodeURIComponent(range)}`, {
       method: "GET",
       accessToken: token,

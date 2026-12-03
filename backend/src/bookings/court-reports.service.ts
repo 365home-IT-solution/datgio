@@ -144,6 +144,289 @@ export class CourtReportsService {
     };
   }
 
+  /**
+   * Báo cáo khách hàng: khách mới, khách có đơn đã thanh toán, khách quay lại (từ 2 đơn), tỷ lệ khách vãng lai, top khách chi
+   * tiêu nhiều nhất và số khách theo hạng thành viên.
+   */
+  async customers(query: ReportQuery) {
+    const { since, until, period } = this.period(query.range);
+    const where = {
+      created_at: { gte: since, lt: until },
+      status: { in: PAID_STATUSES },
+    };
+    const [created, grouped, guestOrders, tiers] = await Promise.all([
+      this.prisma.customers.count({
+        where: { deleted_at: null, created_at: { gte: since, lt: until } },
+      }),
+      this.prisma.court_bookings.groupBy({
+        by: ["customer_id"],
+        where: { ...where, customer_id: { not: null } },
+        _count: { _all: true },
+        _sum: { paid_amount: true },
+        orderBy: { _sum: { paid_amount: "desc" } },
+      }),
+      this.prisma.court_bookings.count({ where: { ...where, customer_id: null } }),
+      this.prisma.customers.groupBy({
+        by: ["membership_tier_id"],
+        where: { deleted_at: null },
+        _count: { _all: true },
+      }),
+    ]);
+    const top = grouped.slice(0, 10);
+    const people = await this.prisma.customers.findMany({
+      where: { id: { in: top.flatMap((row) => (row.customer_id ? [row.customer_id] : [])) } },
+      select: { id: true, full_name: true, phone: true },
+    });
+    const info = new Map(people.map((person) => [person.id, person]));
+    const tierRows = await this.prisma.membership_tiers.findMany({
+      select: { id: true, name: true },
+      orderBy: { id: "asc" },
+    });
+    const tierName = new Map(tierRows.map((tier) => [tier.id, tier.name]));
+    const memberOrders = grouped.reduce((sum, row) => sum + row._count._all, 0);
+    return {
+      period,
+      newCustomers: created,
+      activeCustomers: grouped.length,
+      repeatCustomers: grouped.filter((row) => row._count._all >= 2).length,
+      repeatRatePct:
+        grouped.length > 0
+          ? Math.round(
+              (grouped.filter((row) => row._count._all >= 2).length / grouped.length) * 10_000,
+            ) / 100
+          : 0,
+      memberOrders,
+      guestOrders,
+      guestRatePct:
+        memberOrders + guestOrders > 0
+          ? Math.round((guestOrders / (memberOrders + guestOrders)) * 10_000) / 100
+          : 0,
+      topCustomers: top.map((row) => ({
+        customerId: row.customer_id,
+        name: (row.customer_id && info.get(row.customer_id)?.full_name) || "N/A",
+        phone: (row.customer_id && info.get(row.customer_id)?.phone) || null,
+        ordersCount: row._count._all,
+        spent: Number(row._sum.paid_amount ?? 0),
+      })),
+      byTier: tiers.map((row) => ({
+        tier: row.membership_tier_id
+          ? (tierName.get(row.membership_tier_id) ?? "N/A")
+          : "Chưa có hạng",
+        customers: row._count._all,
+      })),
+    };
+  }
+
+  /**
+   * Báo cáo sân: công suất (số khung giờ đã đặt trên số khung giờ có thể bán trong kỳ, theo ngày chơi), xếp hạng sân theo
+   * doanh thu và các khung giờ được đặt nhiều nhất.
+   */
+  async courts(query: ReportQuery) {
+    const { since, until, period } = this.period(query.range);
+    const days = Math.max(1, Math.round((until.getTime() - since.getTime()) / DAY));
+    const booked = await this.prisma.$queryRaw<{ court_id: bigint; c: number; revenue: number }[]>`
+      SELECT u.court_id,
+             COUNT(*)::int AS c,
+             COALESCE(SUM(s.price), 0)::float8 AS revenue
+      FROM court_booking_slots s
+      JOIN court_bookings b ON b.id = s.booking_id
+      JOIN court_units u ON u.id = s.unit_id
+      WHERE s.slot_date >= ${period.start}::date AND s.slot_date <= ${period.end}::date
+        AND b.status IN ('confirmed', 'completed')
+      GROUP BY u.court_id`;
+    const capacity = await this.prisma.$queryRaw<{ court_id: bigint; c: number }[]>`
+      SELECT u.court_id, COUNT(*)::int AS c
+      FROM court_unit_slots us
+      JOIN court_units u ON u.id = us.unit_id
+      WHERE u.is_active
+      GROUP BY u.court_id`;
+    const orders = await this.prisma.court_bookings.groupBy({
+      by: ["court_id"],
+      where: { created_at: { gte: since, lt: until }, status: { in: PAID_STATUSES } },
+      _count: { _all: true },
+      _sum: { paid_amount: true },
+    });
+    const courts = await this.prisma.courts.findMany({
+      where: { deleted_at: null },
+      select: { id: true, name: true },
+    });
+    const bookedBy = new Map(booked.map((row) => [row.court_id, row]));
+    const capacityBy = new Map(capacity.map((row) => [row.court_id, row.c]));
+    const orderBy = new Map(orders.map((row) => [row.court_id, row]));
+    const rows = courts
+      .map((court) => {
+        const slots = bookedBy.get(court.id)?.c ?? 0;
+        const available = (capacityBy.get(court.id) ?? 0) * days;
+        const order = orderBy.get(court.id);
+        return {
+          courtId: Number(court.id),
+          courtName: court.name,
+          ordersCount: order?._count._all ?? 0,
+          revenue: Number(order?._sum.paid_amount ?? 0),
+          slotsBooked: slots,
+          slotsAvailable: available,
+          occupancyPct: available > 0 ? Math.round((slots / available) * 10_000) / 100 : 0,
+        };
+      })
+      .sort((a, b) => b.revenue - a.revenue || b.slotsBooked - a.slotsBooked)
+      .map((row, index) => ({ rank: index + 1, ...row }));
+    const hours = await this.prisma.$queryRaw<{ start_minute: number; c: number }[]>`
+      SELECT s.start_minute, COUNT(*)::int AS c
+      FROM court_booking_slots s
+      JOIN court_bookings b ON b.id = s.booking_id
+      WHERE s.slot_date >= ${period.start}::date AND s.slot_date <= ${period.end}::date
+        AND b.status IN ('confirmed', 'completed')
+      GROUP BY s.start_minute
+      ORDER BY c DESC, s.start_minute
+      LIMIT 5`;
+    const totalBooked = rows.reduce((sum, row) => sum + row.slotsBooked, 0);
+    const totalAvailable = rows.reduce((sum, row) => sum + row.slotsAvailable, 0);
+    return {
+      period,
+      courts: rows,
+      total: {
+        slotsBooked: totalBooked,
+        slotsAvailable: totalAvailable,
+        occupancyPct:
+          totalAvailable > 0 ? Math.round((totalBooked / totalAvailable) * 10_000) / 100 : 0,
+      },
+      peakHours: hours.map((row) => ({ startMinute: row.start_minute, slotsBooked: row.c })),
+    };
+  }
+
+  /** Báo cáo lễ tân: số lượt nhận sân và trả sân của từng nhân viên, đơn vắng mặt trong kỳ */
+  async reception(query: ReportQuery) {
+    const { since, until, period } = this.period(query.range);
+    const [checkIns, checkOuts, noShow] = await Promise.all([
+      this.prisma.court_bookings.groupBy({
+        by: ["checked_in_by"],
+        where: { checked_in_at: { gte: since, lt: until } },
+        _count: { _all: true },
+      }),
+      this.prisma.court_bookings.groupBy({
+        by: ["checked_out_by"],
+        where: { checked_out_at: { gte: since, lt: until } },
+        _count: { _all: true },
+      }),
+      this.prisma.court_bookings.count({ where: { no_show_at: { gte: since, lt: until } } }),
+    ]);
+    const ids = [
+      ...new Set([
+        ...checkIns.map((r) => r.checked_in_by),
+        ...checkOuts.map((r) => r.checked_out_by),
+      ]),
+    ].filter((id): id is string => Boolean(id));
+    const users = await this.prisma.users.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, full_name: true },
+    });
+    const names = new Map(users.map((user) => [user.id, user.full_name]));
+    const staff = new Map<string, { name: string; checkIns: number; checkOuts: number }>();
+    const slot = (id: string | null) => {
+      const key = id ?? "system";
+      let row = staff.get(key);
+      if (!row) {
+        row = {
+          name: id ? (names.get(id) ?? "N/A") : "Hệ thống (tự động)",
+          checkIns: 0,
+          checkOuts: 0,
+        };
+        staff.set(key, row);
+      }
+      return row;
+    };
+    for (const row of checkIns) slot(row.checked_in_by).checkIns += row._count._all;
+    for (const row of checkOuts) slot(row.checked_out_by).checkOuts += row._count._all;
+    return {
+      period,
+      noShowCount: noShow,
+      totalCheckIns: checkIns.reduce((sum, row) => sum + row._count._all, 0),
+      totalCheckOuts: checkOuts.reduce((sum, row) => sum + row._count._all, 0),
+      staff: [...staff.entries()]
+        .map(([userId, row]) => ({ userId: userId === "system" ? null : userId, ...row }))
+        .sort((a, b) => b.checkIns + b.checkOuts - (a.checkIns + a.checkOuts)),
+    };
+  }
+
+  /**
+   * Báo cáo tài chính: tiền thu và hoàn theo từng ngày, giảm giá đã cho, tiền còn phải thu của đơn đã xác nhận, đơn chờ
+   * thanh toán và hoàn tiền đang chờ. Không có chi phí vật tư và lợi nhuận vì chưa có kho.
+   */
+  async finance(query: ReportQuery) {
+    const { since, until, period } = this.period(query.range);
+    const days = Math.max(1, Math.round((until.getTime() - since.getTime()) / DAY));
+    const byMonth = days > MAX_DAYS_DAILY;
+    const fmt = byMonth ? "YYYY-MM" : "YYYY-MM-DD";
+    const flows = await this.prisma.$queryRaw<{ d: string; kind: string; amount: number }[]>`
+      SELECT to_char(paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh', ${fmt}) AS d, kind,
+             COALESCE(SUM(amount), 0)::float8 AS amount
+      FROM court_booking_payments
+      WHERE status = 'paid' AND paid_at >= ${since} AND paid_at < ${until}
+      GROUP BY 1, 2`;
+    const key = (day: string) => flows.filter((row) => row.d === day);
+    const keys: string[] = [];
+    if (byMonth) {
+      const [sy, sm] = vnDate(since).split("-").map(Number);
+      const [ey, em] = vnDate(new Date(until.getTime() - 1))
+        .split("-")
+        .map(Number);
+      for (let i = sy * 12 + sm - 1; i <= ey * 12 + em - 1; i++) {
+        keys.push(`${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`);
+      }
+    } else {
+      for (let i = 0; i < days; i++) keys.push(vnDate(new Date(since.getTime() + i * DAY)));
+    }
+    const series = keys.map((date) => {
+      const rows = key(date);
+      const thu = rows.filter((r) => r.kind === "payment").reduce((s, r) => s + r.amount, 0);
+      const chi = rows.filter((r) => r.kind === "refund").reduce((s, r) => s + r.amount, 0);
+      return { date, thu, chi };
+    });
+    const inPeriod = { created_at: { gte: since, lt: until } };
+    const [discounts, receivable, pending, pendingRefund] = await Promise.all([
+      this.prisma.court_bookings.aggregate({
+        where: { ...inPeriod, status: { in: PAID_STATUSES } },
+        _sum: { promotion_discount: true, system_discount: true, coupon_discount: true },
+      }),
+      this.prisma.$queryRaw<{ due: number }[]>`
+        SELECT COALESCE(SUM(total_amount - paid_amount), 0)::float8 AS due
+        FROM court_bookings
+        WHERE status = 'confirmed' AND total_amount > paid_amount
+          AND created_at >= ${since} AND created_at < ${until}`,
+      this.prisma.court_bookings.aggregate({
+        where: { ...inPeriod, status: "pending" },
+        _count: { _all: true },
+        _sum: { total_amount: true },
+      }),
+      this.prisma.court_booking_payments.aggregate({
+        where: { kind: "refund", status: "pending" },
+        _count: { _all: true },
+        _sum: { amount: true },
+      }),
+    ]);
+    const thu = series.reduce((sum, row) => sum + row.thu, 0);
+    const chi = series.reduce((sum, row) => sum + row.chi, 0);
+    return {
+      period,
+      summary: { thu, chi, net: thu - chi },
+      series,
+      discounts: {
+        promotion: Number(discounts._sum.promotion_discount ?? 0),
+        system: Number(discounts._sum.system_discount ?? 0),
+        coupon: Number(discounts._sum.coupon_discount ?? 0),
+      },
+      receivable: Number(receivable[0]?.due ?? 0),
+      pendingBookings: {
+        count: pending._count._all,
+        amount: Number(pending._sum.total_amount ?? 0),
+      },
+      pendingRefunds: {
+        count: pendingRefund._count._all,
+        amount: Number(pendingRefund._sum.amount ?? 0),
+      },
+    };
+  }
+
   /** Báo cáo cuối ngày: tiền thu và chi (hoàn tiền), theo phương thức, và tổng kết bán hàng trong kỳ */
   async endOfDay(query: ReportQuery) {
     const { since, until, period } = this.period(query.range);

@@ -2,8 +2,17 @@ import type { Metadata } from "next";
 import { loadAdmin } from "@/features/admin/admin-api";
 import { RangeToggle } from "@/features/admin/components/range-toggle";
 import { formatMoney } from "@/features/admin/format";
+import { formatMinute } from "@/features/admin/court-booking";
 import { parseRange, rangeCaption } from "@/features/admin/revenue-range";
-import type { CourtBookingReport, CourtEndOfDayReport, CourtRevenueReport } from "@/types/admin";
+import type {
+  CourtBookingReport,
+  CourtCustomerReport,
+  CourtEndOfDayReport,
+  CourtFinanceReport,
+  CourtOccupancyReport,
+  CourtReceptionReport,
+  CourtRevenueReport,
+} from "@/types/admin";
 
 export const metadata: Metadata = { title: "Báo cáo" };
 
@@ -23,13 +32,19 @@ export default async function CourtReportsPage({
 }: PageProps<"/admin/court-reports">) {
   const params = await searchParams;
   const range = parseRange(one(params.range));
-  const [revenue, bookings, endOfDay] = await loadAdmin((api, token) =>
-    Promise.all([
-      api.courtReport<CourtRevenueReport>(token, "revenue", range),
-      api.courtReport<CourtBookingReport>(token, "bookings", range),
-      api.courtReport<CourtEndOfDayReport>(token, "end-of-day", range),
-    ]),
+  const [revenue, bookings, endOfDay, customers, occupancy, reception, finance] = await loadAdmin(
+    (api, token) =>
+      Promise.all([
+        api.courtReport<CourtRevenueReport>(token, "revenue", range),
+        api.courtReport<CourtBookingReport>(token, "bookings", range),
+        api.courtReport<CourtEndOfDayReport>(token, "end-of-day", range),
+        api.courtReport<CourtCustomerReport>(token, "customers", range),
+        api.courtReport<CourtOccupancyReport>(token, "courts", range),
+        api.courtReport<CourtReceptionReport>(token, "reception", range),
+        api.courtReport<CourtFinanceReport>(token, "finance", range),
+      ]),
   );
+  const financePeak = Math.max(...finance.series.map((point) => Math.max(point.thu, point.chi)), 1);
   const peak = Math.max(...bookings.bookingsOverTime.map((point) => point.count), 1);
   const cancel = bookings.cancellation;
 
@@ -160,6 +175,203 @@ export default async function CourtReportsPage({
             </dl>
           </div>
         </div>
+      </section>
+
+      <section aria-labelledby="finance-heading" className={CARD}>
+        <h2 id="finance-heading" className="text-lg font-semibold">
+          Tài chính
+        </h2>
+        <dl className="mt-4 grid grid-cols-2 gap-4 @2xl/main:grid-cols-4">
+          {[
+            ["Thu", formatMoney(finance.summary.thu)],
+            ["Hoàn tiền", formatMoney(finance.summary.chi)],
+            ["Thu ròng", formatMoney(finance.summary.net)],
+            ["Còn phải thu (đơn đã xác nhận)", formatMoney(finance.receivable)],
+            [
+              "Đơn chờ thanh toán",
+              `${finance.pendingBookings.count} đơn · ${formatMoney(finance.pendingBookings.amount)}`,
+            ],
+            [
+              "Hoàn tiền đang chờ",
+              `${finance.pendingRefunds.count} khoản · ${formatMoney(finance.pendingRefunds.amount)}`,
+            ],
+            [
+              "Giảm giá khuyến mãi",
+              formatMoney(finance.discounts.promotion + finance.discounts.system),
+            ],
+            ["Giảm giá bằng mã", formatMoney(finance.discounts.coupon)],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-2xl bg-muted p-4">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="mt-1 text-lg font-medium tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <div
+          role="img"
+          aria-label="Tiền thu và hoàn theo ngày"
+          className="mt-6 flex h-40 items-end gap-1 overflow-x-auto"
+        >
+          {finance.series.map((point) => (
+            <div key={point.date} className="flex min-w-6 flex-1 flex-col items-center gap-1">
+              <div className="flex h-28 w-full items-end gap-0.5">
+                <div
+                  className="w-1/2 rounded-t bg-primary"
+                  title={`Thu ${formatMoney(point.thu)}`}
+                  style={{
+                    height: `${Math.max((point.thu / financePeak) * 100, point.thu ? 4 : 1)}%`,
+                  }}
+                />
+                <div
+                  className="w-1/2 rounded-t bg-muted-foreground/40"
+                  title={`Hoàn ${formatMoney(point.chi)}`}
+                  style={{
+                    height: `${Math.max((point.chi / financePeak) * 100, point.chi ? 4 : 1)}%`,
+                  }}
+                />
+              </div>
+              <span className="text-[10px] text-muted-foreground">{shortDate(point.date)}</span>
+            </div>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Cột đậm là tiền thu, cột nhạt là hoàn tiền. Chưa có chi phí vật tư và lợi nhuận vì chưa có
+          kho.
+        </p>
+      </section>
+
+      <section aria-labelledby="occupancy-heading" className={CARD}>
+        <h2 id="occupancy-heading" className="text-lg font-semibold">
+          Công suất và xếp hạng sân
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Công suất = khung giờ đã đặt trên khung giờ có thể bán, tính theo ngày chơi trong kỳ:{" "}
+          {occupancy.total.slotsBooked}/{occupancy.total.slotsAvailable} (
+          {occupancy.total.occupancyPct}
+          %).
+        </p>
+        <table className="mt-3 w-full text-sm">
+          <thead>
+            <tr className="border-b text-left text-xs text-muted-foreground">
+              <th className="py-2 font-normal">Hạng</th>
+              <th className="py-2 font-normal">Sân</th>
+              <th className="py-2 text-right font-normal">Đơn</th>
+              <th className="py-2 text-right font-normal">Doanh thu</th>
+              <th className="py-2 text-right font-normal">Công suất</th>
+            </tr>
+          </thead>
+          <tbody>
+            {occupancy.courts.map((court) => (
+              <tr key={court.courtId} className="border-b last:border-0">
+                <td className="py-2 tabular-nums">{court.rank}</td>
+                <td className="py-2">{court.courtName}</td>
+                <td className="py-2 text-right tabular-nums">{court.ordersCount}</td>
+                <td className="py-2 text-right tabular-nums">{formatMoney(court.revenue)}</td>
+                <td className="py-2 text-right tabular-nums">
+                  {court.slotsBooked}/{court.slotsAvailable} · {court.occupancyPct}%
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {occupancy.peakHours.length > 0 && (
+          <p className="mt-4 text-sm">
+            <span className="text-muted-foreground">Khung giờ đặt nhiều nhất: </span>
+            {occupancy.peakHours
+              .map((hour) => `${formatMinute(hour.startMinute)} (${hour.slotsBooked})`)
+              .join(", ")}
+          </p>
+        )}
+      </section>
+
+      <section aria-labelledby="customer-heading" className={CARD}>
+        <h2 id="customer-heading" className="text-lg font-semibold">
+          Khách hàng
+        </h2>
+        <dl className="mt-4 grid grid-cols-2 gap-4 @2xl/main:grid-cols-4">
+          {[
+            ["Khách mới", String(customers.newCustomers)],
+            ["Khách có đơn thanh toán", String(customers.activeCustomers)],
+            [
+              "Khách quay lại (từ 2 đơn)",
+              `${customers.repeatCustomers} (${customers.repeatRatePct}%)`,
+            ],
+            ["Đơn của khách vãng lai", `${customers.guestOrders} (${customers.guestRatePct}%)`],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-2xl bg-muted p-4">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="mt-1 text-lg font-medium tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-6 grid gap-6 @3xl/main:grid-cols-2">
+          <div>
+            <h3 className="text-sm font-medium">Khách chi tiêu nhiều nhất</h3>
+            {customers.topCustomers.length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">Chưa có đơn của khách đăng ký.</p>
+            ) : (
+              <ol className="mt-2 flex flex-col gap-1 text-sm">
+                {customers.topCustomers.map((customer, index) => (
+                  <li key={customer.customerId ?? index} className="flex justify-between gap-3">
+                    <span className="truncate">
+                      {index + 1}. {customer.name}
+                      {customer.phone ? ` · ${customer.phone}` : ""}
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {customer.ordersCount} đơn · {formatMoney(customer.spent)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+          <div>
+            <h3 className="text-sm font-medium">Khách theo hạng thành viên</h3>
+            <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
+              {customers.byTier.map((row) => (
+                <div
+                  key={row.tier}
+                  className="flex justify-between gap-2 rounded-xl bg-muted px-3 py-2"
+                >
+                  <dt className="truncate text-muted-foreground">{row.tier}</dt>
+                  <dd className="tabular-nums">{row.customers}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="reception-heading" className={CARD}>
+        <h2 id="reception-heading" className="text-lg font-semibold">
+          Lễ tân
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {reception.totalCheckIns} lượt nhận sân, {reception.totalCheckOuts} lượt trả sân,{" "}
+          {reception.noShowCount} đơn vắng mặt trong kỳ.
+        </p>
+        {reception.staff.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">Chưa có lượt nhận hoặc trả sân.</p>
+        ) : (
+          <table className="mt-3 w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-xs text-muted-foreground">
+                <th className="py-2 font-normal">Nhân viên</th>
+                <th className="py-2 text-right font-normal">Nhận sân</th>
+                <th className="py-2 text-right font-normal">Trả sân</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reception.staff.map((row) => (
+                <tr key={row.userId ?? "system"} className="border-b last:border-0">
+                  <td className="py-2">{row.name}</td>
+                  <td className="py-2 text-right tabular-nums">{row.checkIns}</td>
+                  <td className="py-2 text-right tabular-nums">{row.checkOuts}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
     </>
   );

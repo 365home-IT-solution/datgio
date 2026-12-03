@@ -1291,6 +1291,63 @@ export type CourtEndOfDayReport = {
   salesSummary: { totalOrders: number; totalRevenue: number; totalActualCollected: number };
 };
 
+/** Báo cáo khách hàng (`GET /admin/court-reports/customers`) */
+export type CourtCustomerReport = {
+  period: ReportPeriod;
+  newCustomers: number;
+  activeCustomers: number;
+  repeatCustomers: number;
+  repeatRatePct: number;
+  memberOrders: number;
+  guestOrders: number;
+  guestRatePct: number;
+  topCustomers: {
+    customerId: string | null;
+    name: string;
+    phone: string | null;
+    ordersCount: number;
+    spent: number;
+  }[];
+  byTier: { tier: string; customers: number }[];
+};
+
+/** Báo cáo sân: công suất và xếp hạng (`GET /admin/court-reports/courts`) */
+export type CourtOccupancyReport = {
+  period: ReportPeriod;
+  courts: {
+    rank: number;
+    courtId: number;
+    courtName: string;
+    ordersCount: number;
+    revenue: number;
+    slotsBooked: number;
+    slotsAvailable: number;
+    occupancyPct: number;
+  }[];
+  total: { slotsBooked: number; slotsAvailable: number; occupancyPct: number };
+  peakHours: { startMinute: number; slotsBooked: number }[];
+};
+
+/** Báo cáo lễ tân (`GET /admin/court-reports/reception`) */
+export type CourtReceptionReport = {
+  period: ReportPeriod;
+  noShowCount: number;
+  totalCheckIns: number;
+  totalCheckOuts: number;
+  staff: { userId: string | null; name: string; checkIns: number; checkOuts: number }[];
+};
+
+/** Báo cáo tài chính (`GET /admin/court-reports/finance`) */
+export type CourtFinanceReport = {
+  period: ReportPeriod;
+  summary: { thu: number; chi: number; net: number };
+  series: { date: string; thu: number; chi: number }[];
+  discounts: { promotion: number; system: number; coupon: number };
+  receivable: number;
+  pendingBookings: { count: number; amount: number };
+  pendingRefunds: { count: number; amount: number };
+};
+
 /** Nhật ký thao tác của quản trị (`GET /admin/audit-logs`) */
 export type AuditLogItem = {
   id: number;
