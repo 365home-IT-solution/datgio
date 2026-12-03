@@ -30,6 +30,7 @@ export const MODULES: PermissionModule[] = [
       "court-payments",
       "court-refunds",
       "court-invoices",
+      "court-ratings",
     ],
   },
   {

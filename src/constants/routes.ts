@@ -92,6 +92,7 @@ export const routes = {
   adminCourtPromotion: (id: number) => `/admin/court-promotions/${id}/`,
   adminCourtPayments: "/admin/court-payments/",
   adminCourtInvoices: "/admin/court-invoices/",
+  adminCourtRatings: "/admin/court-ratings/",
   adminCourtPackages: "/admin/court-packages/",
   adminCourtPackageOrders: "/admin/court-package-orders/",
   adminCourtReports: "/admin/court-reports/",

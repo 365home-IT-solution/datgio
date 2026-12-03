@@ -1438,6 +1438,30 @@ export type CourtInvoiceList = {
   pending: number;
 };
 
+/** Đánh giá của khách về chi nhánh (`GET /admin/court-ratings`) */
+export type CourtRating = {
+  id: number;
+  courtId: number;
+  courtName: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  star: number;
+  comment: string | null;
+  hidden: boolean;
+  reply: string | null;
+  repliedAt: string | null;
+  createdAt: string;
+};
+
+export type CourtRatingList = {
+  items: CourtRating[];
+  total: number;
+  hidden: number;
+  unanswered: number;
+  page: number;
+  limit: number;
+};
+
 /** Gói nhiều buổi bán sẵn (`GET /admin/court-packages/plans`) */
 export type CourtPackagePlan = {
   id: number;

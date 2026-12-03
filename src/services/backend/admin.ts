@@ -45,6 +45,8 @@ import type {
   CourtBookingTransfer,
   CourtPaymentList,
   CourtInvoiceList,
+  CourtRating,
+  CourtRatingList,
   CourtInvoiceRequest,
   CourtCustomerPackage,
   CourtCustomerPackageList,
@@ -823,6 +825,29 @@ export const adminApi = {
   courtInvoices: (token: string, params: { status?: string; page?: number } = {}) =>
     backendFetch<CourtInvoiceList>(`/admin/court-invoices${query(params)}`, {
       method: "GET",
+      accessToken: token,
+    }),
+  courtRatings: (
+    token: string,
+    params: { hidden?: string; replied?: string; page?: number } = {},
+  ) =>
+    backendFetch<CourtRatingList>(`/admin/court-ratings${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  replyCourtRating: (token: string, id: number, reply: string) =>
+    backendFetch<CourtRating>(`/admin/court-ratings/${id}/reply`, {
+      body: { reply },
+      accessToken: token,
+    }),
+  moderateCourtRating: (token: string, id: number, hidden: boolean) =>
+    backendFetch<CourtRating>(`/admin/court-ratings/${id}/moderate`, {
+      body: { hidden },
+      accessToken: token,
+    }),
+  deleteCourtRating: (token: string, id: number) =>
+    backendFetch<{ ok: true }>(`/admin/court-ratings/${id}`, {
+      method: "DELETE",
       accessToken: token,
     }),
   issueCourtInvoice: (

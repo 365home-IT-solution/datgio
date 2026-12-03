@@ -1242,6 +1242,8 @@ model customer_membership_logs {
 }
 
 model customers {
+  court_ratings                              court_ratings[]
+  court_wishlists                            court_wishlists[]
   court_customer_packages                    court_customer_packages[]
   court_invoice_requests                     court_invoice_requests[]
   court_slot_waitlists                       court_slot_waitlists[]
@@ -4438,6 +4440,7 @@ model user_data_scopes {
 }
 
 model users {
+  court_ratings_replied                                                         court_ratings[]              @relation("court_ratings_replied_by")
   court_booking_series                                                          court_booking_series[]
   court_slot_blocks                                                             court_slot_blocks[]
   court_customer_blocks                                                         court_customer_blocks[]
@@ -4903,6 +4906,9 @@ model court_service_assigns {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model courts {
+  court_ratings             court_ratings[]
+  court_wishlists           court_wishlists[]
+  rating_score              Decimal?                    @db.Decimal(2, 1)
   court_customer_packages   court_customer_packages[]
   court_package_plans       court_package_plans[]
   court_coupons             court_coupons[]
@@ -5609,4 +5615,37 @@ model court_partner_settlements {
 
   @@unique([partner_id, month], map: "court_partner_settlements_partner_month_key")
   @@index([month, status], map: "court_partner_settlements_month_index")
+}
+
+model court_ratings {
+  id          BigInt    @id @default(autoincrement())
+  customer_id String    @db.Uuid
+  court_id    BigInt
+  booking_id  BigInt?
+  star        Int       @db.SmallInt
+  comment     String?
+  is_hidden   Boolean   @default(false)
+  reply       String?
+  replied_at  DateTime? @db.Timestamptz(6)
+  replied_by  String?   @db.Uuid
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime  @default(now()) @db.Timestamptz(6)
+  customers   customers @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_ratings_customer_foreign")
+  courts      courts    @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_ratings_court_foreign")
+  users       users?    @relation("court_ratings_replied_by", fields: [replied_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_ratings_replied_by_foreign")
+
+  @@unique([customer_id, court_id], map: "court_ratings_customer_court_key")
+  @@index([court_id, is_hidden], map: "court_ratings_court_index")
+}
+
+model court_wishlists {
+  id          BigInt    @id @default(autoincrement())
+  customer_id String    @db.Uuid
+  court_id    BigInt
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  customers   customers @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_wishlists_customer_foreign")
+  courts      courts    @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_wishlists_court_foreign")
+
+  @@unique([customer_id, court_id], map: "court_wishlists_customer_court_key")
+  @@index([court_id], map: "court_wishlists_court_index")
 }

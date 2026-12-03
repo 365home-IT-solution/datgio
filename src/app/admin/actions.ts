@@ -23,6 +23,7 @@ import type {
   CourtCustomerPackage,
   CourtPackagePlan,
   CourtInvoiceRequest,
+  CourtRating,
   CourtPromotion,
   PriceTemplate,
   AdminCustomerDetail,
@@ -1500,6 +1501,41 @@ export async function deleteCourtBookings(
   const parsed = z.array(numericId).min(1).max(100).safeParse(ids);
   if (!parsed.success) return { ok: false, message: INVALID };
   const result = await run((token) => adminApi.deleteCourtBookings(token, parsed.data));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Trả lời công khai một đánh giá; để trống thì gỡ phản hồi cũ */
+export async function replyCourtRating(
+  id: number,
+  reply: string,
+): Promise<ActionResult<CourtRating>> {
+  await requireAdmin();
+  const body = z.string().trim().max(1000).safeParse(reply);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.replyCourtRating(token, id, body.data));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Ẩn hoặc hiện lại một đánh giá (ẩn thì không tính vào điểm trung bình) */
+export async function moderateCourtRating(
+  id: number,
+  hidden: boolean,
+): Promise<ActionResult<CourtRating>> {
+  await requireAdmin();
+  if (typeof hidden !== "boolean" || !numericId.safeParse(id).success) {
+    return { ok: false, message: INVALID };
+  }
+  const result = await run((token) => adminApi.moderateCourtRating(token, id, hidden));
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function deleteCourtRating(id: number): Promise<ActionResult<{ ok: true }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.deleteCourtRating(token, id));
   if (result.ok) refresh();
   return result;
 }

@@ -1,3 +1,4 @@
+import { ratingApi, type WishlistItem } from "@/services/backend/court-rating";
 import { PointsCard } from "@/features/account/components/points-card";
 import { PackagePurchase } from "@/features/account/components/package-purchase";
 import type { Metadata } from "next";
@@ -66,6 +67,7 @@ async function AccountView() {
   let invoices: MyInvoice[] = [];
   let waitlist: MyWaitlist[] = [];
   let points: MyPoints | null = null;
+  let wishlist: WishlistItem[] = [];
   let notices: { items: MyNotification[]; unread: number } = { items: [], unread: 0 };
   try {
     const token = await getBackendAccessToken();
@@ -79,6 +81,7 @@ async function AccountView() {
       accountApi.waitlist(token),
       accountApi.notifications(token),
       accountApi.points(token),
+      ratingApi.wishlist(token),
     ]);
     if (extra[0].status === "fulfilled") packages = extra[0].value.items;
     if (extra[1].status === "fulfilled") plans = extra[1].value.items;
@@ -86,6 +89,7 @@ async function AccountView() {
     if (extra[3].status === "fulfilled") waitlist = extra[3].value.items;
     if (extra[4].status === "fulfilled") notices = extra[4].value;
     if (extra[5].status === "fulfilled") points = extra[5].value;
+    if (extra[6].status === "fulfilled") wishlist = extra[6].value.items;
   } catch (error) {
     if (!(error instanceof BackendError)) throw error;
     if (error.status === 401) redirect(routes.login);
@@ -257,6 +261,37 @@ async function AccountView() {
           </>
         )}
       </section>
+
+      {wishlist.length > 0 && (
+        <section aria-labelledby="wishlist" className="lg:col-start-2">
+          <h2 id="wishlist" className="text-xl font-semibold">
+            Sân yêu thích
+          </h2>
+          <ul className="mt-4 divide-y rounded-2xl border">
+            {wishlist.map((item) => (
+              <li
+                key={item.courtId}
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">{item.name}</p>
+                  {item.address && <p className="text-muted-foreground">{item.address}</p>}
+                </div>
+                <span className="flex items-center gap-3">
+                  {item.ratingScore !== null && (
+                    <span className="text-muted-foreground tabular-nums">
+                      {item.ratingScore.toFixed(1)} sao
+                    </span>
+                  )}
+                  <Button asChild size="sm" variant="outline" className="rounded-full">
+                    <Link href={routes.court(item.slug)}>Xem sân</Link>
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {waitlist.length > 0 && (
         <section aria-labelledby="waitlist" className="lg:col-start-2">

@@ -8,6 +8,8 @@ import { Suspense } from "react";
 import { absoluteUrl } from "@/config/site";
 import { routes } from "@/constants/routes";
 import { CourtBookingForm } from "@/features/court/components/court-booking-form";
+import { CourtRatingsSection } from "@/features/court/components/court-ratings";
+import { WishlistButton } from "@/features/court/components/wishlist-button";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { SlotPriceList } from "@/features/court/components/slot-price-list";
 import { getAllCourtSlugs, getPublicCourt } from "@/services/backend/catalog";
@@ -104,6 +106,10 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
           {place}
         </p>
       )}
+
+      <div className="mt-3">
+        <WishlistButton courtId={court.id} />
+      </div>
 
       {cover && (
         <div className="mt-6 grid gap-2 sm:grid-cols-4 sm:grid-rows-2">
@@ -204,6 +210,8 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
               </ul>
             </section>
           )}
+
+          <CourtRatingsSection courtId={court.id} />
 
           {court.cancellationTiers && (
             <section>
