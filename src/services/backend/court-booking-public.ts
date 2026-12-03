@@ -88,6 +88,8 @@ const fromGuest = (booking: GuestBooking): CreatedBooking => ({
 
 /** Các khoản giảm của một đơn, theo thứ tự áp dụng */
 export type OrderQuote = {
+  /** Số khung giờ do gói nhiều buổi chi trả */
+  packageSessions: number;
   subtotal: number;
   promotionDiscount: number;
   systemDiscount: number;
@@ -117,7 +119,13 @@ export const courtBookingApi = {
   ) => fromGuest(await backendFetch<GuestBooking>("/guest/court-bookings", { body, forwardedFor })),
   createCustomer: async (
     accessToken: string,
-    body: { courtId: number; slots: SlotRequest[]; note?: string; couponCodes?: string[] },
+    body: {
+      courtId: number;
+      slots: SlotRequest[];
+      note?: string;
+      couponCodes?: string[];
+      customerPackageId?: number;
+    },
     forwardedFor: string | null,
   ): Promise<CreatedBooking> => {
     const booking = await backendFetch<CourtBooking>("/court-bookings", {
@@ -135,7 +143,12 @@ export const courtBookingApi = {
   },
   /** Báo giá cả đơn: khuyến mãi, giảm nhiều khung hoặc cả ngày, mã giảm giá (khách đăng nhập dùng được mã cá nhân) */
   quoteOrder: (
-    body: { courtId: number; slots: SlotRequest[]; couponCodes?: string[] },
+    body: {
+      courtId: number;
+      slots: SlotRequest[];
+      couponCodes?: string[];
+      customerPackageId?: number;
+    },
     accessToken: string | null,
   ) =>
     backendFetch<OrderQuote>(
