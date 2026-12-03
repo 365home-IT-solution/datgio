@@ -1,5 +1,6 @@
 "use server";
 
+import { headers } from "next/headers";
 import { z } from "zod";
 import { getBackendAccessToken } from "@/features/auth/backend-token";
 import { accountApi, type PackageOrder } from "@/services/backend/account";
@@ -26,7 +27,11 @@ const code = z.string().min(1).max(20);
 
 /** Tạo đơn mua gói bằng QR (đang có đơn chờ cho gói này thì dùng lại đơn đó) */
 export async function buyPackage(planId: number): Promise<PackageResult> {
-  return run((token) => accountApi.buyPackage(token, z.number().int().positive().parse(planId)));
+  // IP thật của khách để backend giới hạn tạo đơn theo IP (như 365sport), không phải IP server Next.js
+  const forwardedFor = (await headers()).get("x-forwarded-for");
+  return run((token) =>
+    accountApi.buyPackage(token, z.number().int().positive().parse(planId), forwardedFor),
+  );
 }
 
 /** Trạng thái đơn mua gói, để trang tự cập nhật khi tiền về */
