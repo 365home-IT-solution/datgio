@@ -3,6 +3,7 @@ import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { LoyaltyService } from "./loyalty.service.js";
+import { ReferralService } from "./referral.service.js";
 import type { TierBody } from "./membership.schemas.js";
 
 type Db = Prisma.TransactionClient;
@@ -55,6 +56,7 @@ export class MembershipService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly loyalty: LoyaltyService,
+    private readonly referral: ReferralService,
   ) {}
 
   /* ---------- Quản lý hạng (admin) ---------- */
@@ -270,6 +272,7 @@ export class MembershipService {
     await this.loyalty.earnForBooking(bookingId).catch((error: Error) => {
       this.log.warn(`Không tích được điểm cho đơn ${bookingId}: ${error.message}`);
     });
+    await this.referral.rewardReferrer(bookingId);
   }
 
   /** Đơn bị huỷ: thu hồi điểm và trừ chi tiêu (những phần đã tính trước đó) */

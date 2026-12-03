@@ -3430,6 +3430,7 @@ model referral_settings {
   is_enabled      Boolean   @default(false)
   coupon_type     String    @default("fixed") @db.VarChar(12)
   coupon_value    Decimal   @default(50000.00) @db.Decimal(12, 2)
+  referrer_coupon_value Decimal @default(10) @db.Decimal(12, 2)
   min_order_value Decimal?  @db.Decimal(12, 2)
   max_discount    Decimal?  @db.Decimal(15, 2)
   validity_days   Int       @default(30)

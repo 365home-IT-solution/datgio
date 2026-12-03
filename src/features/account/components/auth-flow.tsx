@@ -377,6 +377,10 @@ function RegisterStep({
   const [birthDate, setBirthDate] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  // Link giới thiệu của bạn bè có dạng ?ref=MA; form này chỉ hiện sau khi khách bấm nên không lệch với bản render ở server
+  const [referralCode, setReferralCode] = useState(() =>
+    (new URLSearchParams(window.location.search).get("ref") ?? "").toUpperCase().slice(0, 20),
+  );
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<RegisterErrors>({});
   const [formError, setFormError] = useState("");
@@ -412,6 +416,7 @@ function RegisterStep({
       fullName: name.trim(),
       dateOfBirth: birthIso,
       password: password || undefined,
+      referralCode: referralCode.trim() || undefined,
     });
     setPending(false);
     if (result.ok) onRegistered();
@@ -459,6 +464,25 @@ function RegisterStep({
           </FieldGroup>
           <FieldErrors errors={[errors.name, errors.birthDate]} />
           <p className={NOTE}>Ghi đúng họ tên trên CCCD để nhận phòng thuận lợi.</p>
+        </section>
+
+        <section>
+          <h3 className="mb-2 font-semibold">
+            Mã giới thiệu{" "}
+            <span className="font-normal text-muted-foreground">(không bắt buộc)</span>
+          </h3>
+          <FieldGroup className={FIELD_BORDER}>
+            <FloatingField
+              id={`${id}-referral`}
+              label="Mã giới thiệu của bạn bè"
+              autoCapitalize="characters"
+              value={referralCode}
+              onChange={(value) => setReferralCode(value.toUpperCase().slice(0, 20))}
+            />
+          </FieldGroup>
+          <p className={NOTE}>
+            Nhập mã của bạn bè để nhận ưu đãi chào mừng khi chương trình đang bật.
+          </p>
         </section>
 
         <section>

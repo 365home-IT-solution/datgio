@@ -73,6 +73,18 @@ export type MyNotification = {
   read: boolean;
 };
 
+/** Giới thiệu bạn bè của tôi (API `GET /court-referral`) */
+export type MyReferral = {
+  enabled: boolean;
+  code: string | null;
+  referredCount: number;
+  rewardedCount: number;
+  couponType: "percentage" | "fixed";
+  refereeValue: number;
+  referrerValue: number;
+  validityDays: number;
+};
+
 /** Điểm thưởng của tôi (API `GET /court-my-points`) và mã giảm giá sinh ra khi đổi điểm */
 export type MyPoints = {
   balance: number;
@@ -106,6 +118,7 @@ export const accountApi = {
   courtBookings: (accessToken: string, page = 1, limit = 20) =>
     get<MyCourtBookings>(`/court-bookings?page=${page}&limit=${limit}`, accessToken),
   points: (accessToken: string) => get<MyPoints>("/court-my-points", accessToken),
+  referral: (accessToken: string) => get<MyReferral>("/court-referral", accessToken),
   redeemPoints: (accessToken: string, points: number) =>
     backendFetch<RedeemedCoupon>("/court-my-points/redeem", { body: { points }, accessToken }),
   packages: (accessToken: string) => get<{ items: MyPackage[] }>("/court-my-packages", accessToken),
