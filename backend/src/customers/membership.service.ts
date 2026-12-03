@@ -185,6 +185,36 @@ export class MembershipService {
   }
 
   /**
+   * Khách vừa đăng ký (số điện thoại đã xác thực OTP): nhận lại các đơn đặt sân đã đặt như khách vãng lai bằng đúng số này
+   * (như `AccountPage::phoneQuery` và liên kết `guest_customers` theo số điện thoại của 365sport). Nhờ đó khách thấy, huỷ,
+   * xuất hoá đơn được các đơn cũ, và đơn đã đủ cọc được cộng vào chi tiêu để tính hạng. Lỗi không làm hỏng việc đăng ký.
+   */
+  async claimGuestData(customerId: string, phone: string): Promise<void> {
+    try {
+      await this.prisma.guest_customers.updateMany({
+        where: { phone, customer_id: null },
+        data: { customer_id: customerId, updated_at: new Date() },
+      });
+      const rows = await this.prisma.court_bookings.findMany({
+        where: { buyer_phone: phone, customer_id: null },
+        select: { id: true, status: true },
+      });
+      if (rows.length === 0) return;
+      await this.prisma.court_bookings.updateMany({
+        where: { id: { in: rows.map((row) => row.id) }, customer_id: null },
+        data: { customer_id: customerId },
+      });
+      for (const row of rows) {
+        if (row.status === "confirmed" || row.status === "completed") {
+          await this.addSpendingForBooking(row.id);
+        }
+      }
+    } catch (error) {
+      this.log.warn(`Không liên kết được đơn vãng lai: ${(error as Error).message}`);
+    }
+  }
+
+  /**
    * Đơn vừa đủ tiền: cộng vào tổng chi tiêu rồi tính lại hạng. Cột `spending_counted_at` bảo đảm mỗi đơn chỉ cộng một lần
    * dù hàm chạy lại. Lỗi không làm hỏng việc xác nhận thanh toán.
    */

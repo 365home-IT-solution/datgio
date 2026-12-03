@@ -123,6 +123,7 @@ export class CustomerAuthService {
       },
     });
     await this.membership.assignWelcomeTier(row.id);
+    await this.membership.claimGuestData(row.id, phone);
     return this.session(row);
   }
 
