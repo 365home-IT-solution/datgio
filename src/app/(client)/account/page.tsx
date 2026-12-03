@@ -1,5 +1,6 @@
 import { ratingApi, type WishlistItem } from "@/services/backend/court-rating";
 import { PointsCard } from "@/features/account/components/points-card";
+import { AccountSettings } from "@/features/account/components/account-settings";
 import { ReferralCard } from "@/features/account/components/referral-card";
 import { PackagePurchase } from "@/features/account/components/package-purchase";
 import type { Metadata } from "next";
@@ -31,6 +32,7 @@ import {
   type MyNotification,
   type MyPackage,
   type MyPoints,
+  type MyProfile,
   type MyReferral,
   type MyWaitlist,
   type PlanOnSale,
@@ -70,6 +72,7 @@ async function AccountView() {
   let waitlist: MyWaitlist[] = [];
   let points: MyPoints | null = null;
   let referral: MyReferral | null = null;
+  let profile: MyProfile | null = null;
   let wishlist: WishlistItem[] = [];
   let notices: { items: MyNotification[]; unread: number } = { items: [], unread: 0 };
   try {
@@ -86,6 +89,7 @@ async function AccountView() {
       accountApi.points(token),
       ratingApi.wishlist(token),
       accountApi.referral(token),
+      accountApi.profile(token),
     ]);
     if (extra[0].status === "fulfilled") packages = extra[0].value.items;
     if (extra[1].status === "fulfilled") plans = extra[1].value.items;
@@ -95,6 +99,7 @@ async function AccountView() {
     if (extra[5].status === "fulfilled") points = extra[5].value;
     if (extra[6].status === "fulfilled") wishlist = extra[6].value.items;
     if (extra[7].status === "fulfilled") referral = extra[7].value;
+    if (extra[8].status === "fulfilled") profile = extra[8].value;
   } catch (error) {
     if (!(error instanceof BackendError)) throw error;
     if (error.status === 401) redirect(routes.login);
@@ -111,7 +116,9 @@ async function AccountView() {
         <dl className="mt-3 space-y-2 text-sm">
           <div>
             <dt className="text-muted-foreground">Họ tên</dt>
-            <dd className="font-medium">{account.fullName ?? "Chưa cập nhật"}</dd>
+            <dd className="font-medium">
+              {profile?.fullName ?? account.fullName ?? "Chưa cập nhật"}
+            </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Số điện thoại</dt>
@@ -120,6 +127,7 @@ async function AccountView() {
         </dl>
         {points && <PointsCard points={points} />}
         {referral && <ReferralCard referral={referral} />}
+        {profile && <AccountSettings profile={profile} />}
       </section>
 
       <section aria-labelledby="history">

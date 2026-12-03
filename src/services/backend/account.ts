@@ -73,6 +73,16 @@ export type MyNotification = {
   read: boolean;
 };
 
+/** Hồ sơ của tôi (API `GET /auth/me`, `PATCH /auth/customers/me`) */
+export type MyProfile = {
+  id: string;
+  phone: string;
+  fullName: string | null;
+  /** YYYY-MM-DD */
+  dateOfBirth: string | null;
+  hasPassword: boolean;
+};
+
 /** Giới thiệu bạn bè của tôi (API `GET /court-referral`) */
 export type MyReferral = {
   enabled: boolean;
@@ -119,6 +129,15 @@ export const accountApi = {
     get<MyCourtBookings>(`/court-bookings?page=${page}&limit=${limit}`, accessToken),
   points: (accessToken: string) => get<MyPoints>("/court-my-points", accessToken),
   referral: (accessToken: string) => get<MyReferral>("/court-referral", accessToken),
+  profile: (accessToken: string) => get<MyProfile>("/auth/me", accessToken),
+  updateProfile: (accessToken: string, body: { fullName: string; dateOfBirth: string }) =>
+    backendFetch<MyProfile>("/auth/customers/me", { method: "PATCH", body, accessToken }),
+  changePassword: (accessToken: string, body: { currentPassword?: string; newPassword: string }) =>
+    backendFetch<{ ok: true }>("/auth/customers/change-password", { body, accessToken }),
+  deactivate: (accessToken: string) =>
+    backendFetch<{ ok: true }>("/auth/customers/deactivate", { accessToken }),
+  deleteAccount: (accessToken: string) =>
+    backendFetch<{ ok: true }>("/auth/customers/account", { method: "DELETE", accessToken }),
   redeemPoints: (accessToken: string, points: number) =>
     backendFetch<RedeemedCoupon>("/court-my-points/redeem", { body: { points }, accessToken }),
   packages: (accessToken: string) => get<{ items: MyPackage[] }>("/court-my-packages", accessToken),
