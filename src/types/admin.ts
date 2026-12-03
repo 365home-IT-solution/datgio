@@ -1548,3 +1548,99 @@ export type CourtSettlementList = {
   pendingAmount: number;
 };
 export type PartnerCommissionRate = { id: string; name: string; rate: string };
+
+/** Gói dịch vụ thuê bao của đối tác (`/admin/subscription-plans`, `partner/subscription`) */
+export type SubscriptionPlan = {
+  id: number;
+  name: string;
+  description: string | null;
+  priceVnd: number;
+  periodMonths: number;
+  trialMonths: number;
+  periodDiscounts: Record<string, number>;
+  isDefault: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  periods: {
+    periods: number;
+    months: number;
+    originalVnd: number;
+    discountPercent: number;
+    amountVnd: number;
+  }[];
+};
+export type SubscriptionPayment = {
+  id: number;
+  code: string;
+  partnerId: string;
+  partnerName: string;
+  planName: string;
+  amount: number;
+  months: number;
+  status: "pending" | "paid" | "cancelled" | "expired";
+  source: string;
+  isRenewal: boolean;
+  note: string | null;
+  paidAt: string | null;
+  extendsTo: string | null;
+  createdAt: string | null;
+  dueBy: string | null;
+  transfer: {
+    bankName: string | null;
+    bankBin: string;
+    accountNumber: string;
+    accountHolder: string;
+    amount: number;
+    content: string;
+    qrUrl: string;
+  } | null;
+};
+export type SubscriptionPaymentList = {
+  items: SubscriptionPayment[];
+  total: number;
+  page: number;
+  limit: number;
+};
+export type PartnerSignup = {
+  id: string;
+  name: string;
+  partnerType: string;
+  representativeName: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  status: "pending" | "approved" | "rejected";
+  note: string | null;
+  submittedAt: string | null;
+  verifiedAt: string | null;
+  planName: string | null;
+  expiresAt: string | null;
+};
+export type PartnerSignupList = {
+  items: PartnerSignup[];
+  total: number;
+  pending: number;
+  page: number;
+  limit: number;
+};
+export type PartnerSignupApproved = {
+  ok: true;
+  phone: string;
+  password: string;
+  trialMonths: number;
+  planName: string;
+};
+/** Gói của đối tác đang đăng nhập (`partner/subscription`) */
+export type PartnerSubscriptionInfo = {
+  subscription: {
+    plan: SubscriptionPlan;
+    state: "trial" | "active" | "expired" | "cancelled";
+    isTrial: boolean;
+    startedAt: string | null;
+    expiresAt: string | null;
+    daysLeft: number | null;
+    autoRenew: boolean;
+  } | null;
+  payments: SubscriptionPayment[];
+  plans: SubscriptionPlan[];
+};

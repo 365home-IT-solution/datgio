@@ -29,6 +29,8 @@ const PAGE_MODULES: Record<string, string> = {
   customers: "customer",
   "court-settlements": "court_settlement",
   "membership-tiers": "customer",
+  "partner-signups": "partner_subscription",
+  "subscription-plans": "partner_subscription",
   "bank-accounts": "bank_account",
   media: "media",
   "audit-logs": "audit_log",

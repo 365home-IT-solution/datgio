@@ -53,6 +53,7 @@ export const routes = {
   /** Trang đối tác tự đăng chỗ ở: URL cũ của 365home.vn, thư mục `(partner)/become-a-partner/` */
   partner: `${LEGACY_PATHS.partner.url}/`,
   /** Khu quản lý của đối tác (không index; đường dẫn mới nên viết tiếng Anh) */
+  partnerSignup: "/partner-signup/",
   partnerToday: "/partner/today/",
   partnerCalendar: "/partner/calendar/",
   partnerListings: "/partner/listings/",
@@ -105,6 +106,8 @@ export const routes = {
   adminPriceLogs: "/admin/court-price-logs/",
   adminCustomers: "/admin/customers/",
   adminMembershipTiers: "/admin/membership-tiers/",
+  adminPartnerSignups: "/admin/partner-signups/",
+  adminSubscriptionPlans: "/admin/subscription-plans/",
   adminCustomer: (id: string) => `/admin/customers/${id}/`,
   adminCourtBooking: (id: number) => `/admin/court-bookings/${id}/`,
   adminCourts: "/admin/courts/",

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { MembershipService } from "../customers/membership.service.js";
+import { PartnerSubscriptionsService } from "../partners/partner-subscriptions.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { BookingsService } from "./bookings.service.js";
 import { CourtPackageOrdersService } from "./court-package-orders.service.js";
@@ -23,7 +24,8 @@ export type TransferResult =
   | "account_mismatch"
   | "amount_mismatch"
   | "extra_paid"
-  | "package_confirmed";
+  | "package_confirmed"
+  | "subscription_confirmed";
 
 /** Bảng chữ cái của mã đơn (bỏ ký tự dễ nhầm), khớp `CODE_ALPHABET` trong BookingsService */
 const CODE_PATTERN = /S\d{6}[2-9A-HJ-NP-Z]{5}/g;
@@ -51,6 +53,7 @@ export class BankTransferService {
     private readonly bookings: BookingsService,
     private readonly packageOrders: CourtPackageOrdersService,
     private readonly membership: MembershipService,
+    private readonly subscriptions: PartnerSubscriptionsService,
   ) {}
 
   async receive(tx: BankTransaction): Promise<TransferResult> {
@@ -70,6 +73,9 @@ export class BankTransferService {
       // Không phải đơn đặt sân: thử đơn khách mua gói (mã bắt đầu bằng G)
       const bought = await this.packageOrders.receive(tx);
       if (bought) return bought;
+      // Rồi phí gói dịch vụ của đối tác (mã SB)
+      const subscribed = await this.subscriptions.receive(tx);
+      if (subscribed) return subscribed;
       this.logger.log(`Giao dịch ${tx.id} (${tx.amount}) không có mã đơn trong nội dung, bỏ qua`);
       return "unmatched";
     }
