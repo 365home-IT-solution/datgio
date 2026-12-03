@@ -46,6 +46,7 @@ function parseCredentials(
         fullName: field(credentials, "fullName"),
         dateOfBirth: field(credentials, "dateOfBirth"),
         password: password || undefined,
+        referralCode: field(credentials, "referralCode") || undefined,
       };
     case "password":
       return { flow: "password", phone: field(credentials, "phone"), password };
@@ -77,9 +78,9 @@ async function signInWithBackend(
       return { user, accessToken, accessTokenExpiresAt, refreshToken };
     }
     case "register": {
-      const { registrationToken, fullName, dateOfBirth, password } = input;
+      const { registrationToken, fullName, dateOfBirth, password, referralCode } = input;
       return backendAuth.register(
-        { registrationToken, fullName, dateOfBirth, password },
+        { registrationToken, fullName, dateOfBirth, password, referralCode },
         forwardedFor,
       );
     }

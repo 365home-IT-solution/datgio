@@ -7,6 +7,7 @@ import type { customers } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { hashPassword, hasUsablePassword, normalizePhone, verifyPassword } from "./credentials.js";
 import { MembershipService } from "../customers/membership.service.js";
+import { ReferralService } from "../customers/referral.service.js";
 import { OtpService } from "./otp.service.js";
 import { TokensService } from "./tokens.service.js";
 
@@ -50,6 +51,7 @@ export class CustomerAuthService {
     private readonly otp: OtpService,
     private readonly tokens: TokensService,
     private readonly membership: MembershipService,
+    private readonly referral: ReferralService,
   ) {}
 
   private phoneOrFail(input: string): string {
@@ -101,6 +103,7 @@ export class CustomerAuthService {
     fullName: string;
     dateOfBirth: string;
     password?: string;
+    referralCode?: string;
   }) {
     const phone = await this.tokens.readRegistration(input.registrationToken);
     if (await this.findByPhone(phone)) {
@@ -124,6 +127,7 @@ export class CustomerAuthService {
     });
     await this.membership.assignWelcomeTier(row.id);
     await this.membership.claimGuestData(row.id, phone);
+    await this.referral.applyOnRegister(row.id, input.referralCode);
     return this.session(row);
   }
 

@@ -1725,3 +1725,33 @@ export type PartnerSubscriptionInfo = {
   payments: SubscriptionPayment[];
   plans: SubscriptionPlan[];
 };
+
+/** Cấu hình giới thiệu bạn bè (`GET /admin/referrals/settings`) */
+export type ReferralSettings = {
+  enabled: boolean;
+  couponType: "percentage" | "fixed";
+  refereeValue: number;
+  referrerValue: number;
+  maxDiscount: number | null;
+  minOrderValue: number | null;
+  validityDays: number;
+};
+
+/** Người được giới thiệu (`GET /admin/referrals`) */
+export type ReferralList = {
+  total: number;
+  page: number;
+  limit: number;
+  summary: { all: number; rewarded: number };
+  items: {
+    id: number;
+    referrerName: string | null;
+    referrerPhone: string;
+    refereeName: string | null;
+    refereePhone: string;
+    code: string;
+    status: "joined" | "rewarded";
+    createdAt: string | null;
+    rewardedAt: string | null;
+  }[];
+};

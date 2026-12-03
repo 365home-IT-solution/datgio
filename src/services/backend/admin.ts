@@ -73,6 +73,8 @@ import type {
   PartnerCommissionRate,
   CustomerLoyalty,
   MembershipTier,
+  ReferralList,
+  ReferralSettings,
   AdminCustomerList,
   Partner,
   CourtInput,
@@ -611,6 +613,23 @@ export const adminApi = {
   confirmSubscriptionPayment: (token: string, id: number, amount: number) =>
     backendFetch<SubscriptionPayment>(`/admin/subscription-plans/payments/${id}/confirm`, {
       body: { amount },
+      accessToken: token,
+    }),
+  /* Giới thiệu bạn bè (`backend/src/customers/referral.controller.ts`) */
+  referrals: (token: string, params: { status?: string; page?: number } = {}) =>
+    backendFetch<ReferralList>(`/admin/referrals${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  referralSettings: (token: string) =>
+    backendFetch<ReferralSettings>("/admin/referrals/settings", {
+      method: "GET",
+      accessToken: token,
+    }),
+  saveReferralSettings: (token: string, body: unknown) =>
+    backendFetch<ReferralSettings>("/admin/referrals/settings", {
+      method: "PUT",
+      body,
       accessToken: token,
     }),
   /* Hạng thành viên và điểm thưởng (`backend/src/customers/membership.controller.ts`) */

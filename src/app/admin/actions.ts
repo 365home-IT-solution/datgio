@@ -12,6 +12,7 @@ import { wpTags } from "@/services/wordpress/api";
 import type {
   AdminRole,
   MembershipTier,
+  ReferralSettings,
   PartnerSignupApproved,
   SubscriptionPayment,
   SubscriptionPlan,
@@ -1791,6 +1792,28 @@ const tierInput = z.object({
   }),
   isActive: z.boolean(),
 });
+
+const referralSettingsInput = z.object({
+  enabled: z.boolean(),
+  couponType: z.enum(["percentage", "fixed"]),
+  refereeValue: z.number().int().min(1).max(100_000_000),
+  referrerValue: z.number().int().min(1).max(100_000_000),
+  maxDiscount: z.number().int().min(0).max(100_000_000).nullable(),
+  minOrderValue: z.number().int().min(0).max(100_000_000).nullable(),
+  validityDays: z.number().int().min(1).max(365),
+});
+
+/** Bật tắt chương trình giới thiệu bạn bè và đặt mức thưởng */
+export async function saveReferralSettings(
+  input: unknown,
+): Promise<ActionResult<ReferralSettings>> {
+  await requireAdmin();
+  const body = referralSettingsInput.safeParse(input);
+  if (!body.success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.saveReferralSettings(token, body.data));
+  if (result.ok) refresh();
+  return result;
+}
 
 /** Thêm (id rỗng) hoặc sửa hạng thành viên */
 export async function saveMembershipTier(

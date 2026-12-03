@@ -1,5 +1,6 @@
 import { ratingApi, type WishlistItem } from "@/services/backend/court-rating";
 import { PointsCard } from "@/features/account/components/points-card";
+import { ReferralCard } from "@/features/account/components/referral-card";
 import { PackagePurchase } from "@/features/account/components/package-purchase";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -30,6 +31,7 @@ import {
   type MyNotification,
   type MyPackage,
   type MyPoints,
+  type MyReferral,
   type MyWaitlist,
   type PlanOnSale,
 } from "@/services/backend/account";
@@ -67,6 +69,7 @@ async function AccountView() {
   let invoices: MyInvoice[] = [];
   let waitlist: MyWaitlist[] = [];
   let points: MyPoints | null = null;
+  let referral: MyReferral | null = null;
   let wishlist: WishlistItem[] = [];
   let notices: { items: MyNotification[]; unread: number } = { items: [], unread: 0 };
   try {
@@ -82,6 +85,7 @@ async function AccountView() {
       accountApi.notifications(token),
       accountApi.points(token),
       ratingApi.wishlist(token),
+      accountApi.referral(token),
     ]);
     if (extra[0].status === "fulfilled") packages = extra[0].value.items;
     if (extra[1].status === "fulfilled") plans = extra[1].value.items;
@@ -90,6 +94,7 @@ async function AccountView() {
     if (extra[4].status === "fulfilled") notices = extra[4].value;
     if (extra[5].status === "fulfilled") points = extra[5].value;
     if (extra[6].status === "fulfilled") wishlist = extra[6].value.items;
+    if (extra[7].status === "fulfilled") referral = extra[7].value;
   } catch (error) {
     if (!(error instanceof BackendError)) throw error;
     if (error.status === 401) redirect(routes.login);
@@ -114,6 +119,7 @@ async function AccountView() {
           </div>
         </dl>
         {points && <PointsCard points={points} />}
+        {referral && <ReferralCard referral={referral} />}
       </section>
 
       <section aria-labelledby="history">

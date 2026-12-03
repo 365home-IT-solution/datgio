@@ -19,6 +19,7 @@ const registerBody = z.object({
   fullName: z.string().trim().min(2, "Vui lòng nhập họ và tên.").max(255),
   dateOfBirth: z.iso.date("Ngày sinh chưa đúng."),
   password: z.string().min(8, "Mật khẩu cần ít nhất 8 ký tự.").max(200).optional(),
+  referralCode: z.string().trim().max(20).optional(),
 });
 
 const customerLoginBody = phoneBody.extend({ password: z.string().min(1).max(200) });
