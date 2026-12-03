@@ -1,5 +1,6 @@
 import {
   Medal,
+  Scale,
   BadgePercent,
   History,
   LayoutTemplate,
@@ -99,6 +100,7 @@ export const adminNavTree: AdminNavNode[] = [
       { href: routes.adminCourtPackageOrders, title: "Đơn mua gói", icon: Receipt },
       { href: routes.adminCourtInvoices, title: "Hoá đơn VAT", icon: FileText },
       { href: routes.adminCourtReports, title: "Báo cáo", icon: ChartColumn },
+      { href: routes.adminCourtSettlements, title: "Đối soát hoa hồng", icon: Scale },
       { href: routes.adminAuditLogs, title: "Nhật ký thao tác", icon: ScrollText },
     ],
   },

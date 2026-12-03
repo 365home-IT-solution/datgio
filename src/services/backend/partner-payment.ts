@@ -1,5 +1,5 @@
 import "server-only";
-import type { BankAccount } from "@/types/admin";
+import type { BankAccount, CourtSettlementList } from "@/types/admin";
 import { backendFetch } from "./client";
 
 export type OwnBankAccountInput = {
@@ -14,6 +14,12 @@ export type OwnBankAccountInput = {
 export const partnerPaymentApi = {
   get: (token: string) =>
     backendFetch<BankAccount | null>("/partner/bank-account", {
+      method: "GET",
+      accessToken: token,
+    }),
+  /** Bảng đối soát hoa hồng của tôi (API `partner/settlements`) */
+  settlements: (token: string) =>
+    backendFetch<CourtSettlementList>("/partner/settlements?limit=24", {
       method: "GET",
       accessToken: token,
     }),

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getBackendAccessToken } from "@/features/auth/backend-token";
 import { BackendError } from "@/services/backend/client";
 import { partnerPaymentApi } from "@/services/backend/partner-payment";
-import type { BankAccount } from "@/types/admin";
+import type { BankAccount, CourtSettlement } from "@/types/admin";
 
 export type PaymentResult =
   { ok: true; account: BankAccount | null } | { ok: false; message: string };
@@ -46,4 +46,21 @@ export async function loadPartnerBankAccount(): Promise<PaymentResult> {
 /** Đối tác tự lưu tài khoản nhận tiền chuyển khoản, có hiệu lực ngay (không cần admin duyệt) */
 export async function savePartnerBankAccount(value: unknown): Promise<PaymentResult> {
   return run((token) => partnerPaymentApi.save(token, input.parse(value)));
+}
+
+export type SettlementsResult =
+  { ok: true; items: CourtSettlement[] } | { ok: false; message: string };
+
+/** Bảng đối soát hoa hồng theo tháng của đối tác đang đăng nhập (chỉ xem) */
+export async function loadPartnerSettlements(): Promise<SettlementsResult> {
+  try {
+    const token = await getBackendAccessToken();
+    if (!token) {
+      return { ok: false, message: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." };
+    }
+    return { ok: true, items: (await partnerPaymentApi.settlements(token)).items };
+  } catch (error) {
+    if (error instanceof BackendError) return { ok: false, message: error.message };
+    throw error;
+  }
 }

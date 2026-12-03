@@ -61,6 +61,9 @@ import type {
   CourtBookingWeather,
   CourtCleaningUnit,
   AdminCustomerDetail,
+  CourtSettlement,
+  CourtSettlementList,
+  PartnerCommissionRate,
   CustomerLoyalty,
   MembershipTier,
   AdminCustomerList,
@@ -510,6 +513,46 @@ export const adminApi = {
       method: "PATCH",
       accessToken: token,
       body: { status },
+    }),
+  /* Đối soát hoa hồng theo tháng (`backend/src/bookings/court-settlements.controller.ts`) */
+  courtSettlements: (
+    token: string,
+    params: { month?: string; status?: "pending" | "paid"; partnerId?: string; page?: number } = {},
+  ) =>
+    backendFetch<CourtSettlementList>(`/admin/court-settlements${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  settlementPartners: (token: string) =>
+    backendFetch<PartnerCommissionRate[]>("/admin/court-settlements/partners", {
+      method: "GET",
+      accessToken: token,
+    }),
+  setPartnerRate: (token: string, id: string, rate: string) =>
+    backendFetch<{ ok: true }>(`/admin/court-settlements/partners/${id}/rate`, {
+      method: "PUT",
+      body: { rate },
+      accessToken: token,
+    }),
+  generateSettlements: (token: string, body: { month: string; partnerId?: string }) =>
+    backendFetch<{
+      created: CourtSettlement[];
+      skipped: { partnerId: string; name: string; reason: string }[];
+    }>("/admin/court-settlements/generate", { body, accessToken: token }),
+  adjustSettlement: (token: string, id: number, body: { amount: number; note: string | null }) =>
+    backendFetch<CourtSettlement>(`/admin/court-settlements/${id}`, {
+      method: "PUT",
+      body,
+      accessToken: token,
+    }),
+  paySettlement: (
+    token: string,
+    id: number,
+    body: { method: "transfer" | "cash"; reference: string | null },
+  ) =>
+    backendFetch<CourtSettlement>(`/admin/court-settlements/${id}/pay`, {
+      body,
+      accessToken: token,
     }),
   /* Hạng thành viên và điểm thưởng (`backend/src/customers/membership.controller.ts`) */
   membershipTiers: (token: string) =>

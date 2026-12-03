@@ -12,6 +12,7 @@ import { wpTags } from "@/services/wordpress/api";
 import type {
   AdminRole,
   MembershipTier,
+  CourtSettlement,
   CourtPackageOrder,
   StaffUser,
   BankAccount,
@@ -1807,6 +1808,80 @@ export async function adjustCustomerPoints(
     .safeParse(input);
   if (!body.success || !customerId.safeParse(id).success) return { ok: false, message: INVALID };
   const result = await run((token) => adminApi.adjustCustomerPoints(token, id, body.data));
+  if (result.ok) refresh();
+  return result;
+}
+
+const monthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+
+/** Lập (hoặc tính lại) đối soát một tháng đã kết thúc; bỏ trống đối tác là mọi đối tác đã duyệt */
+export async function generateSettlements(
+  month: string,
+  partnerId: string | null,
+): Promise<ActionResult<{ created: number; skipped: { name: string; reason: string }[] }>> {
+  await requireAdmin();
+  const ok =
+    monthInput.safeParse(month).success &&
+    (partnerId === null || z.string().uuid().safeParse(partnerId).success);
+  if (!ok) return { ok: false, message: INVALID };
+  const result = await run(async (token) => {
+    const done = await adminApi.generateSettlements(token, {
+      month,
+      ...(partnerId && { partnerId }),
+    });
+    return { created: done.created.length, skipped: done.skipped };
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Điều chỉnh tay (+/-) cho bảng chờ thu */
+export async function adjustSettlement(
+  id: number,
+  amount: number,
+  note: string,
+): Promise<ActionResult<CourtSettlement>> {
+  await requireAdmin();
+  const ok =
+    numericId.safeParse(id).success &&
+    z.number().int().min(-10_000_000_000).max(10_000_000_000).safeParse(amount).success &&
+    z.string().max(500).safeParse(note).success;
+  if (!ok) return { ok: false, message: INVALID };
+  const result = await run((token) =>
+    adminApi.adjustSettlement(token, id, { amount, note: note.trim() || null }),
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Ghi nhận đã thu hoa hồng */
+export async function paySettlement(
+  id: number,
+  method: string,
+  reference: string,
+): Promise<ActionResult<CourtSettlement>> {
+  await requireAdmin();
+  const parsed = z.enum(["transfer", "cash"]).safeParse(method);
+  if (!numericId.safeParse(id).success || !parsed.success || reference.length > 100) {
+    return { ok: false, message: INVALID };
+  }
+  const result = await run((token) =>
+    adminApi.paySettlement(token, id, { method: parsed.data, reference: reference.trim() || null }),
+  );
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Đặt tỉ lệ hoa hồng trong hợp đồng của đối tác (vd 10 hoặc 10%; trống là 0) */
+export async function setPartnerCommissionRate(
+  id: string,
+  rate: string,
+): Promise<ActionResult<{ ok: true }>> {
+  await requireAdmin();
+  if (!z.string().uuid().safeParse(id).success || !/^(\d{1,3}(\.\d{1,2})?%?)?$/.test(rate.trim())) {
+    return { ok: false, message: "Tỉ lệ dạng 10 hoặc 10%." };
+  }
+  const result = await run((token) => adminApi.setPartnerRate(token, id, rate.trim()));
   if (result.ok) refresh();
   return result;
 }
