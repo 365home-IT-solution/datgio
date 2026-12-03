@@ -8,6 +8,7 @@ import { PrivateFilesService } from "../media/private-files.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { zId, zPage } from "../rooms/values.js";
 import { BookingsService } from "./bookings.service.js";
+import { type TransferProvider, transferRef } from "./payment-transfer.js";
 import { type TransferInfo, vietQrUrl } from "./payment-transfer.js";
 
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -270,6 +271,7 @@ export class CourtPackageOrdersService {
    * đã về. Trả `null` nếu nội dung chuyển khoản không có mã đơn mua gói.
    */
   async receive(tx: {
+    provider?: TransferProvider;
     id: string;
     amount: number;
     content: string;
@@ -283,7 +285,7 @@ export class CourtPackageOrdersService {
       if (order) break;
     }
     if (!order) return null;
-    const ref = `pay2s:${tx.id}`;
+    const ref = transferRef(tx);
     if (order.provider_ref === ref) return "duplicate";
     const expected = await this.bookings.bankAccountFor(order.court_id);
     if (expected && tx.accountNumber && tx.accountNumber !== expected.accountNumber) {

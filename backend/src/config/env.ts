@@ -103,6 +103,16 @@ export const envSchema = z
      * `Authorization: Bearer <token>`. Không đặt thì endpoint /webhooks/pay2s tắt (503).
      */
     PAY2S_WEBHOOK_TOKEN: blank(z.string().trim().min(16, "token webhook tối thiểu 16 ký tự")),
+    /**
+     * Khoá API của webhook Sepay (my.sepay.vn > Tích hợp Webhooks > kiểu chứng thực API Key). Sepay gửi kèm
+     * `Authorization: Apikey <khoá>`. Không đặt thì endpoint /webhooks/sepay tắt (503).
+     */
+    SEPAY_WEBHOOK_KEY: blank(z.string().trim().min(16, "khoá webhook tối thiểu 16 ký tự")),
+    /**
+     * Checksum key của kênh thanh toán PayOS (my.payos.vn > Kênh thanh toán). Webhook PayOS ký dữ liệu bằng khoá này
+     * (HMAC SHA256). Không đặt thì endpoint /webhooks/payos tắt (503).
+     */
+    PAYOS_CHECKSUM_KEY: blank(z.string().trim().min(16, "checksum key tối thiểu 16 ký tự")),
     /** Tên ngân hàng hiện cho khách (vd "Vietcombank"), không bắt buộc */
     PAYMENT_BANK_NAME: blank(z.string().trim().max(100)),
     /** Backend tự phục vụ `public/` ở /media (dev); production để web server (media.365home.vn) phục vụ */
