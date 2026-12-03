@@ -1519,3 +1519,32 @@ export type CustomerLoyalty = {
     createdAt: string | null;
   }[];
 };
+
+/** Đối soát hoa hồng theo tháng (`/admin/court-settlements`, `partner/settlements`) */
+export type CourtSettlement = {
+  id: number;
+  partnerId: string;
+  partnerName: string;
+  month: string;
+  orderCount: number;
+  grossRevenue: number;
+  refunds: number;
+  netRevenue: number;
+  commissionRate: number;
+  commissionAmount: number;
+  adjustmentAmount: number;
+  adjustmentNote: string | null;
+  amountDue: number;
+  status: "pending" | "paid";
+  paidAt: string | null;
+  paymentMethod: string | null;
+  paymentReference: string | null;
+};
+export type CourtSettlementList = {
+  items: CourtSettlement[];
+  total: number;
+  page: number;
+  limit: number;
+  pendingAmount: number;
+};
+export type PartnerCommissionRate = { id: string; name: string; rate: string };

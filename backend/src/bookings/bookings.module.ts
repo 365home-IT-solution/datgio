@@ -66,6 +66,11 @@ import {
 } from "./court-proofs.controller.js";
 import { CourtProofsService } from "./court-proofs.service.js";
 import { CourtReportsAdminController } from "./court-reports.controller.js";
+import {
+  CourtSettlementsAdminController,
+  CourtSettlementsPartnerController,
+} from "./court-settlements.controller.js";
+import { CourtSettlementsService } from "./court-settlements.service.js";
 import { CourtReportsService } from "./court-reports.service.js";
 import { CourtPromotionsAdminController } from "./court-promotions.controller.js";
 import { CourtPromotionsService } from "./court-promotions.service.js";
@@ -106,6 +111,8 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     GuestProofsController,
     CourtProofsAdminController,
     GuestCourtNotificationsController,
+    CourtSettlementsAdminController,
+    CourtSettlementsPartnerController,
   ],
   providers: [
     CourtPackageOrdersService,
@@ -129,6 +136,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     BookingSelfExtrasService,
     CourtPromotionsService,
     CourtReportsService,
+    CourtSettlementsService,
   ],
   exports: [BookingsService],
 })
