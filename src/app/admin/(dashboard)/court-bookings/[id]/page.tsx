@@ -343,7 +343,7 @@ export default async function CourtBookingPage({
               <h2 id="qr-heading" className="mb-4 text-base font-semibold">
                 Mã QR thanh toán
               </h2>
-              <CourtBookingQr transfer={transfer} />
+              <CourtBookingQr transfer={transfer} bookingId={booking.id} />
             </section>
           )}
 

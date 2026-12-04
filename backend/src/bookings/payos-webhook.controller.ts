@@ -8,6 +8,7 @@ import { Public } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import type { Env } from "../config/env.js";
 import { BankTransferService } from "./bank-transfer.service.js";
+import { PayosService } from "./payos.service.js";
 
 const payload = z.object({
   code: z.string().optional(),
@@ -46,6 +47,7 @@ export class PayosWebhookController {
   constructor(
     private readonly transfers: BankTransferService,
     private readonly config: ConfigService<Env, true>,
+    private readonly payos: PayosService,
   ) {}
 
   @Public()
@@ -54,11 +56,14 @@ export class PayosWebhookController {
   @Post("payos")
   @ApiOperation({ summary: "Webhook PayOS: tự xác nhận đơn khi tiền chuyển khoản về" })
   async receive(@Body() body: unknown) {
-    const key = this.config.get("PAYOS_CHECKSUM_KEY", { infer: true });
-    if (!key) throw apiError(503, "webhook_disabled", "Chưa bật webhook PayOS.");
     const parsed = payload.safeParse(body);
     if (!parsed.success) throw apiError(400, "payload_invalid", "Nội dung webhook không hợp lệ.");
     const { data, signature } = parsed.data;
+    // Khoá ký theo link đã tạo (khoá riêng của đối tác hoặc khoá chung); không có link thì dùng khoá chung như trước
+    const rawCode = Number(data.orderCode);
+    const link = Number.isSafeInteger(rawCode) && rawCode > 0 ? BigInt(rawCode) : null;
+    const key = await this.payos.checksumKeyForOrderCode(link);
+    if (!key) throw apiError(503, "webhook_disabled", "Chưa bật webhook PayOS.");
 
     const expected = Buffer.from(payosSignature(data, key));
     const given = Buffer.from(signature);
@@ -74,14 +79,19 @@ export class PayosWebhookController {
     if (!id || !Number.isFinite(amount) || amount <= 0) {
       return { success: true, result: "ignored" };
     }
+    // Giao dịch của link do hệ thống tạo (đã xác thực chữ ký theo link) thì không đối chiếu số tài khoản: tiền về kênh PayOS
+    // chứ không về tài khoản VietQR của sân
     const result = await this.transfers.receive({
       provider: "payos",
       id,
       amount,
       content: str(data.description),
-      accountNumber: str(data.accountNumber) || null,
+      accountNumber: link === null ? str(data.accountNumber) || null : null,
       raw: body,
     });
+    if (link !== null && (result === "confirmed" || result === "extra_paid")) {
+      await this.payos.markPaid(link);
+    }
     return { success: true, result };
   }
 }

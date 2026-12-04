@@ -19,6 +19,8 @@ export type TransferInfo = {
   qrUrl: string;
   /** Hạn thanh toán: quá hạn thì đơn tự huỷ */
   dueBy: string | null;
+  /** Có thể thanh toán qua PayOS (đối tác hoặc nền tảng đã có khoá PayOS) */
+  payos?: boolean;
   /** Biên lai chuyển khoản: null chưa có, pending chờ duyệt, rejected bị từ chối, approved đã duyệt */
   proofStatus: string | null;
 };

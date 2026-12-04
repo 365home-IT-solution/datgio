@@ -52,6 +52,7 @@ import type {
   SlotInput,
 } from "./bookings.schemas.js";
 import { type BankAccount, type TransferInfo, vietQrUrl } from "./payment-transfer.js";
+import { PayosService } from "./payos.service.js";
 
 /** Múi giờ nghiệp vụ: giờ Việt Nam (UTC+7, không có giờ mùa hè) */
 const VN_OFFSET_MS = 7 * 3600_000;
@@ -78,7 +79,9 @@ const CHECKIN_EARLY_MINUTES = 30;
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
 const BOOKING_INCLUDE = {
-  courts: { select: { id: true, name: true, slug: true, cancellation_tiers: true } },
+  courts: {
+    select: { id: true, name: true, slug: true, cancellation_tiers: true, partner_id: true },
+  },
   court_booking_slots: {
     orderBy: [{ slot_date: "asc" }, { start_minute: "asc" }],
     include: { court_units: { select: { id: true, name: true } } },
@@ -279,6 +282,7 @@ export class BookingsService {
     private readonly waitlist: CourtWaitlistService,
     private readonly packages: CourtPackagesService,
     private readonly membership: MembershipService,
+    private readonly payos: PayosService,
   ) {}
 
   /* ---------- Bảng giá và dọn dẹp ---------- */
@@ -2164,7 +2168,14 @@ export class BookingsService {
    * nhận đặt online, để khách không bị đẩy tới bước thanh toán rồi mới lỗi.
    */
   private async assertPaymentReady(courtId: bigint) {
-    if (!(await this.bankAccountFor(courtId))) {
+    const court = await this.prisma.courts.findUnique({
+      where: { id: courtId },
+      select: { partner_id: true },
+    });
+    if (
+      !(await this.bankAccountFor(courtId)) &&
+      !(await this.payos.available(court?.partner_id ?? null))
+    ) {
       throw apiError(
         422,
         "payment_not_configured",
@@ -2266,6 +2277,39 @@ export class BookingsService {
   private async transferFor(row: BookingRow): Promise<TransferInfo | null> {
     // Đơn chờ thanh toán: số tiền cọc còn thiếu, hạn giữ chỗ. Đơn đã xác nhận có khoản phát sinh do khách tự đặt thêm:
     // phần chênh `total - paid`, hạn của mã QR phát sinh (15 phút)
+    const due = this.customerDue(row);
+    if (!due) return null;
+    const { amount } = due;
+    return this.transferInfo(row, amount, due.dueBy);
+  }
+
+  /**
+   * Thông tin thanh toán của một khoản: VietQR (khi sân có tài khoản nhận tiền) và/hoặc PayOS (khi có khoá). Sân chỉ dùng
+   * PayOS thì các trường ngân hàng để rỗng và `qrUrl` rỗng. `null` khi sân không có cách nhận tiền nào.
+   */
+  private async transferInfo(
+    row: BookingRow,
+    amount: number,
+    dueBy: Date | null,
+  ): Promise<TransferInfo | null> {
+    const [account, payos] = await Promise.all([
+      this.bankAccountFor(row.courts.id),
+      this.payos.available(row.courts.partner_id),
+    ]);
+    if (!account && !payos) return null;
+    return {
+      ...(account ?? { bankName: null, bankBin: "", accountNumber: "", accountHolder: "" }),
+      amount,
+      content: row.code,
+      qrUrl: account ? vietQrUrl(account, amount, row.code) : "",
+      dueBy: dueBy?.toISOString() ?? null,
+      payos,
+      proofStatus: row.bank_transfer_status,
+    };
+  }
+
+  /** Khoản khách còn phải trả và hạn trả; `null` khi đơn không còn chờ thanh toán hoặc khoản phát sinh đã hết hạn */
+  private customerDue(row: BookingRow): { amount: number; dueBy: Date | null } | null {
     const extra = row.status === "confirmed" && row.extra_due_at !== null;
     if (row.status !== "pending" && !extra) return null;
     const amount = extra
@@ -2273,16 +2317,50 @@ export class BookingsService {
       : Number(row.deposit_amount) - Number(row.paid_amount);
     if (amount <= 0) return null;
     if (extra && row.extra_due_at && row.extra_due_at.getTime() < Date.now()) return null;
-    const account = await this.bankAccountFor(row.courts.id);
-    if (!account) return null;
-    return {
-      ...account,
-      amount,
-      content: row.code,
-      qrUrl: vietQrUrl(account, amount, row.code),
-      dueBy: (extra ? row.extra_due_at : row.expires_at)?.toISOString() ?? null,
-      proofStatus: row.bank_transfer_status,
-    };
+    return { amount, dueBy: extra ? row.extra_due_at : row.expires_at };
+  }
+
+  /** Khoản admin thu ở trang chi tiết đơn (đơn chờ thanh toán thu cọc còn thiếu, đơn đã xác nhận thu phần còn lại) */
+  private adminDue(row: BookingRow): { amount: number; dueBy: Date | null } | null {
+    if (row.status !== "pending" && row.status !== "confirmed") return null;
+    const paid = Number(row.paid_amount);
+    const deposit = Number(row.deposit_amount) - paid;
+    const amount =
+      row.status === "pending" && deposit > 0 ? deposit : Number(row.total_amount) - paid;
+    if (amount <= 0) return null;
+    return { amount, dueBy: row.status === "pending" ? row.expires_at : null };
+  }
+
+  private payosLinkFor(row: BookingRow, due: { amount: number; dueBy: Date | null } | null) {
+    if (!due) {
+      throw apiError(409, "nothing_to_pay", "Đơn này không còn khoản nào cần thanh toán.");
+    }
+    return this.payos.linkForBooking(
+      { id: row.id, code: row.code, partnerId: row.courts.partner_id },
+      due.amount,
+      due.dueBy,
+    );
+  }
+
+  /** Link thanh toán PayOS cho đơn của khách đã đăng nhập */
+  async customerPayos(user: AuthUser, code: string) {
+    const row = await this.customerRow(user, code);
+    return this.payosLinkFor(row, this.customerDue(row));
+  }
+
+  /** Link thanh toán PayOS cho đơn của khách vãng lai */
+  async guestPayos(code: string, phone: string) {
+    const row = await this.guestRow(code, phone);
+    return this.payosLinkFor(row, this.customerDue(row));
+  }
+
+  /** Link thanh toán PayOS để admin gửi khách */
+  async adminPayos(id: bigint) {
+    const row = await this.prisma.court_bookings.findUniqueOrThrow({
+      where: { id },
+      include: BOOKING_INCLUDE,
+    });
+    return this.payosLinkFor(row, this.adminDue(row));
   }
 
   /** Thông tin chuyển khoản của một đơn theo mã nội bộ (đơn chờ thanh toán hoặc khoản phát sinh còn hạn) */
@@ -2303,22 +2381,10 @@ export class BookingsService {
       where: { id },
       include: BOOKING_INCLUDE,
     });
-    if (row.status !== "pending" && row.status !== "confirmed") return null;
-    const paid = Number(row.paid_amount);
-    const deposit = Number(row.deposit_amount) - paid;
-    const amount =
-      row.status === "pending" && deposit > 0 ? deposit : Number(row.total_amount) - paid;
-    if (amount <= 0) return null;
-    const account = await this.bankAccountFor(row.courts.id);
-    if (!account) return null;
-    return {
-      ...account,
-      amount,
-      content: row.code,
-      qrUrl: vietQrUrl(account, amount, row.code),
-      dueBy: row.status === "pending" ? (row.expires_at?.toISOString() ?? null) : null,
-      proofStatus: row.bank_transfer_status,
-    };
+    const due = this.adminDue(row);
+    if (!due) return null;
+    const { amount } = due;
+    return this.transferInfo(row, amount, due.dueBy);
   }
 
   /** Thông tin chuyển khoản của đơn khách vãng lai (mã đơn kèm số điện thoại) */

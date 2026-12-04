@@ -5,10 +5,50 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CopyButton } from "@/components/site/copy-button";
 import { routes } from "@/constants/routes";
-import { loadTransfer, uploadPaymentProof } from "@/features/court/actions";
+import { Button } from "@/components/ui/button";
+import { createPayosLink, loadTransfer, uploadPaymentProof } from "@/features/court/actions";
 import type { TransferInfo } from "@/services/backend/court-booking-public";
 
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} ₫`;
+
+/** Thanh toán qua PayOS: tạo link rồi chuyển khách tới trang thanh toán; tiền về thì đơn tự xác nhận */
+function PayosButton({ code, phone }: { code: string; phone: string }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const pay = async () => {
+    setPending(true);
+    setError(null);
+    const result = await createPayosLink(code, phone).catch(() => null);
+    if (!result) {
+      setPending(false);
+      return setError("Không tạo được link thanh toán. Vui lòng thử lại.");
+    }
+    if (!result.ok) {
+      setPending(false);
+      return setError(result.message);
+    }
+    window.location.assign(result.data.checkoutUrl);
+  };
+
+  return (
+    <div className="mt-4">
+      <Button
+        type="button"
+        className="h-11 rounded-xl"
+        disabled={pending}
+        onClick={() => void pay()}
+      >
+        {pending ? "Đang chuyển tới PayOS..." : "Thanh toán qua PayOS"}
+      </Button>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function Row({ label, value, copy }: { label: string; value: string; copy?: string }) {
   return (
@@ -65,8 +105,30 @@ export function TransferPanel({ code, phone }: { code: string; phone: string }) 
     );
   }
 
+  if (!info.qrUrl) {
+    return (
+      <div className="mt-4 rounded-xl border p-4">
+        <h3 className="font-semibold">Thanh toán trực tuyến qua PayOS</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Số tiền cần thanh toán: <strong>{money(info.amount)}</strong>. Thanh toán xong đơn tự
+          chuyển sang &quot;Đã xác nhận&quot;.
+        </p>
+        <PayosButton code={code} phone={phone} />
+      </div>
+    );
+  }
+
   return (
     <div className="mt-4 rounded-xl border p-4">
+      {info.payos && (
+        <div className="mb-4 border-b pb-4">
+          <h3 className="font-semibold">Thanh toán trực tuyến qua PayOS</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Trả bằng thẻ hoặc ứng dụng ngân hàng, đơn tự xác nhận khi thanh toán xong.
+          </p>
+          <PayosButton code={code} phone={phone} />
+        </div>
+      )}
       <h3 className="font-semibold">Chuyển khoản qua mã VietQR</h3>
       <p className="mt-1 text-sm text-muted-foreground">
         Quét mã bằng ứng dụng ngân hàng. Số tiền và nội dung đã điền sẵn, giữ nguyên nội dung để sân

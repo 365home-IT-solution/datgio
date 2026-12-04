@@ -5650,3 +5650,32 @@ model court_wishlists {
   @@unique([customer_id, court_id], map: "court_wishlists_customer_court_key")
   @@index([court_id], map: "court_wishlists_court_index")
 }
+
+/// Khoá PayOS riêng của đối tác (khoá bí mật đã mã hoá AES-256-GCM)
+model court_payos_credentials {
+  partner_id       String   @id @db.Uuid
+  client_id        String   @db.VarChar(255)
+  api_key_enc      String
+  checksum_key_enc String
+  is_active        Boolean  @default(true)
+  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// Link thanh toán PayOS đã tạo cho đơn đặt sân
+model court_payos_links {
+  id              BigInt    @id @default(autoincrement())
+  booking_id      BigInt
+  partner_id      String?   @db.Uuid
+  order_code      BigInt    @unique(map: "court_payos_links_order_code_unique")
+  amount          BigInt
+  payment_link_id String?   @db.VarChar(255)
+  checkout_url    String?
+  qr_code         String?
+  status          String    @default("pending") @db.VarChar(10)
+  expires_at      DateTime? @db.Timestamptz(6)
+  paid_at         DateTime? @db.Timestamptz(6)
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([booking_id], map: "court_payos_links_booking_index")
+}

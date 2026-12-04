@@ -113,6 +113,13 @@ export const envSchema = z
      * (HMAC SHA256). Không đặt thì endpoint /webhooks/payos tắt (503).
      */
     PAYOS_CHECKSUM_KEY: blank(z.string().trim().min(16, "checksum key tối thiểu 16 ký tự")),
+    /** Client ID và API Key của kênh PayOS dùng chung của nền tảng (đối tác chưa tự nhập khoá riêng thì dùng cặp này) */
+    PAYOS_CLIENT_ID: blank(z.string().trim().min(8, "client id tối thiểu 8 ký tự")),
+    PAYOS_API_KEY: blank(z.string().trim().min(8, "api key tối thiểu 8 ký tự")),
+    /** Địa chỉ API PayOS; đổi khi thử với bản giả lập */
+    PAYOS_API_URL: z.url().default("https://api-merchant.payos.vn"),
+    /** Trang khách quay về sau khi thanh toán hoặc huỷ ở PayOS */
+    PAYOS_RETURN_URL: z.url().default("http://localhost:3000/account/"),
     /** Tên ngân hàng hiện cho khách (vd "Vietcombank"), không bắt buộc */
     PAYMENT_BANK_NAME: blank(z.string().trim().max(100)),
     /** Backend tự phục vụ `public/` ở /media (dev); production để web server (media.365home.vn) phục vụ */

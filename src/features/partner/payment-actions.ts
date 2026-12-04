@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { getBackendAccessToken } from "@/features/auth/backend-token";
 import { BackendError } from "@/services/backend/client";
-import { partnerPaymentApi } from "@/services/backend/partner-payment";
+import { type PayosSetup, partnerPaymentApi } from "@/services/backend/partner-payment";
 import type { BankAccount, CourtSettlement } from "@/types/admin";
 
 export type PaymentResult =
@@ -63,4 +63,44 @@ export async function loadPartnerSettlements(): Promise<SettlementsResult> {
     if (error instanceof BackendError) return { ok: false, message: error.message };
     throw error;
   }
+}
+
+export type PayosResult = { ok: true; setup: PayosSetup } | { ok: false; message: string };
+
+const payosInput = z.object({
+  clientId: z.string().trim().max(255).optional(),
+  apiKey: z.string().trim().max(255).optional(),
+  checksumKey: z.string().trim().max(255).optional(),
+  isActive: z.boolean(),
+});
+
+async function runPayos(work: (token: string) => Promise<PayosSetup>): Promise<PayosResult> {
+  try {
+    const token = await getBackendAccessToken();
+    if (!token) {
+      return { ok: false, message: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." };
+    }
+    return { ok: true, setup: await work(token) };
+  } catch (error) {
+    if (error instanceof BackendError) return { ok: false, message: error.message };
+    if (error instanceof z.ZodError) {
+      return { ok: false, message: error.issues[0]?.message ?? "Dữ liệu không hợp lệ." };
+    }
+    throw error;
+  }
+}
+
+/** Trạng thái khoá PayOS của đối tác đang đăng nhập (không có khoá bí mật) */
+export async function loadPartnerPayos(): Promise<PayosResult> {
+  return runPayos((token) => partnerPaymentApi.payos(token));
+}
+
+/** Đối tác lưu khoá PayOS riêng; để trống một khoá thì giữ khoá cũ */
+export async function savePartnerPayos(value: unknown): Promise<PayosResult> {
+  return runPayos((token) => partnerPaymentApi.savePayos(token, payosInput.parse(value)));
+}
+
+/** Xoá khoá PayOS riêng (quay về khoá chung của nền tảng nếu có) */
+export async function removePartnerPayos(): Promise<PayosResult> {
+  return runPayos((token) => partnerPaymentApi.removePayos(token));
 }

@@ -187,6 +187,16 @@ export class CourtBookingsController {
     return this.bookings.customerTransfer(user, code);
   }
 
+  @Post(":code/payos")
+  @ApiOperation({
+    summary: "Tạo link thanh toán PayOS cho đơn chờ thanh toán",
+    description:
+      "Dùng lại link còn hạn cùng số tiền. 409 khi sân chưa bật PayOS hoặc đơn không còn khoản cần trả.",
+  })
+  payos(@CurrentUser() user: AuthUser, @Param("code") code: string) {
+    return this.bookings.customerPayos(user, code);
+  }
+
   @Get(":code")
   @ApiOperation({ summary: "Chi tiết một đơn của tôi" })
   detail(@CurrentUser() user: AuthUser, @Param("code") code: string) {
@@ -354,6 +364,12 @@ export class CourtBookingsAdminController {
   })
   transfer(@Param("id", new ZodBody(zId)) id: number) {
     return this.bookings.adminTransfer(BigInt(id));
+  }
+
+  @Post(":id/payos")
+  @ApiOperation({ summary: "Tạo link thanh toán PayOS cho đơn để gửi khách" })
+  payos(@Param("id", new ZodBody(zId)) id: number) {
+    return this.bookings.adminPayos(BigInt(id));
   }
 
   @Get(":id")

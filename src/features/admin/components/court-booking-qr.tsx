@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { CopyButton } from "@/components/site/copy-button";
+import { CourtBookingPayos } from "@/features/admin/components/court-booking-payos";
 import { formatMoney } from "@/features/admin/format";
 import type { CourtBookingTransfer } from "@/types/admin";
 
@@ -7,7 +8,13 @@ import type { CourtBookingTransfer } from "@/types/admin";
  * Mã VietQR để thu tiền ngay ở trang chi tiết đơn: số tiền và nội dung (mã đơn) đã điền sẵn, khách quét bằng ứng dụng ngân hàng;
  * tiền về đúng số thì webhook tự xác nhận đơn. Số tiền là phần cọc còn thiếu (đơn chờ) hoặc phần phát sinh (đơn đã xác nhận).
  */
-export function CourtBookingQr({ transfer }: { transfer: CourtBookingTransfer }) {
+export function CourtBookingQr({
+  transfer,
+  bookingId,
+}: {
+  transfer: CourtBookingTransfer;
+  bookingId: number;
+}) {
   const rows: [string, string, string?][] = [
     ["Ngân hàng", transfer.bankName ?? transfer.bankBin],
     ["Số tài khoản", transfer.accountNumber, transfer.accountNumber],
@@ -15,6 +22,7 @@ export function CourtBookingQr({ transfer }: { transfer: CourtBookingTransfer })
     ["Số tiền", formatMoney(transfer.amount), String(transfer.amount)],
     ["Nội dung", transfer.content, transfer.content],
   ];
+  if (!transfer.qrUrl) return <CourtBookingPayos bookingId={bookingId} amount={transfer.amount} />;
   return (
     <div className="flex flex-col items-center gap-4">
       <Image
@@ -36,6 +44,7 @@ export function CourtBookingQr({ transfer }: { transfer: CourtBookingTransfer })
           </div>
         ))}
       </dl>
+      {transfer.payos && <CourtBookingPayos bookingId={bookingId} amount={transfer.amount} />}
     </div>
   );
 }
