@@ -3,13 +3,11 @@ import { ConfigService } from "@nestjs/config";
 import { z } from "zod";
 import { apiError } from "../common/errors.js";
 import type { Env } from "../config/env.js";
+import { SKILL_LEVELS, type SkillLevel } from "../customers/skill-levels.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { zId, zPage } from "../rooms/values.js";
 import { dateValue, slotInstant } from "./bookings.service.js";
 
-/** Trình độ từ thấp đến cao, khớp `SkillLevels` của 365sport */
-export const SKILL_LEVELS = ["beginner", "intermediate", "advanced", "pro"] as const;
-export type SkillLevel = (typeof SKILL_LEVELS)[number];
 const skill = z.enum(SKILL_LEVELS);
 const rank = (level: string | null) => (level ? SKILL_LEVELS.indexOf(level as SkillLevel) + 1 : 0);
 
