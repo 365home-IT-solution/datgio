@@ -33,6 +33,7 @@ import { bookingsToCsv } from "./booking-export.js";
 import { isBlocked } from "./court-blocks.js";
 import { type OrderPricing, BookingDiscountService } from "./booking-discount.service.js";
 import { type AppliedCoupon, CourtCouponsService } from "./court-coupons.service.js";
+import { CorporateService } from "./corporate.service.js";
 import { CourtPackagesService } from "./court-packages.service.js";
 import { CourtWaitlistService } from "./court-waitlist.service.js";
 import { loadBoardRules } from "./price-board-rules.js";
@@ -283,6 +284,7 @@ export class BookingsService {
     private readonly packages: CourtPackagesService,
     private readonly membership: MembershipService,
     private readonly payos: PayosService,
+    private readonly corporate: CorporateService,
   ) {}
 
   /* ---------- Bảng giá và dọn dẹp ---------- */
@@ -1036,6 +1038,36 @@ export class BookingsService {
         plan.slots.map((slot) => slot.unitId),
       );
     }
+    // Khách doanh nghiệp (như `corporate_account_id` của 365sport): trừ hạn mức giờ của công ty, đơn xác nhận ngay và
+    // không thu tiền từng đơn; không dùng chung với gói nhiều buổi
+    let corporate: { id: bigint; hours: number } | null = null;
+    if (input.corporateAccountId) {
+      if (input.customerPackageId) {
+        throw apiError(
+          400,
+          "corporate_package",
+          "Không dùng gói nhiều buổi cùng tài khoản doanh nghiệp.",
+        );
+      }
+      if (input.paidAmount > 0 || input.depositAmount > 0) {
+        throw apiError(400, "corporate_paid", "Đơn doanh nghiệp không thu tiền từng đơn.");
+      }
+      const buyer = await this.prisma.customers.findFirst({
+        where: { phone: input.buyer.phone, deleted_at: null },
+        select: { id: true },
+      });
+      const court = await this.prisma.courts.findUnique({
+        where: { id: BigInt(input.courtId) },
+        select: { partner_id: true },
+      });
+      const hours = await this.corporate.assertUsable(
+        input.corporateAccountId,
+        { partnerId: court?.partner_id ?? null },
+        buyer?.id ?? null,
+        plan.slots,
+      );
+      corporate = { id: BigInt(input.corporateAccountId), hours };
+    }
     if (input.paidAmount > total) {
       throw apiError(400, "paid_too_much", "Số tiền đã thu lớn hơn tổng tiền của đơn.");
     }
@@ -1048,7 +1080,8 @@ export class BookingsService {
     const confirmed =
       input.status === "confirmed" ||
       (input.paidAmount > 0 && input.paidAmount >= input.depositAmount) ||
-      (plan.packageUse !== null && total === 0);
+      (plan.packageUse !== null && total === 0) ||
+      corporate !== null;
     const customer = await this.prisma.customers.findFirst({
       where: { phone: input.buyer.phone, deleted_at: null },
       select: { id: true },
@@ -1062,7 +1095,11 @@ export class BookingsService {
       paidMethod: input.paymentMethod,
       createdBy: user.id,
       packageUse: plan.packageUse,
+      corporateUse: corporate,
       data: {
+        ...(corporate
+          ? { corporate_account_id: corporate.id, corporate_hours: corporate.hours }
+          : {}),
         customer_id: customer?.id ?? null,
         buyer_name: input.buyer.name,
         buyer_phone: input.buyer.phone,
@@ -1072,7 +1109,7 @@ export class BookingsService {
         total_amount: total,
         extra_amount: plan.extraTotal,
         deposit_amount: input.depositAmount,
-        paid_amount: input.paidAmount,
+        paid_amount: corporate ? total : input.paidAmount,
         note: input.note ?? null,
         admin_note: input.adminNote ?? null,
         team_name: input.teamName ?? null,
@@ -1103,6 +1140,8 @@ export class BookingsService {
     coupons?: AppliedCoupon[];
     /** Gói nhiều buổi chi trả một số khung giờ (chỉ số trong `slots`): trừ buổi trong cùng transaction tạo đơn */
     packageUse?: { id: bigint; covered: Set<number> } | null;
+    /** Hạn mức giờ của tài khoản doanh nghiệp: trừ có điều kiện trong cùng transaction tạo đơn */
+    corporateUse?: { id: bigint; hours: number } | null;
     data: Omit<
       Prisma.court_bookingsUncheckedCreateInput,
       "code" | "court_id" | "created_at" | "updated_at" | "created_by"
@@ -1155,6 +1194,9 @@ export class BookingsService {
             },
           },
         });
+        if (args.corporateUse) {
+          await this.corporate.consume(tx, args.corporateUse.id, args.corporateUse.hours);
+        }
         const use = args.packageUse;
         if (use && use.covered.size > 0) {
           // Trừ buổi có điều kiện còn đủ buổi: hai đơn cùng lúc không trừ vượt số buổi
@@ -1554,6 +1596,10 @@ export class BookingsService {
     await this.prisma.$transaction(async (tx) => {
       // Đơn dùng gói bị xoá: trả lại buổi cho gói trước khi xoá nhật ký trừ buổi
       await this.packages.refundForBookings(
+        tx,
+        rows.map((row) => row.id),
+      );
+      await this.corporate.release(
         tx,
         rows.map((row) => row.id),
       );
@@ -2467,6 +2513,8 @@ export class BookingsService {
     },
   ) {
     const now = new Date();
+    // Đơn doanh nghiệp không thu tiền từng đơn nên không có khoản hoàn nào
+    if (row.corporate_account_id) options = { ...options, refundAmount: 0 };
     await this.prisma.$transaction(async (tx) => {
       await tx.court_booking_slots.updateMany({
         where: { booking_id: row.id },
@@ -2506,6 +2554,7 @@ export class BookingsService {
     });
     // Đơn dùng gói nhiều buổi bị huỷ: trả lại buổi cho gói
     await this.prisma.$transaction((tx) => this.packages.refundForBookings(tx, [row.id]));
+    await this.prisma.$transaction((tx) => this.corporate.release(tx, [row.id]));
     // Như 365sport: đơn huỷ thu hồi điểm đã tích và trừ lại chi tiêu của hạng thành viên
     await this.membership.onBookingCancelled(row.id);
     // Khung giờ của đơn huỷ được nhả: báo người đang chờ
@@ -2543,7 +2592,10 @@ export class BookingsService {
         throw apiError(409, "cancel_unpaid", "Chỉ huỷ được đơn đã thanh toán.");
       }
       // Như bản cũ: admin huỷ thì mặc định hoàn toàn bộ số đã thu (mốc 70% chỉ áp cho khách tự huỷ), admin sửa được
-      const refundAmount = input.refundAmount ?? Number(row.paid_amount);
+      // Đơn doanh nghiệp không thu tiền từng đơn nên không có gì để hoàn; giờ được trả về hạn mức khi huỷ
+      const refundAmount = row.corporate_account_id
+        ? 0
+        : (input.refundAmount ?? Number(row.paid_amount));
       if (refundAmount > Number(row.paid_amount)) {
         throw apiError(400, "refund_too_much", "Số tiền hoàn lớn hơn số đã thu.");
       }
