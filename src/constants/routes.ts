@@ -36,6 +36,8 @@ export const routes = {
   /** Tài khoản khách: thông tin và lịch sử đặt sân */
   account: `${LEGACY_PATHS.account.url}/`,
   /** "Tìm bạn chơi": kèo ghép người chơi (chỉ khi bật FEATURE_OPEN_MATCH ở backend) */
+  teams: "/teams/",
+  team: (code: string) => `/teams/${code}/`,
   openMatches: "/open-matches/",
   openMatchNew: (bookingId: number) => `/open-matches/new/?booking=${bookingId}`,
   openMatch: (id: number) => `/open-matches/${id}/`,
@@ -102,6 +104,8 @@ export const routes = {
   adminCourtReports: "/admin/court-reports/",
   adminCourtSettlements: "/admin/court-settlements/",
   adminCourtCorporates: "/admin/court-corporate/",
+  adminTeams: "/admin/teams/",
+  adminTeam: (id: number) => `/admin/teams/${id}/`,
   adminCoaches: "/admin/coaches/",
   adminCoachNew: "/admin/coaches/new/",
   adminCoach: (id: number) => `/admin/coaches/${id}/`,

@@ -5827,3 +5827,45 @@ model court_booking_coaches {
   @@index([booking_id], map: "court_booking_coaches_booking_index")
   @@index([coach_id, starts_at, ends_at], map: "court_booking_coaches_coach_index")
 }
+
+/// Đội nhóm của khách: trưởng nhóm ngầm định qua leader_customer_id, vào nhóm bằng mã hoặc lời mời theo số điện thoại
+model teams {
+  id                 BigInt    @id @default(autoincrement())
+  leader_customer_id String    @db.Uuid
+  code               String    @unique(map: "teams_code_unique") @db.VarChar(8)
+  name               String    @db.VarChar(100)
+  description        String?   @db.VarChar(500)
+  status             String    @default("active") @db.VarChar(10)
+  disbanded_at       DateTime? @db.Timestamptz(6)
+  created_at         DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([leader_customer_id], map: "teams_leader_index")
+}
+
+/// Quan hệ của một khách với một nhóm: pending, invited, approved, rejected, declined
+model team_members {
+  id                     BigInt    @id @default(autoincrement())
+  team_id                BigInt
+  customer_id            String    @db.Uuid
+  status                 String    @default("pending") @db.VarChar(10)
+  invited_by_customer_id String?   @db.Uuid
+  requested_at           DateTime? @db.Timestamptz(6)
+  decided_at             DateTime? @db.Timestamptz(6)
+  created_at             DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([team_id, customer_id], map: "team_members_unique")
+  @@index([customer_id, status], map: "team_members_customer_index")
+}
+
+/// Tin nhắn chat của nhóm
+model team_messages {
+  id          BigInt   @id @default(autoincrement())
+  team_id     BigInt
+  customer_id String   @db.Uuid
+  body        String
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([team_id, id], map: "team_messages_team_index")
+}
