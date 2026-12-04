@@ -110,6 +110,11 @@ export const MODULES: PermissionModule[] = [
       "funds",
     ],
   },
+  {
+    key: "camera",
+    label: "Camera an ninh",
+    segments: ["cameras", "camera-settings", "camera-alerts"],
+  },
   { key: "partner", label: "Đối tác", segments: ["partners"] },
   { key: "bank_account", label: "Tài khoản ngân hàng", segments: ["bank-accounts"] },
   { key: "media", label: "Thư viện ảnh", segments: ["media"] },
