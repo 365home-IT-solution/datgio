@@ -16,9 +16,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { cellKey, formatDay, formatRange } from "@/features/admin/court-booking";
+import { loadCorporateOptions } from "@/features/corporate/actions";
 import { useCourtEvents } from "@/features/court/use-court-events";
 import { formatMoney, toAmount, toText } from "@/features/admin/format";
 import { cn } from "@/lib/utils";
+import type { CorporateAccount } from "@/types/corporate";
 import type {
   CourtBookingService,
   CourtBookingSlotInput,
@@ -107,6 +109,8 @@ export function CourtBookingForm({
   const [totalOverride, setTotalOverride] = useState("");
   const [packages, setPackages] = useState<CourtCustomerPackage[]>([]);
   const [packageId, setPackageId] = useState("");
+  const [corporates, setCorporates] = useState<CorporateAccount[]>([]);
+  const [corporateId, setCorporateId] = useState("");
   const [courtServices, setCourtServices] = useState<CourtBookingService[]>([]);
   /** Số lượng dịch vụ đã chọn theo mã dịch vụ */
   const [serviceQty, setServiceQty] = useState<Record<number, string>>({});
@@ -344,6 +348,17 @@ export function CourtBookingForm({
     };
   }, [courtId, phoneKey]);
 
+  // Công ty còn hoạt động để đặt bằng hạn mức giờ
+  useEffect(() => {
+    let cancelled = false;
+    void loadCorporateOptions().then((items) => {
+      if (!cancelled) setCorporates(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const previewRequest = useRef(0);
   useEffect(() => {
     const id = ++previewRequest.current;
@@ -384,11 +399,14 @@ export function CourtBookingForm({
     if (selected.size === 0) return setError("Vui lòng chọn ít nhất một khung giờ.");
     if (name.trim().length < 2) return setError("Vui lòng nhập tên khách hàng.");
     if (!/^(0|\+?84)\d{9}$/.test(phone.trim())) return setError("Số điện thoại chưa đúng.");
-    const paidAmount = toAmount(paid) ?? 0;
+    if (corporateId && packageId) {
+      return setError("Không dùng cùng lúc gói nhiều buổi và hạn mức doanh nghiệp.");
+    }
+    const paidAmount = corporateId ? 0 : (toAmount(paid) ?? 0);
     if (!Number.isInteger(paidAmount) || paidAmount < 0) {
       return setError("Số tiền đã thu chưa đúng, ví dụ 350000.");
     }
-    const depositAmount = status === "pending" ? (toAmount(deposit) ?? 0) : 0;
+    const depositAmount = status === "pending" && !corporateId ? (toAmount(deposit) ?? 0) : 0;
     if (!Number.isInteger(depositAmount) || depositAmount < 0) {
       return setError("Tiền cọc chưa đúng, ví dụ 100000.");
     }
@@ -410,6 +428,7 @@ export function CourtBookingForm({
       adjustments: buildAdjustments(),
       ...(overrideValue !== undefined ? { totalOverride: overrideValue } : {}),
       ...(packageId ? { customerPackageId: Number(packageId) } : {}),
+      ...(corporateId ? { corporateAccountId: Number(corporateId) } : {}),
       buyer: { name: name.trim(), phone: phone.trim(), email: toText(email) },
       note: toText(note),
       adminNote: toText(adminNote),
@@ -529,6 +548,20 @@ export function CourtBookingForm({
                   label: `${item.name} · còn ${item.sessionsRemaining}/${item.sessionsTotal} buổi`,
                 }))}
                 hint="Các khung giờ sớm nhất do gói chi trả (giá 0), mỗi khung trừ một buổi; huỷ đơn thì trả lại buổi."
+              />
+            )}
+            {corporates.length > 0 && (
+              <SelectField
+                label="Đặt bằng hạn mức doanh nghiệp"
+                value={corporateId}
+                onChange={setCorporateId}
+                placeholder="Không dùng hạn mức"
+                clearLabel="Không dùng hạn mức"
+                options={corporates.map((item) => ({
+                  value: String(item.id),
+                  label: `${item.companyName} · còn ${item.hoursRemaining} giờ`,
+                }))}
+                hint="Người đặt phải là nhân viên của công ty. Đơn xác nhận ngay, không thu tiền, trừ giờ vào kỳ hiện tại; huỷ đơn thì trả lại giờ."
               />
             )}
             <TextField
@@ -729,54 +762,65 @@ export function CourtBookingForm({
             onChange={setTotalOverride}
           />
 
-          <ChoiceField
-            label="Trạng thái đơn"
-            value={status}
-            onChange={(value) => value && setStatus(value === "pending" ? "pending" : "confirmed")}
-            options={[
-              { value: "pending", label: "Chờ thanh toán" },
-              { value: "confirmed", label: "Đã thanh toán" },
-            ]}
-          />
-          {status === "pending" && (
-            <TextField
-              label="Tiền cọc (không bắt buộc)"
-              suffix="đ"
-              inputMode="numeric"
-              hint="Thu đủ cọc thì đơn tự xác nhận."
-              value={deposit}
-              onChange={setDeposit}
-            />
-          )}
+          {corporateId ? (
+            <p className="text-sm text-muted-foreground">
+              Đơn đặt bằng hạn mức doanh nghiệp: xác nhận ngay, không thu tiền từng đơn. Công ty
+              thanh toán theo bảng kê cuối kỳ.
+            </p>
+          ) : (
+            <>
+              <ChoiceField
+                label="Trạng thái đơn"
+                value={status}
+                onChange={(value) =>
+                  value && setStatus(value === "pending" ? "pending" : "confirmed")
+                }
+                options={[
+                  { value: "pending", label: "Chờ thanh toán" },
+                  { value: "confirmed", label: "Đã thanh toán" },
+                ]}
+              />
+              {status === "pending" && (
+                <TextField
+                  label="Tiền cọc (không bắt buộc)"
+                  suffix="đ"
+                  inputMode="numeric"
+                  hint="Thu đủ cọc thì đơn tự xác nhận."
+                  value={deposit}
+                  onChange={setDeposit}
+                />
+              )}
 
-          <ChoiceField
-            label="Hình thức thu"
-            value={method}
-            onChange={(value) =>
-              value && setMethod(value === "bank_transfer" ? "bank_transfer" : "cash")
-            }
-            options={[
-              { value: "cash", label: "Tiền mặt" },
-              { value: "bank_transfer", label: "Chuyển khoản" },
-            ]}
-          />
-          <TextField
-            label="Đã thu"
-            suffix="đ"
-            inputMode="numeric"
-            hint="Số tiền thu ngay. Để trống nếu chưa thu."
-            value={paid}
-            onChange={setPaid}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            disabled={grandTotal === 0}
-            onClick={() => setPaid(String(Math.round(grandTotal)))}
-            className="h-10 rounded-full text-sm"
-          >
-            Thu đủ {formatMoney(Math.round(grandTotal))}
-          </Button>
+              <ChoiceField
+                label="Hình thức thu"
+                value={method}
+                onChange={(value) =>
+                  value && setMethod(value === "bank_transfer" ? "bank_transfer" : "cash")
+                }
+                options={[
+                  { value: "cash", label: "Tiền mặt" },
+                  { value: "bank_transfer", label: "Chuyển khoản" },
+                ]}
+              />
+              <TextField
+                label="Đã thu"
+                suffix="đ"
+                inputMode="numeric"
+                hint="Số tiền thu ngay. Để trống nếu chưa thu."
+                value={paid}
+                onChange={setPaid}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={grandTotal === 0}
+                onClick={() => setPaid(String(Math.round(grandTotal)))}
+                className="h-10 rounded-full text-sm"
+              >
+                Thu đủ {formatMoney(Math.round(grandTotal))}
+              </Button>
+            </>
+          )}
 
           {error && (
             <p role="alert" className={cn("text-sm text-destructive")}>

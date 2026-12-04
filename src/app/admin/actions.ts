@@ -541,6 +541,7 @@ const courtBookingInput = courtPricingInput.extend({
   depositAmount: z.number().int().min(0).max(1e10),
   paidAmount: z.number().int().min(0).max(1e10),
   paymentMethod: z.enum(["cash", "bank_transfer"]),
+  corporateAccountId: z.number().int().positive().optional(),
 });
 
 /** Xem trước giá của đơn tạo tại quầy; không lưu và không làm mới trang */

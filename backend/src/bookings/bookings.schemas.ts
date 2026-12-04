@@ -183,6 +183,8 @@ export const adminCreateBookingBody = adminPricingBody.extend({
   /** Số tiền đã thu ngay */
   paidAmount: z.number().int().min(0).max(1e10).default(0),
   paymentMethod: z.enum(["cash", "bank_transfer"]).default("cash"),
+  /** Đặt bằng hạn mức giờ của tài khoản doanh nghiệp: đơn xác nhận ngay, công ty trả theo kỳ */
+  corporateAccountId: zId.optional(),
   /** Hoa hồng cho người giới thiệu, phần trăm của tổng tiền */
 });
 

@@ -6,6 +6,7 @@ import type { MyPermissions } from "@/types/admin";
  */
 const PAGE_MODULES: Record<string, string> = {
   "court-bookings": "court_booking",
+  "court-corporate": "court_booking",
   "court-refunds": "court_booking",
   "court-series": "court_booking",
   "court-cleaning": "court_booking",
