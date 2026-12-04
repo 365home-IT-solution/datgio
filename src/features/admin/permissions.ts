@@ -10,6 +10,7 @@ const PAGE_MODULES: Record<string, string> = {
   "open-matches": "court_booking",
   coaches: "court_booking",
   "player-skills": "customer",
+  teams: "customer",
   "court-refunds": "court_booking",
   "court-series": "court_booking",
   "court-cleaning": "court_booking",

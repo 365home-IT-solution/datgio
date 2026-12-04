@@ -147,13 +147,20 @@ async function AccountView() {
           <h2 id="history" className="text-xl font-semibold">
             Lịch sử đặt sân
           </h2>
-          {canOpenMatch && (
+          <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" className="rounded-xl">
-              <Link prefetch={false} href={routes.openMatches}>
-                Tìm bạn chơi
+              <Link prefetch={false} href={routes.teams}>
+                Đội nhóm
               </Link>
             </Button>
-          )}
+            {canOpenMatch && (
+              <Button asChild variant="outline" className="rounded-xl">
+                <Link prefetch={false} href={routes.openMatches}>
+                  Tìm bạn chơi
+                </Link>
+              </Button>
+            )}
+          </div>
         </div>
         {bookings === null ? (
           <p className="mt-4 text-muted-foreground">
