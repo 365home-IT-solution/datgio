@@ -98,7 +98,7 @@ export const MODULES: PermissionModule[] = [
   {
     key: "customer",
     label: "Khách hàng",
-    segments: ["customers", "customer-accounts", "membership-tiers", "referrals"],
+    segments: ["customers", "customer-accounts", "membership-tiers", "referrals", "player-skills"],
   },
   { key: "partner", label: "Đối tác", segments: ["partners"] },
   { key: "bank_account", label: "Tài khoản ngân hàng", segments: ["bank-accounts"] },

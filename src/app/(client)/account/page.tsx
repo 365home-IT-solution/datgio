@@ -2,6 +2,7 @@ import { ratingApi, type WishlistItem } from "@/services/backend/court-rating";
 import { PointsCard } from "@/features/account/components/points-card";
 import { AccountSettings } from "@/features/account/components/account-settings";
 import { ReferralCard } from "@/features/account/components/referral-card";
+import { SkillCard } from "@/features/account/components/skill-card";
 import { PackagePurchase } from "@/features/account/components/package-purchase";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -40,6 +41,8 @@ import {
   type PlanOnSale,
 } from "@/services/backend/account";
 import { BackendError } from "@/services/backend/client";
+import { playerSkillApi } from "@/services/backend/player-skill";
+import type { MySkills } from "@/types/player-skill";
 
 /** Trang cá nhân: không index (nội dung theo từng người). */
 export const metadata: Metadata = {
@@ -76,6 +79,7 @@ async function AccountView() {
   let referral: MyReferral | null = null;
   let profile: MyProfile | null = null;
   let canOpenMatch = false;
+  let skills: MySkills | null = null;
   let wishlist: WishlistItem[] = [];
   let notices: { items: MyNotification[]; unread: number } = { items: [], unread: 0 };
   try {
@@ -94,6 +98,7 @@ async function AccountView() {
       ratingApi.wishlist(token),
       accountApi.referral(token),
       accountApi.profile(token),
+      playerSkillApi.mine(token),
     ]);
     if (extra[0].status === "fulfilled") packages = extra[0].value.items;
     if (extra[1].status === "fulfilled") plans = extra[1].value.items;
@@ -104,6 +109,7 @@ async function AccountView() {
     if (extra[6].status === "fulfilled") wishlist = extra[6].value.items;
     if (extra[7].status === "fulfilled") referral = extra[7].value;
     if (extra[8].status === "fulfilled") profile = extra[8].value;
+    if (extra[9].status === "fulfilled") skills = extra[9].value;
   } catch (error) {
     if (!(error instanceof BackendError)) throw error;
     if (error.status === 401) redirect(routes.login);
@@ -132,6 +138,7 @@ async function AccountView() {
         </dl>
         {points && <PointsCard points={points} />}
         {referral && <ReferralCard referral={referral} />}
+        {skills && <SkillCard data={skills} />}
         {profile && <AccountSettings profile={profile} />}
       </section>
 
