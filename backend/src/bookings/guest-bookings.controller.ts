@@ -134,6 +134,17 @@ export class GuestBookingsController {
 
   @Public()
   @Throttle(GUEST_THROTTLE)
+  @Post(":code/payos")
+  @ApiOperation({ summary: "Tạo link thanh toán PayOS cho đơn chờ thanh toán của khách vãng lai" })
+  payos(
+    @Param("code") code: string,
+    @Query(new ZodBody(guestLookupQuery)) query: z.infer<typeof guestLookupQuery>,
+  ) {
+    return this.bookings.guestPayos(code, query.phone);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
   @Get(":code")
   @ApiOperation({
     summary: "Tra cứu đơn bằng mã đơn và số điện thoại, kèm trạng thái thanh toán",

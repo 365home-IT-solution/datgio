@@ -6,6 +6,7 @@ import { StepHeading } from "@/features/partner/components/step-heading";
 import { SubscriptionSection } from "@/features/partner/dashboard/subscription-section";
 import { SettlementsSection } from "@/features/partner/dashboard/settlements-section";
 import { PaymentSection } from "@/features/partner/dashboard/payment-section";
+import { PayosSection } from "@/features/partner/dashboard/payos-section";
 import { BusinessProfileSections } from "@/features/partner/dashboard/business-profile-sections";
 import { isProfileComplete } from "@/features/partner/partner-data";
 import { usePartnerStore } from "@/features/partner/partner-store";
@@ -36,6 +37,7 @@ export function AccountPage() {
       </section>
       <SubscriptionSection />
       <PaymentSection />
+      <PayosSection />
       <SettlementsSection />
       <section className="flex flex-col gap-6">
         <div className="flex flex-col gap-1">

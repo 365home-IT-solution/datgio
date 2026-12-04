@@ -72,6 +72,7 @@ import type {
   CourtSettlementList,
   PartnerCommissionRate,
   CustomerLoyalty,
+  CourtBookingPayosLink,
   MembershipTier,
   ReferralList,
   ReferralSettings,
@@ -823,6 +824,10 @@ export const adminApi = {
       accessToken: token,
     }),
   /** Mã VietQR để thu tiền của đơn; null khi không cần thu hoặc chưa có tài khoản nhận tiền */
+  createCourtBookingPayos: (token: string, id: number) =>
+    backendFetch<CourtBookingPayosLink>(`/admin/court-bookings/${id}/payos`, {
+      accessToken: token,
+    }),
   courtBookingTransfer: (token: string, id: number) =>
     backendFetch<CourtBookingTransfer | null>(`/admin/court-bookings/${id}/transfer`, {
       method: "GET",

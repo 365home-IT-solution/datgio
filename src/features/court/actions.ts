@@ -13,6 +13,7 @@ import {
   type OrderQuote,
   type CreatedBooking,
   type GuestOrder,
+  type PayosLink,
   type PaymentStatus,
   type TransferInfo,
 } from "@/services/backend/court-booking-public";
@@ -251,6 +252,22 @@ export async function loadTransfer(
       if (token) return courtBookingApi.customerTransfer(token, orderCode);
     }
     return courtBookingApi.guestTransfer(orderCode, z.string().min(1).max(20).parse(phone));
+  });
+}
+
+/** Tạo link thanh toán PayOS cho đơn chờ thanh toán (khách đăng nhập hoặc vãng lai); trả về link để chuyển khách tới */
+export async function createPayosLink(
+  code: string,
+  phone: string,
+): Promise<ActionResult<PayosLink>> {
+  return run(async () => {
+    const orderCode = z.string().min(1).max(40).parse(code);
+    const account = await getAccount();
+    if (account?.kind === "customer") {
+      const token = await getBackendAccessToken();
+      if (token) return courtBookingApi.customerPayos(token, orderCode);
+    }
+    return courtBookingApi.guestPayos(orderCode, z.string().min(1).max(20).parse(phone));
   });
 }
 

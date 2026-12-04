@@ -1381,8 +1381,19 @@ export type CourtBookingTransfer = {
   accountHolder: string;
   amount: number;
   content: string;
+  /** Rỗng khi sân chỉ nhận qua PayOS */
   qrUrl: string;
   dueBy: string | null;
+  payos?: boolean;
+};
+
+/** Link thanh toán PayOS của đơn (`POST /admin/court-bookings/:id/payos`) */
+export type CourtBookingPayosLink = {
+  orderCode: number;
+  amount: number;
+  checkoutUrl: string;
+  qrCode: string | null;
+  expiresAt: string | null;
 };
 
 /** Giao dịch thanh toán hoặc hoàn tiền của đơn đặt sân (`GET /admin/court-payments`) */

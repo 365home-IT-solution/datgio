@@ -56,6 +56,15 @@ export type GuestOrder = {
   };
 };
 
+/** Link thanh toán PayOS của đơn (API `POST .../payos`) */
+export type PayosLink = {
+  orderCode: number;
+  amount: number;
+  checkoutUrl: string;
+  qrCode: string | null;
+  expiresAt: string | null;
+};
+
 /** Thông tin chuyển khoản VietQR của đơn chờ thanh toán (API `GET .../transfer`) */
 export type TransferInfo = {
   bankName: string | null;
@@ -66,8 +75,11 @@ export type TransferInfo = {
   amount: number;
   /** Nội dung chuyển khoản (mã đơn) */
   content: string;
+  /** Rỗng khi sân chỉ nhận qua PayOS (chưa có tài khoản ngân hàng) */
   qrUrl: string;
   dueBy: string | null;
+  /** Sân có bật thanh toán PayOS */
+  payos?: boolean;
   /** Biên lai chuyển khoản: null chưa có, pending chờ duyệt, rejected bị từ chối, approved đã duyệt */
   proofStatus: "pending" | "rejected" | "approved" | null;
 };
@@ -254,6 +266,12 @@ export const courtBookingApi = {
     accessToken: string,
     body: { unitId: number; date: string; timeSlotId: number },
   ) => backendFetch<{ id: number; message: string }>("/court-waitlist", { body, accessToken }),
+  guestPayos: (code: string, phone: string) =>
+    backendFetch<PayosLink>(
+      `/guest/court-bookings/${encodeURIComponent(code)}/payos?phone=${encodeURIComponent(phone)}`,
+    ),
+  customerPayos: (accessToken: string, code: string) =>
+    backendFetch<PayosLink>(`/court-bookings/${encodeURIComponent(code)}/payos`, { accessToken }),
   customerTransfer: (accessToken: string, code: string) =>
     backendFetch<TransferInfo | null>(`/court-bookings/${encodeURIComponent(code)}/transfer`, {
       method: "GET",

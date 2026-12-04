@@ -11,6 +11,7 @@ import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
   AdminRole,
+  CourtBookingPayosLink,
   MembershipTier,
   ReferralSettings,
   PartnerSignupApproved,
@@ -1813,6 +1814,15 @@ export async function saveReferralSettings(
   const result = await run((token) => adminApi.saveReferralSettings(token, body.data));
   if (result.ok) refresh();
   return result;
+}
+
+/** Tạo link thanh toán PayOS cho đơn để gửi khách (dùng lại link còn hạn cùng số tiền) */
+export async function createCourtBookingPayos(
+  id: number,
+): Promise<ActionResult<CourtBookingPayosLink>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.createCourtBookingPayos(token, id));
 }
 
 /** Thêm (id rỗng) hoặc sửa hạng thành viên */
