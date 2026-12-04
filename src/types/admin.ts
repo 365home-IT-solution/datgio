@@ -1267,7 +1267,8 @@ export type ReportPeriod = { start: string; end: string };
 export type CourtRevenueReport = {
   period: ReportPeriod;
   courts: { courtId: number; courtName: string; salesCount: number; revenue: number }[];
-  total: { salesCount: number; revenue: number };
+  /** Chi phí vật tư là số lượng xuất kho nhân đơn giá vật tư; lợi nhuận là doanh thu trừ chi phí vật tư */
+  total: { salesCount: number; revenue: number; expense: number; profit: number };
 };
 
 export type CourtBookingReport = {
@@ -1286,7 +1287,7 @@ export type CourtBookingReport = {
 
 export type CourtEndOfDayReport = {
   period: ReportPeriod;
-  summary: { thu: number; chi: number; thuChi: number };
+  summary: { thu: number; chi: number; thuChi: number; expense: number; profit: number };
   paymentMethods: { cash: number; transfer: number };
   salesSummary: { totalOrders: number; totalRevenue: number; totalActualCollected: number };
 };
@@ -1340,8 +1341,10 @@ export type CourtReceptionReport = {
 /** Báo cáo tài chính (`GET /admin/court-reports/finance`) */
 export type CourtFinanceReport = {
   period: ReportPeriod;
-  summary: { thu: number; chi: number; net: number };
-  series: { date: string; thu: number; chi: number }[];
+  summary: { thu: number; chi: number; net: number; expense: number; profit: number };
+  /** Chi phí vật tư xuất kho trong kỳ theo nhóm vật tư */
+  expenseByCategory: { name: string; amount: number }[];
+  series: { date: string; thu: number; chi: number; expense: number }[];
   discounts: { promotion: number; system: number; coupon: number };
   receivable: number;
   pendingBookings: { count: number; amount: number };

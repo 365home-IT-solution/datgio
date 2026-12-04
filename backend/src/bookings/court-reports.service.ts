@@ -14,7 +14,8 @@ const PAID_STATUSES = ["confirmed", "completed"];
 /**
  * Báo cáo đặt sân theo 365sport (`ReportController`): doanh thu theo từng sân, đặt sân theo thời gian và tỷ lệ huỷ, và báo
  * cáo cuối ngày. Như bản cũ, kỳ lọc theo ngày tạo đơn (`created_at`); doanh thu là tiền thực thu của đơn đã thanh toán.
- * Không có kho nên không có cột chi phí vật tư và lợi nhuận.
+ * Chi phí vật tư là số lượng xuất kho nhân đơn giá vật tư (như `FinancialReportService` của 365sport); lợi nhuận là
+ * doanh thu trừ chi phí vật tư.
  */
 @Injectable()
 export class CourtReportsService {
@@ -26,6 +27,38 @@ export class CourtReportsService {
       since,
       until,
       period: { start: vnDate(since), end: vnDate(new Date(until.getTime() - 1)) },
+    };
+  }
+
+  /** Chi phí vật tư xuất kho trong kỳ: tổng, theo nhóm vật tư và theo ngày hoặc tháng (`fmt`) */
+  private async warehouseExpense(since: Date, until: Date, fmt: string) {
+    const [byKey, byCategory] = await Promise.all([
+      this.prisma.$queryRaw<{ d: string; amount: number }[]>`
+        SELECT to_char(so.issued_at AT TIME ZONE 'Asia/Ho_Chi_Minh', ${fmt}) AS d,
+               COALESCE(SUM(oi.quantity * COALESCE(wi.unit_price, 0)), 0)::float8 AS amount
+        FROM warehouse_stock_out_items oi
+        JOIN warehouse_stock_outs so ON so.id = oi.warehouse_stock_out_id
+        JOIN warehouse_items wi ON wi.id = oi.warehouse_item_id
+        WHERE so.issued_at >= ${since} AND so.issued_at < ${until}
+        GROUP BY 1`,
+      this.prisma.$queryRaw<{ name: string | null; amount: number }[]>`
+        SELECT wc.name AS name,
+               COALESCE(SUM(oi.quantity * COALESCE(wi.unit_price, 0)), 0)::float8 AS amount
+        FROM warehouse_stock_out_items oi
+        JOIN warehouse_stock_outs so ON so.id = oi.warehouse_stock_out_id
+        JOIN warehouse_items wi ON wi.id = oi.warehouse_item_id
+        LEFT JOIN warehouse_categories wc ON wc.id = wi.warehouse_category_id
+        WHERE so.issued_at >= ${since} AND so.issued_at < ${until}
+        GROUP BY wc.name
+        ORDER BY amount DESC`,
+    ]);
+    return {
+      byKey: new Map(byKey.map((row) => [row.d, Number(row.amount)])),
+      total: byKey.reduce((sum, row) => sum + Number(row.amount), 0),
+      byCategory: byCategory.map((row) => ({
+        name: row.name ?? "Chưa phân nhóm",
+        amount: Math.round(Number(row.amount)),
+      })),
     };
   }
 
@@ -53,12 +86,16 @@ export class CourtReportsService {
         revenue: Number(row?._sum.paid_amount ?? 0),
       };
     });
+    const revenue = rows.reduce((sum, row) => sum + row.revenue, 0);
+    const expense = Math.round((await this.warehouseExpense(since, until, "YYYY")).total);
     return {
       period,
       courts: rows,
       total: {
         salesCount: rows.reduce((sum, row) => sum + row.salesCount, 0),
-        revenue: rows.reduce((sum, row) => sum + row.revenue, 0),
+        revenue,
+        expense,
+        profit: revenue - expense,
       },
     };
   }
@@ -350,7 +387,7 @@ export class CourtReportsService {
 
   /**
    * Báo cáo tài chính: tiền thu và hoàn theo từng ngày, giảm giá đã cho, tiền còn phải thu của đơn đã xác nhận, đơn chờ
-   * thanh toán và hoàn tiền đang chờ. Không có chi phí vật tư và lợi nhuận vì chưa có kho.
+   * thanh toán và hoàn tiền đang chờ. Chi phí vật tư lấy từ phiếu xuất kho.
    */
   async finance(query: ReportQuery) {
     const { since, until, period } = this.period(query.range);
@@ -363,6 +400,7 @@ export class CourtReportsService {
       FROM court_booking_payments
       WHERE status = 'paid' AND paid_at >= ${since} AND paid_at < ${until}
       GROUP BY 1, 2`;
+    const expenses = await this.warehouseExpense(since, until, fmt);
     const key = (day: string) => flows.filter((row) => row.d === day);
     const keys: string[] = [];
     if (byMonth) {
@@ -380,7 +418,7 @@ export class CourtReportsService {
       const rows = key(date);
       const thu = rows.filter((r) => r.kind === "payment").reduce((s, r) => s + r.amount, 0);
       const chi = rows.filter((r) => r.kind === "refund").reduce((s, r) => s + r.amount, 0);
-      return { date, thu, chi };
+      return { date, thu, chi, expense: Math.round(expenses.byKey.get(date) ?? 0) };
     });
     const inPeriod = { created_at: { gte: since, lt: until } };
     const [discounts, receivable, pending, pendingRefund] = await Promise.all([
@@ -408,7 +446,14 @@ export class CourtReportsService {
     const chi = series.reduce((sum, row) => sum + row.chi, 0);
     return {
       period,
-      summary: { thu, chi, net: thu - chi },
+      summary: {
+        thu,
+        chi,
+        net: thu - chi,
+        expense: Math.round(expenses.total),
+        profit: thu - Math.round(expenses.total),
+      },
+      expenseByCategory: expenses.byCategory,
       series,
       discounts: {
         promotion: Number(discounts._sum.promotion_discount ?? 0),
@@ -431,6 +476,7 @@ export class CourtReportsService {
   async endOfDay(query: ReportQuery) {
     const { since, until, period } = this.period(query.range);
     const paidAt = { gte: since, lt: until };
+    const warehouse = await this.warehouseExpense(since, until, "YYYY");
     const [methods, refunded, sales] = await Promise.all([
       this.prisma.court_booking_payments.groupBy({
         by: ["method"],
@@ -453,7 +499,13 @@ export class CourtReportsService {
     const chi = Number(refunded._sum.amount ?? 0);
     return {
       period,
-      summary: { thu, chi, thuChi: thu - chi },
+      summary: {
+        thu,
+        chi,
+        thuChi: thu - chi,
+        expense: Math.round(warehouse.total),
+        profit: thu - Math.round(warehouse.total),
+      },
       paymentMethods: { cash: sum("cash"), transfer: sum("bank_transfer") },
       salesSummary: {
         totalOrders: sales._count._all,
