@@ -5988,3 +5988,49 @@ model booking_fund_messages {
 
   @@index([fund_id, id], map: "booking_fund_messages_fund_index")
 }
+
+/// Cấu hình kết nối Frigate/go2rtc của đối tác (một dòng duy nhất, id = 1); mật khẩu đã mã hoá
+model court_camera_settings {
+  id         Int      @id @default(1) @db.SmallInt
+  base_url   String?  @db.VarChar(255)
+  username   String?
+  password   String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// Camera an ninh gắn theo sân (như `Camera` của 365sport); `rtsp_url` đã mã hoá
+model court_cameras {
+  id                    BigInt    @id @default(autoincrement())
+  court_id              BigInt
+  name                  String    @db.VarChar(255)
+  stream_key            String    @db.VarChar(255)
+  frigate_camera_name   String?   @db.VarChar(255)
+  rtsp_url              String?
+  note                  String?   @db.VarChar(500)
+  is_active             Boolean   @default(true)
+  alert_enabled         Boolean   @default(false)
+  alert_start_minute    Int?      @db.SmallInt
+  alert_end_minute      Int?      @db.SmallInt
+  alert_last_checked_at DateTime? @db.Timestamptz(6)
+  created_at            DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([court_id, stream_key], map: "court_cameras_stream_unique")
+}
+
+/// Cảnh báo phát hiện người ngoài giờ (như `CameraAlert` của 365sport)
+model court_camera_alerts {
+  id               BigInt    @id @default(autoincrement())
+  camera_id        BigInt
+  frigate_event_id String    @db.VarChar(100)
+  detected_at      DateTime  @db.Timestamptz(6)
+  label            String    @default("person") @db.VarChar(50)
+  acknowledged_by  String?   @db.VarChar(36)
+  acknowledged_at  DateTime? @db.Timestamptz(6)
+  note             String?   @db.VarChar(500)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([camera_id, frigate_event_id], map: "court_camera_alerts_event_unique")
+  @@index([acknowledged_at, detected_at(sort: Desc)], map: "court_camera_alerts_open_index")
+}

@@ -8,6 +8,7 @@ import { PermissionsGuard } from "./access/permissions.guard.js";
 import { AuditModule } from "./audit/audit.module.js";
 import { AuthModule } from "./auth/auth.module.js";
 import { BookingsModule } from "./bookings/bookings.module.js";
+import { CamerasModule } from "./cameras/cameras.module.js";
 import { JwtAuthGuard, KindsGuard } from "./common/access.js";
 import { loggerModule } from "./common/logger.js";
 import { validateEnv } from "./config/env.js";
@@ -41,6 +42,7 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     BookingsModule,
     CustomersModule,
     TeamsModule,
+    CamerasModule,
     WarehouseModule,
     PartnersModule,
     MediaModule,
