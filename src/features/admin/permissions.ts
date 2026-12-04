@@ -12,6 +12,7 @@ const PAGE_MODULES: Record<string, string> = {
   "player-skills": "customer",
   teams: "customer",
   funds: "customer",
+  broadcasts: "customer",
   cameras: "camera",
   "camera-alerts": "camera",
   "camera-settings": "camera",

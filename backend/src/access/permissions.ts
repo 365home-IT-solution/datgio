@@ -108,6 +108,7 @@ export const MODULES: PermissionModule[] = [
       "player-skills",
       "teams",
       "funds",
+      "broadcasts",
     ],
   },
   {
