@@ -1,6 +1,7 @@
 import {
   ClipboardCheck,
   Gauge,
+  GraduationCap,
   Gift,
   PackageMinus,
   PackagePlus,
@@ -106,6 +107,7 @@ export const adminNavTree: AdminNavNode[] = [
       { href: routes.adminCourtCleaning, title: "Dọn sân", icon: Sparkles },
       { href: routes.adminCustomers, title: "Khách hàng", icon: Users },
       { href: routes.adminCourtCorporates, title: "Khách doanh nghiệp", icon: Building2 },
+      { href: routes.adminCoaches, title: "Huấn luyện viên", icon: GraduationCap },
       { href: routes.adminOpenMatches, title: "Tìm bạn chơi", icon: UserPlus },
       { href: routes.adminPlayerSkills, title: "Trình độ người chơi", icon: Gauge },
       { href: routes.adminMembershipTiers, title: "Hạng thành viên", icon: Medal },

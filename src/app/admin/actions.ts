@@ -525,6 +525,7 @@ const courtPricingInput = z.object({
     .max(20),
   totalOverride: z.number().int().min(0).max(1e10).optional(),
   customerPackageId: z.number().int().positive().optional(),
+  coachId: z.number().int().positive().optional(),
 });
 
 const courtBookingInput = courtPricingInput.extend({

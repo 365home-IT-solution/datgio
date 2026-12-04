@@ -16,10 +16,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { cellKey, formatDay, formatRange } from "@/features/admin/court-booking";
+import { loadCoachOptions } from "@/features/coach/actions";
 import { loadCorporateOptions } from "@/features/corporate/actions";
 import { useCourtEvents } from "@/features/court/use-court-events";
 import { formatMoney, toAmount, toText } from "@/features/admin/format";
 import { cn } from "@/lib/utils";
+import type { Coach } from "@/types/coach";
 import type { CorporateAccount } from "@/types/corporate";
 import type {
   CourtBookingService,
@@ -111,6 +113,8 @@ export function CourtBookingForm({
   const [packageId, setPackageId] = useState("");
   const [corporates, setCorporates] = useState<CorporateAccount[]>([]);
   const [corporateId, setCorporateId] = useState("");
+  const [coaches, setCoaches] = useState<Coach[]>([]);
+  const [coachId, setCoachId] = useState("");
   const [courtServices, setCourtServices] = useState<CourtBookingService[]>([]);
   /** Số lượng dịch vụ đã chọn theo mã dịch vụ */
   const [serviceQty, setServiceQty] = useState<Record<number, string>>({});
@@ -323,6 +327,7 @@ export function CourtBookingForm({
     adjustments,
     totalOverride,
     packageId,
+    coachId,
   ]);
   // Gói nhiều buổi còn dùng được của khách (theo số điện thoại) cho sân đang chọn
   const phoneKey = phone.trim();
@@ -359,6 +364,31 @@ export function CourtBookingForm({
     };
   }, []);
 
+  // HLV của chi nhánh, bỏ HLV đang bận ở các khung giờ đã chọn
+  const coachSlotsKey = JSON.stringify([courtId, [...selected].sort(), unitId]);
+  useEffect(() => {
+    let cancelled = false;
+    if (!courtId) {
+      void Promise.resolve([] as Coach[]).then((items) => {
+        if (cancelled) return;
+        setCoaches(items);
+        setCoachId("");
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    void loadCoachOptions(Number(courtId), buildSlots()).then((items) => {
+      if (cancelled) return;
+      setCoaches(items);
+      setCoachId((current) => (items.some((item) => String(item.id) === current) ? current : ""));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coachSlotsKey]);
+
   const previewRequest = useRef(0);
   useEffect(() => {
     const id = ++previewRequest.current;
@@ -374,6 +404,7 @@ export function CourtBookingForm({
           ? { totalOverride: overrideValue }
           : {}),
         ...(packageId ? { customerPackageId: Number(packageId) } : {}),
+        ...(coachId ? { coachId: Number(coachId) } : {}),
       }).catch(() => null);
       if (id !== previewRequest.current) return;
       if (result?.ok) {
@@ -429,6 +460,7 @@ export function CourtBookingForm({
       ...(overrideValue !== undefined ? { totalOverride: overrideValue } : {}),
       ...(packageId ? { customerPackageId: Number(packageId) } : {}),
       ...(corporateId ? { corporateAccountId: Number(corporateId) } : {}),
+      ...(coachId ? { coachId: Number(coachId) } : {}),
       buyer: { name: name.trim(), phone: phone.trim(), email: toText(email) },
       note: toText(note),
       adminNote: toText(adminNote),
@@ -548,6 +580,20 @@ export function CourtBookingForm({
                   label: `${item.name} · còn ${item.sessionsRemaining}/${item.sessionsTotal} buổi`,
                 }))}
                 hint="Các khung giờ sớm nhất do gói chi trả (giá 0), mỗi khung trừ một buổi; huỷ đơn thì trả lại buổi."
+              />
+            )}
+            {coaches.length > 0 && (
+              <SelectField
+                label="Huấn luyện viên"
+                value={coachId}
+                onChange={setCoachId}
+                placeholder="Không thuê huấn luyện viên"
+                clearLabel="Không thuê huấn luyện viên"
+                options={coaches.map((item) => ({
+                  value: String(item.id),
+                  label: `${item.name} · ${formatMoney(item.hourlyRate)}/giờ`,
+                }))}
+                hint="Tiền thuê tính theo số phút của từng khung giờ và cộng vào tổng đơn. Chỉ hiện huấn luyện viên còn rảnh ở các khung giờ đã chọn."
               />
             )}
             {corporates.length > 0 && (

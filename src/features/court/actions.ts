@@ -69,6 +69,7 @@ const createInput = z.object({
   note: z.string().trim().max(1000).optional(),
   couponCodes: z.array(z.string().trim().min(1).max(50)).max(5).optional(),
   customerPackageId: z.number().int().positive().optional(),
+  coachId: z.number().int().positive().optional(),
 });
 
 /**
@@ -91,6 +92,7 @@ export async function createCourtBooking(input: unknown): Promise<ActionResult<C
             note: data.note || undefined,
             couponCodes: data.couponCodes,
             customerPackageId: data.customerPackageId,
+            coachId: data.coachId,
           },
           forwardedFor,
         );
@@ -106,6 +108,7 @@ export async function createCourtBooking(input: unknown): Promise<ActionResult<C
         buyer: { name: data.name, phone, email: data.email || null },
         note: data.note || undefined,
         couponCodes: data.couponCodes,
+        coachId: data.coachId,
       },
       forwardedFor,
     );
@@ -118,6 +121,7 @@ export async function quoteOrder(
   slots: unknown,
   couponCodes: string[],
   customerPackageId?: number,
+  coachId?: number,
 ): Promise<ActionResult<OrderQuote>> {
   return run(async () => {
     const data = z
@@ -128,6 +132,7 @@ export async function quoteOrder(
       })
       .parse({ court, slots, codes: couponCodes });
     const packageId = z.number().int().positive().optional().parse(customerPackageId);
+    const coach = z.number().int().positive().optional().parse(coachId);
     const account = await getAccount();
     const token = account?.kind === "customer" ? await getBackendAccessToken() : null;
     return courtBookingApi.quoteOrder(
@@ -136,6 +141,7 @@ export async function quoteOrder(
         slots: data.slots,
         couponCodes: data.codes,
         ...(token && packageId ? { customerPackageId: packageId } : {}),
+        ...(coach ? { coachId: coach } : {}),
       },
       token,
     );

@@ -33,6 +33,7 @@ import { bookingsToCsv } from "./booking-export.js";
 import { isBlocked } from "./court-blocks.js";
 import { type OrderPricing, BookingDiscountService } from "./booking-discount.service.js";
 import { type AppliedCoupon, CourtCouponsService } from "./court-coupons.service.js";
+import { CourtCoachService, type CoachPlan } from "./court-coach.service.js";
 import { CorporateService } from "./corporate.service.js";
 import { CourtPackagesService } from "./court-packages.service.js";
 import { CourtWaitlistService } from "./court-waitlist.service.js";
@@ -285,6 +286,7 @@ export class BookingsService {
     private readonly membership: MembershipService,
     private readonly payos: PayosService,
     private readonly corporate: CorporateService,
+    private readonly coach: CourtCoachService,
   ) {}
 
   /* ---------- Bảng giá và dọn dẹp ---------- */
@@ -736,9 +738,13 @@ export class BookingsService {
       slots: SlotInput[];
       couponCodes?: string[];
       customerPackageId?: number;
+      coachId?: number;
     },
   ) {
     const slots = await this.prepare(input.courtId, input.slots, { allowPast: false });
+    const coach = input.coachId
+      ? await this.coach.quote(input.courtId, input.coachId, slots)
+      : null;
     const packageUse =
       input.customerPackageId && user?.kind === "customer"
         ? await this.coverWithPackage(user.id, input.courtId, slots, input.customerPackageId)
@@ -755,7 +761,8 @@ export class BookingsService {
       promotionDiscount: pricing.promotionDiscount,
       systemDiscount: pricing.systemDiscount,
       couponDiscount: pricing.couponDiscount,
-      total: pricing.total,
+      coachTotal: coach?.total ?? 0,
+      total: pricing.total + (coach?.total ?? 0),
       promotions: pricing.promotions,
       system: pricing.system,
       coupons: pricing.coupons.map((coupon) => ({
@@ -845,6 +852,15 @@ export class BookingsService {
     return { id: pack.id, covered };
   }
 
+  /** Phần của đơn tạo từ tiền thuê HLV: khoản phát sinh `coach` đã nằm trong tổng đơn */
+  private coachFields(plan: CoachPlan | null, now: Date) {
+    if (!plan) return {};
+    return {
+      extra_amount: plan.total,
+      court_booking_extras: { create: [{ ...this.coach.extraOf(plan), created_at: now }] },
+    };
+  }
+
   /** Khách đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc */
   async createForCustomer(user: AuthUser, input: CreateBookingInput, ip: string | null = null) {
     if (user.kind !== "customer") {
@@ -872,7 +888,10 @@ export class BookingsService {
       ? await this.coverWithPackage(customer.id, input.courtId, slots, input.customerPackageId)
       : null;
     const pricing = await this.price(input.courtId, slots, input.couponCodes, customer.id);
-    const total = pricing.total;
+    const coach = input.coachId
+      ? await this.coach.quote(input.courtId, input.coachId, slots)
+      : null;
+    const total = pricing.total + (coach?.total ?? 0);
     // Đơn do gói chi trả hết thì không cần thu tiền, nên không đòi sân phải có tài khoản nhận tiền
     const free = packageUse !== null && total === 0;
     if (!free) await this.assertPaymentReady(BigInt(input.courtId));
@@ -883,8 +902,10 @@ export class BookingsService {
       slots,
       coupons: pricing.coupons,
       packageUse,
+      coach,
       data: {
         ...pricingFields(pricing),
+        ...this.coachFields(coach, now),
         customer_id: customer.id,
         creator_ip: ip,
         buyer_name: name,
@@ -936,6 +957,9 @@ export class BookingsService {
       packageUse = { id: pack.id, covered };
     }
     const slotsTotal = slots.reduce((sum, slot) => sum + slot.price, 0);
+    const coach = input.coachId
+      ? await this.coach.quote(input.courtId, input.coachId, slots)
+      : null;
 
     const extras: {
       kind: string;
@@ -970,6 +994,7 @@ export class BookingsService {
         });
       }
     }
+    if (coach) extras.push(this.coach.extraOf(coach));
     for (const item of input.adjustments) {
       extras.push({
         kind: item.kind,
@@ -994,7 +1019,15 @@ export class BookingsService {
       });
     }
     const extraTotal = extras.reduce((sum, extra) => sum + extra.amount, 0);
-    return { slots, extras, slotsTotal, extraTotal, total: slotsTotal + extraTotal, packageUse };
+    return {
+      slots,
+      extras,
+      slotsTotal,
+      extraTotal,
+      total: slotsTotal + extraTotal,
+      packageUse,
+      coach,
+    };
   }
 
   /** Xem trước giá của đơn tạo tại quầy (không giữ chỗ, không lưu): từng khung giờ, khoản phát sinh và tổng */
@@ -1096,6 +1129,7 @@ export class BookingsService {
       createdBy: user.id,
       packageUse: plan.packageUse,
       corporateUse: corporate,
+      coach: plan.coach,
       data: {
         ...(corporate
           ? { corporate_account_id: corporate.id, corporate_hours: corporate.hours }
@@ -1142,6 +1176,8 @@ export class BookingsService {
     packageUse?: { id: bigint; covered: Set<number> } | null;
     /** Hạn mức giờ của tài khoản doanh nghiệp: trừ có điều kiện trong cùng transaction tạo đơn */
     corporateUse?: { id: bigint; hours: number } | null;
+    /** HLV thuê kèm đơn: khoá HLV, chặn trùng giờ và ghi dòng thuê trong cùng transaction tạo đơn */
+    coach?: CoachPlan | null;
     data: Omit<
       Prisma.court_bookingsUncheckedCreateInput,
       "code" | "court_id" | "created_at" | "updated_at" | "created_by"
@@ -1151,6 +1187,7 @@ export class BookingsService {
     try {
       const id = await this.prisma.$transaction(async (tx) => {
         await this.assertSlotsFree(tx, args.courtId, args.slots, args.holderKey);
+        if (args.coach) await this.coach.assertFree(tx, args.coach);
         if (args.coupons?.length) await this.coupons.consume(tx, args.coupons);
         const booking = await tx.court_bookings.create({
           data: {
@@ -1194,6 +1231,7 @@ export class BookingsService {
             },
           },
         });
+        if (args.coach) await this.coach.attach(tx, booking.id, args.coach);
         if (args.corporateUse) {
           await this.corporate.consume(tx, args.corporateUse.id, args.corporateUse.hours);
         }
@@ -2041,14 +2079,19 @@ export class BookingsService {
       allowPast: false,
     });
     const pricing = await this.price(input.courtId, slots, input.couponCodes, null);
-    const total = pricing.total;
+    const coach = input.coachId
+      ? await this.coach.quote(input.courtId, input.coachId, slots)
+      : null;
+    const total = pricing.total + (coach?.total ?? 0);
     const created = await this.insert({
       courtId: BigInt(input.courtId),
       holderKey: `guest:${phone}`,
       slots,
       coupons: pricing.coupons,
+      coach,
       data: {
         ...pricingFields(pricing),
+        ...this.coachFields(coach, now),
         customer_id: null,
         creator_ip: ip,
         buyer_name: input.buyer.name,

@@ -106,6 +106,8 @@ export type OrderQuote = {
   promotionDiscount: number;
   systemDiscount: number;
   couponDiscount: number;
+  /** Tiền thuê huấn luyện viên (đã nằm trong `total`) */
+  coachTotal: number;
   total: number;
   promotions: { id: number; name: string; discountAmount: number }[];
   system: { type: string; label: string; discountAmount: number }[];
@@ -126,6 +128,7 @@ export const courtBookingApi = {
       buyer: BuyerInfo;
       note?: string;
       couponCodes?: string[];
+      coachId?: number;
     },
     forwardedFor: string | null,
   ) => fromGuest(await backendFetch<GuestBooking>("/guest/court-bookings", { body, forwardedFor })),
@@ -137,6 +140,7 @@ export const courtBookingApi = {
       note?: string;
       couponCodes?: string[];
       customerPackageId?: number;
+      coachId?: number;
     },
     forwardedFor: string | null,
   ): Promise<CreatedBooking> => {
@@ -160,6 +164,7 @@ export const courtBookingApi = {
       slots: SlotRequest[];
       couponCodes?: string[];
       customerPackageId?: number;
+      coachId?: number;
     },
     accessToken: string | null,
   ) =>
