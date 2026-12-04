@@ -127,6 +127,11 @@ export const envSchema = z
       .enum(["true", "false"])
       .optional()
       .transform((value) => (value === undefined ? undefined : value === "true")),
+    /** Bật tính năng "Tìm bạn chơi" (ghép kèo) như `FEATURE_OPEN_MATCH` của 365sport; mặc định tắt */
+    FEATURE_OPEN_MATCH: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
     /** Bật tài liệu API (Swagger) ở /docs; mặc định bật khi không phải production */
     SWAGGER_ENABLED: z
       .enum(["true", "false"])

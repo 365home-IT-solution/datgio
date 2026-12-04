@@ -31,6 +31,7 @@ export const MODULES: PermissionModule[] = [
       "court-refunds",
       "court-invoices",
       "court-corporate",
+      "open-matches",
       "court-ratings",
     ],
   },

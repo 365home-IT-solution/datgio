@@ -1274,6 +1274,7 @@ model customers {
   membership_tier_id                         BigInt?
   total_spending                             Decimal                       @default(0.00) @db.Decimal(15, 2)
   loyalty_points                             Int                           @default(0)
+  skill_level                                String?                       @db.VarChar(20)
   loyalty_transactions                       loyalty_transactions[]
   welcome_coupon_sent_at                     DateTime?                     @db.Timestamptz(6)
   province_id                                BigInt?
@@ -5714,4 +5715,42 @@ model court_corporate_employees {
 
   @@index([account_id], map: "court_corporate_employees_account_index")
   @@index([customer_id], map: "court_corporate_employees_customer_index")
+}
+
+/// "Tìm bạn chơi": khách đã đặt sân mở đơn của mình cho khách khác xin ghép cùng chơi (mỗi đơn một kèo)
+model court_open_matches {
+  id                  BigInt   @id @default(autoincrement())
+  booking_id          BigInt   @unique(map: "court_open_matches_booking_unique")
+  host_customer_id    String   @db.Uuid
+  court_id            BigInt
+  unit_id             BigInt?
+  play_date           DateTime @db.Date
+  start_minute        Int      @db.SmallInt
+  end_minute          Int      @db.SmallInt
+  players_needed      Int      @db.SmallInt
+  players_joined      Int      @default(0) @db.SmallInt
+  min_skill_level     String?  @db.VarChar(20)
+  max_skill_level     String?  @db.VarChar(20)
+  price_per_player    BigInt?
+  note                String?
+  status              String   @default("open") @db.VarChar(10)
+  bank_bin            String?  @db.VarChar(10)
+  bank_account_number String?  @db.VarChar(50)
+  bank_account_holder String?  @db.VarChar(150)
+  created_at          DateTime @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([status, court_id, unit_id, play_date], map: "court_open_matches_browse_index")
+}
+
+/// Khách đã xin ghép vào một kèo; rời kèo thì giữ dòng với trạng thái "left"
+model court_open_match_participants {
+  id            BigInt   @id @default(autoincrement())
+  open_match_id BigInt
+  customer_id   String   @db.Uuid
+  status        String   @default("joined") @db.VarChar(10)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([open_match_id, customer_id], map: "court_open_match_participants_unique")
 }
