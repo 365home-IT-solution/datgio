@@ -107,6 +107,7 @@ export const MODULES: PermissionModule[] = [
       "referrals",
       "player-skills",
       "teams",
+      "funds",
     ],
   },
   { key: "partner", label: "Đối tác", segments: ["partners"] },

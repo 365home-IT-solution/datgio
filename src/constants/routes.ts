@@ -38,6 +38,9 @@ export const routes = {
   /** "Tìm bạn chơi": kèo ghép người chơi (chỉ khi bật FEATURE_OPEN_MATCH ở backend) */
   teams: "/teams/",
   team: (code: string) => `/teams/${code}/`,
+  funds: "/funds/",
+  fund: (code: string) => `/funds/${code}/`,
+  fundReceipt: (code: string, id: number) => `/funds/${code}/receipt/${id}/`,
   tournaments: "/tournaments/",
   tournament: (id: number) => `/tournaments/${id}/`,
   openMatches: "/open-matches/",
@@ -108,6 +111,8 @@ export const routes = {
   adminCourtCorporates: "/admin/court-corporate/",
   adminTeams: "/admin/teams/",
   adminTeam: (id: number) => `/admin/teams/${id}/`,
+  adminFunds: "/admin/funds/",
+  adminFund: (id: number) => `/admin/funds/${id}/`,
   adminTournaments: "/admin/tournaments/",
   adminTournamentNew: "/admin/tournaments/new/",
   adminTournament: (id: number) => `/admin/tournaments/${id}/`,
