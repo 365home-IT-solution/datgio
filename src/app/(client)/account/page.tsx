@@ -153,6 +153,11 @@ async function AccountView() {
                 Đội nhóm
               </Link>
             </Button>
+            <Button asChild variant="outline" className="rounded-xl">
+              <Link prefetch={false} href={routes.tournaments}>
+                Giải đấu
+              </Link>
+            </Button>
             {canOpenMatch && (
               <Button asChild variant="outline" className="rounded-xl">
                 <Link prefetch={false} href={routes.openMatches}>

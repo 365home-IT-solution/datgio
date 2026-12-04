@@ -5869,3 +5869,57 @@ model team_messages {
 
   @@index([team_id, id], map: "team_messages_team_index")
 }
+
+/// Giải đấu: các đội đăng ký (cần duyệt), admin xếp trận và nhập tỉ số
+model tournaments {
+  id                    BigInt   @id @default(autoincrement())
+  partner_id            String?  @db.Uuid
+  title                 String   @db.VarChar(150)
+  description           String?
+  location              String?  @db.VarChar(255)
+  banner                String?  @db.VarChar(500)
+  start_date            DateTime @db.Date
+  end_date              DateTime @db.Date
+  registration_deadline DateTime @db.Date
+  max_teams             Int      @default(16)
+  entry_fee             BigInt   @default(0)
+  prize_info            String?  @db.VarChar(500)
+  status                String   @default("draft") @db.VarChar(10)
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([status], map: "tournaments_status_index")
+}
+
+/// Đội đăng ký giải: pending, approved, rejected
+model tournament_teams {
+  id            BigInt   @id @default(autoincrement())
+  tournament_id BigInt
+  team_id       BigInt
+  registered_by String?  @db.Uuid
+  status        String   @default("pending") @db.VarChar(10)
+  fee_paid      Boolean  @default(false)
+  note          String?  @db.VarChar(255)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([tournament_id, team_id], map: "tournament_teams_unique")
+}
+
+/// Trận đấu của giải; có tỉ số đủ hai bên thì status = finished
+model tournament_matches {
+  id            BigInt    @id @default(autoincrement())
+  tournament_id BigInt
+  round         String?   @db.VarChar(50)
+  team_a_id     BigInt
+  team_b_id     BigInt
+  scheduled_at  DateTime? @db.Timestamptz(6)
+  venue         String?   @db.VarChar(255)
+  score_a       Int?
+  score_b       Int?
+  status        String    @default("scheduled") @db.VarChar(10)
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([tournament_id, scheduled_at], map: "tournament_matches_tournament_index")
+}
