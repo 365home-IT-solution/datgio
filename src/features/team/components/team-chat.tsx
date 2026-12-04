@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { pollFundMessages, sendFundMessage } from "@/features/fund/actions";
 import { pollTeamMessages, sendTeamMessage } from "@/features/team/actions";
 import { cn } from "@/lib/utils";
 import type { TeamMessage } from "@/types/team";
@@ -18,7 +19,18 @@ const clock = (iso: string) =>
   }).format(new Date(iso));
 
 /** Chat nhóm: tin đã có từ server, rồi hỏi lại tin mới mỗi 5 giây (chưa có thời gian thực) */
-export function TeamChat({ code, initial }: { code: string; initial: TeamMessage[] }) {
+export function TeamChat({
+  code,
+  initial,
+  kind = "team",
+}: {
+  code: string;
+  initial: TeamMessage[];
+  /** Chat của nhóm hoặc của quỹ góp tiền (cùng giao diện, khác API) */
+  kind?: "team" | "fund";
+}) {
+  const poll = kind === "fund" ? pollFundMessages : pollTeamMessages;
+  const post = kind === "fund" ? sendFundMessage : sendTeamMessage;
   const [messages, setMessages] = useState(initial);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -39,7 +51,7 @@ export function TeamChat({ code, initial }: { code: string; initial: TeamMessage
     let stopped = false;
     const tick = async () => {
       if (document.hidden) return;
-      const result = await pollTeamMessages(code, lastId.current || undefined).catch(() => null);
+      const result = await poll(code, lastId.current || undefined).catch(() => null);
       if (!stopped && result?.ok) append(result.data);
     };
     const timer = setInterval(() => void tick(), POLL_MS);
@@ -47,7 +59,7 @@ export function TeamChat({ code, initial }: { code: string; initial: TeamMessage
       stopped = true;
       clearInterval(timer);
     };
-  }, [code]);
+  }, [code, poll]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
@@ -58,7 +70,7 @@ export function TeamChat({ code, initial }: { code: string; initial: TeamMessage
     if (!body) return;
     setSending(true);
     setError("");
-    const result = await sendTeamMessage(code, body).catch(() => null);
+    const result = await post(code, body).catch(() => null);
     setSending(false);
     if (!result) return setError("Không gửi được. Vui lòng thử lại.");
     if (!result.ok) return setError(result.message);
@@ -69,7 +81,7 @@ export function TeamChat({ code, initial }: { code: string; initial: TeamMessage
   return (
     <section aria-labelledby="chat" className="flex flex-col gap-3">
       <h2 id="chat" className="font-semibold">
-        Chat nhóm
+        {kind === "fund" ? "Chat quỹ" : "Chat nhóm"}
       </h2>
       <div className="flex h-80 flex-col gap-2 overflow-y-auto rounded-2xl border p-3">
         {messages.length === 0 && (
