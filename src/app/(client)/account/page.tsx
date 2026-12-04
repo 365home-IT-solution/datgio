@@ -14,10 +14,12 @@ import {
   formatDay,
   formatMinute,
   slotSummary,
+  todayVietnam,
 } from "@/features/admin/court-booking";
 import { formatMoney } from "@/features/admin/format";
 import { getBackendAccessToken } from "@/features/auth/backend-token";
 import { getAccount } from "@/features/auth/session";
+import { openMatchEnabled } from "@/features/open-match/load";
 import { GuestBookingLookup } from "@/features/court/components/guest-booking-lookup";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { formatPhone } from "@/lib/phone";
@@ -73,12 +75,14 @@ async function AccountView() {
   let points: MyPoints | null = null;
   let referral: MyReferral | null = null;
   let profile: MyProfile | null = null;
+  let canOpenMatch = false;
   let wishlist: WishlistItem[] = [];
   let notices: { items: MyNotification[]; unread: number } = { items: [], unread: 0 };
   try {
     const token = await getBackendAccessToken();
     if (!token) redirect(routes.login);
     bookings = await accountApi.courtBookings(token);
+    canOpenMatch = await openMatchEnabled(token);
     // Phần phụ: lỗi một phần không làm mất lịch sử đặt sân
     const extra = await Promise.allSettled([
       accountApi.packages(token),
@@ -106,6 +110,7 @@ async function AccountView() {
   }
 
   const invoiceOf = new Map(invoices.map((item) => [item.bookingCode, item]));
+  const today = todayVietnam();
 
   return (
     <div className="mt-8 grid gap-10 lg:grid-cols-[18rem_minmax(0,1fr)]">
@@ -131,9 +136,18 @@ async function AccountView() {
       </section>
 
       <section aria-labelledby="history">
-        <h2 id="history" className="text-xl font-semibold">
-          Lịch sử đặt sân
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="history" className="text-xl font-semibold">
+            Lịch sử đặt sân
+          </h2>
+          {canOpenMatch && (
+            <Button asChild variant="outline" className="rounded-xl">
+              <Link prefetch={false} href={routes.openMatches}>
+                Tìm bạn chơi
+              </Link>
+            </Button>
+          )}
+        </div>
         {bookings === null ? (
           <p className="mt-4 text-muted-foreground">
             Không tải được lịch sử đặt sân. Vui lòng thử lại sau.
@@ -167,6 +181,13 @@ async function AccountView() {
                   <div className="text-right text-sm">
                     <p className="font-medium">{COURT_BOOKING_STATUS[booking.status].label}</p>
                     <p className="mt-1 text-muted-foreground">{formatMoney(booking.totalAmount)}</p>
+                    {canOpenMatch && booking.status === "confirmed" && (days[0] ?? "") >= today && (
+                      <Button asChild variant="outline" size="sm" className="mt-2 rounded-xl">
+                        <Link prefetch={false} href={routes.openMatchNew(booking.id)}>
+                          Mở kèo tìm bạn chơi
+                        </Link>
+                      </Button>
+                    )}
                     {(booking.status === "confirmed" || booking.status === "completed") &&
                       (() => {
                         const invoice = invoiceOf.get(booking.code);

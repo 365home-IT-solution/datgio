@@ -40,6 +40,7 @@ import {
   ScrollText,
   ShieldCheck,
   UserCog,
+  UserPlus,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -104,6 +105,7 @@ export const adminNavTree: AdminNavNode[] = [
       { href: routes.adminCourtCleaning, title: "Dọn sân", icon: Sparkles },
       { href: routes.adminCustomers, title: "Khách hàng", icon: Users },
       { href: routes.adminCourtCorporates, title: "Khách doanh nghiệp", icon: Building2 },
+      { href: routes.adminOpenMatches, title: "Tìm bạn chơi", icon: UserPlus },
       { href: routes.adminMembershipTiers, title: "Hạng thành viên", icon: Medal },
       { href: routes.adminReferrals, title: "Giới thiệu bạn bè", icon: Gift },
       { href: routes.adminCourtPayments, title: "Giao dịch", icon: Receipt },

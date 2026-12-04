@@ -35,6 +35,10 @@ export const routes = {
   contact: `${LEGACY_PATHS.contact.url}/`,
   /** Tài khoản khách: thông tin và lịch sử đặt sân */
   account: `${LEGACY_PATHS.account.url}/`,
+  /** "Tìm bạn chơi": kèo ghép người chơi (chỉ khi bật FEATURE_OPEN_MATCH ở backend) */
+  openMatches: "/open-matches/",
+  openMatchNew: (bookingId: number) => `/open-matches/new/?booking=${bookingId}`,
+  openMatch: (id: number) => `/open-matches/${id}/`,
   /** Trang danh mục môn thể thao theo slug (vd /san-the-thao/bong-da/) */
   sportCategory: (slug: string) => `${LEGACY_PATHS.sports.url}/${encodeURIComponent(slug)}/`,
   preview: (id: number) => `/preview/posts/${id}/`,
@@ -98,6 +102,8 @@ export const routes = {
   adminCourtReports: "/admin/court-reports/",
   adminCourtSettlements: "/admin/court-settlements/",
   adminCourtCorporates: "/admin/court-corporate/",
+  adminOpenMatches: "/admin/open-matches/",
+  adminOpenMatch: (id: number) => `/admin/open-matches/${id}/`,
   adminCourtCorporateNew: "/admin/court-corporate/new/",
   adminCourtCorporate: (id: number) => `/admin/court-corporate/${id}/`,
   adminAuditLogs: "/admin/audit-logs/",

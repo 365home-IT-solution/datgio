@@ -24,6 +24,11 @@ import {
 } from "./court-package-orders.controller.js";
 import { CourtPackageOrdersService } from "./court-package-orders.service.js";
 import { Pay2sWebhookController } from "./pay2s-webhook.controller.js";
+import {
+  CourtOpenMatchAdminController,
+  CourtOpenMatchCustomerController,
+} from "./court-open-match.controller.js";
+import { CourtOpenMatchService } from "./court-open-match.service.js";
 import { CorporateAdminController } from "./corporate.controller.js";
 import { CorporateService } from "./corporate.service.js";
 import { PartnerPayosController } from "./payos.controller.js";
@@ -110,6 +115,8 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     PayosWebhookController,
     PartnerPayosController,
     CorporateAdminController,
+    CourtOpenMatchAdminController,
+    CourtOpenMatchCustomerController,
     CourtCouponsController,
     GuestCourtCouponsController,
     CourtCouponsAdminController,
@@ -154,6 +161,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     BankTransferService,
     PayosService,
     CorporateService,
+    CourtOpenMatchService,
     CourtCouponsService,
     BookingDiscountService,
     BookingSelfExtrasService,
