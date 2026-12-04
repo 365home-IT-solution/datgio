@@ -50,6 +50,8 @@ export const guestCreateBody = z.object({
   /** Mã giảm giá (có thể nhiều mã) */
   couponCodes,
   deviceToken: z.string().trim().min(1).max(255).optional(),
+  /** Thuê huấn luyện viên của chi nhánh cho các khung giờ đã chọn */
+  coachId: zId.optional(),
 });
 
 const guestPhone = z.string().trim().min(9, "Nhập số điện thoại của đơn.").max(20);
@@ -123,6 +125,8 @@ export const createBookingBody = z.object({
   couponCodes,
   /** Dùng gói nhiều buổi của khách: các khung giờ sớm nhất do gói chi trả */
   customerPackageId: zId.optional(),
+  /** Thuê huấn luyện viên của chi nhánh cho các khung giờ đã chọn */
+  coachId: zId.optional(),
   /** Bỏ trống thì lấy từ hồ sơ khách */
   buyer: z.object(buyer).partial().optional(),
 });
@@ -133,6 +137,8 @@ export const quoteOrderBody = z.object({
   slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(20, "Tối đa 20 khung giờ."),
   couponCodes,
   customerPackageId: zId.optional(),
+  /** Thuê huấn luyện viên của chi nhánh cho các khung giờ đã chọn */
+  coachId: zId.optional(),
 });
 
 /** Admin tạo đơn tại quầy: nhập thông tin người đặt, có thể đã thu tiền */
@@ -144,6 +150,8 @@ export const adminPricingBody = z.object({
   courtId: zId,
   /** Dùng gói nhiều buổi của khách: các khung giờ đầu tiên do gói chi trả (giá 0), mỗi khung trừ một buổi */
   customerPackageId: zId.optional(),
+  /** Thuê huấn luyện viên của chi nhánh cho các khung giờ đã chọn */
+  coachId: zId.optional(),
   slots: z.array(slotBody).min(1, "Chọn ít nhất một khung giờ.").max(50),
   services: z
     .array(

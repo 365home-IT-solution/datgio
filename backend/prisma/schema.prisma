@@ -5788,3 +5788,42 @@ model player_skill_level_logs {
 
   @@index([customer_id], map: "player_skill_level_logs_customer_index")
 }
+
+/// Huấn luyện viên của một chi nhánh sân, khách thuê theo giờ khi đặt sân
+model court_coaches {
+  id               BigInt   @id @default(autoincrement())
+  court_id         BigInt
+  partner_id       String?  @db.Uuid
+  name             String   @db.VarChar(255)
+  slug             String   @unique(map: "court_coaches_slug_unique") @db.VarChar(255)
+  phone            String?  @db.VarChar(20)
+  email            String?  @db.VarChar(255)
+  photo            String?  @db.VarChar(500)
+  specialties      String?  @db.VarChar(500)
+  certifications   String?  @db.VarChar(500)
+  bio              String?
+  years_experience Int      @default(0)
+  hourly_rate      BigInt   @default(0)
+  is_active        Boolean  @default(true)
+  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([court_id, is_active], map: "court_coaches_court_index")
+}
+
+/// HLV được thuê trong một đơn đặt sân (giữ tên và giá lúc đặt), dùng để chặn trùng giờ của HLV
+model court_booking_coaches {
+  id          BigInt   @id @default(autoincrement())
+  booking_id  BigInt
+  coach_id    BigInt
+  coach_name  String   @db.VarChar(255)
+  hourly_rate BigInt   @default(0)
+  minutes     Int
+  subtotal    BigInt   @default(0)
+  starts_at   DateTime @db.Timestamptz(6)
+  ends_at     DateTime @db.Timestamptz(6)
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([booking_id], map: "court_booking_coaches_booking_index")
+  @@index([coach_id, starts_at, ends_at], map: "court_booking_coaches_coach_index")
+}

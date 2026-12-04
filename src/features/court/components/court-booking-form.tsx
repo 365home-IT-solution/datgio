@@ -20,8 +20,10 @@ import {
   loadUsablePackages,
   quoteSlots,
 } from "@/features/court/actions";
+import { loadCoachOptions } from "@/features/coach/actions";
 import { cn } from "@/lib/utils";
 import type { MyPackage } from "@/services/backend/account";
+import type { Coach } from "@/types/coach";
 import type { CourtAvailability, OrderQuote } from "@/services/backend/court-booking-public";
 import type { CreatedBooking, PaymentStatus } from "@/services/backend/court-booking-public";
 
@@ -74,6 +76,8 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
   const [couponError, setCouponError] = useState<string | null>(null);
   const [myPackages, setMyPackages] = useState<MyPackage[]>([]);
   const [packageId, setPackageId] = useState<number | null>(null);
+  const [coaches, setCoaches] = useState<Coach[]>([]);
+  const [coachId, setCoachId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedBooking | null>(null);
   const [pending, startSubmit] = useTransition();
@@ -195,33 +199,56 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
     });
   };
 
-  // Báo giá cả đơn (khuyến mãi, giảm nhiều khung, mã) mỗi khi đổi khung giờ hoặc mã
+  // Huấn luyện viên còn rảnh ở các khung giờ đã chọn (bỏ người đang bận)
   useEffect(() => {
-    if (slots.length === 0) return;
     let cancelled = false;
-    void quoteOrder(courtId, slots, codes, packageId ?? undefined).then((result) => {
+    void loadCoachOptions(courtId, slots).then((items) => {
       if (cancelled) return;
-      if (result.ok) setOrderQuote(result.data);
-      else if (packageId !== null) {
-        setPackageId(null);
-        setCouponError(result.message);
-      } else if (codes.length > 0) {
-        setCodes([]);
-        setCouponError(result.message);
-      }
+      setCoaches(items);
+      setCoachId((current) => (items.some((item) => item.id === current) ? current : null));
     });
     return () => {
       cancelled = true;
     };
     // slotsKey đại diện cho `slots`
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courtId, slotsKey, codes, packageId]);
+  }, [courtId, slotsKey]);
+
+  // Báo giá cả đơn (khuyến mãi, giảm nhiều khung, mã) mỗi khi đổi khung giờ hoặc mã
+  useEffect(() => {
+    if (slots.length === 0) return;
+    let cancelled = false;
+    void quoteOrder(courtId, slots, codes, packageId ?? undefined, coachId ?? undefined).then(
+      (result) => {
+        if (cancelled) return;
+        if (result.ok) setOrderQuote(result.data);
+        else if (packageId !== null) {
+          setPackageId(null);
+          setCouponError(result.message);
+        } else if (codes.length > 0) {
+          setCodes([]);
+          setCouponError(result.message);
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+    // slotsKey đại diện cho `slots`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courtId, slotsKey, codes, packageId, coachId]);
 
   const addCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
     if (!code || codes.includes(code) || slots.length === 0) return;
     setCouponError(null);
-    const result = await quoteOrder(courtId, slots, [...codes, code], packageId ?? undefined);
+    const result = await quoteOrder(
+      courtId,
+      slots,
+      [...codes, code],
+      packageId ?? undefined,
+      coachId ?? undefined,
+    );
     if (!result.ok) return setCouponError(result.message);
     setCodes([...codes, code]);
     setOrderQuote(result.data);
@@ -248,6 +275,7 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
         note,
         couponCodes: codes.length ? codes : undefined,
         customerPackageId: packageId ?? undefined,
+        coachId: coachId ?? undefined,
       });
       if (result.ok) {
         setCreated(result.data);
@@ -483,6 +511,38 @@ export function CourtBookingForm({ courtId, courtName }: { courtId: number; cour
                 </Button>
               ))}
             </div>
+          </div>
+        )}
+        {coaches.length > 0 && slots.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Thuê huấn luyện viên</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Chọn huấn luyện viên">
+              {coaches.map((item) => (
+                <Button
+                  key={item.id}
+                  type="button"
+                  variant={coachId === item.id ? "default" : "outline"}
+                  size="sm"
+                  className="h-auto rounded-xl px-3 py-2 text-left"
+                  aria-pressed={coachId === item.id}
+                  onClick={() => setCoachId(coachId === item.id ? null : item.id)}
+                >
+                  {item.name} ({money(item.hourlyRate)}/giờ)
+                </Button>
+              ))}
+            </div>
+            {coachId !== null && orderQuote && orderQuote.coachTotal > 0 && (
+              <p className="flex justify-between text-sm text-muted-foreground">
+                <span>Tiền thuê huấn luyện viên</span>
+                <span className="tabular-nums">{money(orderQuote.coachTotal)}</span>
+              </p>
+            )}
+            {coachId !== null && orderQuote && (
+              <p className="flex justify-between text-base font-semibold">
+                <span>Tổng cần thanh toán</span>
+                <span className="tabular-nums">{money(orderQuote.total)}</span>
+              </p>
+            )}
           </div>
         )}
         <div className="space-y-2">
