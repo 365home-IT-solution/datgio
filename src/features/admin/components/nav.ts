@@ -1,5 +1,10 @@
 import {
+  ClipboardCheck,
   Gift,
+  PackageMinus,
+  PackagePlus,
+  Boxes,
+  Ruler,
   Star,
   Medal,
   Scale,
@@ -123,6 +128,17 @@ export const adminNavTree: AdminNavNode[] = [
       { href: routes.adminPriceLogs, title: "Nhật ký đổi giá", icon: History },
       { href: routes.adminCourtPromotions, title: "Khuyến mãi", icon: Percent },
       { href: routes.adminCourtCoupons, title: "Mã giảm giá", icon: Ticket },
+    ],
+  },
+  {
+    title: "Kho dụng cụ",
+    heading: true,
+    items: [
+      { href: routes.adminWarehouseItems, title: "Vật tư", icon: Boxes },
+      { href: routes.adminWarehouseStockIns, title: "Phiếu nhập", icon: PackagePlus },
+      { href: routes.adminWarehouseStockOuts, title: "Phiếu xuất", icon: PackageMinus },
+      { href: routes.adminWarehouseStockChecks, title: "Kiểm kê", icon: ClipboardCheck },
+      { href: routes.adminWarehouseCatalog, title: "Đơn vị và nhóm", icon: Ruler },
     ],
   },
   {

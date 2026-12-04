@@ -13,6 +13,7 @@ import { loggerModule } from "./common/logger.js";
 import { validateEnv } from "./config/env.js";
 import { CourtsModule } from "./courts/courts.module.js";
 import { CustomersModule } from "./customers/customers.module.js";
+import { WarehouseModule } from "./warehouse/warehouse.module.js";
 import { PartnersModule } from "./partners/partners.module.js";
 import { SubscriptionGuard } from "./partners/subscription.guard.js";
 import { HealthController } from "./health.controller.js";
@@ -38,6 +39,7 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     CourtsModule,
     BookingsModule,
     CustomersModule,
+    WarehouseModule,
     PartnersModule,
     MediaModule,
   ],

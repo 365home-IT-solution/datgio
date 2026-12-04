@@ -59,6 +59,20 @@ export const MODULES: PermissionModule[] = [
     ],
   },
   { key: "court_report", label: "Báo cáo sân", segments: ["court-reports", "court-stats"] },
+  {
+    key: "warehouse",
+    label: "Kho dụng cụ",
+    segments: [
+      "warehouse-options",
+      "warehouse-summary",
+      "warehouse-units",
+      "warehouse-categories",
+      "warehouse-items",
+      "warehouse-stock-ins",
+      "warehouse-stock-outs",
+      "warehouse-stock-checks",
+    ],
+  },
   { key: "court_settlement", label: "Đối soát hoa hồng", segments: ["court-settlements"] },
   {
     key: "partner_subscription",

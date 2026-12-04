@@ -70,6 +70,8 @@ export default async function CourtReportsPage({
             ["Thu", formatMoney(endOfDay.summary.thu)],
             ["Chi (hoàn tiền)", formatMoney(endOfDay.summary.chi)],
             ["Thu trừ chi", formatMoney(endOfDay.summary.thuChi)],
+            ["Chi phí vật tư (xuất kho)", formatMoney(endOfDay.summary.expense)],
+            ["Lợi nhuận", formatMoney(endOfDay.summary.profit)],
             ["Đơn đã thanh toán", String(endOfDay.salesSummary.totalOrders)],
             ["Tiền mặt", formatMoney(endOfDay.paymentMethods.cash)],
             ["Chuyển khoản", formatMoney(endOfDay.paymentMethods.transfer)],
@@ -111,6 +113,17 @@ export default async function CourtReportsPage({
             </tr>
           </tbody>
         </table>
+        <dl className="mt-4 grid grid-cols-2 gap-4">
+          {[
+            ["Chi phí vật tư (xuất kho)", formatMoney(revenue.total.expense)],
+            ["Lợi nhuận (doanh thu trừ chi phí vật tư)", formatMoney(revenue.total.profit)],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-2xl bg-muted p-4">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="mt-1 text-lg font-medium tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       <section aria-labelledby="booking-heading" className={CARD}>
@@ -186,6 +199,8 @@ export default async function CourtReportsPage({
             ["Thu", formatMoney(finance.summary.thu)],
             ["Hoàn tiền", formatMoney(finance.summary.chi)],
             ["Thu ròng", formatMoney(finance.summary.net)],
+            ["Chi phí vật tư (xuất kho)", formatMoney(finance.summary.expense)],
+            ["Lợi nhuận", formatMoney(finance.summary.profit)],
             ["Còn phải thu (đơn đã xác nhận)", formatMoney(finance.receivable)],
             [
               "Đơn chờ thanh toán",
@@ -235,9 +250,25 @@ export default async function CourtReportsPage({
           ))}
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          Cột đậm là tiền thu, cột nhạt là hoàn tiền. Chưa có chi phí vật tư và lợi nhuận vì chưa có
-          kho.
+          Cột đậm là tiền thu, cột nhạt là hoàn tiền. Chi phí vật tư tính theo phiếu xuất kho (số
+          lượng nhân đơn giá vật tư); lợi nhuận là thu trừ chi phí vật tư.
         </p>
+        {finance.expenseByCategory.length > 0 && (
+          <div className="mt-4">
+            <h3 className="text-sm font-medium">Chi phí vật tư theo nhóm</h3>
+            <ul className="mt-2 flex flex-col gap-2 text-sm">
+              {finance.expenseByCategory.map((row) => (
+                <li
+                  key={row.name}
+                  className="flex justify-between gap-2 rounded-xl bg-muted px-3 py-2"
+                >
+                  <span className="text-muted-foreground">{row.name}</span>
+                  <span className="tabular-nums">{formatMoney(row.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="occupancy-heading" className={CARD}>
