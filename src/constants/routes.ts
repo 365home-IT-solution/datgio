@@ -158,6 +158,8 @@ export const routes = {
   adminMembershipTiers: "/admin/membership-tiers/",
   adminReferrals: "/admin/referrals/",
   adminPartners: "/admin/partners/",
+  adminPartnerEscrow: "/admin/partner-escrow/",
+  adminPartnerRefundClaims: "/admin/partner-refund-claims/",
   adminPartnerSignups: "/admin/partner-signups/",
   adminSubscriptionPlans: "/admin/subscription-plans/",
   adminCustomer: (id: string) => `/admin/customers/${id}/`,
