@@ -1705,6 +1705,27 @@ export async function deleteRole(id: number): Promise<ActionResult<{ id: number 
   return run((token) => adminApi.deleteRole(token, id));
 }
 
+const staffInput = z.object({
+  fullName: z.string().trim().min(2).max(255),
+  email: z.string().trim().email().max(255),
+  phone: z.string().max(30),
+  password: z.string().max(100),
+  roles: z.array(z.string().max(255)).max(20).optional(),
+});
+
+/** Tạo (id = null) hoặc sửa tài khoản nhân viên; mật khẩu để trống khi sửa thì giữ nguyên */
+export async function saveStaff(
+  id: string | null,
+  input: z.infer<typeof staffInput>,
+): Promise<ActionResult<StaffUser>> {
+  await requireAdmin();
+  const parsed = staffInput.safeParse(input);
+  if (!parsed.success || (id !== null && !z.string().uuid().safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.saveStaff(token, id, parsed.data));
+}
+
 /** Gán vai trò cho nhân viên (thay toàn bộ vai trò hiện có) */
 export async function setStaffRoles(id: string, roles: string[]): Promise<ActionResult<StaffUser>> {
   await requireAdmin();

@@ -1275,6 +1275,16 @@ export const adminApi = {
     backendFetch<{ id: number }>(`/admin/roles/${id}`, { method: "DELETE", accessToken: token }),
   staffUsers: (token: string) =>
     backendFetch<StaffUser[]>("/admin/staff-users", { method: "GET", accessToken: token }),
+  saveStaff: (
+    token: string,
+    id: string | null,
+    body: { fullName: string; email: string; phone: string; password: string; roles?: string[] },
+  ) =>
+    backendFetch<StaffUser>(id ? `/admin/staff-users/${id}` : "/admin/staff-users", {
+      method: id ? "PUT" : "POST",
+      body,
+      accessToken: token,
+    }),
   setStaffRoles: (token: string, id: string, roles: string[]) =>
     backendFetch<StaffUser>(`/admin/staff-users/${id}/roles`, {
       method: "PUT",
