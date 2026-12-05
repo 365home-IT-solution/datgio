@@ -1,5 +1,8 @@
 import "server-only";
 import type {
+  ChatConversationList,
+  ChatMessage,
+  ChatThread,
   AdminPromotion,
   AdminRole,
   CourtPackageOrder,
@@ -1296,6 +1299,28 @@ export const adminApi = {
     backendFetch<unknown>(`/admin/${path}`, {
       method,
       ...(body !== undefined && { body }),
+      accessToken: token,
+    }),
+  chatList: (token: string, params: { search?: string; unread?: string; page?: number }) =>
+    backendFetch<ChatConversationList>(`/admin/customer-chat${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  chatThread: (token: string, id: string, orderId: string) =>
+    backendFetch<ChatThread>(`/admin/customer-chat/${id}${query({ orderId })}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  chatSend: (token: string, id: string, body: string, orderId: number | null) =>
+    backendFetch<ChatMessage>(`/admin/customer-chat/${id}/messages`, {
+      method: "POST",
+      body: { body, orderId },
+      accessToken: token,
+    }),
+  chatStatus: (token: string, id: string, status: "open" | "closed") =>
+    backendFetch<{ id: string; status: string }>(`/admin/customer-chat/${id}/status`, {
+      method: "PUT",
+      body: { status },
       accessToken: token,
     }),
   suspendStaff: (token: string, id: string, suspended: boolean) =>

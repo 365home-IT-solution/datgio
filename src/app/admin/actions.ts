@@ -10,6 +10,9 @@ import { BackendError } from "@/services/backend/client";
 import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
+  ChatConversationList,
+  ChatMessage,
+  ChatThread,
   AdminRole,
   CourtBookingPayosLink,
   MembershipTier,
@@ -1782,6 +1785,92 @@ export async function cmsDetail(
   const token = await adminToken();
   try {
     return { ok: true, data: await adminApi.cmsGet<unknown>(token, `${resource}/${id}`) };
+  } catch (error) {
+    if (error instanceof BackendError) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+const chatId = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+
+/**
+ * Chat chăm sóc khách. Đọc không gọi `run` (không làm mới trang), vì màn chat tự hỏi lại định kỳ và giữ trạng thái
+ * cuộn, ô soạn tin; chỉ thao tác ghi mới kiểm tra quyền và trả lỗi dạng thông báo.
+ */
+export async function chatConversations(
+  search: string,
+  unread: boolean,
+): Promise<ActionResult<ChatConversationList>> {
+  await requireAdmin();
+  if (!z.string().max(100).safeParse(search).success) return { ok: false, message: INVALID };
+  const token = await adminToken();
+  try {
+    return {
+      ok: true,
+      data: await adminApi.chatList(token, { search, ...(unread && { unread: "1" }) }),
+    };
+  } catch (error) {
+    if (error instanceof BackendError) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+export async function chatOpenThread(
+  id: string,
+  orderId: number | null,
+): Promise<ActionResult<ChatThread>> {
+  await requireAdmin();
+  if (
+    !chatId.safeParse(id).success ||
+    (orderId !== null && !numericId.safeParse(orderId).success)
+  ) {
+    return { ok: false, message: INVALID };
+  }
+  const token = await adminToken();
+  try {
+    return {
+      ok: true,
+      data: await adminApi.chatThread(token, id, orderId === null ? "general" : String(orderId)),
+    };
+  } catch (error) {
+    if (error instanceof BackendError) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+export async function chatSendMessage(
+  id: string,
+  body: string,
+  orderId: number | null,
+): Promise<ActionResult<ChatMessage>> {
+  await requireAdmin();
+  const text = body.trim();
+  if (
+    !chatId.safeParse(id).success ||
+    text.length < 1 ||
+    text.length > 2000 ||
+    (orderId !== null && !numericId.safeParse(orderId).success)
+  ) {
+    return { ok: false, message: INVALID };
+  }
+  const token = await adminToken();
+  try {
+    return { ok: true, data: await adminApi.chatSend(token, id, text, orderId) };
+  } catch (error) {
+    if (error instanceof BackendError) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+export async function chatSetStatus(
+  id: string,
+  status: "open" | "closed",
+): Promise<ActionResult<unknown>> {
+  await requireAdmin();
+  if (!chatId.safeParse(id).success) return { ok: false, message: INVALID };
+  const token = await adminToken();
+  try {
+    return { ok: true, data: await adminApi.chatStatus(token, id, status) };
   } catch (error) {
     if (error instanceof BackendError) return { ok: false, message: error.message };
     throw error;

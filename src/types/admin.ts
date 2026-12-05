@@ -2086,3 +2086,53 @@ export type CmsFaq = {
   itemCount: number;
   updatedAt: string | null;
 };
+
+export type ChatConversationRow = {
+  id: string;
+  status: string;
+  unread: number;
+  preview: string | null;
+  lastMessageAt: string | null;
+  customer: { id: string; name: string; phone: string | null };
+};
+export type ChatConversationList = {
+  items: ChatConversationRow[];
+  total: number;
+  unreadTotal: number;
+  page: number;
+  limit: number;
+};
+export type ChatMessage = {
+  id: string;
+  orderId: number | null;
+  senderType: string;
+  senderName: string | null;
+  body: string;
+  readAt: string | null;
+  createdAt: string | null;
+};
+export type ChatThread = {
+  conversation: {
+    id: string;
+    status: string;
+    customer: { id: string; name: string; phone: string | null };
+  };
+  generalUnread: number;
+  orders: {
+    id: number;
+    code: string | null;
+    status: string | null;
+    createdAt: string | null;
+    unread: number;
+  }[];
+  order: {
+    id: number;
+    code: string | null;
+    status: string | null;
+    buyerName: string | null;
+    buyerPhone: string | null;
+    amount: number | null;
+  } | null;
+  messages: ChatMessage[];
+  hasMore: boolean;
+};
