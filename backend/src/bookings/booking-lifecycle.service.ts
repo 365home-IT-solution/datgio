@@ -99,8 +99,6 @@ export class BookingLifecycleService implements OnModuleInit, OnModuleDestroy {
         updated_at: now,
       },
     });
-    // Sân chơi của các đơn vừa trả sân cần dọn
-    await this.bookings.markUnitsDirty(ids, now);
     return result.count;
   }
 }

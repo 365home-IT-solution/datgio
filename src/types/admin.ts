@@ -924,20 +924,6 @@ export type CourtSeriesPlan = {
 
 export type CourtSeriesCancelResult = { cancelled: number; refundDue: number; series: CourtSeries };
 
-/** Một sân chơi trong danh sách dọn sân (`GET /admin/court-cleaning`) */
-export type CourtCleaningUnit = {
-  unitId: number;
-  unitName: string;
-  courtId: number;
-  courtName: string;
-  status: "dirty" | "clean";
-  /** Lúc được đánh dấu cần dọn gần nhất */
-  markedAt: string | null;
-  cleanedAt: string | null;
-  /** Mã nhân viên xác nhận đã dọn, hoặc `system` */
-  cleanedBy: string | null;
-};
-
 /** Sự kiện thời tiết xấu của một sân (`GET /admin/court-weather`) */
 /** Đơn có áp dụng được chính sách thời tiết không (`GET /admin/court-bookings/:id/weather`) */
 export type CourtBookingWeather = {

@@ -48,8 +48,6 @@ import { PriceLogsService } from "../courts/price-logs.service.js";
 import { BookingsService } from "./bookings.service.js";
 import { CourtBlocksAdminController } from "./court-blocks.controller.js";
 import { CourtBlocksService } from "./court-blocks.service.js";
-import { CourtCleaningAdminController } from "./court-cleaning.controller.js";
-import { CourtCleaningService } from "./court-cleaning.service.js";
 import { PriceBoardsAdminController } from "./price-boards.controller.js";
 import { PriceBoardsService } from "./price-boards.service.js";
 import { CourtSeriesAdminController } from "./court-series.controller.js";
@@ -109,7 +107,6 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtSeriesAdminController,
     GuestBookingsController,
     BookingExtrasAdminController,
-    CourtCleaningAdminController,
     CourtServicesAdminController,
     PriceBoardsAdminController,
     Pay2sWebhookController,
@@ -159,7 +156,6 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtInvoicesService,
     CourtPackagesService,
     CourtProofsService,
-    CourtCleaningService,
     PriceBoardsService,
     PriceLogsService,
     BankTransferService,
