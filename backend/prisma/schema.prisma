@@ -6064,3 +6064,11 @@ model court_membership_tier_coupons {
   @@id([tier_id, coupon_id])
   @@index([coupon_id], map: "court_tier_coupons_coupon_index")
 }
+
+/// Cấu hình dịch vụ ngoài do admin nhập (khoá bí mật được mã hoá)
+model court_integration_settings {
+  key        String   @id @db.VarChar(100)
+  value      String
+  is_secret  Boolean  @default(false)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}

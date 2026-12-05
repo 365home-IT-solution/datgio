@@ -1,8 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { apiError } from "../common/errors.js";
 import { RateLimiter } from "../common/rate-limiter.js";
-import type { Env } from "../config/env.js";
+import { IntegrationSettingsService } from "../integrations/integration-settings.service.js";
 
 export const OTP_TTL_SECONDS = 300;
 export const OTP_RESEND_SECONDS = 60;
@@ -21,10 +20,10 @@ export class OtpService {
   /** Tối đa 5 lần nhập mã / 15 phút cho mỗi số */
   private readonly verifyLimit = new RateLimiter(5, 15 * 60_000);
 
-  constructor(private readonly config: ConfigService<Env, true>) {}
+  constructor(private readonly settings: IntegrationSettingsService) {}
 
   private get devMode() {
-    return this.config.get("OTP_MODE", { infer: true }) === "dev";
+    return this.settings.get("OTP_MODE") === "dev";
   }
 
   send(phone: string) {

@@ -1753,6 +1753,24 @@ export type PartnerUser = {
   isOwner: boolean;
   createdAt: string | null;
 };
+export type IntegrationField = {
+  key: string;
+  label: string;
+  kind: "text" | "secret" | "select" | "textarea";
+  hint: string | null;
+  options: { value: string; label: string }[] | null;
+  /** Nơi lấy giá trị đang dùng: admin đã nhập, biến môi trường, hoặc chưa cấu hình */
+  source: "admin" | "env" | null;
+  hasValue: boolean;
+  /** Giá trị hiện tại; khoá bí mật luôn là null */
+  value: string | null;
+};
+export type IntegrationGroup = {
+  key: string;
+  title: string;
+  description: string;
+  fields: IntegrationField[];
+};
 export type PartnerPasswordReset = { ok: true; phone: string | null; password: string };
 /** Gói của đối tác đang đăng nhập (`partner/subscription`) */
 export type PartnerSubscriptionInfo = {

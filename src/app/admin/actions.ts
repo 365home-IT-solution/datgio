@@ -14,6 +14,7 @@ import type {
   CourtBookingPayosLink,
   MembershipTier,
   ReferralSettings,
+  IntegrationGroup,
   PartnerPasswordReset,
   PartnerProfile,
   PartnerUser,
@@ -2054,6 +2055,16 @@ export async function resetPartnerPassword(
   await requireAdmin();
   if (!z.string().uuid().safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.resetPartnerPassword(token, id));
+}
+
+/** Lưu một nhóm cấu hình tích hợp; chỉ gửi các khoá đã sửa (khoá bí mật bỏ trống thì giữ nguyên) */
+export async function saveIntegrationSettings(
+  values: Record<string, string>,
+): Promise<ActionResult<IntegrationGroup[]>> {
+  await requireAdmin();
+  const body = z.record(z.string().max(100), z.string().max(8000)).safeParse(values);
+  if (!body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.saveIntegrationSettings(token, body.data));
 }
 
 const uuid = z.string().uuid();

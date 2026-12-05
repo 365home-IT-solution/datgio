@@ -4,6 +4,7 @@ import { ConfigService } from "@nestjs/config";
 import { z } from "zod";
 import { apiError } from "../common/errors.js";
 import { openSecret, sealSecret } from "../common/secret-box.js";
+import { IntegrationSettingsService } from "../integrations/integration-settings.service.js";
 import type { Env } from "../config/env.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
@@ -65,6 +66,7 @@ export class PayosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
+    private readonly settings: IntegrationSettingsService,
   ) {}
 
   private get secret() {
@@ -72,9 +74,9 @@ export class PayosService {
   }
 
   private platform(): PayosCredentials | null {
-    const clientId = this.config.get("PAYOS_CLIENT_ID", { infer: true });
-    const apiKey = this.config.get("PAYOS_API_KEY", { infer: true });
-    const checksumKey = this.config.get("PAYOS_CHECKSUM_KEY", { infer: true });
+    const clientId = this.settings.get("PAYOS_CLIENT_ID");
+    const apiKey = this.settings.get("PAYOS_API_KEY");
+    const checksumKey = this.settings.get("PAYOS_CHECKSUM_KEY");
     return clientId && apiKey && checksumKey
       ? { clientId, apiKey, checksumKey, source: "platform" }
       : null;
@@ -148,7 +150,7 @@ export class PayosService {
     // Hạn link theo hạn thanh toán của đơn, tối thiểu 5 phút để khách kịp trả
     const expiresAt = new Date(Math.max(dueBy?.getTime() ?? now + 15 * 60_000, now + 5 * 60_000));
     const orderCode = now * 1000 + Math.floor(Math.random() * 1000);
-    const returnUrl = this.config.get("PAYOS_RETURN_URL", { infer: true });
+    const returnUrl = this.settings.get("PAYOS_RETURN_URL") ?? "http://localhost:3000/account/";
     const body = {
       orderCode,
       amount,
