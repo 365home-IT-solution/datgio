@@ -14,6 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { brandFont } from "@/config/fonts";
 import type { MembershipTier } from "@/types/admin";
@@ -25,7 +26,15 @@ const digits = (text: string) => text.replace(/\D/g, "");
  * Thêm hoặc sửa hạng thành viên: tên, mức chi tiêu để lên hạng và mã giảm giá riêng cấp cho khách khi vào hạng
  * (như MembershipTierResource của 365sport). Hạng có mức 0 là hạng khách mới được gán khi đăng ký.
  */
-export function TierDialog({ tier }: { tier: MembershipTier | null }) {
+export type CouponOption = { id: number; code: string; name: string };
+
+export function TierDialog({
+  tier,
+  coupons = [],
+}: {
+  tier: MembershipTier | null;
+  coupons?: CouponOption[];
+}) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(tier?.name ?? "");
   const [minSpending, setMinSpending] = useState(String(tier?.minSpending ?? 0));
@@ -37,6 +46,7 @@ export function TierDialog({ tier }: { tier: MembershipTier | null }) {
   const [prefix, setPrefix] = useState(tier?.welcomeCoupon.prefix ?? "");
   const [days, setDays] = useState(String(tier?.welcomeCoupon.days ?? 30));
   const [usageLimit, setUsageLimit] = useState(String(tier?.welcomeCoupon.usageLimit ?? 1));
+  const [couponIds, setCouponIds] = useState<number[]>(tier?.couponIds ?? []);
   const [isActive, setIsActive] = useState(tier?.isActive ?? true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -57,6 +67,7 @@ export function TierDialog({ tier }: { tier: MembershipTier | null }) {
         days: Number(days) || 0,
         usageLimit: usageLimit ? Number(usageLimit) : null,
       },
+      couponIds,
       isActive,
     }).catch(() => null);
     setSaving(false);
@@ -182,6 +193,38 @@ export function TierDialog({ tier }: { tier: MembershipTier | null }) {
               onChange={(next) => setUsageLimit(digits(next))}
               hint="Bỏ trống là không giới hạn."
             />
+          </div>
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium">Mã giảm giá gắn thêm cho hạng</p>
+            <p className="text-xs text-muted-foreground">
+              Chọn các mã có sẵn (tạo ở mục Mã giảm giá). Mọi khách đang giữ hạng này, kể cả khách
+              có từ trước, được phát các mã đã chọn; khách lên hạng sau này cũng nhận.
+            </p>
+            {coupons.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Chưa có mã giảm giá nào.</p>
+            ) : (
+              <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto rounded-xl border p-2">
+                {coupons.map((coupon) => (
+                  <li key={coupon.id}>
+                    <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-muted">
+                      <Checkbox
+                        checked={couponIds.includes(coupon.id)}
+                        onCheckedChange={(checked) =>
+                          setCouponIds((list) =>
+                            checked === true
+                              ? [...new Set([...list, coupon.id])]
+                              : list.filter((item) => item !== coupon.id),
+                          )
+                        }
+                      />
+                      <span className="min-w-0 truncate">
+                        <span className="font-mono">{coupon.code}</span> {coupon.name}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <label className="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
             Hạng đang áp dụng

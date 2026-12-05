@@ -1793,6 +1793,7 @@ const tierInput = z.object({
     days: z.number().int().min(0).max(3650),
     usageLimit: z.number().int().min(1).max(1000).nullable(),
   }),
+  couponIds: z.array(z.number().int().positive()).max(50),
   isActive: z.boolean(),
 });
 

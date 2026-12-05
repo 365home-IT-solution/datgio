@@ -1590,6 +1590,8 @@ export type MembershipTier = {
   };
   isActive: boolean;
   customers: number;
+  /** Mã giảm giá có sẵn gắn thêm cho hạng */
+  couponIds: number[];
 };
 
 /** Điểm thưởng của một khách và nhật ký đổi hạng (`GET /admin/customer-accounts/:id/loyalty`) */

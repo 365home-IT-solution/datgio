@@ -26,7 +26,7 @@ const slugify = (text: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-const toDto = (row: TierRow, customers = 0) => ({
+const toDto = (row: TierRow, customers = 0, couponIds: number[] = []) => ({
   id: Number(row.id),
   name: row.name,
   description: row.description,
@@ -43,6 +43,7 @@ const toDto = (row: TierRow, customers = 0) => ({
   },
   isActive: row.is_active,
   customers,
+  couponIds,
 });
 
 /**
@@ -62,7 +63,7 @@ export class MembershipService {
   /* ---------- Quản lý hạng (admin) ---------- */
 
   async list() {
-    const [rows, counts] = await Promise.all([
+    const [rows, counts, attached] = await Promise.all([
       this.prisma.membership_tiers.findMany({
         orderBy: [{ sort_order: "asc" }, { min_spending: "asc" }],
       }),
@@ -71,11 +72,19 @@ export class MembershipService {
         where: { deleted_at: null, membership_tier_id: { not: null } },
         _count: { _all: true },
       }),
+      this.prisma.court_membership_tier_coupons.findMany({ orderBy: { coupon_id: "asc" } }),
     ]);
     const byTier = new Map(
       counts.map((item) => [Number(item.membership_tier_id), item._count._all]),
     );
-    return rows.map((row) => toDto(row, byTier.get(Number(row.id)) ?? 0));
+    const couponsByTier = new Map<number, number[]>();
+    for (const link of attached) {
+      const key = Number(link.tier_id);
+      couponsByTier.set(key, [...(couponsByTier.get(key) ?? []), Number(link.coupon_id)]);
+    }
+    return rows.map((row) =>
+      toDto(row, byTier.get(Number(row.id)) ?? 0, couponsByTier.get(Number(row.id)) ?? []),
+    );
   }
 
   async save(id: number | null, body: TierBody) {
@@ -100,11 +109,21 @@ export class MembershipService {
       select: { id: true },
     });
     if (clash) throw apiError(409, "tier_exists", "Đã có hạng trùng tên này.");
+    const couponIds = [...new Set(body.couponIds)];
+    if (couponIds.length > 0) {
+      const found = await this.prisma.court_coupons.count({
+        where: { id: { in: couponIds.map(BigInt) } },
+      });
+      if (found !== couponIds.length) {
+        throw apiError(422, "coupon_not_found", "Có mã giảm giá đã chọn không còn tồn tại.");
+      }
+    }
     if (id === null) {
       const row = await this.prisma.membership_tiers.create({
         data: { ...data, slug, created_at: now },
       });
-      return toDto(row);
+      await this.syncTierCoupons(row.id, couponIds);
+      return toDto(row, 0, couponIds);
     }
     const found = await this.prisma.membership_tiers.findUnique({ where: { id: BigInt(id) } });
     if (!found) throw apiError(404, "not_found", "Không tìm thấy hạng thành viên.");
@@ -112,7 +131,64 @@ export class MembershipService {
       where: { id: BigInt(id) },
       data: { ...data, slug },
     });
-    return toDto(row);
+    await this.syncTierCoupons(row.id, couponIds);
+    return toDto(row, 0, couponIds);
+  }
+
+  /**
+   * Đặt lại danh sách mã gắn với hạng rồi phát các mã đó cho mọi khách đang giữ hạng (kể cả khách có từ trước), như
+   * `distributeTierCoupons` của 365sport. Gỡ mã khỏi hạng không thu hồi mã đã phát.
+   */
+  private async syncTierCoupons(tierId: bigint, couponIds: number[]) {
+    const ids = couponIds.map(BigInt);
+    await this.prisma.$transaction([
+      this.prisma.court_membership_tier_coupons.deleteMany({
+        where: { tier_id: tierId, coupon_id: { notIn: ids } },
+      }),
+      this.prisma.court_membership_tier_coupons.createMany({
+        data: ids.map((coupon_id) => ({ tier_id: tierId, coupon_id })),
+        skipDuplicates: true,
+      }),
+    ]);
+    if (ids.length === 0) return;
+    const now = new Date();
+    let cursor: string | undefined;
+    for (;;) {
+      const holders = await this.prisma.customers.findMany({
+        where: { membership_tier_id: tierId, deleted_at: null },
+        select: { id: true },
+        orderBy: { id: "asc" },
+        take: 500,
+        ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+      });
+      if (holders.length === 0) break;
+      await this.prisma.court_coupon_customers.createMany({
+        data: holders.flatMap((holder) =>
+          ids.map((coupon_id) => ({ coupon_id, customer_id: holder.id, assigned_at: now })),
+        ),
+        skipDuplicates: true,
+      });
+      cursor = holders[holders.length - 1]?.id;
+      if (holders.length < 500) break;
+    }
+  }
+
+  /** Phát các mã gắn với hạng cho một khách vừa vào hạng đó */
+  private async grantTierCoupons(tx: Db, customerId: string, tierId: bigint) {
+    const links = await tx.court_membership_tier_coupons.findMany({
+      where: { tier_id: tierId },
+      select: { coupon_id: true },
+    });
+    if (links.length === 0) return;
+    const now = new Date();
+    await tx.court_coupon_customers.createMany({
+      data: links.map((link) => ({
+        coupon_id: link.coupon_id,
+        customer_id: customerId,
+        assigned_at: now,
+      })),
+      skipDuplicates: true,
+    });
   }
 
   async remove(id: number) {
@@ -180,6 +256,7 @@ export class MembershipService {
         });
         await this.logChange(tx, customerId, null, tier.id, "registration", 0);
         await this.issueTierCoupon(tx, customerId, tier);
+        await this.grantTierCoupons(tx, customerId, tier.id);
       });
     } catch (error) {
       this.log.warn(`Không gán được hạng chào mừng: ${(error as Error).message}`);
@@ -307,6 +384,7 @@ export class MembershipService {
         Number(customer.total_spending),
       );
       await this.issueTierCoupon(tx, customerId, tier);
+      await this.grantTierCoupons(tx, customerId, tier.id);
     });
     return { ok: true };
   }
@@ -337,6 +415,7 @@ export class MembershipService {
       spending,
     );
     await this.issueTierCoupon(tx, customerId, target);
+    await this.grantTierCoupons(tx, customerId, target.id);
   }
 
   private async logChange(

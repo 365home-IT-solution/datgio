@@ -19,7 +19,16 @@ const COLS = "md:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)_6rem_6rem]";
  * tổng chi tiêu và tự lên hạng; mỗi lần vào hạng khách nhận một mã giảm giá riêng theo cấu hình của hạng.
  */
 export default async function MembershipTiersPage() {
-  const tiers = await loadAdmin((api, token) => api.membershipTiers(token));
+  const [tiers, coupons] = await loadAdmin(async (api, token) => {
+    const [tierList, couponList] = await Promise.all([
+      api.membershipTiers(token),
+      api.courtCoupons(token),
+    ]);
+    return [tierList, couponList.items] as const;
+  });
+  const couponOptions = coupons
+    .filter((coupon) => coupon.customerId === null)
+    .map((coupon) => ({ id: coupon.id, code: coupon.code, name: coupon.name }));
   return (
     <>
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-background p-5">
@@ -30,7 +39,7 @@ export default async function MembershipTiersPage() {
             xem ở hồ sơ khách.
           </p>
         </div>
-        <TierDialog tier={null} />
+        <TierDialog tier={null} coupons={couponOptions} />
       </section>
 
       <ListCard label="Hạng thành viên">
@@ -42,7 +51,10 @@ export default async function MembershipTiersPage() {
           <EmptyRows>Chưa có hạng nào. Thêm hạng có mức chi tiêu 0 làm hạng mặc định.</EmptyRows>
         ) : (
           tiers.map((tier) => (
-            <TableRow key={`${tier.id}-${tier.name}-${tier.minSpending}`} cols={COLS}>
+            <TableRow
+              key={`${tier.id}-${tier.name}-${tier.minSpending}-${tier.couponIds.join(".")}`}
+              cols={COLS}
+            >
               <span className="flex min-w-0 items-center gap-2">
                 <span className="truncate text-sm font-medium" style={{ color: tier.color }}>
                   {tier.name}
@@ -58,10 +70,11 @@ export default async function MembershipTiersPage() {
                     ? `Giảm ${tier.welcomeCoupon.value}%`
                     : `Giảm ${formatMoney(tier.welcomeCoupon.value)}`
                   : "Không cấp mã"}
+                {tier.couponIds.length > 0 ? ` · +${tier.couponIds.length} mã gắn thêm` : ""}
               </span>
               <span className="hidden text-sm md:block">{tier.customers}</span>
               <span className="flex justify-end">
-                <TierDialog tier={tier} />
+                <TierDialog tier={tier} coupons={couponOptions} />
               </span>
             </TableRow>
           ))

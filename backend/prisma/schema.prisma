@@ -6054,3 +6054,13 @@ model court_broadcasts {
 
   @@index([status, scheduled_at], map: "court_broadcasts_due_index")
 }
+
+/// Mã giảm giá có sẵn gắn thêm cho hạng thành viên (như `membership_tier_coupon` của 365sport)
+model court_membership_tier_coupons {
+  tier_id    BigInt
+  coupon_id  BigInt
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([tier_id, coupon_id])
+  @@index([coupon_id], map: "court_tier_coupons_coupon_index")
+}
