@@ -18,6 +18,7 @@ import type {
   AppPage,
   AppPopup,
   IntegrationGroup,
+  PartnerContract,
   PartnerPasswordReset,
   PartnerProfile,
   PartnerUser,
@@ -2215,6 +2216,96 @@ export async function removePartnerUser(
     return { ok: false, message: INVALID };
   }
   return run((token) => adminApi.removePartnerUser(token, id, userId));
+}
+
+const contractTerms = z.object({
+  contractCode: z.string().trim().max(255),
+  contractType: z.string().trim().max(20),
+  contractStatus: z.enum(["draft", "active", "expired", "terminated"]),
+  signedAt: z.string().trim(),
+  expiresAt: z.string().trim(),
+  commissionRate: z.string().trim().max(255),
+  paymentCycle: z.enum(["weekly", "biweekly", "monthly"]),
+  cancellationPolicy: z.string().trim().max(5000),
+});
+
+export async function getPartnerContract(id: string): Promise<ActionResult<PartnerContract>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.partnerContract(token, id));
+}
+
+export async function savePartnerContractTerms(
+  id: string,
+  input: unknown,
+): Promise<ActionResult<{ ok: true }>> {
+  await requireAdmin();
+  const body = contractTerms.safeParse(input);
+  if (!uuid.safeParse(id).success || !body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.savePartnerContractTerms(token, id, body.data));
+}
+
+const contractActions = {
+  version: z.object({
+    versionLabel: z.string().trim().min(1).max(255),
+    kind: z.enum(["contract", "appendix", "renewal", "termination"]),
+    changeNote: z.string().trim().max(2000),
+    content: z.string().trim().min(20).max(200_000),
+  }),
+  renew: z.object({ months: z.number().int().min(1).max(120), note: z.string().trim().max(2000) }),
+  terminate: z.object({ reason: z.string().trim().min(1).max(2000) }),
+  share: z.object({
+    expiresInDays: z.number().int().min(1).max(365).nullable(),
+    password: z.string().max(100),
+    maxDownloads: z.number().int().min(1).max(10000).nullable(),
+  }),
+} as const;
+
+/** Tạo phiên bản, gia hạn, chấm dứt hoặc tạo đường dẫn chia sẻ của hợp đồng */
+export async function runContractAction(
+  id: string,
+  action:
+    | { type: "version"; input: unknown }
+    | { type: "renew"; input: unknown }
+    | { type: "terminate"; input: unknown }
+    | { type: "share"; versionId: number; input: unknown }
+    | { type: "platformSign"; versionId: number },
+): Promise<ActionResult<unknown>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success) return { ok: false, message: INVALID };
+  if (action.type === "platformSign") {
+    if (!numericId.safeParse(action.versionId).success) return { ok: false, message: INVALID };
+    return run((token) =>
+      adminApi.partnerContractAction(token, id, `versions/${action.versionId}/platform-sign`, {}),
+    );
+  }
+  const schema = contractActions[action.type];
+  const body = schema.safeParse(action.input);
+  if (!body.success) return { ok: false, message: INVALID };
+  if (action.type === "share") {
+    if (!numericId.safeParse(action.versionId).success) return { ok: false, message: INVALID };
+    return run((token) =>
+      adminApi.partnerContractAction(
+        token,
+        id,
+        `versions/${action.versionId}/share-links`,
+        body.data,
+      ),
+    );
+  }
+  const path = action.type === "version" ? "versions" : action.type;
+  return run((token) => adminApi.partnerContractAction(token, id, path, body.data));
+}
+
+export async function revokeContractShare(
+  id: string,
+  linkId: number,
+): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success || !numericId.safeParse(linkId).success) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.revokeContractShare(token, id, linkId));
 }
 
 export async function rejectPartnerSignup(
