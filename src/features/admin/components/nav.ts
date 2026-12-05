@@ -60,6 +60,7 @@ import {
   ClipboardList,
   Inbox,
   CircleHelp,
+  MessagesSquare,
   type LucideIcon,
 } from "lucide-react";
 import { routes } from "@/constants/routes";
@@ -121,6 +122,7 @@ export const adminNavTree: AdminNavNode[] = [
       },
       { href: routes.adminCourtSeries, title: "Đặt định kỳ", icon: Repeat },
       { href: routes.adminCustomers, title: "Khách hàng", icon: Users },
+      { href: routes.adminCustomerChat, title: "Tin nhắn khách", icon: MessagesSquare },
       { href: routes.adminCourtCorporates, title: "Khách doanh nghiệp", icon: Building2 },
       { href: routes.adminCoaches, title: "Huấn luyện viên", icon: GraduationCap },
       { href: routes.adminOpenMatches, title: "Tìm bạn chơi", icon: UserPlus },

@@ -183,5 +183,6 @@ export const routes = {
   adminCmsForms: "/admin/cms-forms/",
   adminCmsSubmissions: "/admin/cms-form-submissions/",
   adminCmsFaqs: "/admin/cms-faqs/",
+  adminCustomerChat: "/admin/customer-chat/",
   adminForbidden: "/admin/forbidden/",
 } as const;

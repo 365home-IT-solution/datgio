@@ -18,6 +18,7 @@ import { validateEnv } from "./config/env.js";
 import { CourtsModule } from "./courts/courts.module.js";
 import { CustomersModule } from "./customers/customers.module.js";
 import { TeamsModule } from "./teams/teams.module.js";
+import { ChatModule } from "./chat/chat.module.js";
 import { CmsModule } from "./cms/cms.module.js";
 import { WarehouseModule } from "./warehouse/warehouse.module.js";
 import { PartnersModule } from "./partners/partners.module.js";
@@ -54,6 +55,7 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     AppContentModule,
     WarehouseModule,
     CmsModule,
+    ChatModule,
     PartnersModule,
     MediaModule,
   ],
