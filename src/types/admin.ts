@@ -1789,6 +1789,37 @@ export type AppPopup = {
   imageUrl: string | null;
   sortOrder: number;
 };
+export type AppPageLayout = "horizontal_scroll" | "grid" | "list";
+type AppPageListBlock = {
+  title: string | null;
+  subtitle: string | null;
+  layout: AppPageLayout;
+  showArrow: boolean;
+  viewAllUrl: string | null;
+  limit: number;
+};
+export type AppPageBlock =
+  | { type: "banner"; bannerIds: number[] }
+  | (AppPageListBlock & {
+      type: "court_list";
+      source: "fixed" | "featured" | "by_region";
+      courtIds: number[];
+    })
+  | (AppPageListBlock & { type: "promotion_list" });
+export type AppPage = {
+  id: number;
+  slug: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  blocks: AppPageBlock[];
+  updatedAt: string | null;
+};
+export type AppPageList = { items: AppPage[]; total: number; page: number; limit: number };
+export type AppPageOptions = {
+  banners: { id: number; title: string; isActive: boolean }[];
+  courts: { id: number; name: string }[];
+};
 export type PartnerPasswordReset = { ok: true; phone: string | null; password: string };
 /** Gói của đối tác đang đăng nhập (`partner/subscription`) */
 export type PartnerSubscriptionInfo = {

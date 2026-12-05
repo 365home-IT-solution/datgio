@@ -64,6 +64,9 @@ import type {
   AdminCustomerDetail,
   CourtSettlement,
   AppBanner,
+  AppPage,
+  AppPageList,
+  AppPageOptions,
   AppBannerList,
   AppPopup,
   IntegrationGroup,
@@ -618,6 +621,24 @@ export const adminApi = {
     }),
   deletePopup: (token: string, id: number) =>
     backendFetch<{ id: number }>(`/admin/popups/${id}`, { method: "DELETE", accessToken: token }),
+  appPages: (token: string, params: { page?: number; q?: string }) =>
+    backendFetch<AppPageList>(`/admin/app-pages${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  appPageOptions: (token: string) =>
+    backendFetch<AppPageOptions>("/admin/app-pages/options", { method: "GET", accessToken: token }),
+  saveAppPage: (token: string, id: number | null, body: unknown) =>
+    backendFetch<AppPage>(id === null ? "/admin/app-pages" : `/admin/app-pages/${id}`, {
+      method: id === null ? "POST" : "PUT",
+      body,
+      accessToken: token,
+    }),
+  deleteAppPage: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/app-pages/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
   integrationSettings: (token: string) =>
     backendFetch<IntegrationGroup[]>("/admin/integration-settings", {
       method: "GET",

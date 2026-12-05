@@ -15,6 +15,7 @@ import type {
   MembershipTier,
   ReferralSettings,
   AppBanner,
+  AppPage,
   AppPopup,
   IntegrationGroup,
   PartnerPasswordReset,
@@ -2119,6 +2120,54 @@ export async function deletePopup(id: number): Promise<ActionResult<{ id: number
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.deletePopup(token, id));
+}
+
+const listFields = {
+  title: z.string().trim().max(255),
+  subtitle: z.string().trim().max(255),
+  layout: z.enum(["horizontal_scroll", "grid", "list"]),
+  showArrow: z.boolean(),
+  viewAllUrl: z.string().trim().max(255),
+  limit: z.number().int().min(1).max(30),
+};
+const appPageInput = z.object({
+  slug: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(255),
+  description: z.string().trim().max(2000),
+  isActive: z.boolean(),
+  blocks: z
+    .array(
+      z.discriminatedUnion("type", [
+        z.object({ type: z.literal("banner"), bannerIds: z.array(numericId).max(20) }),
+        z.object({
+          type: z.literal("court_list"),
+          ...listFields,
+          source: z.enum(["fixed", "featured", "by_region"]),
+          courtIds: z.array(numericId).max(30),
+        }),
+        z.object({ type: z.literal("promotion_list"), ...listFields }),
+      ]),
+    )
+    .max(30),
+});
+
+/** Thêm (id rỗng) hoặc sửa trang app: các khối banner, danh sách sân, khuyến mãi */
+export async function saveAppPage(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<AppPage>> {
+  await requireAdmin();
+  const body = appPageInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.saveAppPage(token, id, body.data));
+}
+
+export async function deleteAppPage(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteAppPage(token, id));
 }
 
 const uuid = z.string().uuid();
