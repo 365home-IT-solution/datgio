@@ -70,6 +70,7 @@ import type {
   AppBannerList,
   AppPopup,
   IntegrationGroup,
+  PartnerContract,
   PartnerPasswordReset,
   PartnerProfile,
   PartnerProfileList,
@@ -678,6 +679,27 @@ export const adminApi = {
     ),
   removePartnerUser: (token: string, id: string, userId: string) =>
     backendFetch<{ id: string }>(`/admin/partner-profiles/${id}/users/${userId}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  partnerContract: (token: string, id: string) =>
+    backendFetch<PartnerContract>(`/admin/partner-profiles/${id}/contract`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  savePartnerContractTerms: (token: string, id: string, body: unknown) =>
+    backendFetch<{ ok: true }>(`/admin/partner-profiles/${id}/contract`, {
+      method: "PUT",
+      body,
+      accessToken: token,
+    }),
+  partnerContractAction: (token: string, id: string, path: string, body: unknown) =>
+    backendFetch<unknown>(`/admin/partner-profiles/${id}/contract/${path}`, {
+      body,
+      accessToken: token,
+    }),
+  revokeContractShare: (token: string, id: string, linkId: number) =>
+    backendFetch<{ id: number }>(`/admin/partner-profiles/${id}/contract/share-links/${linkId}`, {
       method: "DELETE",
       accessToken: token,
     }),

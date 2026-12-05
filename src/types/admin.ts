@@ -1753,6 +1753,59 @@ export type PartnerUser = {
   isOwner: boolean;
   createdAt: string | null;
 };
+export type ContractVersion = {
+  id: number;
+  versionLabel: string;
+  kind: "contract" | "appendix" | "renewal" | "termination";
+  changeNote: string | null;
+  contentHash: string;
+  integrityOk: boolean;
+  status: string;
+  signingToken: string;
+  partnerSignedAt: string | null;
+  partnerSignedByName: string | null;
+  partnerSignedIp: string | null;
+  platformSignedAt: string | null;
+  createdAt: string | null;
+};
+export type ContractShareLink = {
+  id: number;
+  versionId: number;
+  versionLabel: string;
+  token: string;
+  hasPassword: boolean;
+  expiresAt: string | null;
+  maxDownloads: number | null;
+  viewCount: number;
+  revokedAt: string | null;
+  createdAt: string | null;
+};
+export type PartnerContract = {
+  terms: {
+    contractCode: string | null;
+    contractType: string | null;
+    contractStatus: "draft" | "active" | "expired" | "terminated";
+    signedAt: string | null;
+    expiresAt: string | null;
+    commissionRate: string | null;
+    paymentCycle: "weekly" | "biweekly" | "monthly";
+    cancellationPolicy: string | null;
+  };
+  versions: ContractVersion[];
+  links: ContractShareLink[];
+};
+export type ContractPublicView = {
+  partnerName: string;
+  versionLabel: string;
+  kind: string;
+  content: string | null;
+  contentHash: string;
+  partnerSignedAt: string | null;
+  platformSignedAt?: string | null;
+  partnerSignedByName?: string | null;
+  representativeName?: string | null;
+  integrityOk?: boolean;
+};
 export type IntegrationField = {
   key: string;
   label: string;
