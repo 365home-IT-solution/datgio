@@ -110,6 +110,7 @@ export const MODULES: PermissionModule[] = [
       "broadcasts",
       "app-notices",
       "banners",
+      "app-pages",
       "popups",
     ],
   },

@@ -112,6 +112,7 @@ export const routes = {
   adminTeam: (id: number) => `/admin/teams/${id}/`,
   adminAppNotices: "/admin/app-notices/",
   adminBanners: "/admin/banners/",
+  adminAppPages: "/admin/app-pages/",
   adminPopups: "/admin/popups/",
   adminBroadcasts: "/admin/broadcasts/",
   adminCameras: "/admin/cameras/",

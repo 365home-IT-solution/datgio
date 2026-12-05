@@ -15,6 +15,7 @@ const PAGE_MODULES: Record<string, string> = {
   broadcasts: "customer",
   "app-notices": "customer",
   banners: "customer",
+  "app-pages": "customer",
   popups: "customer",
   cameras: "camera",
   "camera-alerts": "camera",

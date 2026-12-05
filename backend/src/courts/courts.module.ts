@@ -32,5 +32,6 @@ import { PublicCourtsService } from "./public-courts.service.js";
     PublicCourtsService,
     BankAccountsService,
   ],
+  exports: [CourtsService],
 })
 export class CourtsModule {}
