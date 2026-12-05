@@ -70,7 +70,11 @@ import type {
   AppBannerList,
   AppPopup,
   IntegrationGroup,
+  EscrowDetail,
+  EscrowOverview,
   PartnerContract,
+  RefundClaim,
+  RefundClaimList,
   PartnerPasswordReset,
   PartnerProfile,
   PartnerProfileList,
@@ -700,6 +704,45 @@ export const adminApi = {
     }),
   revokeContractShare: (token: string, id: string, linkId: number) =>
     backendFetch<{ id: number }>(`/admin/partner-profiles/${id}/contract/share-links/${linkId}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  escrowOverview: (token: string, params: { page?: number; q?: string; state?: string }) =>
+    backendFetch<EscrowOverview>(`/admin/partner-escrow${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  escrowDetail: (token: string, id: string) =>
+    backendFetch<EscrowDetail>(`/admin/partner-escrow/${id}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  escrowCall: (
+    token: string,
+    id: string,
+    path: string,
+    method: "POST" | "PUT" | "DELETE",
+    body?: unknown,
+  ) =>
+    backendFetch<EscrowDetail>(`/admin/partner-escrow/${id}/${path}`, {
+      method,
+      ...(body !== undefined && { body }),
+      accessToken: token,
+    }),
+  refundClaims: (token: string, params: { page?: number; q?: string; status?: string }) =>
+    backendFetch<RefundClaimList>(`/admin/partner-refund-claims${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  createRefundClaim: (token: string, body: unknown) =>
+    backendFetch<RefundClaim>("/admin/partner-refund-claims", { body, accessToken: token }),
+  resolveRefundClaim: (token: string, id: number, body: unknown) =>
+    backendFetch<RefundClaim>(`/admin/partner-refund-claims/${id}/resolve`, {
+      body,
+      accessToken: token,
+    }),
+  cancelRefundClaim: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/partner-refund-claims/${id}`, {
       method: "DELETE",
       accessToken: token,
     }),
