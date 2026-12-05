@@ -23,6 +23,7 @@ import { PartnersModule } from "./partners/partners.module.js";
 import { SubscriptionGuard } from "./partners/subscription.guard.js";
 import { HealthController } from "./health.controller.js";
 import { MediaModule } from "./media/media.module.js";
+import { HrModule } from "./hr/hr.module.js";
 import { IntegrationsModule } from "./integrations/integrations.module.js";
 import { PrismaModule } from "./prisma/prisma.service.js";
 import { RoomsModule } from "./rooms/rooms.module.js";
@@ -38,6 +39,7 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
     TerminusModule,
     PrismaModule,
+    HrModule,
     AccessModule,
     IntegrationsModule,
     AuthModule,

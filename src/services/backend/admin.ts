@@ -71,6 +71,12 @@ import type {
   AppPopup,
   IntegrationGroup,
   EscrowDetail,
+  HrAttendanceMonth,
+  HrCatalogItem,
+  HrConsultationList,
+  HrEmployeeList,
+  HrPayrollReport,
+  HrSalaryTemplate,
   EscrowOverview,
   PartnerContract,
   RefundClaim,
@@ -744,6 +750,50 @@ export const adminApi = {
   cancelRefundClaim: (token: string, id: number) =>
     backendFetch<{ id: number }>(`/admin/partner-refund-claims/${id}`, {
       method: "DELETE",
+      accessToken: token,
+    }),
+  hrCatalog: (token: string, kind: string, params: { partnerId?: string }) =>
+    backendFetch<{ items: HrCatalogItem[] }>(`/admin/hr/catalog/${kind}${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  hrTemplates: (token: string, params: { partnerId?: string }) =>
+    backendFetch<{ items: HrSalaryTemplate[] }>(`/admin/hr/salary-templates${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  hrEmployees: (
+    token: string,
+    params: { page?: number; q?: string; partnerId?: string; active?: string },
+  ) =>
+    backendFetch<HrEmployeeList>(`/admin/hr/employees${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  hrBranches: (token: string, partnerId: string) =>
+    backendFetch<{ id: number; name: string }[]>(`/admin/hr/employees/branches/${partnerId}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  hrAttendance: (token: string, params: { partnerId: string; month: string }) =>
+    backendFetch<HrAttendanceMonth>(`/admin/hr/attendance${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  hrConsultations: (token: string, params: { page?: number; partnerId?: string; month?: string }) =>
+    backendFetch<HrConsultationList>(`/admin/hr/consultations${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  hrPayroll: (token: string, params: { partnerId: string; month?: string }) =>
+    backendFetch<HrPayrollReport>(`/admin/hr/payroll/report${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  hrSend: (token: string, path: string, method: "POST" | "PUT" | "DELETE", body?: unknown) =>
+    backendFetch<unknown>(`/admin/hr/${path}`, {
+      method,
+      ...(body !== undefined && { body }),
       accessToken: token,
     }),
   resetPartnerPassword: (token: string, id: string) =>
