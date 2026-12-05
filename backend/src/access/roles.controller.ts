@@ -87,6 +87,22 @@ export class RolesController {
     return this.roles.updateStaff(id, body);
   }
 
+  @Put("staff-users/:id/suspended")
+  @ApiOperation({ summary: "Tạm ngưng hoặc mở lại tài khoản nhân viên" })
+  suspend(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Body(new ZodBody(z.object({ suspended: z.boolean() }))) body: { suspended: boolean },
+  ) {
+    return this.roles.setSuspended(user, id, body.suspended);
+  }
+
+  @Delete("staff-users/:id")
+  @ApiOperation({ summary: "Xoá tài khoản nhân viên" })
+  removeStaff(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.roles.removeStaff(user, id);
+  }
+
   @Put("staff-users/:id/roles")
   @ApiOperation({ summary: "Gán vai trò cho nhân viên (thay toàn bộ)" })
   setRoles(

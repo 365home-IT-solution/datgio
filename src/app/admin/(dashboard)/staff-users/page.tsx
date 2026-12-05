@@ -8,11 +8,12 @@ import {
   TableRow,
 } from "@/features/admin/components/list-ui";
 import { StaffAccountDialog } from "@/features/admin/components/staff-account-dialog";
+import { StaffStatusButtons } from "@/features/admin/components/staff-status-buttons";
 import { StaffRolesDialog } from "@/features/admin/components/staff-roles-dialog";
 
 export const metadata: Metadata = { title: "Nhân viên" };
 
-const COLS = "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_15rem]";
+const COLS = "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_26rem]";
 
 /** Nhân viên (tài khoản không thuộc đối tác) và vai trò của từng người; gán vai trò để cấp quyền theo mô-đun */
 export default async function StaffUsersPage() {
@@ -42,6 +43,9 @@ export default async function StaffUsersPage() {
                 <Initial name={user.fullName ?? user.email ?? "?"} />
                 <span className="min-w-0 truncate text-sm font-medium">
                   {user.fullName ?? user.email}
+                  {user.suspended && (
+                    <span className="ml-2 text-xs font-normal text-destructive">Tạm ngưng</span>
+                  )}
                 </span>
               </span>
               <span className="hidden min-w-0 truncate text-sm md:block">
@@ -56,6 +60,7 @@ export default async function StaffUsersPage() {
                   user={user}
                   roles={roles}
                 />
+                <StaffStatusButtons key={`${user.id}-${user.suspended}`} user={user} />
                 <StaffRolesDialog
                   key={`${user.id}-${user.roles.join(",")}`}
                   user={user}

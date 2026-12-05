@@ -186,7 +186,7 @@ export class RolesService {
       where: { deleted_at: null, partner_id: null },
       orderBy: { full_name: "asc" },
       take: 500,
-      select: { id: true, full_name: true, email: true, phone: true },
+      select: { id: true, full_name: true, email: true, phone: true, suspended_at: true },
     });
     const links = await this.prisma.model_has_roles.findMany({
       where: { model_type: USER_MODEL_TYPE, model_id: { in: rows.map((row) => row.id) } },
@@ -197,6 +197,7 @@ export class RolesService {
       fullName: row.full_name,
       email: row.email,
       phone: row.phone,
+      suspended: row.suspended_at !== null,
       roles: links
         .filter((link) => link.model_id === row.id)
         .map((link) => link.roles.name)
@@ -314,5 +315,48 @@ export class RolesService {
       },
     });
     return (await this.staff()).find((item) => item.id === userId);
+  }
+
+  private async staffTarget(actor: AuthUser, userId: string) {
+    if (userId === actor.id)
+      throw apiError(409, "own_account", "Không thao tác trên chính tài khoản của mình.");
+    const user = await this.prisma.users.findFirst({
+      where: { id: userId, deleted_at: null, partner_id: null },
+      select: { id: true },
+    });
+    if (!user) throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
+    const grants = await this.permissions.of(actor);
+    const links = await this.prisma.model_has_roles.findMany({
+      where: { model_type: USER_MODEL_TYPE, model_id: userId },
+      select: { roles: { select: { name: true } } },
+    });
+    // Tài khoản có vai trò toàn quyền chỉ người toàn quyền mới ngưng hoặc xoá được
+    links.forEach((link) => this.denyFull(grants.full, link.roles.name));
+  }
+
+  /** Tạm ngưng hoặc mở lại tài khoản: tạm ngưng thì không đăng nhập và không làm mới phiên được */
+  async setSuspended(actor: AuthUser, userId: string, suspended: boolean) {
+    await this.staffTarget(actor, userId);
+    await this.prisma.users.update({
+      where: { id: userId },
+      data: { suspended_at: suspended ? new Date() : null, updated_at: new Date() },
+    });
+    return (await this.staff()).find((item) => item.id === userId);
+  }
+
+  /** Xoá mềm tài khoản nhân viên (giữ dòng để lịch sử thao tác còn tham chiếu), gỡ hết vai trò */
+  async removeStaff(actor: AuthUser, userId: string) {
+    await this.staffTarget(actor, userId);
+    await this.prisma.$transaction([
+      this.prisma.model_has_roles.deleteMany({
+        where: { model_type: USER_MODEL_TYPE, model_id: userId },
+      }),
+      this.prisma.users.update({
+        where: { id: userId },
+        data: { deleted_at: new Date(), updated_at: new Date() },
+      }),
+    ]);
+    this.permissions.clear();
+    return { id: userId };
   }
 }

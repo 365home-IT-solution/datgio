@@ -1529,6 +1529,7 @@ export type StaffUser = {
   fullName: string | null;
   email: string | null;
   phone: string | null;
+  suspended: boolean;
   roles: string[];
 };
 /** Quyền của tài khoản admin đang đăng nhập; `full` là toàn quyền */

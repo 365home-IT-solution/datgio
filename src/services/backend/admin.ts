@@ -1285,6 +1285,17 @@ export const adminApi = {
       body,
       accessToken: token,
     }),
+  suspendStaff: (token: string, id: string, suspended: boolean) =>
+    backendFetch<StaffUser>(`/admin/staff-users/${id}/suspended`, {
+      method: "PUT",
+      body: { suspended },
+      accessToken: token,
+    }),
+  removeStaff: (token: string, id: string) =>
+    backendFetch<{ id: string }>(`/admin/staff-users/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
   setStaffRoles: (token: string, id: string, roles: string[]) =>
     backendFetch<StaffUser>(`/admin/staff-users/${id}/roles`, {
       method: "PUT",

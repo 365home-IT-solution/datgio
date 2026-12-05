@@ -1726,6 +1726,23 @@ export async function saveStaff(
   return run((token) => adminApi.saveStaff(token, id, parsed.data));
 }
 
+/** Tạm ngưng (hoặc mở lại) tài khoản nhân viên */
+export async function suspendStaff(
+  id: string,
+  suspended: boolean,
+): Promise<ActionResult<StaffUser>> {
+  await requireAdmin();
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.suspendStaff(token, id, suspended));
+}
+
+/** Xoá tài khoản nhân viên */
+export async function removeStaff(id: string): Promise<ActionResult<{ id: string }>> {
+  await requireAdmin();
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.removeStaff(token, id));
+}
+
 /** Gán vai trò cho nhân viên (thay toàn bộ vai trò hiện có) */
 export async function setStaffRoles(id: string, roles: string[]): Promise<ActionResult<StaffUser>> {
   await requireAdmin();
