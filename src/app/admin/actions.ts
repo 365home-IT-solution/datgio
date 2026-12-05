@@ -1726,6 +1726,68 @@ export async function saveStaff(
   return run((token) => adminApi.saveStaff(token, id, parsed.data));
 }
 
+const CMS_RESOURCES = z.enum([
+  "cms-menus",
+  "cms-pages",
+  "cms-forms",
+  "cms-form-submissions",
+  "cms-faqs",
+]);
+
+export type CmsOp =
+  | { op: "save"; resource: string; id: number | null; body: unknown }
+  | { op: "delete"; resource: string; id: number }
+  | { op: "menuItems"; id: number; body: unknown }
+  | { op: "viewed"; id: number; viewed: boolean };
+
+/** Mọi thao tác ghi của mục Nội dung website: đường dẫn cố định theo `op`, dữ liệu do backend kiểm tra lại bằng zod */
+export async function cmsCall(input: CmsOp): Promise<ActionResult<unknown>> {
+  await requireAdmin();
+  if ("id" in input && input.id !== null && !numericId.safeParse(input.id).success) {
+    return { ok: false, message: INVALID };
+  }
+  const send = (path: string, method: "POST" | "PUT" | "DELETE", body?: unknown) =>
+    run((token) => adminApi.cmsSend(token, path, method, body));
+  switch (input.op) {
+    case "save": {
+      const resource = CMS_RESOURCES.safeParse(input.resource);
+      if (!resource.success || resource.data === "cms-form-submissions") {
+        return { ok: false, message: INVALID };
+      }
+      return input.id === null
+        ? send(resource.data, "POST", input.body)
+        : send(`${resource.data}/${input.id}`, "PUT", input.body);
+    }
+    case "delete": {
+      const resource = CMS_RESOURCES.safeParse(input.resource);
+      if (!resource.success) return { ok: false, message: INVALID };
+      return send(`${resource.data}/${input.id}`, "DELETE");
+    }
+    case "menuItems":
+      return send(`cms-menus/${input.id}/items`, "PUT", input.body);
+    case "viewed":
+      return send(`cms-form-submissions/${input.id}/viewed`, "PUT", { viewed: input.viewed });
+  }
+}
+
+/** Đọc chi tiết menu hoặc biểu mẫu khi mở hộp thoại sửa (danh sách chỉ có thông tin tóm tắt) */
+export async function cmsDetail(
+  resource: "cms-menus" | "cms-forms",
+  id: number,
+): Promise<ActionResult<unknown>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success || !["cms-menus", "cms-forms"].includes(resource)) {
+    return { ok: false, message: INVALID };
+  }
+  const token = await adminToken();
+  try {
+    return { ok: true, data: await adminApi.cmsGet<unknown>(token, `${resource}/${id}`) };
+  } catch (error) {
+    if (error instanceof BackendError) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
 /** Tạm ngưng (hoặc mở lại) tài khoản nhân viên */
 export async function suspendStaff(
   id: string,

@@ -1285,6 +1285,19 @@ export const adminApi = {
       body,
       accessToken: token,
     }),
+  cmsList: <T>(
+    token: string,
+    resource: string,
+    params: { page?: number; search?: string; formId?: number; viewed?: string },
+  ) => backendFetch<T>(`/admin/${resource}${query(params)}`, { method: "GET", accessToken: token }),
+  cmsGet: <T>(token: string, path: string) =>
+    backendFetch<T>(`/admin/${path}`, { method: "GET", accessToken: token }),
+  cmsSend: (token: string, path: string, method: "POST" | "PUT" | "DELETE", body?: unknown) =>
+    backendFetch<unknown>(`/admin/${path}`, {
+      method,
+      ...(body !== undefined && { body }),
+      accessToken: token,
+    }),
   suspendStaff: (token: string, id: string, suspended: boolean) =>
     backendFetch<StaffUser>(`/admin/staff-users/${id}/suspended`, {
       method: "PUT",
