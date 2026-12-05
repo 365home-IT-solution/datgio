@@ -153,6 +153,7 @@ export const routes = {
   adminCustomers: "/admin/customers/",
   adminMembershipTiers: "/admin/membership-tiers/",
   adminReferrals: "/admin/referrals/",
+  adminPartners: "/admin/partners/",
   adminPartnerSignups: "/admin/partner-signups/",
   adminSubscriptionPlans: "/admin/subscription-plans/",
   adminCustomer: (id: string) => `/admin/customers/${id}/`,

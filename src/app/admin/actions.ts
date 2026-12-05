@@ -14,6 +14,8 @@ import type {
   CourtBookingPayosLink,
   MembershipTier,
   ReferralSettings,
+  PartnerPasswordReset,
+  PartnerProfile,
   PartnerSignupApproved,
   SubscriptionPayment,
   SubscriptionPlan,
@@ -2009,6 +2011,59 @@ export async function approvePartnerSignup(
       (Number.isInteger(trialMonths) && trialMonths >= 0 && trialMonths <= 24));
   if (!valid) return { ok: false, message: INVALID };
   return run((token) => adminApi.approvePartnerSignup(token, id, { planId, trialMonths }));
+}
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((value) => value || null);
+const optionalDate = z
+  .string()
+  .regex(/^(\d{4}-\d{2}-\d{2})?$/)
+  .transform((value) => value || null);
+const partnerProfileInput = z.object({
+  name: z.string().trim().min(2).max(255),
+  representativeName: optionalText(255),
+  representativePosition: optionalText(100),
+  representativeDob: optionalDate,
+  representativeIdNumber: optionalText(255),
+  representativeIdIssuedAt: optionalDate,
+  representativeIdIssuedPlace: optionalText(255),
+  email: z.string().trim().max(255),
+  legalName: optionalText(255),
+  taxCode: optionalText(255),
+  businessLicenseDate: optionalDate,
+  businessLicenseIssuer: optionalText(255),
+  address: optionalText(255),
+  bankName: optionalText(255),
+  bankBranch: optionalText(255),
+  bankAccountNumber: optionalText(255),
+  bankAccountHolder: optionalText(255),
+  isActive: z.boolean(),
+});
+
+/** Sửa hồ sơ đối tác đã duyệt (đại diện, pháp lý, ngân hàng, hoạt động) */
+export async function savePartnerProfile(
+  id: string,
+  input: unknown,
+): Promise<ActionResult<PartnerProfile>> {
+  await requireAdmin();
+  const body = partnerProfileInput.safeParse(input);
+  if (!z.string().uuid().safeParse(id).success || !body.success) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.updatePartner(token, id, body.data));
+}
+
+/** Cấp lại mật khẩu tạm cho tài khoản chủ của đối tác; trả mật khẩu một lần */
+export async function resetPartnerPassword(
+  id: string,
+): Promise<ActionResult<PartnerPasswordReset>> {
+  await requireAdmin();
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.resetPartnerPassword(token, id));
 }
 
 export async function rejectPartnerSignup(

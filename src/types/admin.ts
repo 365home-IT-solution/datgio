@@ -1725,6 +1725,39 @@ export type PartnerSignupApproved = {
   trialMonths: number;
   planName: string;
 };
+export type PartnerProfile = {
+  id: string;
+  name: string;
+  partnerType: string;
+  phone: string | null;
+  email: string | null;
+  isActive: boolean;
+  representativeName: string | null;
+  representativePosition: string | null;
+  representativeDob: string | null;
+  representativeIdNumber: string | null;
+  representativeIdIssuedAt: string | null;
+  representativeIdIssuedPlace: string | null;
+  legalName: string | null;
+  taxCode: string | null;
+  businessLicenseDate: string | null;
+  businessLicenseIssuer: string | null;
+  address: string | null;
+  bankName: string | null;
+  bankBranch: string | null;
+  bankAccountNumber: string | null;
+  bankAccountHolder: string | null;
+  verifiedAt: string | null;
+  planName: string | null;
+  expiresAt: string | null;
+};
+export type PartnerProfileList = {
+  items: PartnerProfile[];
+  total: number;
+  page: number;
+  limit: number;
+};
+export type PartnerPasswordReset = { ok: true; phone: string | null; password: string };
 /** Gói của đối tác đang đăng nhập (`partner/subscription`) */
 export type PartnerSubscriptionInfo = {
   subscription: {
