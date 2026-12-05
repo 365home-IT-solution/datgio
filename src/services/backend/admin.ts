@@ -63,6 +63,9 @@ import type {
   CourtBookingWeather,
   AdminCustomerDetail,
   CourtSettlement,
+  AppBanner,
+  AppBannerList,
+  AppPopup,
   IntegrationGroup,
   PartnerPasswordReset,
   PartnerProfile,
@@ -592,6 +595,29 @@ export const adminApi = {
       body: { reason },
       accessToken: token,
     }),
+  banners: (token: string, params: { page?: number; q?: string; active?: string }) =>
+    backendFetch<AppBannerList>(`/admin/banners${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  saveBanner: (token: string, id: number | null, body: unknown) =>
+    backendFetch<AppBanner>(id === null ? "/admin/banners" : `/admin/banners/${id}`, {
+      method: id === null ? "POST" : "PUT",
+      body,
+      accessToken: token,
+    }),
+  deleteBanner: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/banners/${id}`, { method: "DELETE", accessToken: token }),
+  popups: (token: string) =>
+    backendFetch<{ items: AppPopup[] }>("/admin/popups", { method: "GET", accessToken: token }),
+  savePopup: (token: string, id: number | null, body: unknown) =>
+    backendFetch<AppPopup>(id === null ? "/admin/popups" : `/admin/popups/${id}`, {
+      method: id === null ? "POST" : "PUT",
+      body,
+      accessToken: token,
+    }),
+  deletePopup: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/popups/${id}`, { method: "DELETE", accessToken: token }),
   integrationSettings: (token: string) =>
     backendFetch<IntegrationGroup[]>("/admin/integration-settings", {
       method: "GET",
