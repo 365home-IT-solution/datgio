@@ -124,6 +124,7 @@ export const MODULES: PermissionModule[] = [
     label: "Đối tác",
     segments: ["partners", "partner-profiles", "partner-escrow", "partner-refund-claims"],
   },
+  { key: "hr", label: "Nhân sự", segments: ["hr"] },
   { key: "bank_account", label: "Tài khoản ngân hàng", segments: ["bank-accounts"] },
   { key: "media", label: "Thư viện ảnh", segments: ["media"] },
   { key: "audit_log", label: "Nhật ký thao tác", segments: ["audit-logs"] },

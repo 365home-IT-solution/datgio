@@ -38,6 +38,8 @@ import {
   Tags,
   Ticket,
   Undo2,
+  Wallet,
+  MessagesSquare,
   Trophy,
   Landmark,
   BadgeCheck,
@@ -170,6 +172,17 @@ export const adminNavTree: AdminNavNode[] = [
       { href: routes.adminWarehouseStockOuts, title: "Phiếu xuất", icon: PackageMinus },
       { href: routes.adminWarehouseStockChecks, title: "Kiểm kê", icon: ClipboardCheck },
       { href: routes.adminWarehouseCatalog, title: "Đơn vị và nhóm", icon: Ruler },
+    ],
+  },
+  {
+    title: "Nhân sự",
+    heading: true,
+    items: [
+      { href: routes.adminHrEmployees, title: "Nhân viên", icon: UsersRound },
+      { href: routes.adminHrAttendance, title: "Chấm công", icon: CalendarCheck },
+      { href: routes.adminHrPayroll, title: "Bảng lương", icon: Wallet },
+      { href: routes.adminHrConsultations, title: "Nhật ký tư vấn", icon: MessagesSquare },
+      { href: routes.adminHrCatalog, title: "Danh mục lương", icon: ListChecks },
     ],
   },
   {

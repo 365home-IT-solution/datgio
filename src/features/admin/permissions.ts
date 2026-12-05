@@ -48,6 +48,7 @@ const PAGE_MODULES: Record<string, string> = {
   catalog: "room",
   customers: "customer",
   "court-settlements": "court_settlement",
+  hr: "hr",
   "partner-escrow": "partner",
   "partner-refund-claims": "partner",
   "membership-tiers": "customer",
