@@ -890,18 +890,6 @@ export async function deletePriceBoard(id: number): Promise<ActionResult<{ id: n
   return run((token) => adminApi.deletePriceBoard(token, id));
 }
 
-/** Xác nhận đã dọn xong sân chơi, hoặc đánh dấu sân chơi cần dọn */
-export async function setCourtCleaning(
-  unitId: number,
-  status: "clean" | "dirty",
-): Promise<ActionResult<{ unitId: number; status: "clean" | "dirty" }>> {
-  await requireAdmin();
-  if (!numericId.safeParse(unitId).success || (status !== "clean" && status !== "dirty")) {
-    return { ok: false, message: INVALID };
-  }
-  return run((token) => adminApi.setCourtCleaning(token, unitId, status));
-}
-
 const courtExtraInput = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("service"),

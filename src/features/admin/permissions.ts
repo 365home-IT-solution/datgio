@@ -20,7 +20,6 @@ const PAGE_MODULES: Record<string, string> = {
   tournaments: "court_booking",
   "court-refunds": "court_booking",
   "court-series": "court_booking",
-  "court-cleaning": "court_booking",
   "court-payments": "court_booking",
   "court-invoices": "court_booking",
   "court-ratings": "court_booking",

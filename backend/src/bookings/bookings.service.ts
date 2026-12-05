@@ -3201,20 +3201,7 @@ export class BookingsService {
       data: { status: "completed", checked_out_at: now, checked_out_by: user.id, updated_at: now },
     });
     if (done.count === 0) throw apiError(409, "already_checked_out", "Đơn này đã trả sân.");
-    await this.markUnitsDirty([row.id], now);
     return this.byId(row.id);
-  }
-
-  /** Đơn đã trả sân: các sân chơi của đơn được đánh dấu cần dọn (xem `CourtCleaningService`) */
-  async markUnitsDirty(bookingIds: bigint[], now = new Date()) {
-    if (bookingIds.length === 0) return;
-    await this.prisma.court_units.updateMany({
-      where: {
-        court_booking_slots: { some: { booking_id: { in: bookingIds }, status: "active" } },
-        cleaning_status: "clean",
-      },
-      data: { cleaning_status: "dirty", cleaning_marked_at: now, updated_at: now },
-    });
   }
 
   /** Ghi nhận thu tiền tại quầy; đủ cọc thì đơn chờ thanh toán chuyển thành đã xác nhận */

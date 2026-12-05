@@ -61,7 +61,6 @@ import type {
   CourtBookingService,
   CourtPricePreview,
   CourtBookingWeather,
-  CourtCleaningUnit,
   AdminCustomerDetail,
   CourtSettlement,
   PartnerPasswordReset,
@@ -821,17 +820,6 @@ export const adminApi = {
       body: { spec, ...(boardId ? { boardId } : {}) },
       accessToken: token,
     }),
-  /* Dọn sân (`backend/src/bookings/court-cleaning.controller.ts`) */
-  courtCleaningList: (token: string, params: { status?: "dirty" | "all"; courtId?: number } = {}) =>
-    backendFetch<{ items: CourtCleaningUnit[]; dirty: number }>(
-      `/admin/court-cleaning${query(params)}`,
-      { method: "GET", accessToken: token },
-    ),
-  setCourtCleaning: (token: string, unitId: number, status: "clean" | "dirty") =>
-    backendFetch<{ unitId: number; status: "clean" | "dirty" }>(
-      `/admin/court-cleaning/${unitId}/${status === "clean" ? "clean" : "dirty"}`,
-      { body: {}, accessToken: token },
-    ),
   courtBookingExtras: (token: string, id: number) =>
     backendFetch<CourtBookingExtra[]>(`/admin/court-bookings/${id}/extras`, {
       method: "GET",
