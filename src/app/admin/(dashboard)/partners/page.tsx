@@ -10,12 +10,13 @@ import {
   TableHead,
   TableRow,
 } from "@/features/admin/components/list-ui";
+import { PartnerUsersDialog } from "@/features/admin/components/partner-users-dialog";
 import { PartnerProfileDialog } from "@/features/admin/components/partner-profile-dialog";
 import { formatDateTime } from "@/features/admin/format";
 
 export const metadata: Metadata = { title: "Hồ sơ đối tác" };
 
-const COLS = "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_7rem_6rem]";
+const COLS = "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_7rem_13rem]";
 const FILTERS = [
   { value: "all", label: "Tất cả" },
   { value: "1", label: "Đang hoạt động" },
@@ -96,7 +97,10 @@ export default async function PartnersPage({ searchParams }: PageProps<"/admin/p
                 </StatusPill>
               </span>
               <span className="md:flex md:justify-end">
-                <PartnerProfileDialog key={`${item.id}-${item.isActive}`} partner={item} />
+                <span className="flex flex-wrap justify-end gap-2">
+                  <PartnerProfileDialog key={`${item.id}-${item.isActive}`} partner={item} />
+                  <PartnerUsersDialog partner={item} />
+                </span>
               </span>
             </TableRow>
           ))

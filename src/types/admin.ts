@@ -1759,6 +1759,14 @@ export type PartnerProfileList = {
   page: number;
   limit: number;
 };
+export type PartnerUser = {
+  id: string;
+  fullName: string | null;
+  phone: string | null;
+  email: string | null;
+  isOwner: boolean;
+  createdAt: string | null;
+};
 export type PartnerPasswordReset = { ok: true; phone: string | null; password: string };
 /** Gói của đối tác đang đăng nhập (`partner/subscription`) */
 export type PartnerSubscriptionInfo = {

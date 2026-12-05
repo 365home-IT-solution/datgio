@@ -1,7 +1,7 @@
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
-import { hashPassword } from "../auth/credentials.js";
+import { hashPassword, normalizePhone } from "../auth/credentials.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -47,6 +47,15 @@ export const partnerProfileBody = z.object({
   bankAccountHolder: text(255),
   isActive: z.boolean(),
 });
+
+export const partnerUserBody = z.object({
+  fullName: z.string().trim().min(2, "Nhập họ tên.").max(255),
+  phone: z.string().trim().min(1, "Nhập số điện thoại."),
+  email: z.string().trim().email("Email không hợp lệ.").max(255).nullish().or(z.literal("")),
+});
+
+const newPassword = () =>
+  Array.from({ length: 10 }, () => PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)]).join("");
 
 const day = (value: Date | null) => value?.toISOString().slice(0, 10) ?? null;
 const toDate = (value: string | null) => (value ? new Date(`${value}T00:00:00.000Z`) : null);
@@ -161,23 +170,99 @@ export class PartnersAdminService {
     return toDto(row);
   }
 
-  /** Cấp lại mật khẩu tạm cho tài khoản chủ (người tạo sớm nhất của đối tác); mật khẩu cũ mất hiệu lực */
+  /** Tài khoản chủ là tài khoản tạo sớm nhất của đối tác */
+  private async ownerId(partnerId: string) {
+    const owner = await this.prisma.users.findFirst({
+      where: { partner_id: partnerId, deleted_at: null },
+      orderBy: { created_at: "asc" },
+      select: { id: true },
+    });
+    return owner?.id ?? null;
+  }
+
+  /** Cấp lại mật khẩu tạm cho tài khoản chủ; mật khẩu cũ mất hiệu lực */
   async resetPassword(id: string) {
     await this.find(id);
-    const owner = await this.prisma.users.findFirst({
+    const owner = await this.ownerId(id);
+    if (!owner) throw apiError(422, "owner_not_found", "Đối tác chưa có tài khoản chủ.");
+    return this.resetUser(id, owner);
+  }
+
+  /** Các tài khoản đăng nhập của đối tác (chủ và nhân viên) */
+  async users(id: string) {
+    await this.find(id);
+    const rows = await this.prisma.users.findMany({
       where: { partner_id: id, deleted_at: null },
       orderBy: { created_at: "asc" },
+      select: { id: true, full_name: true, phone: true, email: true, created_at: true },
+    });
+    return rows.map((row, index) => ({
+      id: row.id,
+      fullName: row.full_name,
+      phone: row.phone,
+      email: row.email,
+      isOwner: index === 0,
+      createdAt: row.created_at?.toISOString() ?? null,
+    }));
+  }
+
+  /** Thêm nhân viên đối tác: đăng nhập bằng số điện thoại với mật khẩu tạm hiện một lần */
+  async addUser(id: string, body: z.infer<typeof partnerUserBody>) {
+    await this.find(id);
+    const phone = normalizePhone(body.phone);
+    if (!phone) throw apiError(422, "invalid_phone", "Số điện thoại không hợp lệ.");
+    if ((await this.prisma.users.count({ where: { phone, deleted_at: null } })) > 0) {
+      throw apiError(409, "phone_taken", "Số điện thoại đã có tài khoản khác.");
+    }
+    const password = newPassword();
+    const now = new Date();
+    const user = await this.prisma.users.create({
+      data: {
+        id: randomUUID(),
+        full_name: body.fullName,
+        phone,
+        phone_verified_at: now,
+        email: body.email || null,
+        partner_id: id,
+        password: await hashPassword(password),
+        created_at: now,
+        updated_at: now,
+      },
+      select: { id: true },
+    });
+    return { ok: true as const, id: user.id, phone, password };
+  }
+
+  private async resetUser(partnerId: string, userId: string) {
+    const user = await this.prisma.users.findFirst({
+      where: { id: userId, partner_id: partnerId, deleted_at: null },
       select: { id: true, phone: true },
     });
-    if (!owner) throw apiError(422, "owner_not_found", "Đối tác chưa có tài khoản chủ.");
-    const password = Array.from(
-      { length: 10 },
-      () => PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)],
-    ).join("");
+    if (!user) throw apiError(404, "user_not_found", "Không tìm thấy tài khoản.");
+    const password = newPassword();
     await this.prisma.users.update({
-      where: { id: owner.id },
+      where: { id: user.id },
       data: { password: await hashPassword(password), updated_at: new Date() },
     });
-    return { ok: true as const, phone: owner.phone, password };
+    return { ok: true as const, phone: user.phone, password };
+  }
+
+  async resetUserPassword(id: string, userId: string) {
+    await this.find(id);
+    return this.resetUser(id, userId);
+  }
+
+  /** Gỡ tài khoản nhân viên (xoá mềm, số điện thoại dùng lại được); không gỡ tài khoản chủ */
+  async removeUser(id: string, userId: string) {
+    await this.find(id);
+    if ((await this.ownerId(id)) === userId) {
+      throw apiError(409, "owner_locked", "Không gỡ được tài khoản chủ của đối tác.");
+    }
+    const done = await this.prisma.users.updateMany({
+      where: { id: userId, partner_id: id, deleted_at: null },
+      data: { deleted_at: new Date() },
+    });
+    if (done.count === 0) throw apiError(404, "user_not_found", "Không tìm thấy tài khoản.");
+    return { id: userId };
   }
 }

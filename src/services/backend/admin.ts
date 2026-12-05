@@ -67,6 +67,7 @@ import type {
   PartnerPasswordReset,
   PartnerProfile,
   PartnerProfileList,
+  PartnerUser,
   PartnerSignupApproved,
   PartnerSignupList,
   SubscriptionPayment,
@@ -600,6 +601,26 @@ export const adminApi = {
     backendFetch<PartnerProfile>(`/admin/partner-profiles/${id}`, {
       method: "PUT",
       body,
+      accessToken: token,
+    }),
+  partnerUsers: (token: string, id: string) =>
+    backendFetch<PartnerUser[]>(`/admin/partner-profiles/${id}/users`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  addPartnerUser: (token: string, id: string, body: unknown) =>
+    backendFetch<PartnerPasswordReset>(`/admin/partner-profiles/${id}/users`, {
+      body,
+      accessToken: token,
+    }),
+  resetPartnerUserPassword: (token: string, id: string, userId: string) =>
+    backendFetch<PartnerPasswordReset>(
+      `/admin/partner-profiles/${id}/users/${userId}/reset-password`,
+      { body: {}, accessToken: token },
+    ),
+  removePartnerUser: (token: string, id: string, userId: string) =>
+    backendFetch<{ id: string }>(`/admin/partner-profiles/${id}/users/${userId}`, {
+      method: "DELETE",
       accessToken: token,
     }),
   resetPartnerPassword: (token: string, id: string) =>
