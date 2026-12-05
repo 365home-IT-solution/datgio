@@ -16,6 +16,7 @@ import type {
   ReferralSettings,
   PartnerPasswordReset,
   PartnerProfile,
+  PartnerUser,
   PartnerSignupApproved,
   SubscriptionPayment,
   SubscriptionPlan,
@@ -2065,6 +2066,53 @@ export async function resetPartnerPassword(
   await requireAdmin();
   if (!z.string().uuid().safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.resetPartnerPassword(token, id));
+}
+
+const uuid = z.string().uuid();
+
+export async function listPartnerUsers(id: string): Promise<ActionResult<PartnerUser[]>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.partnerUsers(token, id));
+}
+
+/** Thêm nhân viên đối tác; trả mật khẩu tạm một lần */
+export async function addPartnerUser(
+  id: string,
+  input: { fullName: string; phone: string; email: string },
+): Promise<ActionResult<PartnerPasswordReset>> {
+  await requireAdmin();
+  const body = z
+    .object({
+      fullName: z.string().trim().min(2).max(255),
+      phone: z.string().trim().min(1).max(30),
+      email: z.string().trim().max(255),
+    })
+    .safeParse(input);
+  if (!uuid.safeParse(id).success || !body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.addPartnerUser(token, id, body.data));
+}
+
+export async function resetPartnerUserPassword(
+  id: string,
+  userId: string,
+): Promise<ActionResult<PartnerPasswordReset>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success || !uuid.safeParse(userId).success) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.resetPartnerUserPassword(token, id, userId));
+}
+
+export async function removePartnerUser(
+  id: string,
+  userId: string,
+): Promise<ActionResult<{ id: string }>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success || !uuid.safeParse(userId).success) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.removePartnerUser(token, id, userId));
 }
 
 export async function rejectPartnerSignup(

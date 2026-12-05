@@ -22,6 +22,7 @@ import {
 import {
   PartnersAdminService,
   partnerProfileBody,
+  partnerUserBody,
   partnersQuery,
 } from "./partners-admin.service.js";
 import { planBody, SubscriptionPlansService } from "./subscription-plans.service.js";
@@ -240,5 +241,38 @@ export class PartnersAdminController {
   @ApiOperation({ summary: "Cấp lại mật khẩu tạm cho tài khoản chủ, trả một lần" })
   resetPassword(@Param("id", new ZodBody(z.string().uuid())) id: string) {
     return this.partners.resetPassword(id);
+  }
+
+  @Get(":id/users")
+  @ApiOperation({ summary: "Tài khoản đăng nhập của đối tác (chủ và nhân viên)" })
+  users(@Param("id", new ZodBody(z.string().uuid())) id: string) {
+    return this.partners.users(id);
+  }
+
+  @Post(":id/users")
+  @ApiOperation({ summary: "Thêm nhân viên đối tác, trả mật khẩu tạm một lần" })
+  addUser(
+    @Param("id", new ZodBody(z.string().uuid())) id: string,
+    @Body(new ZodBody(partnerUserBody)) body: z.infer<typeof partnerUserBody>,
+  ) {
+    return this.partners.addUser(id, body);
+  }
+
+  @Post(":id/users/:userId/reset-password")
+  @ApiOperation({ summary: "Cấp lại mật khẩu tạm cho một tài khoản của đối tác" })
+  resetUserPassword(
+    @Param("id", new ZodBody(z.string().uuid())) id: string,
+    @Param("userId", new ZodBody(z.string().uuid())) userId: string,
+  ) {
+    return this.partners.resetUserPassword(id, userId);
+  }
+
+  @Delete(":id/users/:userId")
+  @ApiOperation({ summary: "Gỡ tài khoản nhân viên (không gỡ tài khoản chủ)" })
+  removeUser(
+    @Param("id", new ZodBody(z.string().uuid())) id: string,
+    @Param("userId", new ZodBody(z.string().uuid())) userId: string,
+  ) {
+    return this.partners.removeUser(id, userId);
   }
 }
