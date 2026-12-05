@@ -1771,6 +1771,24 @@ export type IntegrationGroup = {
   description: string;
   fields: IntegrationField[];
 };
+export type AppBanner = {
+  id: number;
+  title: string | null;
+  description: string | null;
+  url: string | null;
+  imageId: number | null;
+  imageUrl: string | null;
+  sortOrder: number;
+  isActive: boolean;
+};
+export type AppBannerList = { items: AppBanner[]; total: number; page: number; limit: number };
+export type AppPopup = {
+  id: number;
+  url: string | null;
+  imageId: number | null;
+  imageUrl: string | null;
+  sortOrder: number;
+};
 export type PartnerPasswordReset = { ok: true; phone: string | null; password: string };
 /** Gói của đối tác đang đăng nhập (`partner/subscription`) */
 export type PartnerSubscriptionInfo = {

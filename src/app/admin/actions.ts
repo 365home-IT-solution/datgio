@@ -14,6 +14,8 @@ import type {
   CourtBookingPayosLink,
   MembershipTier,
   ReferralSettings,
+  AppBanner,
+  AppPopup,
   IntegrationGroup,
   PartnerPasswordReset,
   PartnerProfile,
@@ -2065,6 +2067,58 @@ export async function saveIntegrationSettings(
   const body = z.record(z.string().max(100), z.string().max(8000)).safeParse(values);
   if (!body.success) return { ok: false, message: INVALID };
   return run((token) => adminApi.saveIntegrationSettings(token, body.data));
+}
+
+const bannerInput = z.object({
+  title: z.string().trim().max(255),
+  description: z.string().trim().max(2000),
+  url: z.string().trim().max(500),
+  imageId: numericId,
+  sortOrder: z.number().int().min(0).max(100000),
+  isActive: z.boolean(),
+});
+const popupInput = z.object({
+  url: z.string().trim().max(500),
+  imageId: numericId,
+  sortOrder: z.number().int().min(0).max(100000),
+});
+
+/** Thêm (id rỗng) hoặc sửa banner; ảnh chọn từ thư viện */
+export async function saveBanner(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<AppBanner>> {
+  await requireAdmin();
+  const body = bannerInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.saveBanner(token, id, body.data));
+}
+
+export async function deleteBanner(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteBanner(token, id));
+}
+
+/** Thêm (id rỗng) hoặc sửa ảnh popup */
+export async function savePopup(
+  id: number | null,
+  input: unknown,
+): Promise<ActionResult<AppPopup>> {
+  await requireAdmin();
+  const body = popupInput.safeParse(input);
+  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.savePopup(token, id, body.data));
+}
+
+export async function deletePopup(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deletePopup(token, id));
 }
 
 const uuid = z.string().uuid();
