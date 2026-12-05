@@ -4,7 +4,13 @@ import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { zId } from "../rooms/values.js";
-import { RolesService, roleBody, userRolesBody } from "./roles.service.js";
+import {
+  RolesService,
+  roleBody,
+  staffCreateBody,
+  staffUpdateBody,
+  userRolesBody,
+} from "./roles.service.js";
 
 /** Vai trò, quyền và gán vai trò cho nhân viên (quyền theo mô-đun `role`) */
 @ApiTags("admin")
@@ -61,6 +67,24 @@ export class RolesController {
   @ApiOperation({ summary: "Nhân viên kèm vai trò" })
   staff() {
     return this.roles.staff();
+  }
+
+  @Post("staff-users")
+  @ApiOperation({ summary: "Tạo tài khoản nhân viên" })
+  createStaff(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(staffCreateBody)) body: z.infer<typeof staffCreateBody>,
+  ) {
+    return this.roles.createStaff(user, body);
+  }
+
+  @Put("staff-users/:id")
+  @ApiOperation({ summary: "Sửa tài khoản nhân viên" })
+  updateStaff(
+    @Param("id") id: string,
+    @Body(new ZodBody(staffUpdateBody)) body: z.infer<typeof staffUpdateBody>,
+  ) {
+    return this.roles.updateStaff(id, body);
   }
 
   @Put("staff-users/:id/roles")

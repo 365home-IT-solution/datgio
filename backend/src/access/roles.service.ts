@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import type { AuthUser } from "../common/access.js";
+import { hashPassword, normalizePhone } from "../auth/credentials.js";
 import { apiError } from "../common/errors.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { ACTIONS, ALL_PERMISSIONS, MODULES } from "./permissions.js";
@@ -26,6 +28,27 @@ export type RoleInput = z.infer<typeof roleBody>;
 
 export const userRolesBody = z.object({
   roles: z.array(z.string().trim().min(1).max(255)).max(20),
+});
+
+const staffFields = {
+  fullName: z.string().trim().min(2, "Nhập họ tên.").max(255),
+  email: z.string().trim().toLowerCase().email("Email chưa đúng.").max(255),
+  phone: z
+    .string()
+    .trim()
+    .max(30)
+    .optional()
+    .transform((value) => value || null),
+};
+const password = z.string().min(8, "Mật khẩu từ 8 ký tự.").max(100);
+export const staffCreateBody = z.object({
+  ...staffFields,
+  password,
+  roles: z.array(z.string().trim().min(1).max(255)).max(20).default([]),
+});
+export const staffUpdateBody = z.object({
+  ...staffFields,
+  password: password.optional().or(z.literal("").transform(() => undefined)),
 });
 
 /**
@@ -223,6 +246,73 @@ export class RolesService {
       }),
     ]);
     this.permissions.clear();
+    return (await this.staff()).find((item) => item.id === userId);
+  }
+
+  /** Email và số điện thoại không trùng tài khoản khác (kể cả tài khoản đã xoá, vì ràng buộc duy nhất áp dụng cho mọi dòng) */
+  private async checkContact(email: string, rawPhone: string | null, exceptId?: string) {
+    let phone: string | null = null;
+    if (rawPhone) {
+      phone = normalizePhone(rawPhone);
+      if (!phone)
+        throw apiError(400, "invalid_phone", "Số điện thoại chưa đúng. Ví dụ: 0912 345 678");
+    }
+    const clash = await this.prisma.users.findFirst({
+      where: {
+        ...(exceptId && { id: { not: exceptId } }),
+        OR: [{ email }, ...(phone ? [{ phone }] : [])],
+      },
+      select: { email: true },
+    });
+    if (clash) {
+      throw apiError(
+        409,
+        "contact_taken",
+        clash.email === email ? "Email này đã có tài khoản." : "Số điện thoại này đã có tài khoản.",
+      );
+    }
+    return phone;
+  }
+
+  /** Tạo tài khoản nhân viên (không thuộc đối tác) kèm vai trò ban đầu */
+  async createStaff(actor: AuthUser, input: z.infer<typeof staffCreateBody>) {
+    const phone = await this.checkContact(input.email, input.phone);
+    const id = randomUUID();
+    const now = new Date();
+    await this.prisma.users.create({
+      data: {
+        id,
+        full_name: input.fullName,
+        email: input.email,
+        phone,
+        password: await hashPassword(input.password),
+        created_by: actor.id,
+        created_at: now,
+        updated_at: now,
+      },
+    });
+    if (input.roles.length > 0) return this.setUserRoles(actor, id, input.roles);
+    return (await this.staff()).find((item) => item.id === id);
+  }
+
+  /** Sửa họ tên, email, số điện thoại; có mật khẩu mới thì đặt lại mật khẩu */
+  async updateStaff(userId: string, input: z.infer<typeof staffUpdateBody>) {
+    const user = await this.prisma.users.findFirst({
+      where: { id: userId, deleted_at: null, partner_id: null },
+      select: { id: true },
+    });
+    if (!user) throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
+    const phone = await this.checkContact(input.email, input.phone, userId);
+    await this.prisma.users.update({
+      where: { id: userId },
+      data: {
+        full_name: input.fullName,
+        email: input.email,
+        phone,
+        ...(input.password && { password: await hashPassword(input.password) }),
+        updated_at: new Date(),
+      },
+    });
     return (await this.staff()).find((item) => item.id === userId);
   }
 }
