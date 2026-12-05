@@ -13,6 +13,7 @@ const PAGE_MODULES: Record<string, string> = {
   teams: "customer",
   funds: "customer",
   broadcasts: "customer",
+  "app-notices": "customer",
   cameras: "camera",
   "camera-alerts": "camera",
   "camera-settings": "camera",
