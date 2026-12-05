@@ -1999,3 +1999,90 @@ export type ReferralList = {
     rewardedAt: string | null;
   }[];
 };
+
+export type CmsPaged<T> = { items: T[]; total: number; page: number; limit: number };
+export type CmsMenuRow = {
+  id: number;
+  name: string;
+  isVisible: boolean;
+  locations: string[];
+  itemCount: number;
+};
+export type CmsMenuNode = {
+  id?: number;
+  title: string;
+  url: string | null;
+  target: string;
+  pageId: number | null;
+  children: CmsMenuNode[];
+};
+export type CmsMenuDetail = {
+  id: number;
+  name: string;
+  isVisible: boolean;
+  locations: string[];
+  items: CmsMenuNode[];
+};
+export type CmsPage = {
+  id: number;
+  title: string;
+  blockCount: number;
+  menuCount: number;
+  updatedAt: string | null;
+};
+export type CmsPageOption = { id: number; title: string };
+export type CmsFormRow = {
+  id: number;
+  name: string;
+  fieldCount: number;
+  submissionCount: number;
+  unreadCount: number;
+};
+export type CmsFormField = {
+  id?: number;
+  type: string;
+  label: string;
+  name: string;
+  options: string | null;
+  isRequired: boolean;
+  minLength: number | null;
+  maxLength: number | null;
+};
+export type CmsEmailSetting = {
+  id?: number;
+  toEmail: string;
+  fromEmail: string;
+  subject: string;
+  additionalHeaders: string | null;
+  messageBody: string;
+};
+export type CmsFormDetail = {
+  id: number;
+  name: string;
+  submitButtonText: string;
+  successMessage: string | null;
+  errorMessage: string | null;
+  fields: CmsFormField[];
+  emailSettings: CmsEmailSetting[];
+};
+export type CmsSubmission = {
+  id: number;
+  formId: number;
+  formName: string;
+  isViewed: boolean;
+  viewedBy: string | null;
+  viewedAt: string | null;
+  createdAt: string | null;
+  values: { label: string; value: string | null }[];
+};
+export type CmsSubmissionList = CmsPaged<CmsSubmission> & { unread: number };
+export type CmsFaq = {
+  id: number;
+  name: string;
+  slug: string;
+  categories: string[];
+  status: string;
+  items: { question: string; answer: string }[];
+  itemCount: number;
+  updatedAt: string | null;
+};

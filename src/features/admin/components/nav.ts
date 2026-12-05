@@ -55,6 +55,11 @@ import {
   UserCog,
   UserPlus,
   Users,
+  Menu,
+  FileStack,
+  ClipboardList,
+  Inbox,
+  CircleHelp,
   type LucideIcon,
 } from "lucide-react";
 import { routes } from "@/constants/routes";
@@ -177,6 +182,11 @@ export const adminNavTree: AdminNavNode[] = [
     heading: true,
     items: [
       { href: routes.adminSiteTree, title: "Cấu trúc website", icon: Network },
+      { href: routes.adminCmsMenus, title: "Menu", icon: Menu },
+      { href: routes.adminCmsPages, title: "Trang tĩnh", icon: FileStack },
+      { href: routes.adminCmsForms, title: "Biểu mẫu", icon: ClipboardList },
+      { href: routes.adminCmsSubmissions, title: "Lượt gửi biểu mẫu", icon: Inbox },
+      { href: routes.adminCmsFaqs, title: "Hỏi đáp", icon: CircleHelp },
       { href: routes.adminAreas, title: "Khu vực", icon: MapPinned },
       { href: routes.adminPromotions, title: "Khuyến mãi", icon: BadgePercent },
       { href: routes.adminBankAccounts, title: "Tài khoản ngân hàng", icon: Landmark },

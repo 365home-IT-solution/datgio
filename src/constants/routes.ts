@@ -178,5 +178,10 @@ export const routes = {
   adminBankAccounts: "/admin/bank-accounts/",
   adminRoles: "/admin/roles/",
   adminStaffUsers: "/admin/staff-users/",
+  adminCmsMenus: "/admin/cms-menus/",
+  adminCmsPages: "/admin/cms-pages/",
+  adminCmsForms: "/admin/cms-forms/",
+  adminCmsSubmissions: "/admin/cms-form-submissions/",
+  adminCmsFaqs: "/admin/cms-faqs/",
   adminForbidden: "/admin/forbidden/",
 } as const;
