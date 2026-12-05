@@ -23,6 +23,8 @@ export const tierBody = z
       days: z.number().int().min(0).max(3650).default(30),
       usageLimit: z.number().int().min(1).max(1000).nullable().default(1),
     }),
+    /** Mã giảm giá có sẵn gắn thêm cho hạng: mọi khách giữ hạng được phát các mã này */
+    couponIds: z.array(z.number().int().positive()).max(50, "Tối đa 50 mã.").default([]),
     isActive: z.boolean().default(true),
   })
   .refine((tier) => tier.welcomeCoupon.type !== "percentage" || tier.welcomeCoupon.value <= 100, {
