@@ -329,7 +329,15 @@ export class CmsFormsService {
       errorMessage: form.errorMessage,
       fields: form.fields
         .filter((field) => field.type !== "file")
-        .map(({ id: _id, ...field }) => field),
+        .map((field) => ({
+          type: field.type,
+          label: field.label,
+          name: field.name,
+          options: field.options,
+          isRequired: field.isRequired,
+          minLength: field.minLength,
+          maxLength: field.maxLength,
+        })),
     };
   }
 
