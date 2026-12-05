@@ -18,7 +18,9 @@ import type {
   AppPage,
   AppPopup,
   IntegrationGroup,
+  EscrowDetail,
   PartnerContract,
+  RefundClaim,
   PartnerPasswordReset,
   PartnerProfile,
   PartnerUser,
@@ -1703,6 +1705,44 @@ export async function deleteRole(id: number): Promise<ActionResult<{ id: number 
   return run((token) => adminApi.deleteRole(token, id));
 }
 
+const staffInput = z.object({
+  fullName: z.string().trim().min(2).max(255),
+  email: z.string().trim().email().max(255),
+  phone: z.string().max(30),
+  password: z.string().max(100),
+  roles: z.array(z.string().max(255)).max(20).optional(),
+});
+
+/** Tạo (id = null) hoặc sửa tài khoản nhân viên; mật khẩu để trống khi sửa thì giữ nguyên */
+export async function saveStaff(
+  id: string | null,
+  input: z.infer<typeof staffInput>,
+): Promise<ActionResult<StaffUser>> {
+  await requireAdmin();
+  const parsed = staffInput.safeParse(input);
+  if (!parsed.success || (id !== null && !z.string().uuid().safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.saveStaff(token, id, parsed.data));
+}
+
+/** Tạm ngưng (hoặc mở lại) tài khoản nhân viên */
+export async function suspendStaff(
+  id: string,
+  suspended: boolean,
+): Promise<ActionResult<StaffUser>> {
+  await requireAdmin();
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.suspendStaff(token, id, suspended));
+}
+
+/** Xoá tài khoản nhân viên */
+export async function removeStaff(id: string): Promise<ActionResult<{ id: string }>> {
+  await requireAdmin();
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.removeStaff(token, id));
+}
+
 /** Gán vai trò cho nhân viên (thay toàn bộ vai trò hiện có) */
 export async function setStaffRoles(id: string, roles: string[]): Promise<ActionResult<StaffUser>> {
   await requireAdmin();
@@ -2306,6 +2346,127 @@ export async function revokeContractShare(
     return { ok: false, message: INVALID };
   }
   return run((token) => adminApi.revokeContractShare(token, id, linkId));
+}
+
+const escrowSettings = z.object({
+  minAmount: z.number().int().min(0).max(10_000_000_000).nullable(),
+  enforcedFrom: z.string().datetime({ offset: true }).nullable(),
+  topupDueAt: z.string().datetime({ offset: true }).nullable(),
+});
+const escrowMoney = z.number().int().min(1).max(10_000_000_000);
+const escrowActions = {
+  deposit: z.object({ amount: escrowMoney, bankReference: z.string().trim().max(255) }),
+  adjust: z.object({
+    amount: z.number().int().min(-10_000_000_000).max(10_000_000_000),
+    reason: z.string().trim().min(1).max(500),
+  }),
+  deduction: z.object({
+    type: z.enum(["damage", "penalty", "refund_advance", "other"]),
+    amount: escrowMoney,
+    reason: z.string().trim().min(1).max(2000),
+    orderCode: z.string().trim().max(255),
+    isUrgent: z.boolean(),
+    respondHours: z.number().int().min(0).max(720),
+  }),
+  dispute: z.object({ reason: z.string().trim().min(1).max(2000) }),
+  apply: z.object({ force: z.boolean() }),
+  resolve: z.object({
+    resolution: z.enum(["upheld", "reduced", "waived"]),
+    finalAmount: z.number().int().min(1).max(10_000_000_000).nullable(),
+    note: z.string().trim().max(2000),
+  }),
+  reverse: z.object({ reason: z.string().trim().min(1).max(500) }),
+} as const;
+
+export async function getEscrow(id: string): Promise<ActionResult<EscrowDetail>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.escrowDetail(token, id));
+}
+
+export async function saveEscrowSettings(
+  id: string,
+  input: unknown,
+): Promise<ActionResult<EscrowDetail>> {
+  await requireAdmin();
+  const body = escrowSettings.safeParse(input);
+  if (!uuid.safeParse(id).success || !body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.escrowCall(token, id, "settings", "PUT", body.data));
+}
+
+/** Nạp, điều chỉnh, lập và xử lý khoản trừ, chấm dứt hoặc mở lại ký quỹ của đối tác */
+export async function escrowAction(
+  id: string,
+  action:
+    | { type: "deposit" | "adjust" | "deduction"; input: unknown }
+    | {
+        type: "dispute" | "apply" | "resolve" | "reverse";
+        deductionId: number;
+        input: unknown;
+      }
+    | { type: "cancel"; deductionId: number }
+    | { type: "terminate" | "reopen" },
+): Promise<ActionResult<EscrowDetail>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success) return { ok: false, message: INVALID };
+  if (action.type === "terminate" || action.type === "reopen") {
+    return run((token) => adminApi.escrowCall(token, id, action.type, "POST", {}));
+  }
+  if (action.type === "deposit" || action.type === "adjust" || action.type === "deduction") {
+    const body = escrowActions[action.type].safeParse(action.input);
+    if (!body.success) return { ok: false, message: INVALID };
+    const path = { deposit: "deposits", adjust: "adjustments", deduction: "deductions" }[
+      action.type
+    ];
+    return run((token) => adminApi.escrowCall(token, id, path, "POST", body.data));
+  }
+  if (!("deductionId" in action) || !numericId.safeParse(action.deductionId).success) {
+    return { ok: false, message: INVALID };
+  }
+  const target = `deductions/${action.deductionId}`;
+  if (!("input" in action)) {
+    return run((token) => adminApi.escrowCall(token, id, target, "DELETE"));
+  }
+  const kind = action.type as keyof typeof escrowActions;
+  const body = escrowActions[kind].safeParse(action.input);
+  if (!body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.escrowCall(token, id, `${target}/${kind}`, "POST", body.data));
+}
+
+export async function createRefundClaim(input: unknown): Promise<ActionResult<RefundClaim>> {
+  await requireAdmin();
+  const body = z
+    .object({
+      orderCode: z.string().trim().min(1).max(255),
+      amount: escrowMoney,
+      reason: z.string().trim().min(1).max(2000),
+      dueDays: z.number().int().min(1).max(60),
+    })
+    .safeParse(input);
+  if (!body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.createRefundClaim(token, body.data));
+}
+
+export async function resolveRefundClaim(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<RefundClaim>> {
+  await requireAdmin();
+  const body = z
+    .object({
+      method: z.enum(["transfer", "cash", "escrow"]),
+      amount: escrowMoney,
+      note: z.string().trim().max(500),
+    })
+    .safeParse(input);
+  if (!numericId.safeParse(id).success || !body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.resolveRefundClaim(token, id, body.data));
+}
+
+export async function cancelRefundClaim(id: number): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.cancelRefundClaim(token, id));
 }
 
 export async function rejectPartnerSignup(

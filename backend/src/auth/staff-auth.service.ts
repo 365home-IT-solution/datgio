@@ -92,6 +92,13 @@ export class StaffAuthService {
     if (!row || !check.ok) {
       throw apiError(401, "invalid_credentials", "Tài khoản hoặc mật khẩu chưa đúng.");
     }
+    if (row.suspended_at) {
+      throw apiError(
+        403,
+        "account_suspended",
+        "Tài khoản đang bị tạm ngưng. Vui lòng liên hệ quản trị.",
+      );
+    }
     if (row.two_factor_confirmed_at) {
       throw apiError(
         403,
@@ -112,7 +119,9 @@ export class StaffAuthService {
 
   private async active(id: string) {
     const row = await this.prisma.users.findFirst({ where: { id, deleted_at: null } });
-    if (!row) throw apiError(401, "account_not_found", "Tài khoản không còn tồn tại.");
+    if (!row || row.suspended_at) {
+      throw apiError(401, "account_not_found", "Tài khoản không còn tồn tại hoặc đã bị tạm ngưng.");
+    }
     return row;
   }
 

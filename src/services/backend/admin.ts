@@ -70,7 +70,11 @@ import type {
   AppBannerList,
   AppPopup,
   IntegrationGroup,
+  EscrowDetail,
+  EscrowOverview,
   PartnerContract,
+  RefundClaim,
+  RefundClaimList,
   PartnerPasswordReset,
   PartnerProfile,
   PartnerProfileList,
@@ -703,6 +707,45 @@ export const adminApi = {
       method: "DELETE",
       accessToken: token,
     }),
+  escrowOverview: (token: string, params: { page?: number; q?: string; state?: string }) =>
+    backendFetch<EscrowOverview>(`/admin/partner-escrow${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  escrowDetail: (token: string, id: string) =>
+    backendFetch<EscrowDetail>(`/admin/partner-escrow/${id}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  escrowCall: (
+    token: string,
+    id: string,
+    path: string,
+    method: "POST" | "PUT" | "DELETE",
+    body?: unknown,
+  ) =>
+    backendFetch<EscrowDetail>(`/admin/partner-escrow/${id}/${path}`, {
+      method,
+      ...(body !== undefined && { body }),
+      accessToken: token,
+    }),
+  refundClaims: (token: string, params: { page?: number; q?: string; status?: string }) =>
+    backendFetch<RefundClaimList>(`/admin/partner-refund-claims${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  createRefundClaim: (token: string, body: unknown) =>
+    backendFetch<RefundClaim>("/admin/partner-refund-claims", { body, accessToken: token }),
+  resolveRefundClaim: (token: string, id: number, body: unknown) =>
+    backendFetch<RefundClaim>(`/admin/partner-refund-claims/${id}/resolve`, {
+      body,
+      accessToken: token,
+    }),
+  cancelRefundClaim: (token: string, id: number) =>
+    backendFetch<{ id: number }>(`/admin/partner-refund-claims/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
   resetPartnerPassword: (token: string, id: string) =>
     backendFetch<PartnerPasswordReset>(`/admin/partner-profiles/${id}/reset-password`, {
       body: {},
@@ -1232,6 +1275,27 @@ export const adminApi = {
     backendFetch<{ id: number }>(`/admin/roles/${id}`, { method: "DELETE", accessToken: token }),
   staffUsers: (token: string) =>
     backendFetch<StaffUser[]>("/admin/staff-users", { method: "GET", accessToken: token }),
+  saveStaff: (
+    token: string,
+    id: string | null,
+    body: { fullName: string; email: string; phone: string; password: string; roles?: string[] },
+  ) =>
+    backendFetch<StaffUser>(id ? `/admin/staff-users/${id}` : "/admin/staff-users", {
+      method: id ? "PUT" : "POST",
+      body,
+      accessToken: token,
+    }),
+  suspendStaff: (token: string, id: string, suspended: boolean) =>
+    backendFetch<StaffUser>(`/admin/staff-users/${id}/suspended`, {
+      method: "PUT",
+      body: { suspended },
+      accessToken: token,
+    }),
+  removeStaff: (token: string, id: string) =>
+    backendFetch<{ id: string }>(`/admin/staff-users/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
   setStaffRoles: (token: string, id: string, roles: string[]) =>
     backendFetch<StaffUser>(`/admin/staff-users/${id}/roles`, {
       method: "PUT",

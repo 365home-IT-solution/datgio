@@ -1529,6 +1529,7 @@ export type StaffUser = {
   fullName: string | null;
   email: string | null;
   phone: string | null;
+  suspended: boolean;
   roles: string[];
 };
 /** Quyền của tài khoản admin đang đăng nhập; `full` là toàn quyền */
@@ -1805,6 +1806,86 @@ export type ContractPublicView = {
   partnerSignedByName?: string | null;
   representativeName?: string | null;
   integrityOk?: boolean;
+};
+export type EscrowOverviewItem = {
+  id: string;
+  name: string;
+  balance: number;
+  minAmount: number | null;
+  shortfall: number;
+  enforcedFrom: string | null;
+  topupDueAt: string | null;
+  suspendedAt: string | null;
+  terminatedAt: string | null;
+};
+export type EscrowOverview = {
+  items: EscrowOverviewItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalBalance: number;
+};
+export type EscrowDeduction = {
+  id: number;
+  type: string;
+  caseCode: string | null;
+  amount: number;
+  finalAmount: number | null;
+  status: "pending" | "disputed" | "applied" | "waived" | "cancelled" | "reversed";
+  isUrgent: boolean;
+  reason: string;
+  orderCode: string | null;
+  respondBy: string | null;
+  disputeReason: string | null;
+  resolution: string | null;
+  resolutionNote: string | null;
+  appliedAt: string | null;
+  createdAt: string | null;
+};
+export type EscrowDetail = {
+  settings: Omit<EscrowOverviewItem, "id" | "name">;
+  deposits: {
+    id: number;
+    transactionCode: string;
+    amount: number;
+    status: string;
+    bankReference: string | null;
+    paidAt: string | null;
+  }[];
+  deductions: EscrowDeduction[];
+  entries: {
+    id: number;
+    type: string;
+    amount: number;
+    balanceAfter: number;
+    reason: string | null;
+    reference: string | null;
+    createdAt: string | null;
+  }[];
+};
+export type RefundClaim = {
+  id: number;
+  partnerId: string;
+  partnerName: string;
+  orderCode: string;
+  amount: number;
+  reason: string;
+  status: "open" | "resolved" | "cancelled";
+  overdue: boolean;
+  requestedAt: string | null;
+  dueAt: string | null;
+  resolvedAt: string | null;
+  refundMethod: string | null;
+  refundedAmount: number | null;
+  refundNote: string | null;
+};
+export type RefundClaimList = {
+  items: RefundClaim[];
+  total: number;
+  page: number;
+  limit: number;
+  open: number;
+  overdue: number;
 };
 export type IntegrationField = {
   key: string;

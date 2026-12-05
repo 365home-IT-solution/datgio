@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import type { AuthUser } from "../common/access.js";
+import { hashPassword, normalizePhone } from "../auth/credentials.js";
 import { apiError } from "../common/errors.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { ACTIONS, ALL_PERMISSIONS, MODULES } from "./permissions.js";
@@ -26,6 +28,27 @@ export type RoleInput = z.infer<typeof roleBody>;
 
 export const userRolesBody = z.object({
   roles: z.array(z.string().trim().min(1).max(255)).max(20),
+});
+
+const staffFields = {
+  fullName: z.string().trim().min(2, "Nhập họ tên.").max(255),
+  email: z.string().trim().toLowerCase().email("Email chưa đúng.").max(255),
+  phone: z
+    .string()
+    .trim()
+    .max(30)
+    .optional()
+    .transform((value) => value || null),
+};
+const password = z.string().min(8, "Mật khẩu từ 8 ký tự.").max(100);
+export const staffCreateBody = z.object({
+  ...staffFields,
+  password,
+  roles: z.array(z.string().trim().min(1).max(255)).max(20).default([]),
+});
+export const staffUpdateBody = z.object({
+  ...staffFields,
+  password: password.optional().or(z.literal("").transform(() => undefined)),
 });
 
 /**
@@ -163,7 +186,7 @@ export class RolesService {
       where: { deleted_at: null, partner_id: null },
       orderBy: { full_name: "asc" },
       take: 500,
-      select: { id: true, full_name: true, email: true, phone: true },
+      select: { id: true, full_name: true, email: true, phone: true, suspended_at: true },
     });
     const links = await this.prisma.model_has_roles.findMany({
       where: { model_type: USER_MODEL_TYPE, model_id: { in: rows.map((row) => row.id) } },
@@ -174,6 +197,7 @@ export class RolesService {
       fullName: row.full_name,
       email: row.email,
       phone: row.phone,
+      suspended: row.suspended_at !== null,
       roles: links
         .filter((link) => link.model_id === row.id)
         .map((link) => link.roles.name)
@@ -224,5 +248,115 @@ export class RolesService {
     ]);
     this.permissions.clear();
     return (await this.staff()).find((item) => item.id === userId);
+  }
+
+  /** Email và số điện thoại không trùng tài khoản khác (kể cả tài khoản đã xoá, vì ràng buộc duy nhất áp dụng cho mọi dòng) */
+  private async checkContact(email: string, rawPhone: string | null, exceptId?: string) {
+    let phone: string | null = null;
+    if (rawPhone) {
+      phone = normalizePhone(rawPhone);
+      if (!phone)
+        throw apiError(400, "invalid_phone", "Số điện thoại chưa đúng. Ví dụ: 0912 345 678");
+    }
+    const clash = await this.prisma.users.findFirst({
+      where: {
+        ...(exceptId && { id: { not: exceptId } }),
+        OR: [{ email }, ...(phone ? [{ phone }] : [])],
+      },
+      select: { email: true },
+    });
+    if (clash) {
+      throw apiError(
+        409,
+        "contact_taken",
+        clash.email === email ? "Email này đã có tài khoản." : "Số điện thoại này đã có tài khoản.",
+      );
+    }
+    return phone;
+  }
+
+  /** Tạo tài khoản nhân viên (không thuộc đối tác) kèm vai trò ban đầu */
+  async createStaff(actor: AuthUser, input: z.infer<typeof staffCreateBody>) {
+    const phone = await this.checkContact(input.email, input.phone);
+    const id = randomUUID();
+    const now = new Date();
+    await this.prisma.users.create({
+      data: {
+        id,
+        full_name: input.fullName,
+        email: input.email,
+        phone,
+        password: await hashPassword(input.password),
+        created_by: actor.id,
+        created_at: now,
+        updated_at: now,
+      },
+    });
+    if (input.roles.length > 0) return this.setUserRoles(actor, id, input.roles);
+    return (await this.staff()).find((item) => item.id === id);
+  }
+
+  /** Sửa họ tên, email, số điện thoại; có mật khẩu mới thì đặt lại mật khẩu */
+  async updateStaff(userId: string, input: z.infer<typeof staffUpdateBody>) {
+    const user = await this.prisma.users.findFirst({
+      where: { id: userId, deleted_at: null, partner_id: null },
+      select: { id: true },
+    });
+    if (!user) throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
+    const phone = await this.checkContact(input.email, input.phone, userId);
+    await this.prisma.users.update({
+      where: { id: userId },
+      data: {
+        full_name: input.fullName,
+        email: input.email,
+        phone,
+        ...(input.password && { password: await hashPassword(input.password) }),
+        updated_at: new Date(),
+      },
+    });
+    return (await this.staff()).find((item) => item.id === userId);
+  }
+
+  private async staffTarget(actor: AuthUser, userId: string) {
+    if (userId === actor.id)
+      throw apiError(409, "own_account", "Không thao tác trên chính tài khoản của mình.");
+    const user = await this.prisma.users.findFirst({
+      where: { id: userId, deleted_at: null, partner_id: null },
+      select: { id: true },
+    });
+    if (!user) throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
+    const grants = await this.permissions.of(actor);
+    const links = await this.prisma.model_has_roles.findMany({
+      where: { model_type: USER_MODEL_TYPE, model_id: userId },
+      select: { roles: { select: { name: true } } },
+    });
+    // Tài khoản có vai trò toàn quyền chỉ người toàn quyền mới ngưng hoặc xoá được
+    links.forEach((link) => this.denyFull(grants.full, link.roles.name));
+  }
+
+  /** Tạm ngưng hoặc mở lại tài khoản: tạm ngưng thì không đăng nhập và không làm mới phiên được */
+  async setSuspended(actor: AuthUser, userId: string, suspended: boolean) {
+    await this.staffTarget(actor, userId);
+    await this.prisma.users.update({
+      where: { id: userId },
+      data: { suspended_at: suspended ? new Date() : null, updated_at: new Date() },
+    });
+    return (await this.staff()).find((item) => item.id === userId);
+  }
+
+  /** Xoá mềm tài khoản nhân viên (giữ dòng để lịch sử thao tác còn tham chiếu), gỡ hết vai trò */
+  async removeStaff(actor: AuthUser, userId: string) {
+    await this.staffTarget(actor, userId);
+    await this.prisma.$transaction([
+      this.prisma.model_has_roles.deleteMany({
+        where: { model_type: USER_MODEL_TYPE, model_id: userId },
+      }),
+      this.prisma.users.update({
+        where: { id: userId },
+        data: { deleted_at: new Date(), updated_at: new Date() },
+      }),
+    ]);
+    this.permissions.clear();
+    return { id: userId };
   }
 }

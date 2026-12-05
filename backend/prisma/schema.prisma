@@ -4476,6 +4476,7 @@ model users {
   created_at                                                                    DateTime?                    @db.Timestamptz(6)
   updated_at                                                                    DateTime?                    @db.Timestamptz(6)
   deleted_at                                                                    DateTime?                    @db.Timestamptz(6)
+  suspended_at                                                                  DateTime?                    @db.Timestamptz(6)
   cccd_declarations                                                             cccd_declarations[]
   comment_replies                                                               comment_replies[]
   comments                                                                      comments[]
