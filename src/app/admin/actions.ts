@@ -1705,6 +1705,27 @@ export async function deleteRole(id: number): Promise<ActionResult<{ id: number 
   return run((token) => adminApi.deleteRole(token, id));
 }
 
+const staffInput = z.object({
+  fullName: z.string().trim().min(2).max(255),
+  email: z.string().trim().email().max(255),
+  phone: z.string().max(30),
+  password: z.string().max(100),
+  roles: z.array(z.string().max(255)).max(20).optional(),
+});
+
+/** Tạo (id = null) hoặc sửa tài khoản nhân viên; mật khẩu để trống khi sửa thì giữ nguyên */
+export async function saveStaff(
+  id: string | null,
+  input: z.infer<typeof staffInput>,
+): Promise<ActionResult<StaffUser>> {
+  await requireAdmin();
+  const parsed = staffInput.safeParse(input);
+  if (!parsed.success || (id !== null && !z.string().uuid().safeParse(id).success)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.saveStaff(token, id, parsed.data));
+}
+
 /** Gán vai trò cho nhân viên (thay toàn bộ vai trò hiện có) */
 export async function setStaffRoles(id: string, roles: string[]): Promise<ActionResult<StaffUser>> {
   await requireAdmin();
@@ -2429,86 +2450,6 @@ export async function cancelRefundClaim(id: number): Promise<ActionResult<{ id: 
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.cancelRefundClaim(token, id));
-}
-
-const hrKinds = z.enum([
-  "departments",
-  "positions",
-  "salary-types",
-  "allowance-types",
-  "deduction-types",
-]);
-
-export type HrOp =
-  | { op: "catalogSave"; kind: string; id: number | null; body: unknown }
-  | { op: "catalogDelete"; kind: string; id: number }
-  | { op: "templateSave"; id: number | null; body: unknown }
-  | { op: "templateDelete"; id: number }
-  | { op: "employeeSave"; id: number | null; body: unknown }
-  | { op: "attendanceSave"; body: unknown }
-  | { op: "attendanceDelete"; id: number }
-  | { op: "consultationAdd"; body: unknown }
-  | { op: "consultationDelete"; id: number }
-  | { op: "payrollClose"; body: unknown }
-  | { op: "payrollReopen"; id: number }
-  | { op: "payrollPay"; id: number; method: "cash" | "transfer" };
-
-/** Mọi thao tác nhân sự: tên đường dẫn cố định theo `op`, dữ liệu do backend kiểm tra lại bằng zod */
-export async function hrCall(input: HrOp): Promise<ActionResult<unknown>> {
-  await requireAdmin();
-  const needsId = "id" in input && input.id !== null;
-  if (needsId && !numericId.safeParse(input.id).success) return { ok: false, message: INVALID };
-  const send = (path: string, method: "POST" | "PUT" | "DELETE", body?: unknown) =>
-    run((token) => adminApi.hrSend(token, path, method, body));
-  switch (input.op) {
-    case "catalogSave": {
-      const kind = hrKinds.safeParse(input.kind);
-      if (!kind.success) return { ok: false, message: INVALID };
-      return input.id === null
-        ? send(`catalog/${kind.data}`, "POST", input.body)
-        : send(`catalog/${kind.data}/${input.id}`, "PUT", input.body);
-    }
-    case "catalogDelete": {
-      const kind = hrKinds.safeParse(input.kind);
-      if (!kind.success) return { ok: false, message: INVALID };
-      return send(`catalog/${kind.data}/${input.id}`, "DELETE");
-    }
-    case "templateSave":
-      return input.id === null
-        ? send("salary-templates", "POST", input.body)
-        : send(`salary-templates/${input.id}`, "PUT", input.body);
-    case "templateDelete":
-      return send(`salary-templates/${input.id}`, "DELETE");
-    case "employeeSave":
-      return input.id === null
-        ? send("employees", "POST", input.body)
-        : send(`employees/${input.id}`, "PUT", input.body);
-    case "attendanceSave":
-      return send("attendance", "PUT", input.body);
-    case "attendanceDelete":
-      return send(`attendance/${input.id}`, "DELETE");
-    case "consultationAdd":
-      return send("consultations", "POST", input.body);
-    case "consultationDelete":
-      return send(`consultations/${input.id}`, "DELETE");
-    case "payrollClose":
-      return send("payroll/close", "POST", input.body);
-    case "payrollReopen":
-      return send(`payroll/periods/${input.id}/reopen`, "POST", {});
-    case "payrollPay": {
-      const method = z.enum(["cash", "transfer"]).safeParse(input.method);
-      if (!method.success) return { ok: false, message: INVALID };
-      return send(`payroll/slips/${input.id}/pay`, "POST", { method: method.data });
-    }
-  }
-}
-
-export async function listHrBranches(
-  partnerId: string,
-): Promise<ActionResult<{ id: number; name: string }[]>> {
-  await requireAdmin();
-  if (!uuid.safeParse(partnerId).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.hrBranches(token, partnerId));
 }
 
 export async function rejectPartnerSignup(

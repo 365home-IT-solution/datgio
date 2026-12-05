@@ -7,11 +7,12 @@ import {
   TableHead,
   TableRow,
 } from "@/features/admin/components/list-ui";
+import { StaffAccountDialog } from "@/features/admin/components/staff-account-dialog";
 import { StaffRolesDialog } from "@/features/admin/components/staff-roles-dialog";
 
 export const metadata: Metadata = { title: "Nhân viên" };
 
-const COLS = "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_10rem]";
+const COLS = "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_15rem]";
 
 /** Nhân viên (tài khoản không thuộc đối tác) và vai trò của từng người; gán vai trò để cấp quyền theo mô-đun */
 export default async function StaffUsersPage() {
@@ -20,11 +21,14 @@ export default async function StaffUsersPage() {
   );
   return (
     <>
-      <section className="rounded-3xl bg-background p-5">
-        <h1 className="text-xl font-semibold">Nhân viên</h1>
-        <p className="text-sm text-muted-foreground">
-          Gán vai trò để nhân viên vào được đúng các mục họ cần.
-        </p>
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-background p-5">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold">Nhân viên</h1>
+          <p className="text-sm text-muted-foreground">
+            Tạo tài khoản nhân viên và gán vai trò để họ vào được đúng các mục cần dùng.
+          </p>
+        </div>
+        <StaffAccountDialog user={null} roles={roles} />
       </section>
 
       <ListCard label="Nhân viên">
@@ -46,7 +50,12 @@ export default async function StaffUsersPage() {
               <span className="hidden min-w-0 truncate text-sm md:block">
                 {user.roles.length > 0 ? user.roles.join(", ") : "Chưa có"}
               </span>
-              <span className="flex justify-end">
+              <span className="flex items-center justify-end gap-2">
+                <StaffAccountDialog
+                  key={`${user.id}-${user.fullName}-${user.email}-${user.phone}`}
+                  user={user}
+                  roles={roles}
+                />
                 <StaffRolesDialog
                   key={`${user.id}-${user.roles.join(",")}`}
                   user={user}
