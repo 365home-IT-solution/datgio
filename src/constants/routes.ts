@@ -131,6 +131,7 @@ export const routes = {
   adminCourtCorporateNew: "/admin/court-corporate/new/",
   adminCourtCorporate: (id: number) => `/admin/court-corporate/${id}/`,
   adminAuditLogs: "/admin/audit-logs/",
+  adminIntegrations: "/admin/integrations/",
   adminWarehouseItems: "/admin/warehouse-items/",
   adminWarehouseItemNew: "/admin/warehouse-items/new/",
   adminWarehouseItem: (id: number) => `/admin/warehouse-items/${id}/`,

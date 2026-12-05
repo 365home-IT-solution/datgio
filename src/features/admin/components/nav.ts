@@ -46,6 +46,7 @@ import {
   Receipt,
   Layers,
   Repeat,
+  Plug,
   ScrollText,
   ShieldCheck,
   UserCog,
@@ -137,6 +138,7 @@ export const adminNavTree: AdminNavNode[] = [
       { href: routes.adminPartnerSignups, title: "Đăng ký đối tác", icon: Handshake },
       { href: routes.adminSubscriptionPlans, title: "Gói dịch vụ", icon: BadgeCheck },
       { href: routes.adminAuditLogs, title: "Nhật ký thao tác", icon: ScrollText },
+      { href: routes.adminIntegrations, title: "Cài đặt tích hợp", icon: Plug },
     ],
   },
   {

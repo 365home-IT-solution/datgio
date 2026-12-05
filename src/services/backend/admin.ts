@@ -64,6 +64,7 @@ import type {
   CourtCleaningUnit,
   AdminCustomerDetail,
   CourtSettlement,
+  IntegrationGroup,
   PartnerPasswordReset,
   PartnerProfile,
   PartnerProfileList,
@@ -590,6 +591,17 @@ export const adminApi = {
   rejectPartnerSignup: (token: string, id: string, reason: string) =>
     backendFetch<{ ok: true }>(`/admin/partner-signups/${id}/reject`, {
       body: { reason },
+      accessToken: token,
+    }),
+  integrationSettings: (token: string) =>
+    backendFetch<IntegrationGroup[]>("/admin/integration-settings", {
+      method: "GET",
+      accessToken: token,
+    }),
+  saveIntegrationSettings: (token: string, values: Record<string, string>) =>
+    backendFetch<IntegrationGroup[]>("/admin/integration-settings", {
+      method: "PUT",
+      body: { values },
       accessToken: token,
     }),
   partnerProfiles: (token: string, params: { page?: number; q?: string; active?: string }) =>
