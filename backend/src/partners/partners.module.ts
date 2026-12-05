@@ -7,6 +7,11 @@ import {
   SubscriptionPlansAdminController,
 } from "./partners.controller.js";
 import {
+  PartnerEscrowAdminController,
+  PartnerRefundClaimsAdminController,
+} from "./partner-escrow.controller.js";
+import { PartnerEscrowService } from "./partner-escrow.service.js";
+import {
   PartnerContractsAdminController,
   PartnerContractsPublicController,
 } from "./partner-contracts.controller.js";
@@ -27,6 +32,8 @@ import { SubscriptionPlansService } from "./subscription-plans.service.js";
     PartnersAdminController,
     PartnerContractsAdminController,
     PartnerContractsPublicController,
+    PartnerEscrowAdminController,
+    PartnerRefundClaimsAdminController,
   ],
   providers: [
     SubscriptionPlansService,
@@ -34,6 +41,7 @@ import { SubscriptionPlansService } from "./subscription-plans.service.js";
     PartnerSignupsService,
     PartnersAdminService,
     PartnerContractsService,
+    PartnerEscrowService,
     SubscriptionLifecycleService,
   ],
   exports: [PartnerSubscriptionsService],
