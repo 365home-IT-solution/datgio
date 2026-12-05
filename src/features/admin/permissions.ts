@@ -48,6 +48,7 @@ const PAGE_MODULES: Record<string, string> = {
   "court-settlements": "court_settlement",
   "membership-tiers": "customer",
   referrals: "customer",
+  partners: "partner",
   "partner-signups": "partner_subscription",
   "subscription-plans": "partner_subscription",
   "bank-accounts": "bank_account",

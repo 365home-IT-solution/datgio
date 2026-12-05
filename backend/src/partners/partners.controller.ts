@@ -19,6 +19,11 @@ import {
   PartnerSubscriptionsService,
   paymentQuery,
 } from "./partner-subscriptions.service.js";
+import {
+  PartnersAdminService,
+  partnerProfileBody,
+  partnersQuery,
+} from "./partners-admin.service.js";
 import { planBody, SubscriptionPlansService } from "./subscription-plans.service.js";
 
 const assignBody = z.object({
@@ -205,5 +210,35 @@ export class PartnerSubscriptionController {
   @ApiOperation({ summary: "Huỷ giao dịch đang chờ thanh toán" })
   cancel(@CurrentUser() user: AuthUser, @Param("id", new ZodBody(zId)) id: number) {
     return this.subscriptions.cancel(this.partnerOf(user), id);
+  }
+}
+
+/** Hồ sơ đối tác đã duyệt: xem, sửa, cấp lại mật khẩu chủ (admin) */
+@ApiTags("admin")
+@ApiBearerAuth()
+@Kinds("admin")
+@Controller("admin/partner-profiles")
+export class PartnersAdminController {
+  constructor(private readonly partners: PartnersAdminService) {}
+
+  @Get()
+  @ApiOperation({ summary: "Danh sách đối tác đã duyệt" })
+  list(@Query(new ZodBody(partnersQuery)) query: z.infer<typeof partnersQuery>) {
+    return this.partners.list(query);
+  }
+
+  @Put(":id")
+  @ApiOperation({ summary: "Sửa hồ sơ đối tác (đại diện, pháp lý, ngân hàng, hoạt động)" })
+  update(
+    @Param("id", new ZodBody(z.string().uuid())) id: string,
+    @Body(new ZodBody(partnerProfileBody)) body: z.infer<typeof partnerProfileBody>,
+  ) {
+    return this.partners.update(id, body);
+  }
+
+  @Post(":id/reset-password")
+  @ApiOperation({ summary: "Cấp lại mật khẩu tạm cho tài khoản chủ, trả một lần" })
+  resetPassword(@Param("id", new ZodBody(z.string().uuid())) id: string) {
+    return this.partners.resetPassword(id);
   }
 }

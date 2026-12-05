@@ -64,6 +64,9 @@ import type {
   CourtCleaningUnit,
   AdminCustomerDetail,
   CourtSettlement,
+  PartnerPasswordReset,
+  PartnerProfile,
+  PartnerProfileList,
   PartnerSignupApproved,
   PartnerSignupList,
   SubscriptionPayment,
@@ -586,6 +589,22 @@ export const adminApi = {
   rejectPartnerSignup: (token: string, id: string, reason: string) =>
     backendFetch<{ ok: true }>(`/admin/partner-signups/${id}/reject`, {
       body: { reason },
+      accessToken: token,
+    }),
+  partnerProfiles: (token: string, params: { page?: number; q?: string; active?: string }) =>
+    backendFetch<PartnerProfileList>(`/admin/partner-profiles${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  updatePartner: (token: string, id: string, body: unknown) =>
+    backendFetch<PartnerProfile>(`/admin/partner-profiles/${id}`, {
+      method: "PUT",
+      body,
+      accessToken: token,
+    }),
+  resetPartnerPassword: (token: string, id: string) =>
+    backendFetch<PartnerPasswordReset>(`/admin/partner-profiles/${id}/reset-password`, {
+      body: {},
       accessToken: token,
     }),
   subscriptionPlans: (token: string) =>

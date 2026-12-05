@@ -1,0 +1,201 @@
+"use client";
+
+import { KeyRound, LoaderCircle, Pencil } from "lucide-react";
+import { useState } from "react";
+import { resetPartnerPassword, savePartnerProfile } from "@/app/admin/actions";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { brandFont } from "@/config/fonts";
+import type { PartnerPasswordReset, PartnerProfile } from "@/types/admin";
+import { SwitchRow, TextField } from "./form-fields";
+
+type Form = Omit<
+  PartnerProfile,
+  "id" | "partnerType" | "phone" | "verifiedAt" | "planName" | "expiresAt"
+>;
+
+const blank = (value: string | null) => value ?? "";
+
+/** Sửa hồ sơ đối tác đã duyệt và cấp lại mật khẩu tạm cho tài khoản chủ (như PartnerResource của 365sport) */
+export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<Form>(() => ({ ...partner }));
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [reset, setReset] = useState<PartnerPasswordReset | null>(null);
+
+  const text = (key: keyof Form, label: string, props: { type?: string; hint?: string } = {}) => (
+    <TextField
+      label={label}
+      type={props.type}
+      hint={props.hint}
+      value={blank(form[key] as string | null)}
+      onChange={(next) => setForm((current) => ({ ...current, [key]: next }))}
+    />
+  );
+
+  const submit = async () => {
+    setSaving(true);
+    setError("");
+    const { isActive, ...rest } = form;
+    const result = await savePartnerProfile(partner.id, {
+      ...Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, value ?? ""])),
+      isActive,
+    }).catch(() => null);
+    setSaving(false);
+    if (!result) return setError("Không lưu được hồ sơ. Vui lòng thử lại.");
+    if (!result.ok) return setError(result.message);
+    setOpen(false);
+  };
+
+  const issuePassword = async () => {
+    if (
+      !window.confirm(
+        `Cấp lại mật khẩu cho ${partner.name}? Mật khẩu cũ của chủ tài khoản sẽ không dùng được nữa.`,
+      )
+    ) {
+      return;
+    }
+    setSaving(true);
+    setError("");
+    const result = await resetPartnerPassword(partner.id).catch(() => null);
+    setSaving(false);
+    if (!result) return setError("Không cấp lại được mật khẩu. Vui lòng thử lại.");
+    if (!result.ok) return setError(result.message);
+    setReset(result.data);
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        setError("");
+        if (!next) setReset(null);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-9 rounded-full px-3 text-sm"
+          aria-label={`Sửa hồ sơ ${partner.name}`}
+        >
+          <Pencil aria-hidden />
+          Hồ sơ
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        className={`${brandFont.className} max-h-[90dvh] overflow-y-auto sm:max-w-2xl`}
+      >
+        <DialogHeader>
+          <DialogTitle>Hồ sơ đối tác</DialogTitle>
+          <DialogDescription>
+            {partner.name} · đăng nhập bằng số điện thoại {partner.phone ?? "chưa có"}
+          </DialogDescription>
+        </DialogHeader>
+        {reset ? (
+          <dl className="flex flex-col gap-2 rounded-xl border p-4 text-sm">
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Số điện thoại</dt>
+              <dd className="font-medium tabular-nums">{reset.phone}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Mật khẩu tạm mới</dt>
+              <dd className="font-mono font-medium select-all">{reset.password}</dd>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Chỉ hiện lần này. Gửi cho đối tác và nhắc đổi mật khẩu sau khi đăng nhập.
+            </p>
+          </dl>
+        ) : (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            {text("name", "Tên cơ sở")}
+            <div className="grid gap-4 sm:grid-cols-2">
+              {text("representativeName", "Người đại diện")}
+              {text("representativePosition", "Chức vụ")}
+              {text("representativeDob", "Ngày sinh", { type: "date" })}
+              {text("email", "Email", { type: "email" })}
+              {text("representativeIdNumber", "Số CCCD")}
+              {text("representativeIdIssuedAt", "Ngày cấp CCCD", { type: "date" })}
+            </div>
+            {text("representativeIdIssuedPlace", "Nơi cấp CCCD")}
+            <div className="grid gap-4 sm:grid-cols-2">
+              {text("legalName", "Tên pháp lý")}
+              {text("taxCode", "Mã số thuế")}
+              {text("businessLicenseDate", "Ngày cấp giấy phép", { type: "date" })}
+              {text("businessLicenseIssuer", "Nơi cấp giấy phép")}
+            </div>
+            {text("address", "Địa chỉ")}
+            <div className="grid gap-4 sm:grid-cols-2">
+              {text("bankName", "Ngân hàng")}
+              {text("bankBranch", "Chi nhánh")}
+              {text("bankAccountNumber", "Số tài khoản")}
+              {text("bankAccountHolder", "Chủ tài khoản")}
+            </div>
+            <SwitchRow
+              label="Đang hoạt động"
+              description="Tắt thì đối tác không đăng nhập và không nhận đặt sân."
+              checked={form.isActive}
+              onCheckedChange={(next) => setForm((current) => ({ ...current, isActive: next }))}
+            />
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <DialogFooter className="sm:justify-between">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                className="h-11 rounded-full"
+                onClick={() => void issuePassword()}
+              >
+                <KeyRound aria-hidden />
+                Cấp lại mật khẩu
+              </Button>
+              <span className="flex gap-2">
+                <DialogClose asChild>
+                  <Button type="button" variant="outline" className="h-11 rounded-full">
+                    Đóng
+                  </Button>
+                </DialogClose>
+                <Button
+                  type="submit"
+                  disabled={saving}
+                  className="h-11 rounded-full bg-foreground text-background hover:bg-foreground/90"
+                >
+                  {saving && <LoaderCircle aria-hidden className="animate-spin" />}
+                  Lưu hồ sơ
+                </Button>
+              </span>
+            </DialogFooter>
+          </form>
+        )}
+        {reset && error === "" && (
+          <DialogFooter>
+            <Button type="button" className="h-11 rounded-full" onClick={() => setReset(null)}>
+              Đã ghi lại
+            </Button>
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
