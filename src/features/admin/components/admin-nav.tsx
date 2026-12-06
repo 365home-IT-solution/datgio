@@ -101,8 +101,8 @@ export function AdminNav({
   const renderGroup = (group: AdminNavGroup, depth: number, path: string) => {
     if (group.heading) {
       return (
-        <div key={path} className="mt-3 flex flex-col gap-0.5">
-          <p className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+        <div key={path} className="mt-3 flex flex-col gap-0.5 first:mt-1">
+          <p className="px-3 pb-1 text-[10.5px] font-semibold tracking-wide text-muted-foreground uppercase">
             {group.title}
           </p>
           {group.items.map((node) => renderNode(node, depth + 1, path))}
@@ -136,7 +136,13 @@ export function AdminNav({
           </Button>
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <div className="mt-1 ml-5 flex flex-col gap-1 border-l pl-2">
+          <div
+            className={cn(
+              "mt-1 flex flex-col gap-1",
+              // Nhóm chỉ chứa các cột có tiêu đề: không thụt lề để tên mục không bị cắt
+              group.items.every(isNavGroup) ? "ml-1" : "ml-5 border-l pl-2",
+            )}
+          >
             {group.items.map((node) => renderNode(node, depth + 1, path))}
           </div>
         </CollapsibleContent>
