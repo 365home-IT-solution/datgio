@@ -1815,14 +1815,19 @@ async function board<T>(call: (token: string) => Promise<T>): Promise<ActionResu
 export const boardOverview = async (): Promise<ActionResult<BoardOverview>> =>
   board((token) => adminApi.boardOverview(token));
 
-export async function boardGrid(courtId: number, days: number): Promise<ActionResult<BoardGrid>> {
+export async function boardGrid(
+  courtId: number,
+  days: number,
+  offset = 0,
+): Promise<ActionResult<BoardGrid>> {
   if (
     !numericId.safeParse(courtId).success ||
-    !z.number().int().min(1).max(15).safeParse(days).success
+    !z.number().int().min(1).max(15).safeParse(days).success ||
+    !z.number().int().min(0).max(180).safeParse(offset).success
   ) {
     return { ok: false, message: INVALID };
   }
-  return board((token) => adminApi.boardGrid(token, courtId, days));
+  return board((token) => adminApi.boardGrid(token, courtId, days, offset));
 }
 
 const boardCells = z

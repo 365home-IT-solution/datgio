@@ -1337,11 +1337,14 @@ export const adminApi = {
       method: "GET",
       accessToken: token,
     }),
-  boardGrid: (token: string, courtId: number, days: number) =>
-    backendFetch<BoardGrid>(`/admin/court-dashboard/courts/${courtId}/grid${query({ days })}`, {
-      method: "GET",
-      accessToken: token,
-    }),
+  boardGrid: (token: string, courtId: number, days: number, offset = 0) =>
+    backendFetch<BoardGrid>(
+      `/admin/court-dashboard/courts/${courtId}/grid${query({ days, offset })}`,
+      {
+        method: "GET",
+        accessToken: token,
+      },
+    ),
   boardBlock: (
     token: string,
     unitId: number,

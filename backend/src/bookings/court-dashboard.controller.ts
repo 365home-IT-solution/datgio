@@ -38,7 +38,7 @@ export class CourtDashboardController {
     @Param("courtId", idPipe()) courtId: number,
     @Query(new ZodBody(boardDaysQuery)) query: z.infer<typeof boardDaysQuery>,
   ) {
-    return this.dashboard.grid(user, courtId, query.days);
+    return this.dashboard.grid(user, courtId, query.days, query.offset);
   }
 
   @Post("units/:unitId/block")

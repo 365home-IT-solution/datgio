@@ -22,6 +22,7 @@ import {
   BoardSegmentDialog,
   BoardStatsDialog,
 } from "./court-board-dialogs";
+import { DragScrollRow } from "./drag-scroll-row";
 import { StatusPill } from "./list-ui";
 
 const POLL_MS = 30_000;
@@ -196,11 +197,7 @@ export function CourtBoard({ initial }: { initial: BoardOverview }) {
               </button>
             ))}
           </div>
-          <div
-            role="tablist"
-            aria-label="Lọc theo cơ sở"
-            className="flex gap-2 overflow-x-auto pb-1"
-          >
+          <DragScrollRow role="tablist" label="Lọc theo cơ sở" className="pb-1">
             {(
               [
                 { id: "all" as const, name: "Tất cả", orderCount: totals.orders, newCount: 0 },
@@ -237,7 +234,7 @@ export function CourtBoard({ initial }: { initial: BoardOverview }) {
                 )}
               </button>
             ))}
-          </div>
+          </DragScrollRow>
 
           {cards.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
@@ -373,7 +370,7 @@ function UnitCard({
       {orders.length === 0 ? (
         <p className="py-2 text-xs text-muted-foreground">Không có đơn</p>
       ) : (
-        <ul className="flex max-h-72 flex-col gap-1.5 overflow-y-auto">
+        <ul className="flex max-h-72 flex-col gap-1.5 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {orders.map((order) => (
             <li key={order.bookingId}>
               <div
