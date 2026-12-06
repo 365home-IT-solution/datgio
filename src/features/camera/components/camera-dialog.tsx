@@ -65,6 +65,8 @@ export function CameraDialog({ camera, courts }: { camera: Camera | null; courts
     setSaving(false);
     if (!result) return setError("Không lưu được camera. Vui lòng thử lại.");
     if (!result.ok) return setError(result.message);
+    const warning = (result.data as { streamWarning?: string | null } | null)?.streamWarning;
+    if (warning) return setError(`Đã lưu camera nhưng chưa đăng ký được luồng: ${warning}`);
     setOpen(false);
   };
 

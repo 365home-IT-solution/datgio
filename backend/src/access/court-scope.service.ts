@@ -137,6 +137,14 @@ export class CourtScopeService {
     }
   }
 
+  async assertCamera(scope: CourtScope, cameraId: number) {
+    const camera = await this.prisma.court_cameras.findUnique({
+      where: { id: BigInt(cameraId) },
+      select: { court_id: true },
+    });
+    if (camera) this.assertCourt(scope, camera.court_id);
+  }
+
   async assertUnit(scope: CourtScope, unitId: number) {
     const unit = await this.prisma.court_units.findUnique({
       where: { id: BigInt(unitId) },

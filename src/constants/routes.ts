@@ -116,6 +116,7 @@ export const routes = {
   adminPopups: "/admin/popups/",
   adminBroadcasts: "/admin/broadcasts/",
   adminCameras: "/admin/cameras/",
+  adminCameraMonitor: "/admin/camera-monitor/",
   adminCameraAlerts: "/admin/camera-alerts/",
   adminFunds: "/admin/funds/",
   adminFund: (id: number) => `/admin/funds/${id}/`,

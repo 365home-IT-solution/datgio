@@ -48,6 +48,9 @@ export class CourtScopeGuard implements CanActivate {
       id(path.match(/^\/admin\/court-pricing\/units\/(\d+)/));
     if (unitId !== null) await this.scopes.assertUnit(scope, unitId);
 
+    const cameraId = id(path.match(/^\/admin\/cameras\/(\d+)/));
+    if (cameraId !== null) await this.scopes.assertCamera(scope, cameraId);
+
     const bookingId =
       id(path.match(/^\/admin\/court-bookings\/(\d+)(?:\/|$)/)) ??
       id(path.match(/^\/admin\/court-dashboard\/bookings\/(\d+)/));

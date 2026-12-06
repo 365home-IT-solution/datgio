@@ -15,6 +15,8 @@ export type Camera = {
   alertEnd: string | null;
   lastCheckedAt: string | null;
   createdAt: string;
+  /** Chỉ có sau khi lưu: không đăng ký được luồng với go2rtc (camera vẫn được lưu) */
+  streamWarning?: string | null;
 };
 
 export type CameraInput = {
@@ -64,3 +66,11 @@ export type CameraAlertPage = {
   /** Số cảnh báo chưa xử lý (không phụ thuộc bộ lọc) */
   open: number;
 };
+
+export type CameraLive = { streamUrl: string; snapshotUrl: string; expiresInSeconds: number };
+/** Giờ có ghi hình theo ngày (Frigate `recordings/summary`) */
+export type CameraSummaryDay = {
+  day: string;
+  hours: { hour: string; events?: number; motion?: number; objects?: number; duration?: number }[];
+};
+export type CameraPlayback = { url: string; after: number; before: number };
