@@ -6101,6 +6101,8 @@ model staff_data_scopes {
   user_id           String    @id @db.Uuid
   only_own_bookings Boolean   @default(false)
   updated_at        DateTime? @db.Timestamptz(6)
+}
+
 /// Nhật ký mượn, trả dụng cụ gắn với dịch vụ thuê của đơn đặt sân
 model warehouse_item_rentals {
   id                BigInt    @id @default(autoincrement())

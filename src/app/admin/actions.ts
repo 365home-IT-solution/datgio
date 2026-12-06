@@ -2012,6 +2012,8 @@ export async function saveStaffScope(
     return { ok: false, message: INVALID };
   }
   return run((token) => adminApi.saveStaffScope(token, id, body.data));
+}
+
 /** Đánh dấu một lượt thuê dụng cụ đã trả hoặc báo mất */
 export async function closeRental(
   id: number,
