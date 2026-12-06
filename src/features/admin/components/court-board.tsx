@@ -370,7 +370,7 @@ function UnitCard({
       {orders.length === 0 ? (
         <p className="py-2 text-xs text-muted-foreground">Không có đơn</p>
       ) : (
-        <ul className="flex max-h-72 flex-col gap-1.5 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <ul className="flex max-h-72 [scrollbar-width:none] flex-col gap-1.5 overflow-y-auto [&::-webkit-scrollbar]:hidden">
           {orders.map((order) => (
             <li key={order.bookingId}>
               <div
