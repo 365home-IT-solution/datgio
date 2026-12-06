@@ -1,3 +1,5 @@
+import { bookingScope, currentScope } from "../access/court-scope.js";
+import { Prisma } from "../generated/prisma/client.js";
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
 
@@ -119,6 +121,12 @@ export class RevenueService {
       bucket === "hour" ? "YYYY-MM-DD HH24" : bucket === "month" ? "YYYY-MM" : "YYYY-MM-DD";
     const created = { gte: since, lt: until };
     const previous = { gte: prevSince, lt: prevUntil };
+    // Nhân viên bị giới hạn cơ sở hoặc chỉ xem đơn của mình: chỉ cộng các đơn trong phạm vi
+    const scope = bookingScope();
+    const { courtIds, ownOnly } = currentScope();
+    const scopeSql = Prisma.sql`${
+      courtIds === null ? Prisma.empty : Prisma.sql`AND b.court_id = ANY(${courtIds}::bigint[])`
+    } ${ownOnly === null ? Prisma.empty : Prisma.sql`AND b.created_by = ${ownOnly}::uuid`}`;
     // Doanh thu = các khoản thu đã nhận (court_booking_payments loại thu, đã thanh toán) trong kỳ, như `KpiService` của 365sport
     // tính tiền thực thu của đơn đã thanh toán hoặc đã cọc
     const [byBucket, prevRevenue, orders, prevOrders, paid, checkedIn, staying, checkedOut] =
@@ -127,20 +135,22 @@ export class RevenueService {
           SELECT to_char(p.paid_at AT TIME ZONE ${TZ}, ${format}) AS d,
                  SUM(p.amount)::float8 AS total
           FROM court_booking_payments p
+          JOIN court_bookings b ON b.id = p.booking_id
           WHERE p.kind = 'payment' AND p.status = 'paid'
             AND p.paid_at >= ${since} AND p.paid_at < ${until}
+            ${scopeSql}
           GROUP BY 1`,
         this.prisma.court_booking_payments.aggregate({
           _sum: { amount: true },
-          where: { kind: "payment", status: "paid", paid_at: previous },
+          where: { kind: "payment", status: "paid", paid_at: previous, court_bookings: scope },
         }),
-        this.prisma.court_bookings.count({ where: { created_at: created } }),
-        this.prisma.court_bookings.count({ where: { created_at: previous } }),
+        this.prisma.court_bookings.count({ where: { created_at: created, ...scope } }),
+        this.prisma.court_bookings.count({ where: { created_at: previous, ...scope } }),
         this.prisma.court_bookings.count({
-          where: { created_at: created, status: { in: ["confirmed", "completed"] } },
+          where: { created_at: created, status: { in: ["confirmed", "completed"] }, ...scope },
         }),
         this.prisma.court_bookings.count({
-          where: { created_at: created, checked_in_at: { not: null } },
+          where: { created_at: created, checked_in_at: { not: null }, ...scope },
         }),
         this.prisma.court_bookings.count({
           where: {
@@ -148,18 +158,24 @@ export class RevenueService {
             checked_in_at: { not: null },
             checked_out_at: null,
             status: { not: "completed" },
+            ...scope,
           },
         }),
         this.prisma.court_bookings.count({
           where: {
             created_at: created,
             OR: [{ checked_out_at: { not: null } }, { status: "completed" }],
+            ...scope,
           },
         }),
       ]);
     const [cancelled, prevCancelled] = await Promise.all([
-      this.prisma.court_bookings.count({ where: { created_at: created, status: "cancelled" } }),
-      this.prisma.court_bookings.count({ where: { created_at: previous, status: "cancelled" } }),
+      this.prisma.court_bookings.count({
+        where: { created_at: created, status: "cancelled", ...scope },
+      }),
+      this.prisma.court_bookings.count({
+        where: { created_at: previous, status: "cancelled", ...scope },
+      }),
     ]);
 
     const totals = new Map(byBucket.map((row) => [row.d, row.total]));

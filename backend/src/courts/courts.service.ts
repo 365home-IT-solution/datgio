@@ -1,3 +1,4 @@
+import { courtScope } from "../access/court-scope.js";
 import { Injectable } from "@nestjs/common";
 import { readTiers, type Tier } from "../bookings/booking-cancellation.js";
 import { type BulkRule, bulkRulesSchema } from "../bookings/booking-discounts.js";
@@ -177,6 +178,7 @@ export class CourtsService {
   async list(filter: CourtFilter) {
     const where: Prisma.courtsWhereInput = {
       deleted_at: null,
+      AND: [courtScope()],
       ...(filter.categoryId && { sport_category_id: BigInt(filter.categoryId) }),
       ...(filter.partnerId && {
         partner_id: filter.partnerId === "none" ? null : filter.partnerId,

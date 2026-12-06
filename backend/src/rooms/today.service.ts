@@ -1,3 +1,4 @@
+import { bookingScope, courtScope } from "../access/court-scope.js";
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
 
@@ -68,7 +69,7 @@ export class TodayService {
     const todayWhere = {
       slot_date: day,
       status: "active",
-      court_bookings: { status: { in: ["pending", "confirmed", "completed"] } },
+      court_bookings: { status: { in: ["pending", "confirmed", "completed"] }, ...bookingScope() },
     };
 
     const [slots, conversations, unread, logRows] = await Promise.all([
@@ -99,6 +100,7 @@ export class TodayService {
       this.prisma.chat_conversations.aggregate({ _sum: { admin_unread: true } }),
       this.prisma.court_bookings.findMany({
         where: {
+          AND: [bookingScope()],
           OR: [
             { checked_in_at: { gte: new Date(now.getTime() - 2 * DAY) } },
             { checked_out_at: { gte: new Date(now.getTime() - 2 * DAY) } },
@@ -185,7 +187,7 @@ export class TodayService {
 
   /** Số liệu sân cho trang Tổng quan: sân đang hiển thị, đang ẩn, chưa có giá hoặc chưa gán đối tác */
   async courtStats() {
-    const live = { deleted_at: null };
+    const live = { deleted_at: null, ...courtScope() };
     const [total, active, noPartner, noPrice] = await Promise.all([
       this.prisma.courts.count({ where: live }),
       this.prisma.courts.count({ where: { ...live, is_active: true } }),

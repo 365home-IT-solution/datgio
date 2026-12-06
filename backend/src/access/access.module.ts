@@ -1,4 +1,5 @@
 import { Global, Module } from "@nestjs/common";
+import { CourtScopeService } from "./court-scope.service.js";
 import { PermissionsService } from "./permissions.service.js";
 import { RolesController } from "./roles.controller.js";
 import { RolesService } from "./roles.service.js";
@@ -7,7 +8,7 @@ import { RolesService } from "./roles.service.js";
 @Global()
 @Module({
   controllers: [RolesController],
-  providers: [PermissionsService, RolesService],
-  exports: [PermissionsService],
+  providers: [PermissionsService, RolesService, CourtScopeService],
+  exports: [PermissionsService, CourtScopeService],
 })
 export class AccessModule {}

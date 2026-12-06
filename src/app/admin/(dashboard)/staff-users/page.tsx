@@ -7,19 +7,25 @@ import {
   TableHead,
   TableRow,
 } from "@/features/admin/components/list-ui";
+import { StaffScopeDialog } from "@/features/admin/components/staff-scope-dialog";
 import { StaffAccountDialog } from "@/features/admin/components/staff-account-dialog";
 import { StaffStatusButtons } from "@/features/admin/components/staff-status-buttons";
 import { StaffRolesDialog } from "@/features/admin/components/staff-roles-dialog";
 
 export const metadata: Metadata = { title: "Nhân viên" };
 
-const COLS = "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_26rem]";
+const COLS = "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_40rem]";
 
 /** Nhân viên (tài khoản không thuộc đối tác) và vai trò của từng người; gán vai trò để cấp quyền theo mô-đun */
 export default async function StaffUsersPage() {
-  const [users, roles] = await loadAdmin((api, token) =>
-    Promise.all([api.staffUsers(token), api.roles(token)]),
+  const [users, roles, courts] = await loadAdmin((api, token) =>
+    Promise.all([
+      api.staffUsers(token),
+      api.roles(token),
+      api.courts(token, { status: "active", limit: 100 }),
+    ]),
   );
+  const courtOptions = courts.items.map((court) => ({ id: court.id, name: court.name }));
   return (
     <>
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-background p-5">
@@ -59,6 +65,11 @@ export default async function StaffUsersPage() {
                   key={`${user.id}-${user.fullName}-${user.email}-${user.phone}`}
                   user={user}
                   roles={roles}
+                />
+                <StaffScopeDialog
+                  key={`${user.id}-${user.courtCount}-${user.onlyOwnBookings}`}
+                  user={user}
+                  courts={courtOptions}
                 />
                 <StaffStatusButtons key={`${user.id}-${user.suspended}`} user={user} />
                 <StaffRolesDialog

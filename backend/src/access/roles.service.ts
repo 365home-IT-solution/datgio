@@ -6,6 +6,7 @@ import { hashPassword, normalizePhone } from "../auth/credentials.js";
 import { apiError } from "../common/errors.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { ACTIONS, ALL_PERMISSIONS, MODULES } from "./permissions.js";
+import { CourtScopeService } from "./court-scope.service.js";
 import { PermissionsService } from "./permissions.service.js";
 
 const USER_MODEL_TYPE = "App\\Models\\User";
@@ -60,6 +61,7 @@ export class RolesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly permissions: PermissionsService,
+    readonly scopes: CourtScopeService,
   ) {}
 
   /** Danh mục quyền để dựng bảng tick quyền */
@@ -192,8 +194,11 @@ export class RolesService {
       where: { model_type: USER_MODEL_TYPE, model_id: { in: rows.map((row) => row.id) } },
       select: { model_id: true, roles: { select: { name: true } } },
     });
+    const scoped = await this.scopes.summaries(rows.map((row) => row.id));
     return rows.map((row) => ({
       id: row.id,
+      courtCount: scoped.get(row.id)?.courtCount ?? 0,
+      onlyOwnBookings: scoped.get(row.id)?.onlyOwnBookings ?? false,
       fullName: row.full_name,
       email: row.email,
       phone: row.phone,
