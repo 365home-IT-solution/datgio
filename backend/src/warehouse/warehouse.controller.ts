@@ -119,6 +119,14 @@ export class WarehouseItemsController {
     return this.items.list(query);
   }
 
+  @Get("export")
+  @ApiOperation({
+    summary: "Xuất danh sách vật tư ra Excel theo bộ lọc; trả { filename, xlsx (base64), count }",
+  })
+  export(@Query(new ZodBody(itemListQuery)) query: z.infer<typeof itemListQuery>) {
+    return this.items.exportXlsx(query);
+  }
+
   @Get(":id")
   @ApiOperation({ summary: "Chi tiết một vật tư" })
   get(@Param("id", zId) id: number) {

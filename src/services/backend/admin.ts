@@ -1,6 +1,7 @@
 import "server-only";
 import type {
   StaffScope,
+  WarehouseRentalList,
   BoardGrid,
   BoardOverview,
   BoardPricing,
@@ -440,11 +441,39 @@ export const adminApi = {
       accessToken: token,
     }),
   /** Xuất đơn theo bộ lọc ra CSV (mở được bằng Excel) */
-  courtBookingsExport: (token: string, params: Omit<CourtBookingQuery, "page" | "limit"> = {}) =>
-    backendFetch<{ filename: string; csv: string; count: number; truncated: boolean }>(
-      `/admin/court-bookings/export${query(params)}`,
+  courtBookingsExport: (
+    token: string,
+    params: Omit<CourtBookingQuery, "page" | "limit"> & { format?: "csv" | "xlsx" } = {},
+  ) =>
+    backendFetch<{
+      filename: string;
+      csv?: string;
+      xlsx?: string;
+      count: number;
+      truncated: boolean;
+    }>(`/admin/court-bookings/export${query(params)}`, { method: "GET", accessToken: token }),
+  /** Tệp Excel do backend dựng (base64) cho các nút Xuất Excel: `path` là đường dẫn xuất của từng mục */
+  excelExport: (token: string, path: string, params: Record<string, string | undefined> = {}) =>
+    backendFetch<{ filename: string; xlsx: string; count: number; truncated: boolean }>(
+      `${path}${query(params)}`,
       { method: "GET", accessToken: token },
     ),
+  rentals: (token: string, params: { status?: string; q?: string; page?: number }) =>
+    backendFetch<WarehouseRentalList>(`/admin/warehouse-rentals${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  rentalItems: (token: string) =>
+    backendFetch<{ id: number; name: string; sku: string | null; isActive: boolean }[]>(
+      "/admin/warehouse-items",
+      { method: "GET", accessToken: token },
+    ),
+  closeRental: (token: string, id: number, mode: "return" | "lost") =>
+    backendFetch<{ id: number; status: string }>(`/admin/warehouse-rentals/${id}/${mode}`, {
+      method: "PUT",
+      body: {},
+      accessToken: token,
+    }),
   courtBooking: (token: string, id: number) =>
     backendFetch<CourtBooking>(`/admin/court-bookings/${id}`, {
       method: "GET",

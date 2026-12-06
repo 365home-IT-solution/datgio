@@ -1,3 +1,5 @@
+import { toXlsx } from "../common/excel.js";
+
 /** Xuất danh sách đơn đặt sân ra CSV mở được bằng Excel (UTF-8 có BOM để giữ tiếng Việt) */
 
 const STATUS_LABEL: Record<string, string> = {
@@ -73,9 +75,9 @@ export function csvCell(value: string | number | null | undefined): string {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-export function bookingsToCsv(bookings: ExportBooking[]): string {
-  const lines = [EXPORT_HEADERS.map(csvCell).join(",")];
-  for (const booking of bookings) {
+/** Các dòng dữ liệu của danh sách đơn (cùng cột với `EXPORT_HEADERS`), dùng chung cho CSV và Excel */
+export function bookingsToRows(bookings: ExportBooking[]): (string | number | null)[][] {
+  return bookings.map((booking) => {
     const dates = booking.slots.map((slot) => slot.date).sort();
     const slotText = booking.slots
       .map(
@@ -83,30 +85,47 @@ export function bookingsToCsv(bookings: ExportBooking[]): string {
           `${dayText(slot.date)} ${clock(slot.startMinute)}-${clock(slot.endMinute)} ${slot.unitName}`,
       )
       .join("; ");
-    lines.push(
-      [
-        booking.code,
-        STATUS_LABEL[booking.status] ?? booking.status,
-        SOURCE_LABEL[booking.source] ?? booking.source,
-        booking.courtName,
-        dates[0] ? dayText(dates[0]) : "",
-        slotText,
-        booking.slots.length,
-        booking.buyerName,
-        booking.buyerPhone,
-        booking.buyerEmail,
-        booking.totalAmount,
-        booking.depositAmount,
-        booking.paidAmount,
-        Math.max(0, booking.totalAmount - booking.paidAmount),
-        booking.note,
-        booking.adminNote,
-        vnDateTime(booking.createdAt),
-      ]
-        .map(csvCell)
-        .join(","),
-    );
-  }
+    return [
+      booking.code,
+      STATUS_LABEL[booking.status] ?? booking.status,
+      SOURCE_LABEL[booking.source] ?? booking.source,
+      booking.courtName,
+      dates[0] ? dayText(dates[0]) : "",
+      slotText,
+      booking.slots.length,
+      booking.buyerName,
+      booking.buyerPhone,
+      booking.buyerEmail,
+      booking.totalAmount,
+      booking.depositAmount,
+      booking.paidAmount,
+      Math.max(0, booking.totalAmount - booking.paidAmount),
+      booking.note,
+      booking.adminNote,
+      vnDateTime(booking.createdAt),
+    ];
+  });
+}
+
+export function bookingsToCsv(bookings: ExportBooking[]): string {
+  const lines = [
+    EXPORT_HEADERS.map(csvCell).join(","),
+    ...bookingsToRows(bookings).map((row) => row.map(csvCell).join(",")),
+  ];
   // BOM để Excel nhận UTF-8; CRLF là chuẩn của CSV
   return `${BOM}${lines.join("\r\n")}\r\n`;
+}
+
+/** Danh sách đơn ra tệp Excel (.xlsx) */
+export function bookingsToXlsx(bookings: ExportBooking[]): Promise<Buffer> {
+  const money = new Set([10, 11, 12, 13]);
+  return toXlsx(
+    "Đơn đặt sân",
+    EXPORT_HEADERS.map((header, index) => ({
+      header,
+      width: index === 5 ? 48 : index === 14 || index === 15 ? 28 : 16,
+      ...(money.has(index) && { numFmt: "#,##0" }),
+    })),
+    bookingsToRows(bookings),
+  );
 }

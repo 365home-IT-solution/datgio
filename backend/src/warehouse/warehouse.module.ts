@@ -1,6 +1,8 @@
 import { Module } from "@nestjs/common";
 import { WarehouseCatalogService } from "./warehouse-catalog.service.js";
 import { WarehouseDocumentsService } from "./warehouse-documents.service.js";
+import { WarehouseRentalsController } from "./warehouse-rentals.controller.js";
+import { WarehouseRentalsService } from "./warehouse-rentals.service.js";
 import { WarehouseItemsService } from "./warehouse-items.service.js";
 import {
   WarehouseCatalogController,
@@ -18,7 +20,14 @@ import {
     WarehouseStockInsController,
     WarehouseStockOutsController,
     WarehouseStockChecksController,
+    WarehouseRentalsController,
   ],
-  providers: [WarehouseCatalogService, WarehouseItemsService, WarehouseDocumentsService],
+  providers: [
+    WarehouseCatalogService,
+    WarehouseItemsService,
+    WarehouseDocumentsService,
+    WarehouseRentalsService,
+  ],
+  exports: [WarehouseRentalsService],
 })
 export class WarehouseModule {}

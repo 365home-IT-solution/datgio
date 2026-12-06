@@ -34,6 +34,8 @@ export const serviceBody = z.object({
   unit: zText(50),
   isActive: z.boolean(),
   sortOrder: zSort,
+  /** Vật tư trong kho cho thuê kèm dịch vụ này (thuê vợt, giày...); trống là dịch vụ thường */
+  warehouseItemId: z.number().int().positive().nullish(),
 });
 
 /** Ảnh của sân: thứ tự trong mảng = thứ tự hiện, ảnh đầu là ảnh bìa */

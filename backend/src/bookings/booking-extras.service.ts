@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
+import { WarehouseRentalsService } from "../warehouse/warehouse-rentals.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { AddSlotsInput, ExtraInput } from "./bookings.schemas.js";
 import { BookingsService, dateValue, isOverlapError } from "./bookings.service.js";
@@ -30,6 +31,7 @@ export class BookingExtrasService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly bookings: BookingsService,
+    private readonly rentals: WarehouseRentalsService,
   ) {}
 
   private async editable(id: number) {
@@ -126,8 +128,8 @@ export class BookingExtrasService {
     const paid = Number(booking.paid_amount);
     const refundDue = Math.max(0, paid - total);
     const now = new Date();
-    await this.prisma.$transaction([
-      this.prisma.court_booking_extras.create({
+    await this.prisma.$transaction(async (tx) => {
+      const created = await tx.court_booking_extras.create({
         data: {
           booking_id: booking.id,
           kind: data.kind,
@@ -140,8 +142,14 @@ export class BookingExtrasService {
           created_by: user.id,
           created_at: now,
         },
-      }),
-      this.prisma.court_bookings.update({
+      });
+      // Dịch vụ thuê dụng cụ: khoá vật tư, kiểm tồn khả dụng rồi ghi lượt mượn
+      await this.rentals.rent(
+        tx,
+        { id: created.id, serviceId: data.serviceId, quantity: data.quantity },
+        user.id,
+      );
+      await tx.court_bookings.update({
         where: { id: booking.id },
         data: {
           total_amount: { increment: amount },
@@ -149,25 +157,23 @@ export class BookingExtrasService {
           ...(refundDue > 0 && { paid_amount: total }),
           updated_at: now,
         },
-      }),
-      ...(refundDue > 0
-        ? [
-            this.prisma.court_booking_payments.create({
-              data: {
-                booking_id: booking.id,
-                kind: "refund",
-                method: null,
-                amount: refundDue,
-                status: "pending",
-                note: "Hoàn phần dư do giảm giá",
-                created_by: user.id,
-                created_at: now,
-                updated_at: now,
-              },
-            }),
-          ]
-        : []),
-    ]);
+      });
+      if (refundDue > 0) {
+        await tx.court_booking_payments.create({
+          data: {
+            booking_id: booking.id,
+            kind: "refund",
+            method: null,
+            amount: refundDue,
+            status: "pending",
+            note: "Hoàn phần dư do giảm giá",
+            created_by: user.id,
+            created_at: now,
+            updated_at: now,
+          },
+        });
+      }
+    });
     return this.bookings.byId(booking.id);
   }
 
@@ -186,20 +192,19 @@ export class BookingExtrasService {
       );
     }
     const now = new Date();
-    await this.prisma.$transaction([
-      this.prisma.court_booking_extras.update({
-        where: { id: extra.id },
-        data: { voided_at: now },
-      }),
-      this.prisma.court_bookings.update({
+    await this.prisma.$transaction(async (tx) => {
+      await tx.court_booking_extras.update({ where: { id: extra.id }, data: { voided_at: now } });
+      // Gỡ dịch vụ thuê dụng cụ: dụng cụ được trả lại kho
+      await this.rentals.releaseExtras(tx, [extra.id]);
+      await tx.court_bookings.update({
         where: { id: booking.id },
         data: {
           total_amount: { decrement: amount },
           extra_amount: { decrement: amount },
           updated_at: now,
         },
-      }),
-    ]);
+      });
+    });
     return this.bookings.byId(booking.id);
   }
 

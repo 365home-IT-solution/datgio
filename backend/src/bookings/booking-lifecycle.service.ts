@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { WarehouseRentalsService } from "../warehouse/warehouse-rentals.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { BookingRemindersService } from "./booking-reminders.service.js";
 import { BookingsService, dateValue, vietnamNow } from "./bookings.service.js";
@@ -25,6 +26,7 @@ export class BookingLifecycleService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly bookings: BookingsService,
     private readonly reminders: BookingRemindersService,
+    private readonly rentals: WarehouseRentalsService,
   ) {}
 
   onModuleInit() {
@@ -99,6 +101,8 @@ export class BookingLifecycleService implements OnModuleInit, OnModuleDestroy {
         updated_at: now,
       },
     });
+    // Đơn tự hoàn thành vì hết giờ: dụng cụ thuê kèm đơn được trả lại kho
+    await this.prisma.$transaction((tx) => this.rentals.releaseBookings(tx, ids));
     return result.count;
   }
 }

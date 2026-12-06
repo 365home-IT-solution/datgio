@@ -254,6 +254,7 @@ const courtServiceInput = z.object({
   unit: text(50),
   isActive: z.boolean(),
   sortOrder: z.number().int(),
+  warehouseItemId: numericId.nullable(),
 });
 const unitSlotInput = z.object({
   startMinute: z.number().int().min(0).max(1439),
@@ -2011,6 +2012,18 @@ export async function saveStaffScope(
     return { ok: false, message: INVALID };
   }
   return run((token) => adminApi.saveStaffScope(token, id, body.data));
+}
+
+/** Đánh dấu một lượt thuê dụng cụ đã trả hoặc báo mất */
+export async function closeRental(
+  id: number,
+  mode: "return" | "lost",
+): Promise<ActionResult<{ id: number; status: string }>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success || !["return", "lost"].includes(mode)) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.closeRental(token, id, mode));
 }
 
 /** Tạm ngưng (hoặc mở lại) tài khoản nhân viên */

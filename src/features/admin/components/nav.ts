@@ -64,6 +64,7 @@ import {
   Briefcase,
   Settings2,
   Smartphone,
+  ArrowRightLeft,
   type LucideIcon,
 } from "lucide-react";
 import { routes } from "@/constants/routes";
@@ -174,6 +175,7 @@ export const adminNavTree: AdminNavNode[] = [
           { href: routes.adminWarehouseStockIns, title: "Phiếu nhập", icon: PackagePlus },
           { href: routes.adminWarehouseStockOuts, title: "Phiếu xuất", icon: PackageMinus },
           { href: routes.adminWarehouseStockChecks, title: "Kiểm kê", icon: ClipboardCheck },
+          { href: routes.adminWarehouseRentals, title: "Thuê dụng cụ", icon: ArrowRightLeft },
           { href: routes.adminWarehouseCatalog, title: "Đơn vị và nhóm", icon: Ruler },
         ],
       },

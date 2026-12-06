@@ -73,6 +73,7 @@ export const MODULES: PermissionModule[] = [
       "warehouse-units",
       "warehouse-categories",
       "warehouse-items",
+      "warehouse-rentals",
       "warehouse-stock-ins",
       "warehouse-stock-outs",
       "warehouse-stock-checks",
