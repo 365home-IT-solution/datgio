@@ -19,6 +19,7 @@ const PAGE_MODULES: Record<string, string> = {
   popups: "customer",
   cameras: "camera",
   "camera-alerts": "camera",
+  "camera-monitor": "camera",
   "camera-settings": "camera",
   tournaments: "court_booking",
   "court-refunds": "court_booking",

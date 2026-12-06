@@ -9,7 +9,10 @@ import {
   alertsQuery,
   cameraBody,
   CamerasService,
+  rangeQuery,
   settingsBody,
+  startRecordingBody,
+  summaryQuery,
 } from "./cameras.service.js";
 
 const listQuery = z.object({ courtId: zId.optional() });
@@ -47,6 +50,54 @@ export class CamerasAdminController {
   @ApiOperation({ summary: "Xoá camera cùng các cảnh báo của camera" })
   remove(@Param("id", new ZodBody(zId)) id: number) {
     return this.cameras.remove(id);
+  }
+
+  @Get(":id/live")
+  @ApiOperation({ summary: "Link xem trực tiếp (MJPEG) và ảnh chụp nhanh, ký sẵn 1 giờ" })
+  live(@Param("id", new ZodBody(zId)) id: number) {
+    return this.cameras.live(id);
+  }
+
+  @Get(":id/recordings/summary")
+  @ApiOperation({ summary: "Các giờ có ghi hình theo ngày của camera" })
+  summary(
+    @Param("id", new ZodBody(zId)) id: number,
+    @Query(new ZodBody(summaryQuery)) query: z.infer<typeof summaryQuery>,
+  ) {
+    return this.cameras.recordingsSummary(id, query.timezone);
+  }
+
+  @Get(":id/recordings")
+  @ApiOperation({ summary: "Các đoạn ghi hình trong khoảng thời gian (giây Unix, tối đa 2 giờ)" })
+  recordings(
+    @Param("id", new ZodBody(zId)) id: number,
+    @Query(new ZodBody(rangeQuery)) query: z.infer<typeof rangeQuery>,
+  ) {
+    return this.cameras.recordings(id, query);
+  }
+
+  @Get(":id/playback-url")
+  @ApiOperation({ summary: "Link phát lại một đoạn ghi hình, ký sẵn 3 giờ" })
+  playback(
+    @Param("id", new ZodBody(zId)) id: number,
+    @Query(new ZodBody(rangeQuery)) query: z.infer<typeof rangeQuery>,
+  ) {
+    return this.cameras.playback(id, query);
+  }
+
+  @Post(":id/recording/start")
+  @ApiOperation({ summary: "Bắt đầu ghi hình thủ công (30 giây đến 30 phút)" })
+  startRecording(
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(startRecordingBody)) body: z.infer<typeof startRecordingBody>,
+  ) {
+    return this.cameras.startRecording(id, body);
+  }
+
+  @Post(":id/recording/:eventId/stop")
+  @ApiOperation({ summary: "Dừng ghi hình thủ công" })
+  stopRecording(@Param("id", new ZodBody(zId)) id: number, @Param("eventId") eventId: string) {
+    return this.cameras.stopRecording(id, eventId);
   }
 }
 

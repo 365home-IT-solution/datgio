@@ -88,3 +88,57 @@ export async function acknowledgeCameraAlert(alertId: number, note: string | nul
   }
   return run((token) => cameraApi.acknowledge(token, alertId, note?.trim() || null));
 }
+
+/**
+ * Xem trực tiếp, xem lại và ghi hình: các thao tác của màn Xem camera. Không làm tải lại trang (màn tự giữ trạng thái
+ * luồng đang chạy), chỉ kiểm tra quyền admin, đầu vào rồi trả lỗi dạng thông báo.
+ */
+async function call<T>(work: (token: string) => Promise<T>): Promise<CameraResult<T>> {
+  await requireAdmin();
+  try {
+    return { ok: true, data: await work(await adminToken()) };
+  } catch (error) {
+    if (error instanceof BackendError) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+export async function cameraLive(cameraId: number) {
+  if (!id.safeParse(cameraId).success) return { ok: false as const, message: INVALID };
+  return call((token) => cameraApi.live(token, cameraId));
+}
+
+export async function cameraSummary(cameraId: number) {
+  if (!id.safeParse(cameraId).success) return { ok: false as const, message: INVALID };
+  return call((token) => cameraApi.summary(token, cameraId));
+}
+
+const unixRange = z.object({
+  after: z.number().int().min(1_000_000_000).max(4_000_000_000),
+  before: z.number().int().min(1_000_000_000).max(4_000_000_000),
+});
+
+export async function cameraPlayback(cameraId: number, after: number, before: number) {
+  const range = unixRange.safeParse({ after, before });
+  if (!id.safeParse(cameraId).success || !range.success) {
+    return { ok: false as const, message: INVALID };
+  }
+  return call((token) => cameraApi.playback(token, cameraId, after, before));
+}
+
+export async function cameraStartRecording(cameraId: number, duration: number) {
+  if (
+    !id.safeParse(cameraId).success ||
+    !z.number().int().min(30).max(1800).safeParse(duration).success
+  ) {
+    return { ok: false as const, message: INVALID };
+  }
+  return call((token) => cameraApi.startRecording(token, cameraId, duration));
+}
+
+export async function cameraStopRecording(cameraId: number, eventId: string) {
+  if (!id.safeParse(cameraId).success || !/^[\w.-]{1,64}$/.test(eventId)) {
+    return { ok: false as const, message: INVALID };
+  }
+  return call((token) => cameraApi.stopRecording(token, cameraId, eventId));
+}

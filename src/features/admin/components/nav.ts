@@ -65,6 +65,7 @@ import {
   Settings2,
   Smartphone,
   ArrowRightLeft,
+  MonitorPlay,
   type LucideIcon,
 } from "lucide-react";
 import { routes } from "@/constants/routes";
@@ -183,6 +184,7 @@ export const adminNavTree: AdminNavNode[] = [
         title: "Camera an ninh",
         heading: true,
         items: [
+          { href: routes.adminCameraMonitor, title: "Xem camera", icon: MonitorPlay },
           { href: routes.adminCameras, title: "Camera", icon: Video },
           { href: routes.adminCameraAlerts, title: "Cảnh báo camera", icon: ShieldAlert },
         ],
