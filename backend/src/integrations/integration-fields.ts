@@ -95,6 +95,43 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
     ],
   },
   {
+    key: "directions",
+    title: "Dẫn đường bản đồ (OpenRouteService)",
+    description:
+      "Chỉ đường trên bản đồ, tránh định tuyến qua Lào và Campuchia. Lấy API key miễn phí tại openrouteservice.org > Dashboard > Request a token (gói Free 2.000 lượt mỗi ngày). Tắt hoặc hết lượt thì bản đồ tự dùng OSRM công cộng.",
+    fields: [
+      {
+        key: "ORS_ENABLED",
+        label: "Dẫn đường qua OpenRouteService",
+        kind: "select",
+        options: [
+          { value: "on", label: "Bật" },
+          { value: "off", label: "Tắt (dùng OSRM công cộng)" },
+        ],
+      },
+      { key: "ORS_API_KEY", label: "API key", kind: "secret" },
+    ],
+  },
+  {
+    key: "google",
+    title: "Đăng nhập bằng Google",
+    description:
+      "Lấy Client ID và Secret tại Google Cloud Console > APIs & Services > Credentials > OAuth 2.0 Client IDs. Địa chỉ chuyển hướng cần khai báo: <địa chỉ website>/api/auth/callback/google.",
+    fields: [
+      {
+        key: "GOOGLE_LOGIN_ENABLED",
+        label: "Cho phép đăng nhập bằng Google",
+        kind: "select",
+        options: [
+          { value: "on", label: "Bật" },
+          { value: "off", label: "Tắt" },
+        ],
+      },
+      { key: "GOOGLE_CLIENT_ID", label: "Client ID", kind: "text" },
+      { key: "GOOGLE_CLIENT_SECRET", label: "Client Secret", kind: "secret" },
+    ],
+  },
+  {
     key: "telegram",
     title: "Telegram",
     description: "Báo tin cho nhân viên qua bot Telegram.",

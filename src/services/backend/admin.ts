@@ -652,6 +652,10 @@ export const adminApi = {
       method: "GET",
       accessToken: token,
     }),
+  directionsQuota: (token: string) =>
+    backendFetch<{
+      quota: { limit: number; remaining: number; resetAt: string | null; checkedAt: string } | null;
+    }>("/admin/integration-settings/directions-quota", { method: "GET", accessToken: token }),
   saveIntegrationSettings: (token: string, values: Record<string, string>) =>
     backendFetch<IntegrationGroup[]>("/admin/integration-settings", {
       method: "PUT",

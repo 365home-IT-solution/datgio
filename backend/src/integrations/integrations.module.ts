@@ -1,12 +1,18 @@
 import { Global, Module } from "@nestjs/common";
+import { DirectionsAdminController, DirectionsPublicController } from "./directions.controller.js";
+import { DirectionsService } from "./directions.service.js";
 import { IntegrationSettingsController } from "./integration-settings.controller.js";
 import { IntegrationSettingsService } from "./integration-settings.service.js";
 
 /** Cấu hình dịch vụ ngoài do admin nhập, dùng chung cho thanh toán, OTP và các kênh thông báo */
 @Global()
 @Module({
-  controllers: [IntegrationSettingsController],
-  providers: [IntegrationSettingsService],
+  controllers: [
+    IntegrationSettingsController,
+    DirectionsPublicController,
+    DirectionsAdminController,
+  ],
+  providers: [IntegrationSettingsService, DirectionsService],
   exports: [IntegrationSettingsService],
 })
 export class IntegrationsModule {}
