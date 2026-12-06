@@ -1,4 +1,5 @@
 import { bookingScope } from "../access/court-scope.js";
+import { WarehouseRentalsService } from "../warehouse/warehouse-rentals.service.js";
 import { MembershipService } from "../customers/membership.service.js";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { Injectable } from "@nestjs/common";
@@ -30,7 +31,7 @@ import {
   CUSTOMER_MIN_LEAD_MINUTES,
   shiftSlots,
 } from "./booking-reschedule.js";
-import { bookingsToCsv } from "./booking-export.js";
+import { bookingsToCsv, bookingsToXlsx } from "./booking-export.js";
 import { isBlocked } from "./court-blocks.js";
 import { type OrderPricing, BookingDiscountService } from "./booking-discount.service.js";
 import { type AppliedCoupon, CourtCouponsService } from "./court-coupons.service.js";
@@ -288,6 +289,7 @@ export class BookingsService {
     private readonly payos: PayosService,
     private readonly corporate: CorporateService,
     private readonly coach: CourtCoachService,
+    private readonly rentals: WarehouseRentalsService,
   ) {}
 
   /* ---------- Bảng giá và dọn dẹp ---------- */
@@ -1233,6 +1235,18 @@ export class BookingsService {
           },
         });
         if (args.coach) await this.coach.attach(tx, booking.id, args.coach);
+        // Dịch vụ thuê dụng cụ có sẵn trong đơn tạo tại quầy: ghi lượt mượn, hết tồn thì từ chối cả đơn
+        const rentedServices = await tx.court_booking_extras.findMany({
+          where: { booking_id: booking.id, kind: "service", service_id: { not: null } },
+          select: { id: true, service_id: true, quantity: true },
+        });
+        for (const extra of rentedServices) {
+          await this.rentals.rent(
+            tx,
+            { id: extra.id, serviceId: extra.service_id, quantity: extra.quantity },
+            args.createdBy ?? null,
+          );
+        }
         if (args.corporateUse) {
           await this.corporate.consume(tx, args.corporateUse.id, args.corporateUse.hours);
         }
@@ -1633,6 +1647,11 @@ export class BookingsService {
       select: { unit_id: true, slot_date: true, time_slot_id: true },
     });
     await this.prisma.$transaction(async (tx) => {
+      // Dụng cụ đang thuê kèm đơn bị xoá: trả lại kho trước khi xoá dịch vụ của đơn
+      await this.rentals.releaseBookings(
+        tx,
+        rows.map((row) => row.id),
+      );
       // Đơn dùng gói bị xoá: trả lại buổi cho gói trước khi xoá nhật ký trừ buổi
       await this.packages.refundForBookings(
         tx,
@@ -2600,6 +2619,8 @@ export class BookingsService {
     // Đơn dùng gói nhiều buổi bị huỷ: trả lại buổi cho gói
     await this.prisma.$transaction((tx) => this.packages.refundForBookings(tx, [row.id]));
     await this.prisma.$transaction((tx) => this.corporate.release(tx, [row.id]));
+    // Đơn huỷ: dụng cụ thuê kèm đơn được trả lại kho
+    await this.prisma.$transaction((tx) => this.rentals.releaseBookings(tx, [row.id]));
     // Như 365sport: đơn huỷ thu hồi điểm đã tích và trừ lại chi tiêu của hạng thành viên
     await this.membership.onBookingCancelled(row.id);
     // Khung giờ của đơn huỷ được nhả: báo người đang chờ
@@ -2965,35 +2986,42 @@ export class BookingsService {
     const truncated = rows.length > EXPORT_LIMIT;
     const items = rows.slice(0, EXPORT_LIMIT).map((row) => this.toDto(row));
     const today = vietnamNow().date;
+    const exported = items.map((item) => ({
+      code: item.code,
+      status: item.status,
+      source: item.source,
+      courtName: item.court.name,
+      slots: item.slots
+        .filter((slot) => slot.status === "active")
+        .map((slot) => ({
+          date: slot.date,
+          unitName: slot.unitName,
+          startMinute: slot.startMinute,
+          endMinute: slot.endMinute,
+        })),
+      buyerName: item.buyer.name,
+      buyerPhone: item.buyer.phone,
+      buyerEmail: item.buyer.email,
+      totalAmount: item.totalAmount,
+      depositAmount: item.depositAmount,
+      paidAmount: item.paidAmount,
+      note: item.note,
+      adminNote: item.adminNote,
+      createdAt: item.createdAt,
+    }));
+    if (query.format === "xlsx") {
+      return {
+        filename: `don-dat-san-${today}.xlsx`,
+        count: items.length,
+        truncated,
+        xlsx: (await bookingsToXlsx(exported)).toString("base64"),
+      };
+    }
     return {
       filename: `don-dat-san-${today}.csv`,
       count: items.length,
       truncated,
-      csv: bookingsToCsv(
-        items.map((item) => ({
-          code: item.code,
-          status: item.status,
-          source: item.source,
-          courtName: item.court.name,
-          slots: item.slots
-            .filter((slot) => slot.status === "active")
-            .map((slot) => ({
-              date: slot.date,
-              unitName: slot.unitName,
-              startMinute: slot.startMinute,
-              endMinute: slot.endMinute,
-            })),
-          buyerName: item.buyer.name,
-          buyerPhone: item.buyer.phone,
-          buyerEmail: item.buyer.email,
-          totalAmount: item.totalAmount,
-          depositAmount: item.depositAmount,
-          paidAmount: item.paidAmount,
-          note: item.note,
-          adminNote: item.adminNote,
-          createdAt: item.createdAt,
-        })),
-      ),
+      csv: bookingsToCsv(exported),
     };
   }
 
@@ -3208,6 +3236,8 @@ export class BookingsService {
       data: { status: "completed", checked_out_at: now, checked_out_by: user.id, updated_at: now },
     });
     if (done.count === 0) throw apiError(409, "already_checked_out", "Đơn này đã trả sân.");
+    // Kết thúc buổi chơi: dụng cụ thuê kèm đơn được trả lại kho
+    await this.prisma.$transaction((tx) => this.rentals.releaseBookings(tx, [row.id]));
     return this.byId(row.id);
   }
 

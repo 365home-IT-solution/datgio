@@ -38,6 +38,7 @@ const PAGE_MODULES: Record<string, string> = {
   promotions: "court_marketing",
   "court-reports": "court_report",
   "warehouse-items": "warehouse",
+  "warehouse-rentals": "warehouse",
   "warehouse-catalog": "warehouse",
   "warehouse-stock-ins": "warehouse",
   "warehouse-stock-outs": "warehouse",

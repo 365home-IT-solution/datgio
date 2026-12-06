@@ -254,7 +254,9 @@ export const adminListQuery = zPage.extend({
 });
 
 /** Xuất danh sách: cùng bộ lọc với danh sách, không phân trang */
-export const adminExportQuery = adminListQuery.omit({ page: true, limit: true });
+export const adminExportQuery = adminListQuery
+  .omit({ page: true, limit: true })
+  .extend({ format: z.enum(["csv", "xlsx"]).default("csv") });
 
 /**
  * Đổi giờ: dịch cả đơn sao cho khung giờ sớm nhất bắt đầu ở `date` lúc `startMinute` (như bản cũ, giữ nguyên sân chơi).

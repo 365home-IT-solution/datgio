@@ -502,10 +502,12 @@ export type CourtService = {
   isActive: boolean;
   sortOrder: number;
   courtCount: number;
+  warehouseItemId: number | null;
+  warehouseItemName: string | null;
 };
 export type CourtServiceInput = Pick<
   CourtService,
-  "name" | "description" | "price" | "unit" | "isActive" | "sortOrder"
+  "name" | "description" | "price" | "unit" | "isActive" | "sortOrder" | "warehouseItemId"
 >;
 
 /** Thứ trong tuần: 1 = Thứ 2 … 7 = Chủ nhật */
@@ -2287,3 +2289,23 @@ export type BoardPricing = {
 };
 
 export type StaffScope = { courtIds: number[]; onlyOwnBookings: boolean };
+export type WarehouseRental = {
+  id: number;
+  itemName: string;
+  unit: string | null;
+  bookingId: number | null;
+  bookingCode: string | null;
+  buyerName: string | null;
+  courtName: string | null;
+  quantity: number;
+  rentedAt: string;
+  returnedAt: string | null;
+  status: "rented" | "returned" | "lost";
+};
+export type WarehouseRentalList = {
+  items: WarehouseRental[];
+  total: number;
+  open: number;
+  page: number;
+  limit: number;
+};

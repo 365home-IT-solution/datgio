@@ -17,10 +17,11 @@ const filters = z.object({
   to: date.optional(),
   q: z.string().trim().max(100).optional(),
   cancelRequest: z.literal("pending").optional(),
+  format: z.enum(["csv", "xlsx"]).default("xlsx"),
 });
 
 /**
- * Tải danh sách đơn đặt sân (CSV mở được bằng Excel) theo bộ lọc của trang danh sách. Trình duyệt không cầm token
+ * Tải danh sách đơn đặt sân (Excel .xlsx, hoặc `format=csv`) theo bộ lọc của trang danh sách. Trình duyệt không cầm token
  * backend nên đi qua route này: kiểm tra quyền admin rồi lấy file từ backend.
  */
 export async function GET(request: NextRequest) {
@@ -32,14 +33,22 @@ export async function GET(request: NextRequest) {
 
   try {
     const file = await adminApi.courtBookingsExport(token, parsed.data);
-    return new NextResponse(file.csv, {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${file.filename}"`,
-        "Cache-Control": "private, no-store",
-        // Báo cho trang biết file bị cắt ở 5.000 đơn
-        "X-Export-Truncated": file.truncated ? "1" : "0",
-      },
+    const common = {
+      "Content-Disposition": `attachment; filename="${file.filename}"`,
+      "Cache-Control": "private, no-store",
+      // Báo cho trang biết file bị cắt ở 5.000 đơn
+      "X-Export-Truncated": file.truncated ? "1" : "0",
+    };
+    if (file.xlsx) {
+      return new NextResponse(Buffer.from(file.xlsx, "base64"), {
+        headers: {
+          ...common,
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        },
+      });
+    }
+    return new NextResponse(file.csv ?? "", {
+      headers: { ...common, "Content-Type": "text/csv; charset=utf-8" },
     });
   } catch (cause) {
     if (cause instanceof BackendError) return error(cause.status, cause.message);

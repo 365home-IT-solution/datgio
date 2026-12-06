@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { toXlsx } from "../common/excel.js";
 import type { ItemBody } from "./warehouse.schemas.js";
 
 const INCLUDE = {
@@ -66,6 +67,51 @@ export class WarehouseItemsService {
     });
     const items = rows.map(view);
     return query.lowStock ? items.filter((item) => item.lowStock) : items;
+  }
+
+  /** Xuất danh sách vật tư theo bộ lọc ra Excel: tồn, đang sử dụng, khả dụng và giá trị tồn */
+  async exportXlsx(query: { search?: string; categoryId?: number; lowStock?: string }) {
+    const items = await this.list(query);
+    const buffer = await toXlsx(
+      "Vật tư",
+      [
+        { header: "Mã (SKU)", width: 14 },
+        { header: "Tên vật tư", width: 32 },
+        { header: "Nhóm", width: 20 },
+        { header: "Đơn vị", width: 10 },
+        { header: "Chi nhánh", width: 24 },
+        { header: "Tồn kho", width: 12, numFmt: "#,##0.##" },
+        { header: "Đang sử dụng", width: 14, numFmt: "#,##0.##" },
+        { header: "Khả dụng", width: 12, numFmt: "#,##0.##" },
+        { header: "Tồn tối thiểu", width: 14, numFmt: "#,##0.##" },
+        { header: "Đơn giá", width: 14, numFmt: "#,##0" },
+        { header: "Giá trị tồn", width: 16, numFmt: "#,##0" },
+        { header: "Sắp hết", width: 10 },
+        { header: "Trạng thái", width: 14 },
+      ],
+      items.map((item) => [
+        item.sku,
+        item.name,
+        item.categoryName,
+        item.unitName,
+        item.branchName,
+        item.quantity,
+        item.quantityInUse,
+        item.quantityReserve,
+        item.minQuantity,
+        item.unitPrice,
+        Math.round(item.quantity * (item.unitPrice ?? 0)),
+        item.lowStock ? "Có" : "",
+        item.isActive ? "Đang dùng" : "Ngừng",
+      ]),
+    );
+    const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    return {
+      filename: `vat-tu-${today}.xlsx`,
+      count: items.length,
+      truncated: items.length >= 1000,
+      xlsx: buffer.toString("base64"),
+    };
   }
 
   async get(id: number) {

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { apiError } from "../common/errors.js";
+import { WarehouseRentalsService } from "../warehouse/warehouse-rentals.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { BookingDiscountService } from "./booking-discount.service.js";
 import type { SelfExtraInput } from "./bookings.schemas.js";
@@ -20,6 +21,7 @@ export class BookingSelfExtrasService {
     private readonly prisma: PrismaService,
     private readonly bookings: BookingsService,
     private readonly discounts: BookingDiscountService,
+    private readonly rentals: WarehouseRentalsService,
   ) {}
 
   /** Chỉ đơn đã xác nhận (đã có tiền) và chưa trả sân mới đặt thêm được */
@@ -100,19 +102,27 @@ export class BookingSelfExtrasService {
           });
         }
         if (services.length) {
-          await tx.court_booking_extras.createMany({
-            data: services.map((item) => ({
-              booking_id: row.id,
-              kind: "service",
-              service_id: item.id,
-              label: item.name,
-              quantity: item.quantity,
-              unit_price: item.unit,
-              amount: item.unit * item.quantity,
-              note: "Khách tự đặt thêm",
-              created_at: now,
-            })),
-          });
+          for (const item of services) {
+            const created = await tx.court_booking_extras.create({
+              data: {
+                booking_id: row.id,
+                kind: "service",
+                service_id: item.id,
+                label: item.name,
+                quantity: item.quantity,
+                unit_price: item.unit,
+                amount: item.unit * item.quantity,
+                note: "Khách tự đặt thêm",
+                created_at: now,
+              },
+            });
+            // Dịch vụ thuê dụng cụ: kiểm tồn khả dụng, hết thì từ chối cả lượt đặt thêm
+            await this.rentals.rent(
+              tx,
+              { id: created.id, serviceId: item.id, quantity: item.quantity },
+              null,
+            );
+          }
         }
         await tx.court_bookings.update({
           where: { id: row.id },

@@ -7,8 +7,13 @@ export const metadata: Metadata = { title: "Danh mục sân" };
 
 /** Danh mục dùng khi tạo sân: môn thể thao, tiện ích và dịch vụ đi kèm */
 export default async function CourtCatalogPage() {
-  const [categories, amenities, services] = await loadAdmin((api, token) =>
-    Promise.all([api.sportCategories(token), api.courtAmenities(token), api.courtServices(token)]),
+  const [categories, amenities, services, stock] = await loadAdmin((api, token) =>
+    Promise.all([
+      api.sportCategories(token),
+      api.courtAmenities(token),
+      api.courtServices(token),
+      api.rentalItems(token),
+    ]),
   );
 
   return (
@@ -42,7 +47,11 @@ export default async function CourtCatalogPage() {
         <h2 id="services-heading" className="text-[22px] leading-tight font-semibold">
           Dịch vụ đi kèm
         </h2>
-        <CourtCatalogList kind="service" items={services} />
+        <CourtCatalogList
+          kind="service"
+          items={services}
+          rentableItems={stock.filter((item) => item.isActive)}
+        />
       </section>
     </>
   );
