@@ -7,12 +7,16 @@ import { boardBlockSlots, boardGrid, holdCourtSlot, releaseCourtHold } from "@/a
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { cn } from "@/lib/utils";
+import { DragScrollRow } from "./drag-scroll-row";
 import type { BoardCell, BoardCourt, BoardGrid } from "@/types/admin";
 
 const POLL_MS = 30_000;
 /** Giữ chỗ của admin hết hạn sau 5 phút: làm mới trước khi hết */
 const RENEW_MS = 120_000;
-const DAY_OPTIONS = [5, 10, 15];
+/** Số ngày hiện cùng lúc: ít để lưới vừa khung, không cần thanh cuộn ngang */
+const DAY_OPTIONS = [3, 5, 7];
+/** Mỗi lần bấm nút qua lại dời cửa sổ ngày chừng này */
+const PAGE_DAYS = 3;
 
 type GridUnit = BoardGrid["units"][number];
 
@@ -72,13 +76,14 @@ export function CourtBoardCalendar({
 }) {
   const usable = courts.filter((court) => court.unitCount > 0);
   const [courtId, setCourtId] = useState<number | null>(usable[0]?.id ?? null);
-  const [days, setDays] = useState(10);
+  const [days, setDays] = useState(5);
+  // Số ngày đã lùi so với hôm nay: nút qua lại dời mỗi lần 3 ngày, không lùi trước hôm nay
+  const [offset, setOffset] = useState(0);
   const [grid, setGrid] = useState<BoardGrid | null>(null);
   const [message, setMessage] = useState("");
   const [busyUnit, setBusyUnit] = useState<number | null>(null);
   const [unlock, setUnlock] = useState<Record<number, string[]>>({});
   const roomsRef = useRef<HTMLDivElement>(null);
-  const tabsRef = useRef<HTMLDivElement>(null);
   // Mốc làm mới giữ chỗ và bản lưới mới nhất: chỉ đọc trong hàm xử lý, không dùng khi vẽ
   const mem = useRef<Memo>({ grid: null, renewAt: 0 });
   // Tăng số này để tải lại lưới (hỏi lại định kỳ, sau khi khoá hoặc khi giữ chỗ lỗi)
@@ -90,7 +95,7 @@ export function CourtBoardCalendar({
   useEffect(() => {
     if (activeId === null) return;
     let alive = true;
-    void boardGrid(activeId, days)
+    void boardGrid(activeId, days, offset)
       .catch(() => null)
       .then((result) => {
         if (!alive) return;
@@ -101,7 +106,7 @@ export function CourtBoardCalendar({
     return () => {
       alive = false;
     };
-  }, [activeId, days, version, tick]);
+  }, [activeId, days, offset, version, tick]);
 
   useEffect(() => {
     mem.current.grid = grid;
@@ -245,31 +250,8 @@ export function CourtBoardCalendar({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col items-end gap-2">
-        <div className="flex gap-2">
-          <ActionButton
-            aria-label="Cơ sở trước"
-            onClick={() => scrollBy(tabsRef, -1, 0.8)}
-            className="h-9 rounded-full px-3"
-          >
-            <ChevronLeft aria-hidden className="size-4" />
-            Trước
-          </ActionButton>
-          <ActionButton
-            aria-label="Cơ sở sau"
-            onClick={() => scrollBy(tabsRef, 1, 0.8)}
-            className="h-9 rounded-full px-3"
-          >
-            Sau
-            <ChevronRight aria-hidden className="size-4" />
-          </ActionButton>
-        </div>
-        <div
-          ref={tabsRef}
-          role="tablist"
-          aria-label="Cơ sở"
-          className="flex w-full gap-2 overflow-x-auto pb-1"
-        >
+      <div className="flex flex-col gap-2">
+        <DragScrollRow role="tablist" label="Cơ sở" className="pb-1">
           {usable.map((court) => (
             <button
               key={court.id}
@@ -301,7 +283,7 @@ export function CourtBoardCalendar({
               )}
             </button>
           ))}
-        </div>
+        </DragScrollRow>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -376,7 +358,10 @@ export function CourtBoardCalendar({
           Cơ sở này chưa có sân chơi nào đang bật.
         </p>
       ) : (
-        <div ref={roomsRef} className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2">
+        <div
+          ref={roomsRef}
+          className="flex snap-x snap-mandatory [scrollbar-width:none] gap-4 overflow-x-auto pb-2 [&::-webkit-scrollbar]:hidden"
+        >
           {grid.units.map((unit) => (
             <UnitBlock
               key={unit.id}
@@ -386,6 +371,10 @@ export function CourtBoardCalendar({
               selected={selectedOf(unit).length}
               unlockKeys={unlock[unit.id] ?? []}
               bookHref={bookHref(unit)}
+              canPrev={offset > 0}
+              onShift={(direction) =>
+                setOffset((current) => Math.min(180, Math.max(0, current + direction * PAGE_DAYS)))
+              }
               onFree={(rowId, date) => void toggleFree(unit, rowId, date)}
               onBlocked={(key) => toggleBlocked(unit.id, key)}
               onBooked={onOpenOrder}
@@ -415,6 +404,8 @@ function UnitBlock({
   selected,
   unlockKeys,
   bookHref,
+  canPrev,
+  onShift,
   onFree,
   onBlocked,
   onBooked,
@@ -428,6 +419,8 @@ function UnitBlock({
   selected: number;
   unlockKeys: string[];
   bookHref: string;
+  canPrev: boolean;
+  onShift: (direction: -1 | 1) => void;
   onFree: (rowId: number, date: string) => void;
   onBlocked: (key: string) => void;
   onBooked: (id: number) => void;
@@ -435,8 +428,7 @@ function UnitBlock({
   onPricing: () => void;
   onStats: () => void;
 }) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const columns = { gridTemplateColumns: `4.5rem repeat(${grid.dates.length}, 3.5rem)` };
+  const columns = { gridTemplateColumns: `4.5rem repeat(${grid.dates.length}, minmax(0, 1fr))` };
   const unlocking = unlockKeys.length > 0;
 
   return (
@@ -486,34 +478,36 @@ function UnitBlock({
           Sân chưa khai báo khung giờ nào.
         </p>
       ) : (
-        <div className="relative">
-          <Button
-            type="button"
-            variant="outline"
-            aria-label="Xem ngày trước"
-            onClick={() => scroller.current?.scrollBy({ left: -220, behavior: "smooth" })}
-            className="absolute top-2 left-[3.4rem] z-20 size-6 rounded-full p-0"
-          >
-            <ChevronLeft aria-hidden className="size-3.5" />
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            aria-label="Xem thêm ngày"
-            onClick={() => scroller.current?.scrollBy({ left: 220, behavior: "smooth" })}
-            className="absolute top-2 right-1 z-20 size-6 rounded-full p-0"
-          >
-            <ChevronRight aria-hidden className="size-3.5" />
-          </Button>
-          <div ref={scroller} className="max-h-[26rem] overflow-auto rounded-xl">
-            <div className="grid w-max items-center gap-x-1 gap-y-1" style={columns}>
-              <div className="sticky top-0 left-0 z-30 bg-background py-2 pr-1 text-[11px] leading-tight font-semibold text-muted-foreground uppercase">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!canPrev}
+              onClick={() => onShift(-1)}
+              className="h-8 rounded-full px-3 text-xs"
+            >
+              <ChevronLeft aria-hidden className="size-3.5" />3 ngày trước
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onShift(1)}
+              className="h-8 rounded-full px-3 text-xs"
+            >
+              3 ngày sau
+              <ChevronRight aria-hidden className="size-3.5" />
+            </Button>
+          </div>
+          <div className="rounded-xl">
+            <div className="grid items-center gap-x-1 gap-y-1" style={columns}>
+              <div className="bg-background py-2 pr-1 text-[11px] leading-tight font-semibold text-muted-foreground uppercase">
                 Khung giờ
               </div>
               {grid.dates.map((date) => (
                 <div
                   key={date.iso}
-                  className="sticky top-0 z-10 flex flex-col items-center bg-background py-1.5 text-[11px] leading-tight"
+                  className="flex flex-col items-center bg-background py-1.5 text-[11px] leading-tight"
                 >
                   <span className={cn("font-semibold", date.isToday && "text-foreground")}>
                     {date.dow}
@@ -569,7 +563,7 @@ function RowCells({
 }) {
   return (
     <>
-      <div className="sticky left-0 z-10 flex flex-col items-start bg-background pr-1 text-[11px] leading-tight font-semibold tabular-nums">
+      <div className="flex flex-col items-start bg-background pr-1 text-[11px] leading-tight font-semibold tabular-nums">
         {row.label}
         {row.overnight ? (
           <Moon aria-label="Qua đêm" className="size-3 text-muted-foreground" />

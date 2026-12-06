@@ -17,6 +17,8 @@ const DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
 export const boardDaysQuery = z.object({
   days: z.coerce.number().int().min(1).max(15).default(10),
+  /** Lùi cửa sổ ngày: bắt đầu từ hôm nay cộng số ngày này (không âm, để xem tiếp ngày sau) */
+  offset: z.coerce.number().int().min(0).max(180).default(0),
 });
 export const statsQuery = z.object({
   year: z.coerce.number().int().min(2020).max(2100).optional(),
@@ -329,7 +331,7 @@ export class CourtDashboardService {
 
   /* ---------------- Lưới ngày × khung giờ của một cơ sở ---------------- */
 
-  async grid(user: AuthUser, courtId: number, days: number) {
+  async grid(user: AuthUser, courtId: number, days: number, offset = 0) {
     const now = new Date();
     const clockNow = vietnamNow(now);
     const court = await this.prisma.courts.findFirst({
@@ -338,7 +340,9 @@ export class CourtDashboardService {
     });
     if (!court) throw apiError(404, "court_not_found", "Không tìm thấy sân.");
 
-    const dates = Array.from({ length: days }, (_, index) => addDays(clockNow.date, index));
+    const dates = Array.from({ length: days }, (_, index) =>
+      addDays(clockNow.date, offset + index),
+    );
     const units = await this.prisma.court_units.findMany({
       where: { court_id: court.id, is_active: true },
       orderBy: [{ sort_order: "asc" }, { id: "asc" }],
