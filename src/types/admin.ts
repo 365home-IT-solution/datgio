@@ -1901,6 +1901,7 @@ export type IntegrationField = {
 };
 export type IntegrationGroup = {
   key: string;
+  tab: string;
   title: string;
   description: string;
   fields: IntegrationField[];
