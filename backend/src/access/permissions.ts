@@ -25,6 +25,7 @@ export const MODULES: PermissionModule[] = [
     segments: [
       "court-bookings",
       "court-blocks",
+      "court-dashboard",
       "court-series",
       "court-payments",
       "court-refunds",
@@ -45,6 +46,7 @@ export const MODULES: PermissionModule[] = [
       "court-services",
       "sport-categories",
       "court-time-slots",
+      "court-pricing",
       "court-price-logs",
       "court-price-templates",
       "court-price-boards",

@@ -46,6 +46,8 @@ import {
 import { BookingRemindersService } from "./booking-reminders.service.js";
 import { PriceLogsService } from "../courts/price-logs.service.js";
 import { BookingsService } from "./bookings.service.js";
+import { CourtDashboardController, CourtPricingController } from "./court-dashboard.controller.js";
+import { CourtDashboardService } from "./court-dashboard.service.js";
 import { CourtBlocksAdminController } from "./court-blocks.controller.js";
 import { CourtBlocksService } from "./court-blocks.service.js";
 import { PriceBoardsAdminController } from "./price-boards.controller.js";
@@ -101,6 +103,8 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtAvailabilityController,
     CourtBookingsController,
     CourtBookingsAdminController,
+    CourtDashboardController,
+    CourtPricingController,
     CourtRefundsAdminController,
     CourtPaymentsAdminController,
     CourtBlocksAdminController,
@@ -143,6 +147,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtSettlementsPartnerController,
   ],
   providers: [
+    CourtDashboardService,
     CourtPackageOrdersService,
     CourtEventsService,
     { provide: APP_INTERCEPTOR, useClass: CourtEventsInterceptor },

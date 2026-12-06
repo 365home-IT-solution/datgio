@@ -1,5 +1,10 @@
 import "server-only";
 import type {
+  BoardGrid,
+  BoardOverview,
+  BoardPricing,
+  BoardQuick,
+  BoardStats,
   ChatConversationList,
   ChatMessage,
   ChatThread,
@@ -1325,6 +1330,52 @@ export const adminApi = {
     backendFetch<{ id: string; status: string }>(`/admin/customer-chat/${id}/status`, {
       method: "PUT",
       body: { status },
+      accessToken: token,
+    }),
+  boardOverview: (token: string) =>
+    backendFetch<BoardOverview>("/admin/court-dashboard/overview", {
+      method: "GET",
+      accessToken: token,
+    }),
+  boardGrid: (token: string, courtId: number, days: number) =>
+    backendFetch<BoardGrid>(`/admin/court-dashboard/courts/${courtId}/grid${query({ days })}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  boardBlock: (
+    token: string,
+    unitId: number,
+    mode: "block" | "unblock",
+    slots: { timeSlotId: number; date: string }[],
+  ) =>
+    backendFetch<{ ok: true; count: number }>(`/admin/court-dashboard/units/${unitId}/${mode}`, {
+      body: { slots },
+      accessToken: token,
+    }),
+  boardQuick: (token: string, id: number) =>
+    backendFetch<BoardQuick>(`/admin/court-dashboard/bookings/${id}/quick`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  boardNote: (token: string, id: number, description: string) =>
+    backendFetch<{ ok: true; description: string | null }>(
+      `/admin/court-dashboard/bookings/${id}/description`,
+      { method: "PUT", body: { description }, accessToken: token },
+    ),
+  boardStats: (token: string, unitId: number, year?: number) =>
+    backendFetch<BoardStats>(`/admin/court-dashboard/units/${unitId}/stats${query({ year })}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  boardPricing: (token: string, unitId: number) =>
+    backendFetch<BoardPricing>(`/admin/court-pricing/units/${unitId}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  boardSavePricing: (token: string, unitId: number, body: unknown) =>
+    backendFetch<BoardPricing>(`/admin/court-pricing/units/${unitId}`, {
+      method: "PUT",
+      body,
       accessToken: token,
     }),
   suspendStaff: (token: string, id: string, suspended: boolean) =>

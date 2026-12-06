@@ -2136,3 +2136,149 @@ export type ChatThread = {
   messages: ChatMessage[];
   hasMore: boolean;
 };
+
+export type BoardSegment = "active" | "today" | "upcoming" | "overdue";
+export type BoardOrder = {
+  bookingId: number;
+  code: string;
+  buyerName: string;
+  buyerPhone: string;
+  status: string;
+  statusLabel: string;
+  segment: BoardSegment;
+  checkin: string;
+  slotCount: number;
+  slotLabels: string;
+  slotRanges: { date: string; startMinute: number; endMinute: number }[];
+  amount: number;
+  createdAt: string | null;
+  isNew: boolean;
+  hasNote: boolean;
+};
+export type BoardUnit = {
+  id: number;
+  name: string;
+  courtId: number;
+  courtName: string;
+  orders: BoardOrder[];
+  activeCount: number;
+  todayCount: number;
+  upcomingCount: number;
+  overdueCount: number;
+};
+export type BoardCourt = {
+  id: number;
+  name: string;
+  unitCount: number;
+  orderCount: number;
+  newCount: number;
+  activeCount: number;
+  todayCount: number;
+  upcomingCount: number;
+  overdueCount: number;
+};
+export type BoardOverview = {
+  today: string;
+  courts: BoardCourt[];
+  units: BoardUnit[];
+  totals: {
+    units: number;
+    orders: number;
+    active: number;
+    today: number;
+    upcoming: number;
+    overdue: number;
+  };
+};
+export type BoardCell =
+  | {
+      kind: "booked";
+      bookingId: number;
+      status: string;
+      statusLabel: string;
+      buyerName: string;
+      hasNote: boolean;
+      isOverdue: boolean;
+    }
+  | { kind: "blocked"; byRange: boolean }
+  | { kind: "past" }
+  | { kind: "held_mine"; holdId: number }
+  | { kind: "held_other"; heldBy: string }
+  | { kind: "free" };
+export type BoardGrid = {
+  court: { id: number; name: string };
+  today: string;
+  dates: { iso: string; label: string; dow: string; isToday: boolean }[];
+  units: {
+    id: number;
+    name: string;
+    rows: {
+      id: number;
+      startMinute: number;
+      endMinute: number;
+      label: string;
+      overnight: boolean;
+      hasDiscount: boolean;
+    }[];
+    cells: Record<string, BoardCell>;
+  }[];
+};
+export type BoardQuick = {
+  id: number;
+  code: string;
+  status: string;
+  statusLabel: string;
+  courtName: string;
+  buyerName: string;
+  buyerPhone: string;
+  description: string | null;
+  teamName: string | null;
+  totalAmount: number;
+  paidAmount: number;
+  remaining: number;
+  couponDiscount: number;
+  promotionDiscount: number;
+  systemDiscount: number;
+  extraAmount: number;
+  slots: {
+    unitName: string;
+    date: string;
+    startMinute: number;
+    endMinute: number;
+    price: number;
+  }[];
+};
+export type BoardStats = {
+  unitId: number;
+  unitName: string;
+  courtName: string;
+  totalRevenue: number;
+  totalOrders: number;
+  year: number;
+  availableYears: number[];
+  monthly: number[];
+  slotFrequency: { label: string; count: number }[];
+};
+export type BoardPricing = {
+  unit: { id: number; name: string; courtId: number; courtName: string };
+  fullBookingDiscount: string | null;
+  bulkDiscountRules: { slots: number; discount: number }[];
+  slots: {
+    id: number;
+    label: string;
+    overnight: boolean;
+    price: number;
+    promotions: {
+      id: number;
+      name: string;
+      typeLabel: string;
+      isPercent: boolean;
+      value: number;
+      startAt: string;
+      endAt: string;
+      isActive: boolean;
+      isCurrent: boolean;
+    }[];
+  }[];
+  availablePromotions: { id: number; name: string }[];
+};
