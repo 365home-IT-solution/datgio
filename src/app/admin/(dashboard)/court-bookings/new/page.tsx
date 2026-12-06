@@ -20,8 +20,22 @@ export default async function NewCourtBookingPage({
   const params = await searchParams;
   const courtId = Number(one(params.court)) || null;
   const requestedUnit = Number(one(params.unit)) || null;
+  // Lịch nhanh ở Tổng quan gửi nhiều ô đã chọn: `cells=2026-12-07|540,2026-12-08|600`
+  const picked = (one(params.cells) ?? "")
+    .split(",")
+    .map((item) => item.split("|"))
+    .filter(
+      (parts): parts is [string, string] =>
+        parts.length === 2 &&
+        isDate(parts[0]) &&
+        parts[0] >= todayVietnam() &&
+        Number.isInteger(Number(parts[1])),
+    )
+    .map(([day, minute]) => ({ day, minute: Number(minute) }))
+    .slice(0, 60);
   const rawDate = one(params.date);
-  const date = isDate(rawDate) && rawDate >= todayVietnam() ? rawDate : undefined;
+  const firstPicked = picked.map((item) => item.day).sort()[0];
+  const date = firstPicked ?? (isDate(rawDate) && rawDate >= todayVietnam() ? rawDate : undefined);
   const start = Number(one(params.start));
 
   const { partners, courts, units, calendar, partnerId } = await loadAdmin(async (api, token) => {
@@ -38,7 +52,7 @@ export default async function NewCourtBookingPage({
     const unitId = requestedUnit ?? (units.length === 1 ? units[0].id : null);
     const calendar =
       unitId && units.some((unit) => unit.id === unitId)
-        ? await api.courtCalendar(court.id, unitId, date)
+        ? await api.courtCalendar(court.id, unitId, date, picked.length ? 16 : undefined)
         : null;
     // "none" là giá trị ô "Đối tác" cho chi nhánh chưa gán đối tác (khớp NO_PARTNER trong form)
     return { partners, courts, units, calendar, partnerId: court.partner?.id ?? "none" };
@@ -46,6 +60,17 @@ export default async function NewCourtBookingPage({
 
   // Chỉ chọn sẵn ô còn trống
   const cell = calendar && date ? calendar.cells[date]?.[String(start)] : undefined;
+  const preselected = picked.length
+    ? picked
+        // Ô vừa giữ ở lịch nhanh hiện "đang giữ" (của chính admin này): vẫn chọn sẵn, tạo đơn sẽ dùng lại ô đã giữ
+        .filter((item) => {
+          const state = calendar?.cells[item.day]?.[String(item.minute)]?.state;
+          return state === "free" || state === "held";
+        })
+        .map((item) => cellKey(item.day, item.minute))
+    : cell?.state === "free" && date
+      ? [cellKey(date, start)]
+      : [];
 
   return (
     <>
@@ -79,7 +104,7 @@ export default async function NewCourtBookingPage({
           unitId: calendar ? String(calendar.unit.id) : "",
           units,
           calendar,
-          cells: cell?.state === "free" && date ? [cellKey(date, start)] : [],
+          cells: preselected,
         }}
       />
     </>

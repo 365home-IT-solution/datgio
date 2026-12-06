@@ -23,6 +23,7 @@ import {
 import { bucketLabel, parseRange, rangeCaption } from "@/features/admin/revenue-range";
 import { RangeToggle } from "@/features/admin/components/range-toggle";
 import { formatAgo, formatClock, formatMoney } from "@/features/admin/format";
+import { CourtBoard } from "@/features/admin/components/court-board";
 import { requireAdmin } from "@/features/auth/session";
 import { cn } from "@/lib/utils";
 
@@ -80,8 +81,13 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
   const range = parseRange(one(params.range));
 
   const demo = one(params.demo) === "1";
-  const [stats, realRevenue, realToday] = await loadAdmin((api, token) =>
-    Promise.all([api.courtStats(token), api.revenue(token, range), api.today(token)]),
+  const [stats, realRevenue, realToday, board] = await loadAdmin((api, token) =>
+    Promise.all([
+      api.courtStats(token),
+      api.revenue(token, range),
+      api.today(token),
+      api.boardOverview(token),
+    ]),
   );
   // Xem trước giao diện bằng dữ liệu mẫu (`?demo=1`), luôn có biểu ngữ báo rõ
   const revenue = demo ? demoRevenue(range) : realRevenue;
@@ -302,6 +308,11 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
           </div>
         </section>
       ),
+    },
+    {
+      id: "court-board",
+      label: "Tình trạng sân",
+      node: <CourtBoard initial={board} />,
     },
     {
       id: "cluster",

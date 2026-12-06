@@ -10,6 +10,11 @@ import { BackendError } from "@/services/backend/client";
 import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
+  BoardGrid,
+  BoardOverview,
+  BoardPricing,
+  BoardQuick,
+  BoardStats,
   ChatConversationList,
   ChatMessage,
   ChatThread,
@@ -1789,6 +1794,100 @@ export async function cmsDetail(
     if (error instanceof BackendError) return { ok: false, message: error.message };
     throw error;
   }
+}
+
+/**
+ * Khối "Tình trạng sân" ở Tổng quan. Đọc không làm mới trang (màn tự hỏi lại định kỳ và giữ trạng thái chọn ô); ghi thì
+ * kiểm tra quyền, đầu vào và trả lỗi dạng thông báo.
+ */
+async function board<T>(call: (token: string) => Promise<T>): Promise<ActionResult<T>> {
+  await requireAdmin();
+  const token = await adminToken();
+  try {
+    return { ok: true, data: await call(token) };
+  } catch (error) {
+    if (error instanceof BackendError)
+      return { ok: false, message: error.message, code: error.code };
+    throw error;
+  }
+}
+
+export const boardOverview = async (): Promise<ActionResult<BoardOverview>> =>
+  board((token) => adminApi.boardOverview(token));
+
+export async function boardGrid(courtId: number, days: number): Promise<ActionResult<BoardGrid>> {
+  if (
+    !numericId.safeParse(courtId).success ||
+    !z.number().int().min(1).max(15).safeParse(days).success
+  ) {
+    return { ok: false, message: INVALID };
+  }
+  return board((token) => adminApi.boardGrid(token, courtId, days));
+}
+
+const boardCells = z
+  .array(z.object({ timeSlotId: numericId, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }))
+  .min(1)
+  .max(300);
+
+/** Khoá hoặc mở khoá hàng loạt các ô khung giờ × ngày của một sân chơi */
+export async function boardBlockSlots(
+  unitId: number,
+  mode: "block" | "unblock",
+  slots: unknown,
+): Promise<ActionResult<{ ok: true; count: number }>> {
+  const cells = boardCells.safeParse(slots);
+  if (!numericId.safeParse(unitId).success || !cells.success)
+    return { ok: false, message: INVALID };
+  return board((token) => adminApi.boardBlock(token, unitId, mode, cells.data));
+}
+
+export async function boardQuickInfo(id: number): Promise<ActionResult<BoardQuick>> {
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return board((token) => adminApi.boardQuick(token, id));
+}
+
+export async function boardSaveNote(id: number, description: string) {
+  if (!numericId.safeParse(id).success || description.length > 500) {
+    return { ok: false as const, message: INVALID };
+  }
+  return board((token) => adminApi.boardNote(token, id, description));
+}
+
+export async function boardUnitStats(
+  unitId: number,
+  year?: number,
+): Promise<ActionResult<BoardStats>> {
+  if (!numericId.safeParse(unitId).success) return { ok: false, message: INVALID };
+  return board((token) => adminApi.boardStats(token, unitId, year));
+}
+
+export async function boardUnitPricing(unitId: number): Promise<ActionResult<BoardPricing>> {
+  if (!numericId.safeParse(unitId).success) return { ok: false, message: INVALID };
+  return board((token) => adminApi.boardPricing(token, unitId));
+}
+
+const pricingInput = z.object({
+  fullBookingDiscount: z.string().trim().max(30).nullable(),
+  bulkDiscountRules: z.array(z.object({ slots: z.number().int(), discount: z.number() })).max(20),
+  slots: z
+    .array(
+      z.object({
+        id: numericId,
+        price: z.number().int().min(0).max(1_000_000_000),
+        promotionIds: z.array(numericId).max(30),
+      }),
+    )
+    .max(60),
+});
+
+export async function boardSavePricing(
+  unitId: number,
+  input: unknown,
+): Promise<ActionResult<BoardPricing>> {
+  const body = pricingInput.safeParse(input);
+  if (!numericId.safeParse(unitId).success || !body.success) return { ok: false, message: INVALID };
+  return board((token) => adminApi.boardSavePricing(token, unitId, body.data));
 }
 
 const chatId = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
