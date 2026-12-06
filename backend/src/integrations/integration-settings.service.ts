@@ -71,6 +71,7 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
   view() {
     return INTEGRATION_GROUPS.map((group) => ({
       key: group.key,
+      tab: group.tab,
       title: group.title,
       description: group.description,
       fields: group.fields.map((field) => {
@@ -108,6 +109,19 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
       }
       if (key === "SMTP_PORT" && value && !/^\d{2,5}$/.test(value)) {
         throw apiError(422, "invalid_setting", "Cổng SMTP phải là số.");
+      }
+      if (key === "SMTP_TIMEOUT" && value && !/^\d{1,3}$/.test(value)) {
+        throw apiError(422, "invalid_setting", "Thời gian chờ SMTP là số giây.");
+      }
+      if (key === "MAIL_TO" && value) {
+        const mails = value.split(",").map((item) => item.trim());
+        if (mails.some((mail) => !z.string().email().safeParse(mail).success)) {
+          throw apiError(
+            422,
+            "invalid_setting",
+            "Email nhận thông báo chưa đúng, ngăn cách bằng dấu phẩy.",
+          );
+        }
       }
       if (key === "FCM_SERVICE_ACCOUNT" && value) {
         try {
