@@ -1,3 +1,4 @@
+import { bookingScope } from "../access/court-scope.js";
 import { MembershipService } from "../customers/membership.service.js";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { Injectable } from "@nestjs/common";
@@ -1624,7 +1625,7 @@ export class BookingsService {
   async deleteBookings(ids: number[]) {
     const unique = [...new Set(ids)];
     const rows = await this.prisma.court_bookings.findMany({
-      where: { id: { in: unique.map((id) => BigInt(id)) } },
+      where: { id: { in: unique.map((id) => BigInt(id)) }, ...bookingScope() },
       select: { id: true, code: true },
     });
     const freed = await this.prisma.court_booking_slots.findMany({
@@ -2279,6 +2280,7 @@ export class BookingsService {
    */
   async listPayments(query: PaymentListQuery) {
     const where: Prisma.court_booking_paymentsWhereInput = {
+      AND: [{ court_bookings: bookingScope() }],
       ...(query.kind && { kind: query.kind }),
       ...(query.status && { status: query.status }),
       ...(query.method && { method: query.method }),
@@ -2776,6 +2778,7 @@ export class BookingsService {
     limit: number;
   }) {
     const where: Prisma.court_booking_paymentsWhereInput = {
+      AND: [{ court_bookings: bookingScope() }],
       kind: "refund",
       ...(query.status === "pending" && { status: "pending" }),
       ...(query.status === "done" && { status: "paid" }),
@@ -2881,6 +2884,8 @@ export class BookingsService {
           }
         : undefined;
     return {
+      // Nhân viên bị giới hạn cơ sở hoặc chỉ xem đơn của mình: bộ lọc của người dùng chỉ thu hẹp thêm
+      AND: [bookingScope()],
       ...(query.courtId && { court_id: BigInt(query.courtId) }),
       ...(query.cancelRequest && { cancel_request_status: "pending" }),
       ...(slotDate && { court_booking_slots: { some: { slot_date: slotDate, status: "active" } } }),
@@ -2920,7 +2925,9 @@ export class BookingsService {
       this.prisma.court_bookings.count({ where }),
       this.prisma.court_bookings.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
       this.prisma.court_bookings.count({ where: { ...base, ...this.statusWhere("no_show") } }),
-      this.prisma.court_bookings.count({ where: { cancel_request_status: "pending" } }),
+      this.prisma.court_bookings.count({
+        where: { cancel_request_status: "pending", ...bookingScope() },
+      }),
     ]);
     return {
       items: rows.map((row) => this.toDto(row)),

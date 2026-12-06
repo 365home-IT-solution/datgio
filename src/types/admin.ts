@@ -1530,6 +1530,8 @@ export type StaffUser = {
   email: string | null;
   phone: string | null;
   suspended: boolean;
+  courtCount: number;
+  onlyOwnBookings: boolean;
   roles: string[];
 };
 /** Quyền của tài khoản admin đang đăng nhập; `full` là toàn quyền */
@@ -2283,3 +2285,5 @@ export type BoardPricing = {
   }[];
   availablePromotions: { id: number; name: string }[];
 };
+
+export type StaffScope = { courtIds: number[]; onlyOwnBookings: boolean };

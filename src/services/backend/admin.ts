@@ -1,5 +1,6 @@
 import "server-only";
 import type {
+  StaffScope,
   BoardGrid,
   BoardOverview,
   BoardPricing,
@@ -1374,6 +1375,17 @@ export const adminApi = {
     }),
   boardSavePricing: (token: string, unitId: number, body: unknown) =>
     backendFetch<BoardPricing>(`/admin/court-pricing/units/${unitId}`, {
+      method: "PUT",
+      body,
+      accessToken: token,
+    }),
+  staffScope: (token: string, id: string) =>
+    backendFetch<StaffScope>(`/admin/staff-users/${id}/scope`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  saveStaffScope: (token: string, id: string, body: StaffScope) =>
+    backendFetch<StaffScope>(`/admin/staff-users/${id}/scope`, {
       method: "PUT",
       body,
       accessToken: token,

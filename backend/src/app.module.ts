@@ -1,9 +1,11 @@
-import { Module } from "@nestjs/common";
+import { type MiddlewareConsumer, Module, type NestModule } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { TerminusModule } from "@nestjs/terminus";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AccessModule } from "./access/access.module.js";
+import { CourtScopeGuard } from "./access/court-scope.guard.js";
+import { courtScopeStorage } from "./access/court-scope.js";
 import { PermissionsGuard } from "./access/permissions.guard.js";
 import { AuditModule } from "./audit/audit.module.js";
 import { AuthModule } from "./auth/auth.module.js";
@@ -67,8 +69,19 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     { provide: APP_GUARD, useClass: KindsGuard },
     // Admin có vai trò hạn chế chỉ vào được mô-đun đã được gán quyền
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    // Nhân viên bị giới hạn cơ sở: điền phạm vi dữ liệu và chặn truy cập ngoài phạm vi
+    { provide: APP_GUARD, useClass: CourtScopeGuard },
     // Đối tác hết hạn gói dịch vụ chỉ còn trang gói để gia hạn (402)
     { provide: APP_GUARD, useClass: SubscriptionGuard },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    // Mỗi request có ô lưu phạm vi riêng; guard điền, service đọc
+    consumer
+      .apply((_req: unknown, _res: unknown, next: () => void) =>
+        courtScopeStorage.run({ courtIds: null, ownOnly: null }, next),
+      )
+      .forRoutes("*");
+  }
+}

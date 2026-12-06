@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Post, Put } from "@nestjs/common"
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds } from "../common/access.js";
+import { scopeBody } from "./court-scope.service.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { zId } from "../rooms/values.js";
 import {
@@ -101,6 +102,22 @@ export class RolesController {
   @ApiOperation({ summary: "Xoá tài khoản nhân viên" })
   removeStaff(@CurrentUser() user: AuthUser, @Param("id") id: string) {
     return this.roles.removeStaff(user, id);
+  }
+
+  @Get("staff-users/:id/scope")
+  @ApiOperation({ summary: "Phạm vi dữ liệu của nhân viên: cơ sở được xem, chỉ xem đơn của mình" })
+  scope(@Param("id") id: string) {
+    return this.roles.scopes.view(id);
+  }
+
+  @Put("staff-users/:id/scope")
+  @ApiOperation({ summary: "Gán cơ sở và phạm vi dữ liệu cho nhân viên (rỗng là mọi cơ sở)" })
+  setScope(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Body(new ZodBody(scopeBody)) body: z.infer<typeof scopeBody>,
+  ) {
+    return this.roles.scopes.save(user, id, body);
   }
 
   @Put("staff-users/:id/roles")

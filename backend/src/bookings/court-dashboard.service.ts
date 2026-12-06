@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
+import { bookingScope, courtScope } from "../access/court-scope.js";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import { PriceLogsService } from "../courts/price-logs.service.js";
@@ -109,7 +110,7 @@ export class CourtDashboardService {
     const now = new Date();
     const today = vietnamNow(now).date;
     const courts = await this.prisma.courts.findMany({
-      where: { deleted_at: null, is_active: true },
+      where: { deleted_at: null, is_active: true, AND: [courtScope()] },
       orderBy: { name: "asc" },
       select: {
         id: true,
@@ -128,7 +129,7 @@ export class CourtDashboardService {
           where: {
             unit_id: { in: unitIds },
             status: "active",
-            court_bookings: { status: { in: ["pending", "confirmed"] } },
+            court_bookings: { status: { in: ["pending", "confirmed"] }, ...bookingScope() },
             OR: [
               { slot_date: { gte: dateValue(today), lte: dateValue(addDays(today, WINDOW_DAYS)) } },
               // Khung qua đêm của hôm qua còn chiếm đầu ngày hôm nay

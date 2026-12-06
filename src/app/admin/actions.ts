@@ -10,6 +10,7 @@ import { BackendError } from "@/services/backend/client";
 import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
+  StaffScope,
   BoardGrid,
   BoardOverview,
   BoardPricing,
@@ -1974,6 +1975,37 @@ export async function chatSetStatus(
     if (error instanceof BackendError) return { ok: false, message: error.message };
     throw error;
   }
+}
+
+/** Đọc phạm vi dữ liệu của nhân viên khi mở hộp thoại (danh sách chỉ có số cơ sở) */
+export async function getStaffScope(id: string): Promise<ActionResult<StaffScope>> {
+  await requireAdmin();
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, message: INVALID };
+  const token = await adminToken();
+  try {
+    return { ok: true, data: await adminApi.staffScope(token, id) };
+  } catch (error) {
+    if (error instanceof BackendError) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+/** Gán cơ sở được xem và phạm vi đơn cho nhân viên (không chọn cơ sở nào là xem mọi cơ sở) */
+export async function saveStaffScope(
+  id: string,
+  input: StaffScope,
+): Promise<ActionResult<StaffScope>> {
+  await requireAdmin();
+  const body = z
+    .object({
+      courtIds: z.array(z.number().int().positive()).max(500),
+      onlyOwnBookings: z.boolean(),
+    })
+    .safeParse(input);
+  if (!z.string().uuid().safeParse(id).success || !body.success) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.saveStaffScope(token, id, body.data));
 }
 
 /** Tạm ngưng (hoặc mở lại) tài khoản nhân viên */
