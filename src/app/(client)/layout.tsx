@@ -4,12 +4,7 @@ import { SiteSchema } from "@/components/seo/site-schema";
 import { brandFont } from "@/config/fonts";
 import { AccountMenu } from "@/features/account/components/account-menu";
 import { AuthDialog } from "@/features/account/components/auth-dialog";
-import { BookingModeTabs } from "@/features/search/components/booking-mode-tabs";
-import { RegionPicker } from "@/features/search/components/region-picker";
-import { SearchBar } from "@/features/search/components/search-bar";
-import { SearchBarCompact } from "@/features/search/components/search-bar-compact";
 import { getSiteConfig } from "@/services/backend/site-config";
-import { SearchMobile } from "@/features/search/components/search-mobile";
 
 /** Layout khu vực khách (public website). */
 export default async function ClientLayout({ children }: LayoutProps<"/">) {
@@ -24,14 +19,7 @@ export default async function ClientLayout({ children }: LayoutProps<"/">) {
         Bỏ qua điều hướng
       </a>
       <SiteSchema />
-      <SiteHeader
-        ModeTabs={BookingModeTabs}
-        SearchBar={SearchBar}
-        SearchCompact={SearchBarCompact}
-        SearchMobile={SearchMobile}
-        RegionPicker={RegionPicker}
-        AccountMenu={AccountMenu}
-      />
+      <SiteHeader AccountMenu={AccountMenu} />
       <AuthDialog />
       <main id="main" className="flex-1">
         {maintenance ? (
