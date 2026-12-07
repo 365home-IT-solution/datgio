@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect, useRef } from "react";
 import { MAP_ATTRIBUTION, MAP_DEFAULT_VIEW, MAP_TILE_URL } from "@/constants/map";
+import { VN_ARCHIPELAGOS, VN_BOUNDS, VN_ISLANDS } from "@/constants/vn-islands";
 
 export type MapCourt = {
   id: number;
@@ -62,6 +63,7 @@ export function CourtMap({
   satellite,
   padLeft,
   courtHref,
+  showAllToken,
 }: {
   courts: MapCourt[];
   selectedId: number | null;
@@ -76,6 +78,8 @@ export function CourtMap({
   /** Bề rộng ngăn trái che bản đồ (px) để dồn nhãn đang chọn ra giữa phần còn thấy */
   padLeft: number;
   courtHref: (slug: string) => string;
+  /** Tăng lên mỗi lần khách bấm "Toàn Việt Nam" để đưa bản đồ về khung nhìn gồm cả Hoàng Sa, Trường Sa */
+  showAllToken: number;
 }) {
   const elRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -113,6 +117,27 @@ export function CourtMap({
     );
     street.addTo(map);
     L.control.zoom({ position: "bottomright" }).addTo(map);
+    // Nhãn Hoàng Sa, Trường Sa của Việt Nam: tên hai quần đảo luôn hiện, các đảo chính hiện khi phóng to
+    const label = (text: string, position: [number, number], className: string) =>
+      L.marker(position, {
+        icon: L.divIcon({
+          className: "",
+          html: `<span class="${className}">${text}</span>`,
+          iconSize: [0, 0],
+        }),
+        interactive: false,
+        keyboard: false,
+      });
+    for (const item of VN_ARCHIPELAGOS) label(item.name, item.position, "island-label").addTo(map);
+    const islands = L.layerGroup(
+      VN_ISLANDS.map((item) => label(item.name, item.position, "island-dot")),
+    );
+    const syncIslands = () => {
+      if (map.getZoom() >= 7) islands.addTo(map);
+      else islands.remove();
+    };
+    map.on("zoomend", syncIslands);
+    syncIslands();
     baseRef.current = { street, sat };
     mapRef.current = map;
     const observer = new ResizeObserver(() => map.invalidateSize());
@@ -164,7 +189,10 @@ export function CourtMap({
       markers.set(court.id, marker);
     }
     if (courts.length > 0) {
-      map.fitBounds(L.latLngBounds(courts.map((c) => [c.latitude, c.longitude])), {
+      const bounds = L.latLngBounds(courts.map((c) => [c.latitude, c.longitude]));
+      // Sân trải khắp cả nước thì khung nhìn gồm luôn Hoàng Sa, Trường Sa
+      if (bounds.getNorth() - bounds.getSouth() > 8) bounds.extend(L.latLngBounds(VN_BOUNDS));
+      map.fitBounds(bounds, {
         paddingTopLeft: [padLeft + 40, 70],
         paddingBottomRight: [40, 40],
         maxZoom: 14,
@@ -203,6 +231,17 @@ export function CourtMap({
   }, [selectedId, hoverId, courts, courtHref]);
 
   // Chọn một sân: đưa nhãn ra giữa phần bản đồ còn thấy bên phải ngăn trái
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || showAllToken === 0) return;
+    map.fitBounds(L.latLngBounds(VN_BOUNDS), {
+      paddingTopLeft: [padLeft + 20, 20],
+      paddingBottomRight: [20, 20],
+    });
+    // chỉ chạy khi khách bấm nút Toàn Việt Nam
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showAllToken]);
+
   useEffect(() => {
     const map = mapRef.current;
     const court = courts.find((item) => item.id === selectedId);

@@ -278,3 +278,32 @@
 .map-venue-card .leaflet-popup-content {
   margin: 0;
 }
+
+/* Nhãn Hoàng Sa, Trường Sa của Việt Nam trên bản đồ sân */
+.island-label {
+  display: inline-block;
+  transform: translate(-50%, -50%);
+  color: #0f4c81;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  text-shadow:
+    0 1px 2px rgb(255 255 255 / 0.9),
+    0 0 4px rgb(255 255 255 / 0.9);
+  pointer-events: none;
+}
+.island-dot {
+  display: inline-block;
+  transform: translate(-3px, -50%);
+  padding-left: 12px;
+  color: #0f4c81;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: radial-gradient(circle at 4px 50%, #0f4c81 0 3px, transparent 3.5px) no-repeat;
+  text-shadow:
+    0 1px 2px rgb(255 255 255 / 0.9),
+    0 0 4px rgb(255 255 255 / 0.9);
+  pointer-events: none;
+}

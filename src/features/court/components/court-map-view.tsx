@@ -1,6 +1,6 @@
 "use client";
 
-import { Layers, LocateFixed, MapPin, Search } from "lucide-react";
+import { Layers, LocateFixed, MapPin, Search, Expand } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { DragScrollRow } from "@/components/site/drag-scroll-row";
@@ -74,6 +74,7 @@ export function CourtMapView({
   const [geoError, setGeoError] = useState("");
   const [maxKm, setMaxKm] = useState(20);
   const [satellite, setSatellite] = useState(false);
+  const [showAll, setShowAll] = useState(0);
   const [panelOpen, setPanelOpen] = useState(true);
   const [detail, setDetail] = useState<{
     id: number;
@@ -394,6 +395,15 @@ export function CourtMapView({
       >
         <Layers aria-hidden className="size-5" />
       </button>
+      <button
+        type="button"
+        onClick={() => setShowAll((value) => value + 1)}
+        aria-label="Xem toàn Việt Nam"
+        title="Toàn Việt Nam, gồm Hoàng Sa và Trường Sa"
+        className="absolute top-[3.75rem] right-3 z-[450] flex size-10 items-center justify-center rounded-lg bg-white text-gray-700 shadow-md hover:bg-gray-50"
+      >
+        <Expand aria-hidden className="size-5" />
+      </button>
 
       <CourtMap
         courts={mapped}
@@ -410,6 +420,7 @@ export function CourtMapView({
         satellite={satellite}
         padLeft={panelOpen ? PANEL : 0}
         courtHref={courtHref}
+        showAllToken={showAll}
       />
     </div>
   );
