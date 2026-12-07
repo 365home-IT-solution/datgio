@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { DragScrollRow } from "@/components/site/drag-scroll-row";
 import { routes } from "@/constants/routes";
 import { addDays, formatDay, formatMinute, todayVietnam } from "@/features/admin/court-booking";
 import { loadAvailability } from "@/features/court/actions";
@@ -107,7 +108,7 @@ export function BookingBoard({ courts }: { courts: BoardCourt[] }) {
         </Link>
       </div>
 
-      <div className="mt-4 flex [scrollbar-width:none] gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden">
+      <DragScrollRow label="Chi nhánh" className="mt-4 gap-2 pb-1">
         {courts.map((item) => (
           <button
             key={item.id}
@@ -128,7 +129,7 @@ export function BookingBoard({ courts }: { courts: BoardCourt[] }) {
             <span className="block text-xs opacity-80">{item.unitCount} sân</span>
           </button>
         ))}
-      </div>
+      </DragScrollRow>
 
       <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {LEGEND.map((item) => (
@@ -166,76 +167,78 @@ export function BookingBoard({ courts }: { courts: BoardCourt[] }) {
         </button>
       </div>
 
-      <div className="mt-4 overflow-x-auto rounded-xl border">
-        {failed ? (
-          <p role="alert" className="p-6 text-sm text-destructive">
-            {failed}
-          </p>
-        ) : loading ? (
-          <div aria-hidden className="h-32 animate-pulse bg-muted" />
-        ) : units.length === 0 || hours.length === 0 ? (
-          <p className="p-6 text-sm text-muted-foreground">
-            Chi nhánh chưa có lịch giờ cho ngày này.
-          </p>
-        ) : (
-          <div
-            style={{ width: `${(maxEnd - minStart) * PX_PER_MINUTE + 96}px` }}
-            className="min-w-full"
-          >
-            <div className="flex border-b bg-muted/50 text-xs text-muted-foreground">
-              <div className="sticky left-0 z-10 w-24 shrink-0 bg-muted/50 px-3 py-2" />
-              <div className="relative h-8 flex-1">
-                {hours.map((hour) => (
-                  <span
-                    key={hour}
-                    className="absolute top-2"
-                    style={{ left: `${Math.max(0, hour - minStart) * PX_PER_MINUTE}px` }}
-                  >
-                    {formatMinute(hour)}
-                  </span>
-                ))}
+      <div className="mt-4 overflow-hidden rounded-xl border">
+        <DragScrollRow label="Lịch giờ" className="gap-0">
+          {failed ? (
+            <p role="alert" className="p-6 text-sm text-destructive">
+              {failed}
+            </p>
+          ) : loading ? (
+            <div aria-hidden className="h-32 animate-pulse bg-muted" />
+          ) : units.length === 0 || hours.length === 0 ? (
+            <p className="p-6 text-sm text-muted-foreground">
+              Chi nhánh chưa có lịch giờ cho ngày này.
+            </p>
+          ) : (
+            <div
+              style={{ width: `${(maxEnd - minStart) * PX_PER_MINUTE + 96}px` }}
+              className="shrink-0"
+            >
+              <div className="flex border-b bg-muted/50 text-xs text-muted-foreground">
+                <div className="sticky left-0 z-10 w-24 shrink-0 bg-muted/50 px-3 py-2" />
+                <div className="relative h-8 flex-1">
+                  {hours.map((hour) => (
+                    <span
+                      key={hour}
+                      className="absolute top-2"
+                      style={{ left: `${Math.max(0, hour - minStart) * PX_PER_MINUTE}px` }}
+                    >
+                      {formatMinute(hour)}
+                    </span>
+                  ))}
+                </div>
               </div>
+              {units.map((unit) => (
+                <div key={unit.id} className="flex border-b last:border-0">
+                  <div className="sticky left-0 z-10 w-24 shrink-0 bg-card px-3 py-3 text-sm font-medium">
+                    {unit.name}
+                  </div>
+                  <div className="relative h-12 flex-1">
+                    {unit.cells.map((cell) => {
+                      const id = key(unit.id, cell.start, cell.end);
+                      const free = cell.state === "free";
+                      const on = selected.has(id);
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled={!free}
+                          aria-pressed={on}
+                          aria-label={`${unit.name} ${formatMinute(cell.start)} đến ${formatMinute(cell.end)}${free ? "" : ", không đặt được"}`}
+                          title={cell.price !== null ? money(cell.price) : undefined}
+                          onClick={() => toggle(id)}
+                          className={cn(
+                            "absolute top-1.5 h-9 rounded-md border text-[11px] transition-colors",
+                            on && "border-green-600 bg-green-500 text-white",
+                            !on && free && "bg-card hover:border-primary hover:bg-primary/5",
+                            cell.state === "booked" && "border-orange-500 bg-orange-500",
+                            cell.state === "held" && "border-orange-300 bg-orange-300",
+                            cell.state === "blocked" && "border-transparent bg-muted-foreground/40",
+                            cell.state === "past" && "border-transparent bg-muted",
+                          )}
+                          style={{
+                            left: `${(cell.start - minStart) * PX_PER_MINUTE + 1}px`,
+                            width: `${(cell.end - cell.start) * PX_PER_MINUTE - 2}px`,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
-            {units.map((unit) => (
-              <div key={unit.id} className="flex border-b last:border-0">
-                <div className="sticky left-0 z-10 w-24 shrink-0 bg-card px-3 py-3 text-sm font-medium">
-                  {unit.name}
-                </div>
-                <div className="relative h-12 flex-1">
-                  {unit.cells.map((cell) => {
-                    const id = key(unit.id, cell.start, cell.end);
-                    const free = cell.state === "free";
-                    const on = selected.has(id);
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        disabled={!free}
-                        aria-pressed={on}
-                        aria-label={`${unit.name} ${formatMinute(cell.start)} đến ${formatMinute(cell.end)}${free ? "" : ", không đặt được"}`}
-                        title={cell.price !== null ? money(cell.price) : undefined}
-                        onClick={() => toggle(id)}
-                        className={cn(
-                          "absolute top-1.5 h-9 rounded-md border text-[11px] transition-colors",
-                          on && "border-green-600 bg-green-500 text-white",
-                          !on && free && "bg-card hover:border-primary hover:bg-primary/5",
-                          cell.state === "booked" && "border-orange-500 bg-orange-500",
-                          cell.state === "held" && "border-orange-300 bg-orange-300",
-                          cell.state === "blocked" && "border-transparent bg-muted-foreground/40",
-                          cell.state === "past" && "border-transparent bg-muted",
-                        )}
-                        style={{
-                          left: `${(cell.start - minStart) * PX_PER_MINUTE + 1}px`,
-                          width: `${(cell.end - cell.start) * PX_PER_MINUTE - 2}px`,
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+          )}
+        </DragScrollRow>
       </div>
 
       <div className="mt-4 overflow-hidden rounded-2xl border">

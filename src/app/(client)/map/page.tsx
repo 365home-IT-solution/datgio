@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { routes } from "@/constants/routes";
 import { getAllCourts } from "@/features/court/all-courts";
 import { CourtMapView } from "@/features/court/components/court-map-view";
+import { getSiteConfig } from "@/services/backend/site-config";
 import { pageMetadata } from "@/services/wordpress/seo-pages";
 
 /** SEO: WordPress → "SEO trang" có đường dẫn "/ban-do/". Thiếu thì dùng giá trị trong code. */
@@ -17,8 +18,9 @@ export function generateMetadata(): Promise<Metadata> {
 
 async function MapContent() {
   await connection();
-  const { categories, courts } = await getAllCourts();
-  return <CourtMapView courts={courts} categories={categories} />;
+  const [{ courts }, config] = await Promise.all([getAllCourts(), getSiteConfig()]);
+  // Có khoá CARTO (Cài đặt > Bản đồ) thì dùng nền Voyager như 365sport, không thì nền Esri
+  return <CourtMapView courts={courts} tileKey={config.CARTO_BASEMAPS_KEY || null} />;
 }
 
 /** Trang bản đồ sân. */

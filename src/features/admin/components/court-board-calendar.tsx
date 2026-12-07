@@ -7,7 +7,7 @@ import { boardBlockSlots, boardGrid, holdCourtSlot, releaseCourtHold } from "@/a
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { cn } from "@/lib/utils";
-import { DragScrollRow } from "./drag-scroll-row";
+import { DragScrollRow } from "@/components/site/drag-scroll-row";
 import type { BoardCell, BoardCourt, BoardGrid } from "@/types/admin";
 
 const POLL_MS = 30_000;
