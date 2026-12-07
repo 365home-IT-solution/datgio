@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { connection } from "next/server";
 import { routes } from "@/constants/routes";
 import { absoluteUrl } from "@/config/site";
 import { sitePages } from "@/constants/site-pages";
@@ -18,6 +19,8 @@ import { getSeoSettings } from "@/services/wordpress/settings";
  * Admin, API, preview không bao giờ nằm trong sitemap.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // Dựng lúc có request: lúc build (CI) không có backend nên bản dựng sẵn sẽ thiếu môn, khu vực và sân
+  await connection();
   const settings = await getSeoSettings();
   if (!settings.blog_public) return [];
 

@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const robots = config.SEO_ROBOTS?.split(",").map((value) => value.trim());
   const robotsIndex = robots?.[0] !== "noindex";
   const robotsFollow = robots?.[1] !== "nofollow";
-  const ogImage = config.OG_IMAGE ?? undefined;
+  const ogImage = config.OG_IMAGE ?? "/og-default.png";
   const { google, bing, yandex, baidu, pinterest } = seo.verification;
   const googleVerification = config.GOOGLE_SITE_VERIFICATION || google;
   const other: Record<string, string> = {};

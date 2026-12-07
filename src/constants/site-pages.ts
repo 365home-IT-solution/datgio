@@ -20,6 +20,4 @@ export const sitePages: {
   { path: "/ve-chung-toi/", changeFrequency: "monthly", priority: 0.5 },
   { path: "/lien-he/", changeFrequency: "monthly", priority: 0.5 },
   { path: "/dang-ky-hop-tac/", changeFrequency: "monthly", priority: 0.5 },
-  { path: "/dang-nhap/", changeFrequency: "monthly", priority: 0.3 },
-  { path: "/ticket-booking/", changeFrequency: "monthly", priority: 0.3 },
 ];

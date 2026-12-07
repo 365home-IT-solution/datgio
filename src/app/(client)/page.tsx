@@ -9,14 +9,18 @@ import { HomeVouchers } from "@/features/court/components/home-vouchers";
 import { PageSchema } from "@/components/seo/page-schema";
 import { routes } from "@/constants/routes";
 import { siteConfig } from "@/config/site";
+import { getSiteConfig } from "@/services/backend/site-config";
 import { pageMetadata } from "@/services/wordpress/seo-pages";
 import { HomeBanners } from "./home-banners";
 
 /** SEO trang chủ: WordPress → "SEO trang" có đường dẫn "/". Thiếu thì dùng giá trị trong code. */
-export function generateMetadata() {
+export async function generateMetadata() {
+  // Thứ tự ưu tiên: "SEO trang" của WordPress, rồi Cài đặt > SEO, rồi giá trị mặc định trong code
+  const config = await getSiteConfig();
   return pageMetadata(routes.home, {
-    title: siteConfig.name,
-    description: siteConfig.description,
+    title: config.SEO_TITLE || `Đặt sân thể thao online | ${config.BRAND_NAME || siteConfig.name}`,
+    description: config.SEO_DESCRIPTION || siteConfig.description,
+    image: config.OG_IMAGE ?? undefined,
     absoluteTitle: true,
   });
 }
@@ -36,8 +40,11 @@ export default function HomePage() {
 
       <section className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12" aria-labelledby="room-types">
         <h1 id="room-types" className="text-xl font-semibold sm:text-2xl">
-          Bạn muốn chơi môn nào?
+          Đặt sân thể thao online: bạn muốn chơi môn nào?
         </h1>
+        <p className="mt-1 text-sm text-muted-foreground sm:text-base">
+          Chọn môn, xem giờ trống và đặt sân pickleball, cầu lông, tennis, bóng đá trực tuyến.
+        </p>
         <Suspense fallback={<SportCategoryTabsSkeleton className="mt-4 sm:mt-6" />}>
           <SportCategoryTabs className="mt-4 sm:mt-6" />
         </Suspense>
