@@ -3,6 +3,9 @@ import {
   SportCategoryTabs,
   SportCategoryTabsSkeleton,
 } from "@/features/search/components/sport-category-tabs";
+import { HomeAreas } from "@/features/court/components/home-areas";
+import { HomeFaq } from "@/features/court/components/home-faq";
+import { HomeHowToBook } from "@/features/court/components/home-how-to-book";
 import { HomeBookingBoard } from "@/features/court/components/home-booking-board";
 import { HomeVenueGrid } from "@/features/court/components/home-venue-grid";
 import { HomeVouchers } from "@/features/court/components/home-vouchers";
@@ -59,8 +62,16 @@ export default function HomePage() {
       </Suspense>
 
       <Suspense fallback={null}>
-        <HomeVouchers className="mx-auto max-w-[1440px] px-4 py-8 sm:py-12" />
+        <HomeVouchers className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12" />
       </Suspense>
+
+      <Suspense fallback={null}>
+        <HomeAreas className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12" />
+      </Suspense>
+
+      <HomeHowToBook className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12" />
+
+      <HomeFaq className="mx-auto max-w-[1440px] px-4 py-8 sm:py-12" />
     </>
   );
 }
