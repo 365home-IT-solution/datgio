@@ -21,18 +21,24 @@ import { getSeoSettings } from "@/services/wordpress/settings";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Dựng lúc có request: lúc build (CI) không có backend nên bản dựng sẵn sẽ thiếu môn, khu vực và sân
   await connection();
-  const settings = await getSeoSettings();
-  if (!settings.blog_public) return [];
+  // WordPress lỗi thì sitemap vẫn phải có trang, môn, khu vực, sân: chỉ thiếu phần của WordPress
+  const optional = <T>(read: Promise<T>, fallback: T) => read.catch(() => fallback);
+  const settings = await optional(getSeoSettings(), null);
+  if (settings && !settings.blog_public) return [];
 
   const [seoPages, posts, categories, tags, authors, sportCategories, areas, courtSlugs] =
     await Promise.all([
-      getSeoPages(),
-      getAllPostPaths(),
-      settings.archives.category.noindex ? [] : getAllArchivePaths("category"),
-      settings.archives.post_tag.noindex ? [] : getAllArchivePaths("tag"),
-      settings.archives.author.noindex || settings.archives.author.disabled
+      optional(getSeoPages(), []),
+      optional(getAllPostPaths(), []),
+      !settings || settings.archives.category.noindex
         ? []
-        : getAllArchivePaths("author"),
+        : optional(getAllArchivePaths("category"), []),
+      !settings || settings.archives.post_tag.noindex
+        ? []
+        : optional(getAllArchivePaths("tag"), []),
+      !settings || settings.archives.author.noindex || settings.archives.author.disabled
+        ? []
+        : optional(getAllArchivePaths("author"), []),
       getSportCategories(),
       getAreas(),
       getAllCourtSlugs(),
