@@ -33,35 +33,32 @@ export type SiteFooter = {
   }[];
 };
 
-async function fetchSiteConfig(): Promise<SiteConfig> {
+/**
+ * Backend lỗi (hoặc không có lúc build) thì trả giá trị mặc định ngay trong hàm cache: ném lỗi ra ngoài làm hỏng
+ * prerender dù nơi gọi có bắt, còn rút ngắn cache (`cacheLife("seconds")`) thì bị coi là cache miss khi prerender.
+ * Giá trị mặc định chỉ nằm trong cache vài phút.
+ */
+async function getSiteConfig(): Promise<SiteConfig> {
   "use cache";
   cacheLife("minutes");
   cacheTag("site-config");
-  // Lỗi (backend tạm mất) ném ra ngoài để không cache cấu hình rỗng
-  return backendFetch<SiteConfig>("/public/site-config", { method: "GET" });
-}
-
-/** Cấu hình chung của website; backend lỗi thì trả rỗng để trang vẫn hiển thị với giá trị mặc định */
-export async function getSiteConfig(): Promise<SiteConfig> {
   try {
-    return await fetchSiteConfig();
+    return await backendFetch<SiteConfig>("/public/site-config", { method: "GET" });
   } catch {
     return {};
   }
 }
 
-async function fetchSiteFooter(): Promise<SiteFooter | null> {
+/** Chân trang admin đang bật; chưa bật hoặc backend lỗi thì `null` (dùng chân trang mặc định) */
+async function getSiteFooter(): Promise<SiteFooter | null> {
   "use cache";
   cacheLife("minutes");
   cacheTag("site-footer");
-  return backendFetch<SiteFooter | null>("/public/footer", { method: "GET" });
-}
-
-/** Chân trang admin đang bật; chưa bật hoặc backend lỗi thì `null` (dùng chân trang mặc định) */
-export async function getSiteFooter(): Promise<SiteFooter | null> {
   try {
-    return await fetchSiteFooter();
+    return await backendFetch<SiteFooter | null>("/public/footer", { method: "GET" });
   } catch {
     return null;
   }
 }
+
+export { getSiteConfig, getSiteFooter };
