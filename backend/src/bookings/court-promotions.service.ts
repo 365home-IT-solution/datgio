@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
+import { PartnerSubscriptionsService } from "../partners/partner-subscriptions.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
 const money = z.number().int().min(0).max(1_000_000_000);
@@ -56,7 +57,10 @@ export const promotionListQuery = z.object({
  */
 @Injectable()
 export class CourtPromotionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly plans: PartnerSubscriptionsService,
+  ) {}
 
   private async dto(id: bigint) {
     const row = await this.prisma.court_promotions.findUniqueOrThrow({
@@ -158,6 +162,7 @@ export class CourtPromotionsService {
       where: { id: BigInt(input.courtId) },
       select: { partner_id: true },
     });
+    await this.plans.assertFeature(court?.partner_id ?? null, "promotions");
     const now = new Date();
     const created = await this.prisma.court_promotions.create({
       data: {

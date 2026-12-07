@@ -164,6 +164,7 @@ export const routes = {
   adminPartnerRefundClaims: "/admin/partner-refund-claims/",
   adminPartnerSignups: "/admin/partner-signups/",
   adminSubscriptionPlans: "/admin/subscription-plans/",
+  adminPlanMatrix: "/admin/plan-matrix/",
   adminCustomer: (id: string) => `/admin/customers/${id}/`,
   adminCourtBooking: (id: number) => `/admin/court-bookings/${id}/`,
   adminCourts: "/admin/courts/",

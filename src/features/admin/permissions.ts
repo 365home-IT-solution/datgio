@@ -57,6 +57,7 @@ const PAGE_MODULES: Record<string, string> = {
   partners: "partner",
   "partner-signups": "partner_subscription",
   "subscription-plans": "partner_subscription",
+  "plan-matrix": "partner_subscription",
   "bank-accounts": "bank_account",
   media: "media",
   "cms-menus": "cms",

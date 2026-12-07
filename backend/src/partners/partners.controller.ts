@@ -25,7 +25,7 @@ import {
   partnerUserBody,
   partnersQuery,
 } from "./partners-admin.service.js";
-import { planBody, SubscriptionPlansService } from "./subscription-plans.service.js";
+import { matrixBody, planBody, SubscriptionPlansService } from "./subscription-plans.service.js";
 
 const assignBody = z.object({
   planId: z.number().int().positive(),
@@ -111,6 +111,20 @@ export class SubscriptionPlansAdminController {
   @ApiOperation({ summary: "Mọi gói dịch vụ" })
   list() {
     return this.plans.list();
+  }
+
+  @Get("matrix")
+  @ApiOperation({
+    summary: "Ma trận tính năng theo gói: số chi nhánh tối đa và tính năng từng gói",
+  })
+  matrix() {
+    return this.plans.matrix();
+  }
+
+  @Put("matrix")
+  @ApiOperation({ summary: "Lưu ma trận tính năng của nhiều gói cùng lúc" })
+  saveMatrix(@Body(new ZodBody(matrixBody)) body: z.infer<typeof matrixBody>) {
+    return this.plans.saveMatrix(body);
   }
 
   @Post()

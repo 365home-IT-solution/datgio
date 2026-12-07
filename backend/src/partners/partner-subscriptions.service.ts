@@ -8,7 +8,14 @@ import { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { zPage } from "../rooms/values.js";
 import { type TransferProvider, transferRef, vietQrUrl } from "../bookings/payment-transfer.js";
-import { amountFor, PERIOD_OPTIONS, toPlanDto } from "./subscription-plans.service.js";
+import {
+  amountFor,
+  featuresOf,
+  PERIOD_OPTIONS,
+  PLAN_FEATURES,
+  type PlanFeature,
+  toPlanDto,
+} from "./subscription-plans.service.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /** Mã giao dịch gói: SB + 6 ký tự, dùng làm nội dung chuyển khoản */
@@ -131,6 +138,50 @@ export class PartnerSubscriptionsService {
           };
     this.gate.set(partnerId, { at: Date.now(), ...result });
     return result;
+  }
+
+  /**
+   * Tính năng và số chi nhánh tối đa theo gói của đối tác. Không giới hạn khi: không có đối tác (sân của nền tảng), đối
+   * tác nền tảng, hoặc chưa có đăng ký gói (như `Partner::hasFeature()` của 365sport).
+   */
+  async limitsOf(partnerId: string | null) {
+    const open = { all: true as const, features: [] as PlanFeature[], maxBranches: null };
+    if (!partnerId) return open;
+    const partner = await this.prisma.partners.findFirst({
+      where: { id: partnerId },
+      select: {
+        is_platform_partner: true,
+        partner_subscriptions: { select: { subscription_plans: true } },
+      },
+    });
+    const plan = partner?.partner_subscriptions?.subscription_plans;
+    if (!partner || partner.is_platform_partner || !plan) return open;
+    return { all: false as const, features: featuresOf(plan), maxBranches: plan.max_branches };
+  }
+
+  /** Chặn khi gói của đối tác không có tính năng này (403) */
+  async assertFeature(partnerId: string | null, feature: PlanFeature) {
+    const limits = await this.limitsOf(partnerId);
+    if (limits.all || limits.features.includes(feature)) return;
+    throw apiError(
+      403,
+      "plan_feature_disabled",
+      `Gói dịch vụ của đối tác chưa có tính năng "${PLAN_FEATURES[feature]}". Nâng cấp gói để dùng.`,
+    );
+  }
+
+  /** Chặn thêm sân khi đối tác đã đủ số chi nhánh tối đa của gói (409) */
+  async assertBranchRoom(partnerId: string | null) {
+    const limits = await this.limitsOf(partnerId);
+    if (limits.all || limits.maxBranches === null) return;
+    const used = await this.prisma.courts.count({ where: { partner_id: partnerId } });
+    if (used >= limits.maxBranches) {
+      throw apiError(
+        409,
+        "plan_branch_limit",
+        `Gói dịch vụ chỉ cho tối đa ${limits.maxBranches} chi nhánh. Nâng cấp gói để thêm.`,
+      );
+    }
   }
 
   /* ---------- Gán gói và gia hạn ---------- */

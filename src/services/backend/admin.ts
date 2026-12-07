@@ -93,6 +93,7 @@ import type {
   PartnerSignupList,
   SubscriptionPayment,
   SubscriptionPaymentList,
+  PlanMatrix,
   SubscriptionPlan,
   CourtSettlementList,
   PartnerCommissionRate,
@@ -791,6 +792,17 @@ export const adminApi = {
   resetPartnerPassword: (token: string, id: string) =>
     backendFetch<PartnerPasswordReset>(`/admin/partner-profiles/${id}/reset-password`, {
       body: {},
+      accessToken: token,
+    }),
+  planMatrix: (token: string) =>
+    backendFetch<PlanMatrix>("/admin/subscription-plans/matrix", {
+      method: "GET",
+      accessToken: token,
+    }),
+  savePlanMatrix: (token: string, body: unknown) =>
+    backendFetch<PlanMatrix>("/admin/subscription-plans/matrix", {
+      method: "PUT",
+      body,
       accessToken: token,
     }),
   subscriptionPlans: (token: string) =>

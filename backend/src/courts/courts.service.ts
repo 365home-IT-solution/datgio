@@ -6,6 +6,7 @@ import { apiError } from "../common/errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { folderUnder } from "../media/media.constants.js";
 import { type MediaImageDto, MediaService } from "../media/media.service.js";
+import { PartnerSubscriptionsService } from "../partners/partner-subscriptions.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { num, slugify } from "../rooms/values.js";
 import {
@@ -137,6 +138,7 @@ export class CourtsService {
     private readonly prisma: PrismaService,
     private readonly media: MediaService,
     private readonly priceLogs: PriceLogsService,
+    private readonly plans: PartnerSubscriptionsService,
   ) {}
 
   private toSummary(row: SummaryRow, priceFrom: number | null): CourtSummaryDto {
@@ -526,6 +528,9 @@ export class CourtsService {
   }
 
   async create(input: CourtInput): Promise<CourtDto> {
+    // Gói dịch vụ của đối tác: có tính năng sân và còn chỗ chi nhánh
+    await this.plans.assertFeature(input.partnerId ?? null, "courts");
+    await this.plans.assertBranchRoom(input.partnerId ?? null);
     assertLocation({
       provinceCode: input.provinceCode ?? null,
       provinceName: input.provinceName ?? null,
