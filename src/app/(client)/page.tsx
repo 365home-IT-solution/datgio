@@ -3,7 +3,7 @@ import {
   SportCategoryTabs,
   SportCategoryTabsSkeleton,
 } from "@/features/search/components/sport-category-tabs";
-import { HomeBrandBanner } from "@/features/court/components/home-brand-banner";
+import { HomeBookingBoard } from "@/features/court/components/home-booking-board";
 import { HomeVenueGrid } from "@/features/court/components/home-venue-grid";
 import { HomeVouchers } from "@/features/court/components/home-vouchers";
 import { PageSchema } from "@/components/seo/page-schema";
@@ -27,9 +27,12 @@ export default function HomePage() {
       {/* Organization/WebSite toàn site nằm ở SiteSchema (layout) */}
       <PageSchema path={routes.home} />
 
-      <Suspense fallback={<div aria-hidden className="mx-auto h-40 max-w-[1440px] px-4" />}>
-        <HomeBrandBanner className="mx-auto max-w-[1440px] px-4 pt-6 sm:pt-8" />
-      </Suspense>
+      <section className="mx-auto max-w-[1440px] px-4 pt-6 sm:pt-8" aria-labelledby="home-deals">
+        <h2 id="home-deals" className="text-xl font-semibold sm:text-2xl">
+          Ưu đãi dành cho bạn
+        </h2>
+        <HomeBanners className="mt-4 sm:mt-6" />
+      </section>
 
       <section className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12" aria-labelledby="room-types">
         <h1 id="room-types" className="text-xl font-semibold sm:text-2xl">
@@ -41,15 +44,12 @@ export default function HomePage() {
       </section>
 
       <Suspense fallback={<div aria-hidden className="mx-auto h-96 max-w-[1440px] px-4" />}>
-        <HomeVenueGrid className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12" />
+        <HomeBookingBoard className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12" />
       </Suspense>
 
-      <section className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12" aria-labelledby="home-deals">
-        <h2 id="home-deals" className="text-xl font-semibold sm:text-2xl">
-          Ưu đãi dành cho bạn
-        </h2>
-        <HomeBanners className="mt-4 sm:mt-6" />
-      </section>
+      <Suspense fallback={<div aria-hidden className="mx-auto h-96 max-w-[1440px] px-4" />}>
+        <HomeVenueGrid className="mx-auto max-w-[1440px] px-4 pt-8 sm:pt-12" />
+      </Suspense>
 
       <Suspense fallback={null}>
         <HomeVouchers className="mx-auto max-w-[1440px] px-4 py-8 sm:py-12" />

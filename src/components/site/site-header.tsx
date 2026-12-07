@@ -1,3 +1,4 @@
+import { MapPin } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { siteConfig } from "@/config/site";
@@ -86,8 +87,24 @@ export function SiteHeader({
         </Link>
 
         <SearchMobile className="flex-1 lg:hidden" />
+        <Link
+          href={routes.map}
+          prefetch={false}
+          aria-label="Bản đồ sân"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted lg:hidden"
+        >
+          <MapPin aria-hidden className="size-[18px]" />
+        </Link>
 
         <div className="hidden shrink-0 items-center gap-2 lg:flex">
+          <Link
+            href={routes.map}
+            prefetch={false}
+            className="hidden h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors duration-200 hover:bg-muted lg:inline-flex"
+          >
+            <MapPin aria-hidden className="size-4" />
+            Bản đồ
+          </Link>
           <Link
             href={routes.partner}
             prefetch={false}

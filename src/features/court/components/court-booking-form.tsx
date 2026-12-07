@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { TransferPanel } from "@/features/court/components/transfer-panel";
@@ -58,10 +59,27 @@ function toSlots(selected: Set<string>): Slot[] {
 export function CourtBookingForm({ courtId, courtName }: { courtId: number; courtName: string }) {
   const { customer } = useCustomer();
   const today = useMemo(() => todayVietnam(), []);
-  const [date, setDate] = useState(today);
+  // Lịch đặt sân ở trang chủ chuyển sang đây kèm ngày và các khung giờ đã chọn: `?date=YYYY-MM-DD&slots=sân:bắt-đầu:kết-thúc,...`
+  const search = useSearchParams();
+  const presetDate = search.get("date");
+  const [date, setDate] = useState(() =>
+    presetDate && /^\d{4}-\d{2}-\d{2}$/.test(presetDate) && presetDate >= today
+      ? presetDate
+      : today,
+  );
   const [availability, setAvailability] = useState<CourtAvailability | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Set<string>>(() => {
+    const keys = new Set<string>();
+    if (!presetDate || !/^\d{4}-\d{2}-\d{2}$/.test(presetDate)) return keys;
+    for (const part of (search.get("slots") ?? "").split(",").slice(0, 20)) {
+      const [unit, start, end] = part.split(":").map(Number);
+      if ([unit, start, end].every((n) => Number.isInteger(n) && n >= 0)) {
+        keys.add(cellId(presetDate, unit, start, end));
+      }
+    }
+    return keys;
+  });
   const [unitNames, setUnitNames] = useState<Map<number, string>>(new Map());
   const [prices, setPrices] = useState<number[] | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
