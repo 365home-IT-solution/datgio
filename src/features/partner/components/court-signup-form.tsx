@@ -19,12 +19,12 @@ function Field({
 } & Omit<React.ComponentProps<"input">, "value" | "onChange">) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Label>
+      <Label className="flex flex-col items-start gap-1.5">
         {label}
         <Input
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="h-12 rounded-xl px-4 text-base md:text-base"
+          className="h-12 w-full rounded-xl px-4 text-base font-normal md:text-base"
           {...props}
         />
       </Label>
@@ -32,7 +32,7 @@ function Field({
   );
 }
 
-export function SignupForm() {
+export function CourtSignupForm() {
   const [name, setName] = useState("");
   const [representativeName, setRepresentativeName] = useState("");
   const [phone, setPhone] = useState("");

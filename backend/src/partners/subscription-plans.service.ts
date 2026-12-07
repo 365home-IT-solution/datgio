@@ -99,6 +99,7 @@ export const toPlanDto = (row: Row) => ({
   sortOrder: Number(row.sort_order),
   maxBranches: row.max_branches,
   features: featuresOf(row),
+  featureLabels: featuresOf(row).map((key) => PLAN_FEATURES[key]),
   periods: PERIOD_OPTIONS.map((periods) => ({
     periods,
     months: periods * row.period_months,

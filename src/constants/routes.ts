@@ -66,7 +66,8 @@ export const routes = {
   /** Trang đối tác tự đăng chỗ ở: URL cũ của 365home.vn, thư mục `(partner)/become-a-partner/` */
   partner: `${LEGACY_PATHS.partner.url}/`,
   /** Khu quản lý của đối tác (không index; đường dẫn mới nên viết tiếng Anh) */
-  partnerSignup: "/partner-signup/",
+  /** Đăng nhập khu đối tác */
+  partnerLogin: "/partner-login/",
   partnerToday: "/partner/today/",
   partnerCalendar: "/partner/calendar/",
   partnerListings: "/partner/listings/",

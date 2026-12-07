@@ -11,7 +11,7 @@ import { signInWithBackend } from "@/features/auth/use-account";
  * Đăng nhập đối tác bằng tài khoản 365home (bảng `users` của backend): email hoặc số điện thoại +
  * mật khẩu. Backend chỉ nhận tài khoản thuộc một đối tác; đăng ký đối tác mới chưa có API.
  */
-export function PartnerLoginStep() {
+export function PartnerLoginStep({ onSuccess }: { onSuccess?: () => void }) {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -33,8 +33,9 @@ export function PartnerLoginStep() {
       password,
     });
     setPending(false);
-    // Thành công: phiên NextAuth cập nhật, trình đăng chỗ ở tự chuyển sang bước tiếp theo
+    // Thành công: phiên NextAuth cập nhật
     if (!result.ok) setError(result.failure.message);
+    else onSuccess?.();
   };
 
   const describedBy = error ? "partner-login-error" : undefined;
@@ -91,7 +92,7 @@ export function PartnerLoginStep() {
           Đăng nhập
         </Button>
         <p className="text-center text-sm text-muted-foreground">
-          Chưa có tài khoản đối tác? Liên hệ datgio.vn để được cấp tài khoản.
+          Tài khoản được cấp sau khi đăng ký đối tác được duyệt.
         </p>
       </form>
     </div>
