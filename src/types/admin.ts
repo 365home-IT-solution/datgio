@@ -1649,6 +1649,8 @@ export type SubscriptionPlan = {
   isDefault: boolean;
   isActive: boolean;
   sortOrder: number;
+  maxBranches?: number | null;
+  features?: string[];
   periods: {
     periods: number;
     months: number;
@@ -2342,4 +2344,15 @@ export type CmsFooterDetail = {
   backgroundColor: string | null;
   baseColor: string | null;
   columns: CmsFooterColumn[];
+};
+
+export type PlanMatrix = {
+  features: { key: string; label: string }[];
+  plans: {
+    id: number;
+    name: string;
+    isActive: boolean;
+    maxBranches: number | null;
+    features: string[];
+  }[];
 };

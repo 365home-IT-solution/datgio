@@ -1,3 +1,4 @@
+import { PartnersModule } from "../partners/partners.module.js";
 import { Module } from "@nestjs/common";
 import { MediaModule } from "../media/media.module.js";
 import {
@@ -15,7 +16,7 @@ import { PublicCourtsService } from "./public-courts.service.js";
 
 /** Quản lý sân thể thao cho admin: danh mục môn, tiện ích, dịch vụ, sân */
 @Module({
-  imports: [MediaModule],
+  imports: [MediaModule, PartnersModule],
   controllers: [
     CourtsAdminController,
     CourtsPublicController,

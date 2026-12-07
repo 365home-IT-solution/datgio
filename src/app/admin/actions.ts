@@ -35,6 +35,7 @@ import type {
   PartnerUser,
   PartnerSignupApproved,
   SubscriptionPayment,
+  PlanMatrix,
   SubscriptionPlan,
   CourtSettlement,
   CourtPackageOrder,
@@ -2317,6 +2318,26 @@ const planInput = z.object({
   isActive: z.boolean(),
   sortOrder: z.number().int().min(0).max(1000),
 });
+
+const matrixInput = z.object({
+  plans: z
+    .array(
+      z.object({
+        id: z.number().int().positive(),
+        maxBranches: z.number().int().min(1).max(10000).nullable(),
+        features: z.array(z.string().max(50)).max(50),
+      }),
+    )
+    .max(200),
+});
+
+/** Lưu số chi nhánh tối đa và tính năng của nhiều gói cùng lúc (ma trận tính năng) */
+export async function savePlanMatrix(input: unknown): Promise<ActionResult<PlanMatrix>> {
+  await requireAdmin();
+  const body = matrixInput.safeParse(input);
+  if (!body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.savePlanMatrix(token, body.data));
+}
 
 /** Thêm (id rỗng) hoặc sửa gói dịch vụ của đối tác */
 export async function saveSubscriptionPlan(

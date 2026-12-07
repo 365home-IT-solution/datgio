@@ -6,10 +6,12 @@ import {
   CameraSettingsAdminController,
   CamerasAdminController,
 } from "./cameras.controller.js";
+import { PartnersModule } from "../partners/partners.module.js";
 import { CamerasService } from "./cameras.service.js";
 
 /** Camera an ninh của sân (như Camera, CameraAlert, CameraSetting của 365sport) */
 @Module({
+  imports: [PartnersModule],
   controllers: [
     CamerasAdminController,
     CameraSettingsAdminController,

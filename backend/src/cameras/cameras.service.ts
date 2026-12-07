@@ -5,6 +5,7 @@ import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import type { Env } from "../config/env.js";
 import type { Prisma } from "../generated/prisma/client.js";
+import { PartnerSubscriptionsService } from "../partners/partner-subscriptions.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { zId, zPage } from "../rooms/values.js";
 import { decryptSecret, encryptSecret } from "./camera-secret.js";
@@ -90,6 +91,7 @@ export class CamerasService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
+    private readonly plans: PartnerSubscriptionsService,
   ) {}
 
   private get secret() {
@@ -166,6 +168,11 @@ export class CamerasService {
 
   async create(body: z.infer<typeof cameraBody>) {
     await this.assertCourt(body.courtId);
+    const court = await this.prisma.courts.findUnique({
+      where: { id: BigInt(body.courtId) },
+      select: { partner_id: true },
+    });
+    await this.plans.assertFeature(court?.partner_id ?? null, "camera");
     const row = await this.prisma.court_cameras
       .create({
         data: {

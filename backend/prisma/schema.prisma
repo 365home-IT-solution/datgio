@@ -4020,6 +4020,8 @@ model subscription_plans {
   trial_months          Int                     @default(6)
   period_discounts      Json?
   support_info          Json?
+  max_branches          Int?
+  features              Json                    @default("[]")
   is_default            Boolean                 @default(false)
   is_active             Boolean                 @default(true)
   sort_order            BigInt                  @default(0)
