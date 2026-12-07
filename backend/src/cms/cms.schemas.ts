@@ -132,3 +132,67 @@ export const faqBody = z.object({
 });
 
 export const pageBody = z.object({ title: text(255).min(1, "Vui lòng nhập tiêu đề trang.") });
+
+/* ---------------- Công ty và chân trang ---------------- */
+
+export const businessBody = z.object({
+  name: text(255).min(1, "Vui lòng nhập tên công ty."),
+  slug: optional(255),
+  address: text(255).min(1, "Vui lòng nhập địa chỉ."),
+  phone: text(255).min(1, "Vui lòng nhập số điện thoại."),
+  email: text(255).email("Email chưa đúng."),
+  website: optional(255),
+  taxCode: optional(255),
+  description: optional(5000),
+  image: optional(255),
+});
+
+export const COLUMN_TYPES = [
+  "text",
+  "image",
+  "iframe",
+  "google_map",
+  "business",
+  "menu",
+  "social_media",
+] as const;
+const COLOR = /^(#[0-9a-fA-F]{3,8}|rgba?\([\d\s.,%]+\)|[a-zA-Z]{3,20})$/;
+const color = z
+  .string()
+  .trim()
+  .regex(COLOR, "Màu chưa đúng (vd #0f766e).")
+  .nullish()
+  .transform((value) => value || null);
+
+export const footerBody = z.object({
+  name: text(255).min(1, "Vui lòng nhập tên chân trang."),
+  isActive: z.boolean().default(false),
+  titleColor: color,
+  backgroundColor: color,
+  baseColor: color,
+  columns: z
+    .array(
+      z.object({
+        title: text(255).min(1, "Mỗi cột cần có tiêu đề."),
+        contentType: z.enum(COLUMN_TYPES),
+        textContent: optional(20000),
+        imageContent: optional(255),
+        iframeContent: optional(5000),
+        googleMap: optional(5000),
+        businessId: z.number().int().positive().nullish(),
+        menuId: z.number().int().positive().nullish(),
+        social: z
+          .array(
+            z.object({
+              platform: text(255).min(1, "Nhập tên mạng xã hội."),
+              icon: optional(255),
+              url: text(255).regex(/^https?:\/\//, "Liên kết phải bắt đầu bằng http hoặc https."),
+            }),
+          )
+          .max(20)
+          .default([]),
+      }),
+    )
+    .max(8, "Chân trang tối đa 8 cột.")
+    .default([]),
+});

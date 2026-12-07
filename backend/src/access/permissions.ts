@@ -130,7 +130,15 @@ export const MODULES: PermissionModule[] = [
   {
     key: "cms",
     label: "Nội dung website",
-    segments: ["cms-menus", "cms-pages", "cms-forms", "cms-form-submissions", "cms-faqs"],
+    segments: [
+      "cms-menus",
+      "cms-pages",
+      "cms-forms",
+      "cms-form-submissions",
+      "cms-faqs",
+      "cms-companies",
+      "cms-footers",
+    ],
   },
   { key: "chat", label: "Tin nhắn khách hàng", segments: ["customer-chat"] },
   { key: "bank_account", label: "Tài khoản ngân hàng", segments: ["bank-accounts"] },

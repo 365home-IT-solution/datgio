@@ -107,6 +107,28 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
       if (key === "PAYOS_RETURN_URL" && value && !/^https?:\/\//.test(value)) {
         throw apiError(422, "invalid_setting", "Trang quay về phải bắt đầu bằng http hoặc https.");
       }
+      if (key === "SITE_PRIMARY_COLOR" && value && !/^#[0-9a-fA-F]{3,8}$/.test(value)) {
+        throw apiError(422, "invalid_setting", "Màu chủ đạo phải dạng #rrggbb.");
+      }
+      if (key === "BRAND_LOGO_HEIGHT" && value && !/^\d{2,3}$/.test(value)) {
+        throw apiError(422, "invalid_setting", "Chiều cao logo là số pixel từ 16 đến 120.");
+      }
+      if (key === "BRAND_LOGO_HEIGHT" && value && (Number(value) < 16 || Number(value) > 120)) {
+        throw apiError(422, "invalid_setting", "Chiều cao logo là số pixel từ 16 đến 120.");
+      }
+      if (key === "GA_ID" && value && !/^(G|UA|AW)-[\w-]{4,30}$/.test(value)) {
+        throw apiError(
+          422,
+          "invalid_setting",
+          "Mã đo lường Google Analytics chưa đúng (vd G-XXXXXXXXXX).",
+        );
+      }
+      if (key === "GTM_ID" && value && !/^GTM-[A-Z0-9]{4,12}$/.test(value)) {
+        throw apiError(422, "invalid_setting", "Mã Tag Manager chưa đúng (vd GTM-XXXXXXX).");
+      }
+      if (key === "SEO_CANONICAL" && value && !/^https?:\/\//.test(value)) {
+        throw apiError(422, "invalid_setting", "Canonical phải bắt đầu bằng http hoặc https.");
+      }
       if (key === "SMTP_PORT" && value && !/^\d{2,5}$/.test(value)) {
         throw apiError(422, "invalid_setting", "Cổng SMTP phải là số.");
       }

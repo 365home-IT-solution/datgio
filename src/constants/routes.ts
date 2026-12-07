@@ -181,6 +181,8 @@ export const routes = {
   adminRoles: "/admin/roles/",
   adminStaffUsers: "/admin/staff-users/",
   adminCmsMenus: "/admin/cms-menus/",
+  adminCmsCompanies: "/admin/cms-companies/",
+  adminCmsFooters: "/admin/cms-footers/",
   adminCmsPages: "/admin/cms-pages/",
   adminCmsForms: "/admin/cms-forms/",
   adminCmsSubmissions: "/admin/cms-form-submissions/",

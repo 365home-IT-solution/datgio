@@ -13,7 +13,8 @@ export type IntegrationField = {
 };
 
 /** Tab của trang Cài đặt: các tab khai báo ở `src/features/admin/settings-tabs.ts` phải khớp các khoá này */
-export type SettingsTab = "payment" | "zalo" | "notify" | "map" | "auth";
+export type SettingsTab =
+  "brand" | "seo" | "tracking" | "payment" | "zalo" | "notify" | "map" | "auth";
 
 export type IntegrationGroup = {
   key: string;
@@ -24,6 +25,140 @@ export type IntegrationGroup = {
 };
 
 export const INTEGRATION_GROUPS: IntegrationGroup[] = [
+  {
+    key: "brand",
+    tab: "brand",
+    title: "Thương hiệu",
+    description: "Tên, logo và biểu tượng hiển thị trên website và app.",
+    fields: [
+      { key: "BRAND_NAME", label: "Tên thương hiệu", kind: "text" },
+      {
+        key: "BRAND_LOGO",
+        label: "Logo (đường dẫn ảnh)",
+        kind: "text",
+        hint: "Chọn ảnh ở Thư viện media rồi dán đường dẫn vào đây.",
+      },
+      { key: "BRAND_LOGO_LIGHT", label: "Logo bản sáng", kind: "text", hint: "Dùng trên nền tối." },
+      {
+        key: "BRAND_LOGO_HEIGHT",
+        label: "Chiều cao logo (px)",
+        kind: "text",
+        hint: "Số từ 16 đến 120.",
+      },
+      { key: "SITE_FAVICON", label: "Favicon (đường dẫn ảnh)", kind: "text" },
+      {
+        key: "SITE_PRIMARY_COLOR",
+        label: "Màu chủ đạo",
+        kind: "text",
+        hint: "Mã màu, vd #0f766e.",
+      },
+      {
+        key: "SITE_ACTIVE",
+        label: "Trạng thái website",
+        kind: "select",
+        hint: "Tắt để báo website đang bảo trì.",
+        options: [
+          { value: "on", label: "Đang hoạt động" },
+          { value: "off", label: "Bảo trì" },
+        ],
+      },
+    ],
+  },
+  {
+    key: "seo",
+    tab: "seo",
+    title: "SEO mặc định",
+    description:
+      "Giá trị dùng cho mọi trang chưa có SEO riêng: thẻ meta, Open Graph và Twitter Card.",
+    fields: [
+      { key: "SEO_TITLE", label: "Tiêu đề", kind: "text" },
+      { key: "SEO_DESCRIPTION", label: "Mô tả", kind: "textarea", hint: "Nên dưới 160 ký tự." },
+      { key: "SEO_KEYWORDS", label: "Từ khoá", kind: "text", hint: "Ngăn cách bằng dấu phẩy." },
+      {
+        key: "SEO_CANONICAL",
+        label: "Canonical",
+        kind: "text",
+        hint: "Địa chỉ gốc của website, vd https://datgio.vn",
+      },
+      {
+        key: "SEO_ROBOTS",
+        label: "Robots",
+        kind: "select",
+        options: [
+          { value: "index,follow", label: "index, follow" },
+          { value: "noindex,follow", label: "noindex, follow" },
+          { value: "index,nofollow", label: "index, nofollow" },
+          { value: "noindex,nofollow", label: "noindex, nofollow" },
+        ],
+      },
+      { key: "SEO_AUTHOR", label: "Tác giả", kind: "text" },
+      { key: "OG_TYPE", label: "Open Graph: loại", kind: "text", hint: "vd website" },
+      { key: "OG_TITLE", label: "Open Graph: tiêu đề", kind: "text" },
+      { key: "OG_DESCRIPTION", label: "Open Graph: mô tả", kind: "textarea" },
+      { key: "OG_IMAGE", label: "Open Graph: ảnh (đường dẫn)", kind: "text" },
+      { key: "OG_LOCALE", label: "Open Graph: ngôn ngữ", kind: "text", hint: "vd vi_VN" },
+      {
+        key: "TWITTER_CARD",
+        label: "Twitter Card",
+        kind: "select",
+        options: [
+          { value: "summary", label: "summary" },
+          { value: "summary_large_image", label: "summary_large_image" },
+        ],
+      },
+      { key: "TWITTER_TITLE", label: "Twitter: tiêu đề", kind: "text" },
+      { key: "TWITTER_DESCRIPTION", label: "Twitter: mô tả", kind: "textarea" },
+      { key: "TWITTER_IMAGE", label: "Twitter: ảnh (đường dẫn)", kind: "text" },
+      { key: "TWITTER_SITE", label: "Twitter: tài khoản site", kind: "text", hint: "vd @365home" },
+      { key: "TWITTER_CREATOR", label: "Twitter: tài khoản tác giả", kind: "text" },
+    ],
+  },
+  {
+    key: "analytics",
+    tab: "tracking",
+    title: "Google Analytics và Tag Manager",
+    description: "Đo lượng truy cập và xác minh quyền sở hữu website với Google.",
+    fields: [
+      {
+        key: "GA_ENABLED",
+        label: "Google Analytics",
+        kind: "select",
+        options: [
+          { value: "on", label: "Bật" },
+          { value: "off", label: "Tắt" },
+        ],
+      },
+      {
+        key: "GA_ID",
+        label: "Mã đo lường (Measurement ID)",
+        kind: "text",
+        hint: "vd G-XXXXXXXXXX",
+      },
+      {
+        key: "GTM_ENABLED",
+        label: "Google Tag Manager",
+        kind: "select",
+        options: [
+          { value: "on", label: "Bật" },
+          { value: "off", label: "Tắt" },
+        ],
+      },
+      { key: "GTM_ID", label: "Mã container", kind: "text", hint: "vd GTM-XXXXXXX" },
+      { key: "GOOGLE_SITE_VERIFICATION", label: "Mã xác minh Google Search Console", kind: "text" },
+    ],
+  },
+  {
+    key: "scripts",
+    tab: "tracking",
+    title: "Mã nhúng tuỳ chỉnh",
+    description:
+      "Đoạn mã chèn vào website (chat, pixel quảng cáo...). Chỉ dán mã từ nguồn tin cậy vì mã chạy trên mọi trang của khách.",
+    fields: [
+      { key: "SCRIPT_HEADER", label: "Trong thẻ head", kind: "textarea" },
+      { key: "SCRIPT_BODY_TOP", label: "Đầu thẻ body", kind: "textarea" },
+      { key: "SCRIPT_BODY_BOTTOM", label: "Cuối thẻ body", kind: "textarea" },
+    ],
+  },
   {
     key: "payos",
     tab: "payment",

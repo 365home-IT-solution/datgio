@@ -1,12 +1,15 @@
 import { Module } from "@nestjs/common";
 import {
+  CmsCompaniesController,
   CmsFaqsController,
+  CmsFootersController,
   CmsFormsController,
   CmsMenusController,
   CmsPagesController,
   CmsPublicController,
   CmsSubmissionsController,
 } from "./cms.controller.js";
+import { CmsCompanyService } from "./cms-company.service.js";
 import { CmsContentService } from "./cms-content.service.js";
 import { CmsFormsService } from "./cms-forms.service.js";
 import { CmsMenusService } from "./cms-menus.service.js";
@@ -20,7 +23,9 @@ import { CmsMenusService } from "./cms-menus.service.js";
     CmsSubmissionsController,
     CmsFaqsController,
     CmsPagesController,
+    CmsCompaniesController,
+    CmsFootersController,
   ],
-  providers: [CmsMenusService, CmsFormsService, CmsContentService],
+  providers: [CmsCompanyService, CmsMenusService, CmsFormsService, CmsContentService],
 })
 export class CmsModule {}

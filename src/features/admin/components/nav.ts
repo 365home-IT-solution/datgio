@@ -21,6 +21,7 @@ import {
   LayoutTemplate,
   BedDouble,
   Building2,
+  PanelBottom,
   Store,
   CalendarCheck,
   CalendarDays,
@@ -228,6 +229,8 @@ export const adminNavTree: AdminNavNode[] = [
         heading: true,
         items: [
           { href: routes.adminCmsMenus, title: "Menu", icon: Menu },
+          { href: routes.adminCmsFooters, title: "Chân trang", icon: PanelBottom },
+          { href: routes.adminCmsCompanies, title: "Thông tin công ty", icon: Building2 },
           { href: routes.adminCmsPages, title: "Trang tĩnh", icon: FileStack },
           { href: routes.adminMedia, title: "Thư viện ảnh", icon: Images },
         ],

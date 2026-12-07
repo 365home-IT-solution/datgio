@@ -8,10 +8,13 @@ import { BookingModeTabs } from "@/features/search/components/booking-mode-tabs"
 import { RegionPicker } from "@/features/search/components/region-picker";
 import { SearchBar } from "@/features/search/components/search-bar";
 import { SearchBarCompact } from "@/features/search/components/search-bar-compact";
+import { getSiteConfig } from "@/services/backend/site-config";
 import { SearchMobile } from "@/features/search/components/search-mobile";
 
 /** Layout khu vực khách (public website). */
-export default function ClientLayout({ children }: LayoutProps<"/">) {
+export default async function ClientLayout({ children }: LayoutProps<"/">) {
+  const config = await getSiteConfig();
+  const maintenance = config.SITE_ACTIVE === "off";
   return (
     <div className={`${brandFont.variable} flex flex-1 flex-col font-brand`}>
       <a
@@ -31,7 +34,16 @@ export default function ClientLayout({ children }: LayoutProps<"/">) {
       />
       <AuthDialog />
       <main id="main" className="flex-1">
-        {children}
+        {maintenance ? (
+          <div className="mx-auto max-w-xl px-4 py-24 text-center">
+            <h1 className="text-2xl font-semibold">Website đang bảo trì</h1>
+            <p className="mt-3 text-muted-foreground">
+              Chúng tôi đang nâng cấp hệ thống. Vui lòng quay lại sau ít phút.
+            </p>
+          </div>
+        ) : (
+          children
+        )}
       </main>
       <SiteFooter />
     </div>

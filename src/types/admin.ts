@@ -2309,3 +2309,37 @@ export type WarehouseRentalList = {
   page: number;
   limit: number;
 };
+
+export type CmsBusiness = {
+  id: number;
+  name: string;
+  slug: string | null;
+  address: string;
+  phone: string;
+  email: string;
+  website: string | null;
+  taxCode: string | null;
+  description: string | null;
+  image: string | null;
+};
+export type CmsFooterRow = { id: number; name: string; isActive: boolean; columnCount: number };
+export type CmsFooterColumn = {
+  title: string;
+  contentType: string;
+  textContent: string | null;
+  imageContent: string | null;
+  iframeContent: string | null;
+  googleMap: string | null;
+  businessId: number | null;
+  menuId: number | null;
+  social: { platform: string; icon: string | null; url: string }[];
+};
+export type CmsFooterDetail = {
+  id: number;
+  name: string;
+  isActive: boolean;
+  titleColor: string | null;
+  backgroundColor: string | null;
+  baseColor: string | null;
+  columns: CmsFooterColumn[];
+};
