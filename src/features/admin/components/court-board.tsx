@@ -22,7 +22,7 @@ import {
   BoardSegmentDialog,
   BoardStatsDialog,
 } from "./court-board-dialogs";
-import { DragScrollRow } from "./drag-scroll-row";
+import { DragScrollRow } from "@/components/site/drag-scroll-row";
 import { StatusPill } from "./list-ui";
 
 const POLL_MS = 30_000;

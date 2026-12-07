@@ -44,6 +44,9 @@ export type PublicCourt = {
   /** Giá thấp nhất ở cột "Cố định"; null khi chưa có giá */
   priceFrom: number | null;
   coverUrl: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  category?: { id: number; name: string };
 };
 
 export type SportCategoryPage = PublicSportCategory & {

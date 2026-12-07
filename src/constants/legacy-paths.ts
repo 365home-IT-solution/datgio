@@ -15,6 +15,7 @@ export const LEGACY_PATHS: Record<string, { url: string; folder: string; nested?
   sports: { url: "/san-the-thao", folder: "/sports", nested: true },
   courts: { url: "/san", folder: "/courts", nested: true },
   areas: { url: "/khu-vuc", folder: "/areas", nested: true },
+  map: { url: "/ban-do", folder: "/map" },
   news: { url: "/tin-tuc", folder: "/blog", nested: true },
   pricing: { url: "/bang-gia", folder: "/pricing" },
   promotions: { url: "/khuyen-mai", folder: "/promotions" },
