@@ -16,10 +16,10 @@ export function PartnerHeader({ signedIn }: { signedIn: boolean }) {
           <Image
             src="/logo.webp"
             alt={siteConfig.name}
-            width={256}
-            height={162}
+            width={784}
+            height={90}
             priority
-            className="h-10 w-auto lg:h-12"
+            className="h-4 w-auto sm:h-5 lg:h-6"
           />
         </Link>
         <Button asChild variant="outline" className="h-9 rounded-full px-4">

@@ -67,7 +67,7 @@ export class CustomerAuthService {
 
   private assertActive(row: customers) {
     if (row.status !== "active") {
-      throw apiError(403, "account_locked", "Tài khoản đang bị khoá. Vui lòng liên hệ 365home.");
+      throw apiError(403, "account_locked", "Tài khoản đang bị khoá. Vui lòng liên hệ datgio.vn.");
     }
   }
 

@@ -53,10 +53,10 @@ export function PartnerShell({ children }: { children: React.ReactNode }) {
           <Image
             src="/logo.webp"
             alt={siteConfig.name}
-            width={256}
-            height={162}
+            width={784}
+            height={90}
             priority
-            className="h-10 w-auto lg:h-12"
+            className="h-4 w-auto sm:h-5 lg:h-6"
           />
         </Link>
         {hydrated && partner && (
@@ -104,7 +104,7 @@ export function PartnerShell({ children }: { children: React.ReactNode }) {
                   <DropdownMenuItem asChild>
                     <Link href={routes.home}>
                       <House />
-                      Về trang chủ 365home
+                      Về trang chủ datgio.vn
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -140,7 +140,7 @@ export function PartnerShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex w-full max-w-md flex-col items-center gap-4 px-4 py-16 text-center">
           <h1 className="text-2xl font-semibold tracking-tight">Đăng nhập để quản lý chỗ ở</h1>
           <p className="text-muted-foreground">
-            Dùng tài khoản đối tác 365home để xem lượt đặt, lịch, bài đăng và tin nhắn.
+            Dùng tài khoản đối tác datgio.vn để xem lượt đặt, lịch, bài đăng và tin nhắn.
           </p>
           <Button asChild size="lg" className="rounded-full">
             <Link href={routes.partner}>Đăng nhập</Link>

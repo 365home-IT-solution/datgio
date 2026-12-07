@@ -44,7 +44,7 @@ export function PartnerLoginStep() {
       <div className="flex flex-col gap-2 text-center">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Đăng nhập đối tác</h1>
         <p className="text-muted-foreground">
-          Dùng email hoặc số điện thoại và mật khẩu tài khoản đối tác 365home.
+          Dùng email hoặc số điện thoại và mật khẩu tài khoản đối tác datgio.vn.
         </p>
       </div>
 
@@ -91,7 +91,7 @@ export function PartnerLoginStep() {
           Đăng nhập
         </Button>
         <p className="text-center text-sm text-muted-foreground">
-          Chưa có tài khoản đối tác? Liên hệ 365home để được cấp tài khoản.
+          Chưa có tài khoản đối tác? Liên hệ datgio.vn để được cấp tài khoản.
         </p>
       </form>
     </div>

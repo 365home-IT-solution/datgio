@@ -45,13 +45,13 @@ export function AccountPage() {
             Thông tin doanh nghiệp
           </h2>
           <p className="text-muted-foreground">
-            Cần thực hiện để 365home ký hợp đồng và chi trả tiền đặt phòng cho bạn.
+            Cần thực hiện để datgio.vn ký hợp đồng và chi trả tiền đặt phòng cho bạn.
           </p>
         </div>
         {done && (
           <p role="status" className="flex items-center gap-2 rounded-2xl bg-muted p-4 text-sm">
             <CircleCheck aria-hidden className="size-5 shrink-0 text-primary" />
-            Đã đủ thông tin doanh nghiệp. 365home sẽ dùng để soạn hợp đồng.
+            Đã đủ thông tin doanh nghiệp. datgio.vn sẽ dùng để soạn hợp đồng.
           </p>
         )}
         <BusinessProfileSections />

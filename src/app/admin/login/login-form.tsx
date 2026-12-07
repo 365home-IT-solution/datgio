@@ -59,7 +59,7 @@ export function LoginForm() {
     <form onSubmit={submit} noValidate>
       <h1 className="text-center text-[26px] leading-[30px] font-semibold">Đăng nhập quản trị</h1>
       <p className="mt-2 text-center text-muted-foreground">
-        Dùng tài khoản quản trị 365home (email hoặc số điện thoại).
+        Dùng tài khoản quản trị datgio.vn (email hoặc số điện thoại).
       </p>
 
       <div className="mt-8 mb-2 flex justify-end">

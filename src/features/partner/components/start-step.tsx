@@ -78,7 +78,7 @@ export function StartStep() {
       <div className="flex flex-col items-center gap-8 text-center">
         <div className="flex flex-col gap-4">
           <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-6xl xl:text-7xl">
-            Thiết lập bài đăng 365Home
+            Thiết lập bài đăng datgio.vn
           </h1>
           <p className="mx-auto max-w-md text-lg text-balance text-muted-foreground">
             Tạo bài đăng tuyệt vời thật dễ dàng – hãy bắt đầu bằng địa chỉ của bạn.

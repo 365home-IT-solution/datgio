@@ -252,7 +252,7 @@ function sectionsFor(tab: Tab, listing: Listing, profileDone: boolean): Section[
     {
       id: "contract",
       title: "Hợp đồng",
-      summary: listing.approvedAt ? "Đã ký" : "Chờ 365home xác minh",
+      summary: listing.approvedAt ? "Đã ký" : "Chờ datgio.vn xác minh",
       render: () => <ContractSection listing={listing} />,
     },
     {

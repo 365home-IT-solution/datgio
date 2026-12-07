@@ -109,7 +109,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
       { key: "TWITTER_TITLE", label: "Twitter: tiêu đề", kind: "text" },
       { key: "TWITTER_DESCRIPTION", label: "Twitter: mô tả", kind: "textarea" },
       { key: "TWITTER_IMAGE", label: "Twitter: ảnh (đường dẫn)", kind: "text" },
-      { key: "TWITTER_SITE", label: "Twitter: tài khoản site", kind: "text", hint: "vd @365home" },
+      { key: "TWITTER_SITE", label: "Twitter: tài khoản site", kind: "text", hint: "vd @datgio" },
       { key: "TWITTER_CREATOR", label: "Twitter: tài khoản tác giả", kind: "text" },
     ],
   },

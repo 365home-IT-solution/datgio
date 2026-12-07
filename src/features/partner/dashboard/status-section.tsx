@@ -57,8 +57,8 @@ export function StatusSection({ listing }: { listing: Listing }) {
       </ToggleGroup>
       {listing.status === "pending" && (
         <p className="rounded-2xl bg-muted p-4 text-sm">
-          Bài đăng chuyển sang &quot;Đang hoạt động&quot; sau khi 365home xác minh chỗ ở và hai bên
-          ký hợp đồng (xem tab Hợp đồng & giấy tờ).
+          Bài đăng chuyển sang &quot;Đang hoạt động&quot; sau khi datgio.vn xác minh chỗ ở và hai
+          bên ký hợp đồng (xem tab Hợp đồng & giấy tờ).
         </p>
       )}
     </EditorSection>

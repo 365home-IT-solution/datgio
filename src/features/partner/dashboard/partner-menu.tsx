@@ -12,7 +12,7 @@ import { partnerLabel, signOutAccount, usePartnerAccount } from "@/features/auth
 const LINKS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: routes.partnerAccount, label: "Tài khoản và doanh nghiệp", icon: IdCard },
   { href: routes.partner, label: "Tạo bài đăng mới", icon: Plus },
-  { href: routes.home, label: "Về trang chủ 365home", icon: House },
+  { href: routes.home, label: "Về trang chủ datgio.vn", icon: House },
 ];
 
 /** Mục "Menu" trên thanh điều hướng dưới cùng (điện thoại): tài khoản, tạo bài đăng, đăng xuất. */
