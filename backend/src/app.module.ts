@@ -13,6 +13,7 @@ import { AppContentModule } from "./app-content/app-content.module.js";
 import { AppNoticesModule } from "./app-notices/app-notices.module.js";
 import { BookingsModule } from "./bookings/bookings.module.js";
 import { BroadcastsModule } from "./broadcasts/broadcasts.module.js";
+import { InsightsModule } from "./insights/insights.module.js";
 import { CamerasModule } from "./cameras/cameras.module.js";
 import { JwtAuthGuard, KindsGuard } from "./common/access.js";
 import { loggerModule } from "./common/logger.js";
@@ -52,6 +53,7 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     CustomersModule,
     TeamsModule,
     CamerasModule,
+    InsightsModule,
     BroadcastsModule,
     AppNoticesModule,
     AppContentModule,
