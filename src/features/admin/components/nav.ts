@@ -22,6 +22,11 @@ import {
   BedDouble,
   Building2,
   Table2,
+  BellRing,
+  Heart,
+  Hourglass,
+  Map,
+  UserRound,
   PanelBottom,
   Store,
   CalendarCheck,
@@ -216,6 +221,7 @@ export const adminNavTree: AdminNavNode[] = [
         items: [
           { href: routes.adminSiteTree, title: "Cấu trúc website", icon: Network },
           { href: routes.adminAreas, title: "Khu vực", icon: MapPinned },
+          { href: routes.adminProvinces, title: "Tỉnh thành", icon: Map },
         ],
       },
       {
@@ -232,6 +238,7 @@ export const adminNavTree: AdminNavNode[] = [
         items: [
           { href: routes.adminCmsMenus, title: "Menu", icon: Menu },
           { href: routes.adminCmsFooters, title: "Chân trang", icon: PanelBottom },
+          { href: routes.adminComments, title: "Bình luận", icon: MessagesSquare },
           { href: routes.adminCmsCompanies, title: "Thông tin công ty", icon: Building2 },
           { href: routes.adminCmsPages, title: "Trang tĩnh", icon: FileStack },
           { href: routes.adminMedia, title: "Thư viện ảnh", icon: Images },
@@ -269,6 +276,10 @@ export const adminNavTree: AdminNavNode[] = [
           { href: routes.adminCourtCorporates, title: "Khách doanh nghiệp", icon: Building2 },
           { href: routes.adminMembershipTiers, title: "Hạng thành viên", icon: Medal },
           { href: routes.adminReferrals, title: "Giới thiệu bạn bè", icon: Gift },
+          { href: routes.adminWaitlists, title: "Danh sách chờ giờ", icon: Hourglass },
+          { href: routes.adminWishlists, title: "Sân yêu thích", icon: Heart },
+          { href: routes.adminGuestCustomers, title: "Khách vãng lai", icon: UserRound },
+          { href: routes.adminBookingNotifications, title: "Thông báo đặt sân", icon: BellRing },
           { href: routes.adminPlayerSkills, title: "Trình độ người chơi", icon: Gauge },
         ],
       },

@@ -1342,7 +1342,13 @@ export const adminApi = {
   cmsList: <T>(
     token: string,
     resource: string,
-    params: { page?: number; search?: string; formId?: number; viewed?: string },
+    params: {
+      page?: number;
+      search?: string;
+      formId?: number;
+      viewed?: string;
+      filter?: string;
+    },
   ) => backendFetch<T>(`/admin/${resource}${query(params)}`, { method: "GET", accessToken: token }),
   cmsGet: <T>(token: string, path: string) =>
     backendFetch<T>(`/admin/${path}`, { method: "GET", accessToken: token }),

@@ -2824,3 +2824,51 @@ export async function confirmSubscriptionPayment(
   }
   return run((token) => adminApi.confirmSubscriptionPayment(token, id, amount));
 }
+
+/** Kiểm duyệt bình luận: ẩn, ghim, trả lời, xoá bình luận hoặc phản hồi */
+export async function commentAction(
+  input:
+    | { op: "patch"; id: number; isVisible?: boolean; isPinned?: boolean }
+    | { op: "reply"; id: number; text: string }
+    | { op: "delete"; id: number }
+    | { op: "deleteReply"; id: number },
+): Promise<ActionResult<unknown>> {
+  await requireAdmin();
+  if (!numericId.safeParse(input.id).success) return { ok: false, message: INVALID };
+  switch (input.op) {
+    case "patch":
+      return run((token) =>
+        adminApi.cmsSend(token, `comments/${input.id}`, "PUT", {
+          ...(input.isVisible !== undefined && { isVisible: input.isVisible === true }),
+          ...(input.isPinned !== undefined && { isPinned: input.isPinned === true }),
+        }),
+      );
+    case "reply": {
+      const text = z.string().trim().min(1).max(2000).safeParse(input.text);
+      if (!text.success) return { ok: false, message: INVALID };
+      return run((token) =>
+        adminApi.cmsSend(token, `comments/${input.id}/replies`, "POST", { text: text.data }),
+      );
+    }
+    case "delete":
+      return run((token) => adminApi.cmsSend(token, `comments/${input.id}`, "DELETE"));
+    case "deleteReply":
+      return run((token) => adminApi.cmsSend(token, `comments/replies/${input.id}`, "DELETE"));
+  }
+}
+
+const provinceInput = z.object({
+  name: z.string().trim().min(1).max(255),
+  image: z.string().trim().max(255).nullable(),
+  latitude: z.number().min(-90).max(90).nullable(),
+  longitude: z.number().min(-180).max(180).nullable(),
+  phoneCode: z.number().int().min(0).max(9999).nullable(),
+});
+
+/** Sửa tên, ảnh, toạ độ, mã vùng của tỉnh thành */
+export async function saveProvince(id: number, input: unknown): Promise<ActionResult<unknown>> {
+  await requireAdmin();
+  const body = provinceInput.safeParse(input);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.cmsSend(token, `provinces/${id}`, "PUT", body.data));
+}
