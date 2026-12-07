@@ -1651,6 +1651,7 @@ export type SubscriptionPlan = {
   sortOrder: number;
   maxBranches?: number | null;
   features?: string[];
+  featureLabels?: string[];
   periods: {
     periods: number;
     months: number;

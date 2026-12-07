@@ -64,6 +64,8 @@ const nextConfig: NextConfig = {
     return [
       // Trang 1 của tin tức trùng /tin-tuc/ → 308 ngay ở tầng routing (tránh nội dung trùng lặp)
       { source: "/tin-tuc/page/1", destination: "/tin-tuc/", permanent: true },
+      // Trang đăng ký đối tác cũ gộp vào trang "Làm đối tác"
+      { source: "/partner-signup", destination: "/dang-ky-hop-tac/", permanent: true },
       // Khu quản lý đối tác không có trang gốc → mở "Hôm nay". Đặt ở tầng routing vì layout khu này chỉ
       // render trang con sau khi nạp dữ liệu trình duyệt, redirect() trong page.tsx sẽ không chạy.
       { source: "/partner", destination: "/partner/today/", permanent: false },

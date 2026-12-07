@@ -138,12 +138,12 @@ export function PartnerShell({ children }: { children: React.ReactNode }) {
       <>
         {header}
         <div className="mx-auto flex w-full max-w-md flex-col items-center gap-4 px-4 py-16 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight">Đăng nhập để quản lý chỗ ở</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Đăng nhập khu đối tác</h1>
           <p className="text-muted-foreground">
-            Dùng tài khoản đối tác datgio.vn để xem lượt đặt, lịch, bài đăng và tin nhắn.
+            Dùng tài khoản đối tác datgio.vn để xem gói dịch vụ, đối soát và tài khoản nhận tiền.
           </p>
           <Button asChild size="lg" className="rounded-full">
-            <Link href={routes.partner}>Đăng nhập</Link>
+            <Link href={routes.partnerLogin}>Đăng nhập</Link>
           </Button>
         </div>
       </>
