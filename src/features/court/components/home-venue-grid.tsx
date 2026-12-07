@@ -1,4 +1,7 @@
 import { connection } from "next/server";
+import { JsonLd } from "@/components/seo/json-ld";
+import { absoluteUrl } from "@/config/site";
+import { routes } from "@/constants/routes";
 import { getAllCourts } from "@/features/court/all-courts";
 import { VenueGridFilter } from "@/features/court/components/venue-grid-filter";
 
@@ -16,6 +19,19 @@ export async function HomeVenueGrid({ className }: { className?: string }) {
 
   return (
     <section aria-labelledby="home-venues" className={className}>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "ItemList",
+          name: "Sân thể thao nổi bật",
+          itemListElement: courts.slice(0, LIMIT).map((court, index) => ({
+            "@type": "ListItem",
+            position: index + 1,
+            name: court.name,
+            url: absoluteUrl(routes.court(court.slug)),
+          })),
+        }}
+      />
       <h2 id="home-venues" className="mb-4 text-xl font-semibold sm:mb-5 sm:text-2xl">
         Sân nổi bật
       </h2>

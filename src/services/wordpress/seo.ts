@@ -192,6 +192,9 @@ export async function getSeoForContent(
 /* SeoData → Next.js Metadata                                          */
 /* ------------------------------------------------------------------ */
 
+/** Ảnh hiện khi chia sẻ link của trang chưa có ảnh riêng (public/og-default.png, 1200×630) */
+const DEFAULT_SHARE_IMAGE = "/og-default.png";
+
 export type Fallback = {
   title: string;
   description?: string;
@@ -207,11 +210,7 @@ export function toMetadata(seo: SeoData | null, fallback: Fallback): Metadata {
   const og = seo?.openGraph;
   const robots = seo?.robots;
   const description = seo?.description ?? fallback.description;
-  const images = og?.images?.length
-    ? og.images
-    : fallback.image
-      ? [{ url: fallback.image }]
-      : undefined;
+  const images = og?.images?.length ? og.images : [{ url: fallback.image ?? DEFAULT_SHARE_IMAGE }];
   const ogType = (og?.type ?? fallback.type) === "article" ? "article" : "website";
 
   return {
