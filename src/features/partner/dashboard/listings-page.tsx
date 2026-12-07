@@ -112,7 +112,7 @@ export function ListingsPage() {
         <EmptyState
           icon={House}
           title="Bạn chưa có bài đăng nào"
-          description="Đăng chỗ ở theo từng bước đơn giản, sau đó 365home liên hệ ký hợp đồng."
+          description="Đăng chỗ ở theo từng bước đơn giản, sau đó datgio.vn liên hệ ký hợp đồng."
         >
           <Button asChild size="lg" className="rounded-full">
             <Link href={routes.partner}>Tạo bài đăng mới</Link>

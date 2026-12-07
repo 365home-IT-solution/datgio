@@ -91,7 +91,7 @@ export function ReviewStep() {
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 py-6 sm:py-10">
       <StepHeading
         title="Xem lại bài đăng của bạn"
-        description="Đây là những gì khách sẽ thấy. Đăng phòng xong, 365home sẽ liên hệ để ký hợp đồng hợp tác."
+        description="Đây là những gì khách sẽ thấy. Đăng phòng xong, datgio.vn sẽ liên hệ để ký hợp đồng hợp tác."
       />
       <div className="grid gap-6 rounded-3xl border p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:p-6">
         <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-muted">

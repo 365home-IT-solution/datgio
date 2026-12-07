@@ -21,17 +21,18 @@ type Banner = {
 
 const BANNERS: Banner[] = [
   {
-    src: "/banners/member-signup.webp",
+    src: "/banners/book-court.webp",
     width: 1200,
     height: 420,
-    alt: "Đăng ký thành viên 365HOME.VN, nhận ngay ưu đãi mới: tặng coupon giảm 200.000đ cho người dùng mới. Đăng ký ngay.",
-    href: routes.login,
+    alt: "datgio.vn: đặt sân thể thao online, giữ chỗ ngay. Xem giờ trống và chọn khung giờ bạn muốn.",
+    href: routes.sports,
   },
   {
-    src: "/banners/app-download.webp",
-    width: 1029,
-    height: 360,
-    alt: "Nhận ưu đãi liền tay khi tải app 365HOME.VN: dùng ứng dụng để săn deals mỗi ngày, ưu đãi thành viên 200.000đ, giảm đến 55%. Có trên App Store và Google Play.",
+    src: "/banners/find-nearby.webp",
+    width: 1200,
+    height: 420,
+    alt: "datgio.vn: tìm sân gần bạn trên bản đồ. Xem giá, giờ mở cửa và chỉ đường tới sân.",
+    href: routes.map,
   },
 ];
 

@@ -18,7 +18,7 @@ export const LISTING_STATUSES = [
   {
     id: "pending",
     label: "Chờ duyệt",
-    description: "365home đang xác minh chỗ ở và chuẩn bị hợp đồng. Khách chưa thấy bài đăng.",
+    description: "datgio.vn đang xác minh chỗ ở và chuẩn bị hợp đồng. Khách chưa thấy bài đăng.",
   },
   {
     id: "listed",

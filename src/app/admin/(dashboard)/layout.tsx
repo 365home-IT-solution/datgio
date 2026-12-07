@@ -27,16 +27,16 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
         <Link
           prefetch={false}
           href={routes.admin}
-          aria-label="365home — trang quản trị"
+          aria-label="datgio.vn — trang quản trị"
           className="flex h-10 items-center px-2"
         >
           <Image
             src="/logo.webp"
-            alt="365home"
-            width={256}
-            height={162}
+            alt="datgio.vn"
+            width={784}
+            height={90}
             priority
-            className="h-8 w-auto"
+            className="h-4 w-auto"
           />
         </Link>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -53,10 +53,10 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
         <Link
           prefetch={false}
           href={routes.admin}
-          aria-label="365home — trang quản trị"
+          aria-label="datgio.vn — trang quản trị"
           className="w-fit px-1 lg:hidden"
         >
-          <Image src="/logo.webp" alt="365home" width={256} height={162} className="h-8 w-auto" />
+          <Image src="/logo.webp" alt="datgio.vn" width={784} height={90} className="h-4 w-auto" />
         </Link>
         <div className="sticky top-0 z-30 -mx-3 bg-muted px-3 py-2 sm:-mx-4 sm:px-4 lg:mx-0 lg:px-0 lg:pt-4 lg:pb-2">
           <Suspense fallback={<Skeleton className="h-12 w-full rounded-full" />}>

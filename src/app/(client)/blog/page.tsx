@@ -7,7 +7,7 @@ import { pageMetadata } from "@/services/wordpress/seo-pages";
 export function generateMetadata() {
   return pageMetadata(routes.blog, {
     title: "Blog",
-    description: "Bài viết mới nhất từ 365home.",
+    description: "Bài viết mới nhất từ datgio.vn.",
   });
 }
 

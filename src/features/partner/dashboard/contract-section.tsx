@@ -24,9 +24,9 @@ export function ContractSection({ listing }: { listing: Listing }) {
         : "Loại hình kinh doanh, người đại diện (CCCD) và tài khoản nhận tiền.",
     },
     {
-      title: "365home xác minh chỗ ở",
+      title: "datgio.vn xác minh chỗ ở",
       done: approved,
-      note: "365home liên hệ qua Zalo trong 1–2 ngày làm việc.",
+      note: "datgio.vn liên hệ qua Zalo trong 1–2 ngày làm việc.",
     },
     {
       title: "Ký hợp đồng hợp tác",

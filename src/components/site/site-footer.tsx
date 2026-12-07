@@ -27,7 +27,7 @@ const GROUPS = [
     ],
   },
   {
-    title: "Về 365home",
+    title: "Về datgio.vn",
     links: [
       { href: routes.about, label: "Về chúng tôi" },
       { href: routes.account, label: "Tài khoản" },

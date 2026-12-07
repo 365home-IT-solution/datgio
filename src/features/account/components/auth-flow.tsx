@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 // `OTP_MODE=dev` (chỉ khi phát triển) thì không gửi tin, chấp nhận 6 chữ số bất kỳ.
 const DEV_NOTE = process.env.NODE_ENV !== "production";
 const PHONE_ERROR = "Số điện thoại chưa đúng. Ví dụ: 0912 345 678";
-const NETWORK_ERROR = "Không kết nối được máy chủ 365home. Vui lòng thử lại sau.";
+const NETWORK_ERROR = "Không kết nối được máy chủ datgio.vn. Vui lòng thử lại sau.";
 const RESEND_SECONDS = 60;
 const PASSWORD_MIN = 8;
 
@@ -105,7 +105,7 @@ export function AuthFlow({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-12">
-        <Image src="/logo.webp" alt="" width={256} height={162} className="mx-auto h-10 w-auto" />
+        <Image src="/logo.webp" alt="" width={784} height={90} className="mx-auto h-5 w-auto" />
         <Title className="mt-4 text-center text-[26px] leading-[30px] font-semibold">
           {TITLES[screen.step]}
         </Title>
@@ -528,7 +528,7 @@ function RegisterStep({
         <div className="border-t pt-6">
           <p className="text-xs leading-relaxed text-muted-foreground">
             Bằng việc chọn <strong className="text-foreground">Đồng ý và tiếp tục</strong>, tôi đồng
-            ý với Điều khoản sử dụng và Chính sách bảo mật của 365home.
+            ý với Điều khoản sử dụng và Chính sách bảo mật của datgio.vn.
           </p>
           <FieldErrors errors={[formError]} />
           <SubmitButton pending={pending}>Đồng ý và tiếp tục</SubmitButton>

@@ -19,7 +19,7 @@ export async function SportCategoryTabs({ className }: { className?: string }) {
 
   return (
     <nav aria-label="Danh mục môn thể thao" className={className}>
-      <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+      <ul className="-mx-4 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
         {categories.map((category) => (
           <li key={category.id} className="w-24 shrink-0 sm:w-auto sm:min-w-28 sm:flex-1">
             <Link

@@ -1,6 +1,6 @@
 /** Cấu hình công khai của site (an toàn để dùng cả ở client). */
 export const siteConfig = {
-  name: "365home",
+  name: "datgio.vn",
   description:
     "Đặt sân thể thao online: pickleball, cầu lông, tennis, bóng đá. Xem giờ trống, chọn giờ và đặt sân trực tuyến.",
   locale: "vi_VN",

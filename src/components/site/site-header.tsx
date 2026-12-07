@@ -21,10 +21,10 @@ export function SiteHeader({ AccountMenu }: { AccountMenu: Slot }) {
           <Image
             src="/logo.webp"
             alt={siteConfig.name}
-            width={256}
-            height={162}
+            width={784}
+            height={90}
             priority
-            className="h-11 w-auto lg:h-14"
+            className="h-4 w-auto sm:h-5 lg:h-6"
           />
         </Link>
 

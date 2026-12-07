@@ -37,14 +37,14 @@ export function BusinessProfileSections() {
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-medium">Tài khoản nhận tiền</h2>
           <p className="text-sm text-muted-foreground">
-            365home chuyển tiền đặt phòng vào tài khoản này theo hợp đồng.
+            datgio.vn chuyển tiền đặt phòng vào tài khoản này theo hợp đồng.
           </p>
         </div>
         <BusinessInfoForm part="bank" />
       </section>
       <p className="text-sm text-muted-foreground">
         Thông tin chỉ dùng để xác minh, làm hợp đồng và chi trả. Hiện được lưu trên thiết bị này cho
-        tới khi 365home kết nối hệ thống hợp đồng.
+        tới khi datgio.vn kết nối hệ thống hợp đồng.
       </p>
     </div>
   );

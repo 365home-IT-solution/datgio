@@ -20,7 +20,7 @@ import { formatPhone } from "@/lib/phone";
 const LINKS = [
   { href: routes.map, label: "Bản đồ sân", icon: MapPin },
   { href: routes.account, label: "Tài khoản và lịch sử đặt sân", icon: CircleUserRound },
-  { href: routes.bookingLookup, label: "Tra cứu đơn đặt phòng", icon: ReceiptText },
+  { href: routes.bookingLookup, label: "Tra cứu đơn đặt sân", icon: ReceiptText },
   { href: routes.blog, label: "Tin tức", icon: Newspaper },
 ];
 
@@ -106,7 +106,7 @@ export function AccountMenu() {
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">Làm đối tác</span>
                 <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">
-                  Đăng chỗ ở lên 365home và kiếm thêm thu nhập thật dễ dàng.
+                  Đăng chỗ ở lên datgio.vn và kiếm thêm thu nhập thật dễ dàng.
                 </span>
               </span>
               <Image

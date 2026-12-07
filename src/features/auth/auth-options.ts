@@ -108,7 +108,7 @@ export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
       id: BACKEND_PROVIDER,
-      name: "365home",
+      name: "datgio.vn",
       credentials: {},
       async authorize(credentials, request) {
         const input = parseCredentials(credentials as Record<string, string> | undefined);

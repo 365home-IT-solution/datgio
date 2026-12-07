@@ -7,9 +7,9 @@ import { LoginPanel } from "./login-panel";
 /** SEO: WordPress → "SEO trang" có đường dẫn "/dang-nhap/". Thiếu thì dùng giá trị trong code. */
 export function generateMetadata() {
   return pageMetadata(routes.login, {
-    title: "Đăng nhập tài khoản 365home",
+    title: "Đăng nhập tài khoản datgio.vn",
     description:
-      "Đăng nhập 365home bằng số điện thoại và mã Zalo để đặt homestay, khách sạn, mini house nhanh hơn, quản lý đơn và nhận ưu đãi thành viên.",
+      "Đăng nhập datgio.vn bằng số điện thoại và mã Zalo để đặt sân thể thao nhanh hơn, quản lý đơn và nhận ưu đãi thành viên.",
   });
 }
 
@@ -18,12 +18,12 @@ const BENEFITS: { icon: string; title: string; text: string }[] = [
   {
     icon: "/icons/benefits/wishlist.webp",
     title: "Lưu danh sách yêu thích",
-    text: "Lưu các phòng bạn thích để so sánh, theo dõi giá và đặt nhanh hơn.",
+    text: "Lưu các sân bạn thích để so sánh, theo dõi giá và đặt nhanh hơn.",
   },
   {
     icon: "/icons/benefits/manage-bookings.webp",
-    title: "Quản lý đơn đặt phòng",
-    text: "Xem lịch sử đặt phòng, chi tiết từng đơn và hoá đơn ở một nơi.",
+    title: "Quản lý đơn đặt sân",
+    text: "Xem lịch sử đặt sân, chi tiết từng đơn và hoá đơn ở một nơi.",
   },
   {
     icon: "/icons/benefits/member-deals.webp",
@@ -32,14 +32,14 @@ const BENEFITS: { icon: string; title: string; text: string }[] = [
   },
   {
     icon: "/icons/benefits/quick-booking.webp",
-    title: "Đặt phòng nhanh",
+    title: "Đặt sân nhanh",
     text: "Họ tên và số điện thoại được điền sẵn, không cần nhập lại mỗi lần đặt.",
   },
 ];
 
 const FAQS = [
   {
-    question: "Làm thế nào để tạo tài khoản 365home?",
+    question: "Làm thế nào để tạo tài khoản datgio.vn?",
     answer:
       "Nhập số điện thoại và mã xác minh gửi qua Zalo. Nếu số chưa có tài khoản, bạn điền họ tên, ngày sinh (và mật khẩu nếu muốn) ngay tại đây, không cần sang trang khác.",
   },
@@ -49,9 +49,9 @@ const FAQS = [
       "Chọn đăng nhập bằng mã Zalo: nhập số điện thoại đã đăng ký và mã xác minh là vào được tài khoản.",
   },
   {
-    question: "Không đăng nhập thì có đặt phòng được không?",
+    question: "Không đăng nhập thì có đặt sân được không?",
     answer:
-      "Vẫn được, bạn chỉ cần nhập thông tin liên hệ khi đặt phòng. Đăng nhập giúp điền sẵn thông tin, lưu lịch sử đặt phòng và nhận ưu đãi thành viên.",
+      "Vẫn được, bạn chỉ cần nhập thông tin liên hệ khi đặt sân. Đăng nhập giúp điền sẵn thông tin, lưu lịch sử đặt sân và nhận ưu đãi thành viên.",
   },
   {
     question: "Có thể đăng nhập bằng mật khẩu thay vì mã Zalo không?",
@@ -72,7 +72,7 @@ export default function LoginPage() {
 
       <section aria-labelledby="benefits-heading" className="mt-14 border-t pt-12">
         <h2 id="benefits-heading" className="text-[22px] font-semibold">
-          Lợi ích khi đăng nhập 365home
+          Lợi ích khi đăng nhập datgio.vn
         </h2>
         <ul className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           {BENEFITS.map(({ icon, title, text }) => (

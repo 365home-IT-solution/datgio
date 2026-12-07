@@ -97,7 +97,7 @@ export function AccountSettings({ profile }: { profile: MyProfile }) {
   const danger = async (kind: "deactivate" | "delete") => {
     const question =
       kind === "deactivate"
-        ? "Vô hiệu hoá tài khoản? Bạn sẽ không đăng nhập được cho đến khi 365home mở lại."
+        ? "Vô hiệu hoá tài khoản? Bạn sẽ không đăng nhập được cho đến khi datgio.vn mở lại."
         : "Xoá tài khoản? Thông tin và điểm thưởng sẽ không khôi phục được.";
     if (!window.confirm(question)) return;
     setDangerBusy(true);

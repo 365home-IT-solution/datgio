@@ -43,8 +43,8 @@ if (swagger) {
   const document = SwaggerModule.createDocument(
     app,
     new DocumentBuilder()
-      .setTitle("365home API")
-      .setDescription("API nghiệp vụ 365home. Đăng nhập lấy access token rồi gửi kèm Bearer.")
+      .setTitle("datgio.vn API")
+      .setDescription("API nghiệp vụ datgio.vn. Đăng nhập lấy access token rồi gửi kèm Bearer.")
       .setVersion("0.1.0")
       .addBearerAuth()
       .build(),

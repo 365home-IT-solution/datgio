@@ -69,7 +69,7 @@ export const fundApi = {
         signal: AbortSignal.timeout(60_000),
       });
     } catch {
-      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ 365home.");
+      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ datgio.vn.");
     }
     const data: unknown = await response.json().catch(() => null);
     if (!response.ok) {
@@ -92,7 +92,7 @@ export const fundApi = {
         signal: AbortSignal.timeout(30_000),
       });
     } catch {
-      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ 365home.");
+      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ datgio.vn.");
     }
   },
 

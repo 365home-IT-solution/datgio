@@ -13,7 +13,7 @@ export class BackendError extends Error {
   }
 }
 
-const UNREACHABLE = "Không kết nối được máy chủ 365home. Vui lòng thử lại sau.";
+const UNREACHABLE = "Không kết nối được máy chủ datgio.vn. Vui lòng thử lại sau.";
 
 type BackendRequest = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
