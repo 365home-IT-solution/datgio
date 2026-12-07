@@ -268,6 +268,8 @@ export class CourtsService {
         unitCount: summary.unitCount,
         priceFrom: summary.priceFrom,
         coverUrl: summary.coverUrl,
+        latitude: row.latitude === null ? null : Number(row.latitude),
+        longitude: row.longitude === null ? null : Number(row.longitude),
       };
     });
   }

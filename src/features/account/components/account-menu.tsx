@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleUserRound, Menu, Newspaper, ReceiptText } from "lucide-react";
+import { CircleUserRound, MapPin, Menu, Newspaper, ReceiptText } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { signOutAccount, useCustomer } from "@/features/auth/use-account";
 import { formatPhone } from "@/lib/phone";
 
 const LINKS = [
+  { href: routes.map, label: "Bản đồ sân", icon: MapPin },
   { href: routes.account, label: "Tài khoản và lịch sử đặt sân", icon: CircleUserRound },
   { href: routes.bookingLookup, label: "Tra cứu đơn đặt phòng", icon: ReceiptText },
   { href: routes.blog, label: "Tin tức", icon: Newspaper },

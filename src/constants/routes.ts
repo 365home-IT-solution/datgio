@@ -25,6 +25,8 @@ export const routes = {
   sports: `${LEGACY_PATHS.sports.url}/`,
   /** Chi tiết một sân (`/san/<slug>/`) */
   court: (slug: string) => `${LEGACY_PATHS.courts.url}/${encodeURIComponent(slug)}/`,
+  /** Bản đồ sân (`/ban-do/`) */
+  map: `${LEGACY_PATHS.map.url}/`,
   /** Khu vực (SEO local): danh sách `/khu-vuc/`, từng tỉnh/thành hoặc phường/xã `/khu-vuc/<slug>/` */
   areas: `${LEGACY_PATHS.areas.url}/`,
   area: (slug: string) => `${LEGACY_PATHS.areas.url}/${encodeURIComponent(slug)}/`,

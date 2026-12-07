@@ -1,6 +1,6 @@
 import { connection } from "next/server";
-import { VenueGridFilter, type VenueItem } from "@/features/court/components/venue-grid-filter";
-import { getSportCategories, getSportCategory } from "@/services/backend/catalog";
+import { getAllCourts } from "@/features/court/all-courts";
+import { VenueGridFilter } from "@/features/court/components/venue-grid-filter";
 
 /** Tối đa số sân hiện ở trang chủ; xem hết ở trang danh mục môn */
 const LIMIT = 48;
@@ -11,19 +11,7 @@ const LIMIT = 48;
  */
 export async function HomeVenueGrid({ className }: { className?: string }) {
   await connection();
-  const categories = await getSportCategories();
-  const pages = await Promise.all(
-    categories.map((category) => getSportCategory(category.slug).catch(() => null)),
-  );
-  const seen = new Set<number>();
-  const courts: VenueItem[] = [];
-  for (const page of pages) {
-    for (const court of page?.courts ?? []) {
-      if (seen.has(court.id)) continue;
-      seen.add(court.id);
-      courts.push({ ...court, categorySlug: page?.slug ?? "" });
-    }
-  }
+  const { categories, courts } = await getAllCourts();
   if (courts.length === 0) return null;
 
   return (
@@ -31,12 +19,7 @@ export async function HomeVenueGrid({ className }: { className?: string }) {
       <h2 id="home-venues" className="mb-4 text-xl font-semibold sm:mb-5 sm:text-2xl">
         Sân nổi bật
       </h2>
-      <VenueGridFilter
-        courts={courts.slice(0, LIMIT)}
-        categories={categories
-          .filter((category) => courts.some((court) => court.categorySlug === category.slug))
-          .map(({ slug, name }) => ({ slug, name }))}
-      />
+      <VenueGridFilter courts={courts.slice(0, LIMIT)} categories={categories} />
     </section>
   );
 }

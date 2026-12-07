@@ -12,6 +12,7 @@ export const sitePages: {
   { path: "/", changeFrequency: "daily", priority: 1 },
   { path: "/san-the-thao/", changeFrequency: "daily", priority: 0.9 },
   { path: "/khu-vuc/", changeFrequency: "daily", priority: 0.8 },
+  { path: "/ban-do/", changeFrequency: "daily", priority: 0.8 },
   { path: "/bang-gia/", changeFrequency: "weekly", priority: 0.7 },
   { path: "/khuyen-mai/", changeFrequency: "daily", priority: 0.7 },
   { path: "/tin-tuc/", changeFrequency: "daily", priority: 0.8 },
