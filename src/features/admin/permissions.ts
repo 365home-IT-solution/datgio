@@ -64,6 +64,8 @@ const PAGE_MODULES: Record<string, string> = {
   "cms-forms": "cms",
   "cms-form-submissions": "cms",
   "cms-faqs": "cms",
+  "cms-companies": "cms",
+  "cms-footers": "cms",
   "customer-chat": "chat",
   "audit-logs": "audit_log",
   roles: "role",

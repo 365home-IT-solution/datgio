@@ -4,11 +4,14 @@ import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { zId } from "../rooms/values.js";
+import { CmsCompanyService } from "./cms-company.service.js";
 import { CmsContentService } from "./cms-content.service.js";
 import { CmsFormsService } from "./cms-forms.service.js";
 import { CmsMenusService } from "./cms-menus.service.js";
 import {
+  businessBody,
   faqBody,
+  footerBody,
   formBody,
   menuBody,
   menuItemsBody,
@@ -30,7 +33,16 @@ export class CmsPublicController {
     private readonly menus: CmsMenusService,
     private readonly forms: CmsFormsService,
     private readonly content: CmsContentService,
+    private readonly company: CmsCompanyService,
   ) {}
+
+  @Get("footer")
+  @ApiOperation({
+    summary: "Chân trang đang bật (cột công ty, menu đã dựng sẵn); chưa bật thì null",
+  })
+  footer() {
+    return this.company.publicFooter();
+  }
 
   @Get("menus/:location")
   @ApiOperation({ summary: "Menu theo vị trí (header, footer...), dạng cây" })
@@ -254,5 +266,87 @@ export class CmsPagesController {
   @ApiOperation({ summary: "Xoá trang chưa có khối nội dung" })
   remove(@Param("id", idPipe()) pageId: number) {
     return this.content.removePage(pageId);
+  }
+}
+
+@ApiTags("admin")
+@ApiBearerAuth()
+@Kinds("admin")
+@Controller("admin/cms-companies")
+export class CmsCompaniesController {
+  constructor(private readonly company: CmsCompanyService) {}
+
+  @Get()
+  @ApiOperation({ summary: "Danh sách công ty" })
+  list(@Query(new ZodBody(searchQuery)) query: Search) {
+    return this.company.listBusinesses(query);
+  }
+
+  @Get("options")
+  @ApiOperation({ summary: "Công ty để chọn trong cột chân trang" })
+  options() {
+    return this.company.businessOptions();
+  }
+
+  @Post()
+  @ApiOperation({ summary: "Thêm công ty" })
+  create(@Body(new ZodBody(businessBody)) body: z.infer<typeof businessBody>) {
+    return this.company.saveBusiness(null, body);
+  }
+
+  @Put(":id")
+  @ApiOperation({ summary: "Sửa công ty" })
+  update(
+    @Param("id", idPipe()) id: number,
+    @Body(new ZodBody(businessBody)) body: z.infer<typeof businessBody>,
+  ) {
+    return this.company.saveBusiness(id, body);
+  }
+
+  @Delete(":id")
+  @ApiOperation({ summary: "Xoá công ty chưa dùng trong chân trang" })
+  remove(@Param("id", idPipe()) id: number) {
+    return this.company.removeBusiness(id);
+  }
+}
+
+@ApiTags("admin")
+@ApiBearerAuth()
+@Kinds("admin")
+@Controller("admin/cms-footers")
+export class CmsFootersController {
+  constructor(private readonly company: CmsCompanyService) {}
+
+  @Get()
+  @ApiOperation({ summary: "Danh sách chân trang" })
+  list() {
+    return this.company.listFooters();
+  }
+
+  @Get(":id")
+  @ApiOperation({ summary: "Chi tiết chân trang kèm các cột" })
+  get(@Param("id", idPipe()) id: number) {
+    return this.company.getFooter(id);
+  }
+
+  @Post()
+  @ApiOperation({ summary: "Tạo chân trang" })
+  create(@Body(new ZodBody(footerBody)) body: z.infer<typeof footerBody>) {
+    return this.company.saveFooter(null, body);
+  }
+
+  @Put(":id")
+  @ApiOperation({ summary: "Sửa chân trang (thay toàn bộ cột)" })
+  update(
+    @Param("id", idPipe()) id: number,
+    @Body(new ZodBody(footerBody)) body: z.infer<typeof footerBody>,
+  ) {
+    return this.company.saveFooter(id, body);
+  }
+
+  @Delete(":id")
+  @ApiOperation({ summary: "Xoá chân trang" })
+  remove(@Param("id", idPipe()) id: number) {
+    return this.company.removeFooter(id);
   }
 }

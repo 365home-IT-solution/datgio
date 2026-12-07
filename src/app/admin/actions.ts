@@ -1742,6 +1742,8 @@ const CMS_RESOURCES = z.enum([
   "cms-forms",
   "cms-form-submissions",
   "cms-faqs",
+  "cms-companies",
+  "cms-footers",
 ]);
 
 export type CmsOp =
@@ -1756,8 +1758,12 @@ export async function cmsCall(input: CmsOp): Promise<ActionResult<unknown>> {
   if ("id" in input && input.id !== null && !numericId.safeParse(input.id).success) {
     return { ok: false, message: INVALID };
   }
-  const send = (path: string, method: "POST" | "PUT" | "DELETE", body?: unknown) =>
-    run((token) => adminApi.cmsSend(token, path, method, body));
+  const send = async (path: string, method: "POST" | "PUT" | "DELETE", body?: unknown) => {
+    const result = await run((token) => adminApi.cmsSend(token, path, method, body));
+    // Chân trang website lấy từ công ty, menu và chân trang: làm mới ngay khi admin sửa
+    if (result.ok && /^cms-(footers|companies|menus)/.test(path)) updateTag("site-footer");
+    return result;
+  };
   switch (input.op) {
     case "save": {
       const resource = CMS_RESOURCES.safeParse(input.resource);
@@ -1782,11 +1788,14 @@ export async function cmsCall(input: CmsOp): Promise<ActionResult<unknown>> {
 
 /** Đọc chi tiết menu hoặc biểu mẫu khi mở hộp thoại sửa (danh sách chỉ có thông tin tóm tắt) */
 export async function cmsDetail(
-  resource: "cms-menus" | "cms-forms",
+  resource: "cms-menus" | "cms-forms" | "cms-footers",
   id: number,
 ): Promise<ActionResult<unknown>> {
   await requireAdmin();
-  if (!numericId.safeParse(id).success || !["cms-menus", "cms-forms"].includes(resource)) {
+  if (
+    !numericId.safeParse(id).success ||
+    !["cms-menus", "cms-forms", "cms-footers"].includes(resource)
+  ) {
     return { ok: false, message: INVALID };
   }
   const token = await adminToken();
@@ -2408,7 +2417,10 @@ export async function saveIntegrationSettings(
   await requireAdmin();
   const body = z.record(z.string().max(100), z.string().max(8000)).safeParse(values);
   if (!body.success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.saveIntegrationSettings(token, body.data));
+  const result = await run((token) => adminApi.saveIntegrationSettings(token, body.data));
+  // Thương hiệu, SEO, mã theo dõi hiện trên website: làm mới ngay thay vì chờ hết hạn cache
+  if (result.ok) updateTag("site-config");
+  return result;
 }
 
 const bannerInput = z.object({

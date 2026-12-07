@@ -1,6 +1,7 @@
 import { Global, Module } from "@nestjs/common";
 import { DirectionsAdminController, DirectionsPublicController } from "./directions.controller.js";
 import { DirectionsService } from "./directions.service.js";
+import { SiteConfigController } from "./site-config.controller.js";
 import { IntegrationSettingsController } from "./integration-settings.controller.js";
 import { IntegrationSettingsService } from "./integration-settings.service.js";
 
@@ -11,6 +12,7 @@ import { IntegrationSettingsService } from "./integration-settings.service.js";
     IntegrationSettingsController,
     DirectionsPublicController,
     DirectionsAdminController,
+    SiteConfigController,
   ],
   providers: [IntegrationSettingsService, DirectionsService],
   exports: [IntegrationSettingsService],
