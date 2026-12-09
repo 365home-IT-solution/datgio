@@ -7,7 +7,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { absoluteUrl } from "@/config/site";
 import { routes } from "@/constants/routes";
-import { CourtBookingForm } from "@/features/court/components/court-booking-form";
+import { LazyBookingBoard } from "@/features/court/components/lazy-booking-board";
 import { CourtRatingsSection } from "@/features/court/components/court-ratings";
 import { WishlistButton } from "@/features/court/components/wishlist-button";
 import { PageFrame } from "@/features/court/components/page-frame";
@@ -146,7 +146,38 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
         </div>
       )}
 
-      <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="mt-8">
+        {court.priceFrom !== null && (
+          <p className="mb-3 text-sm text-muted-foreground">
+            Giá từ{" "}
+            <span className="text-xl font-semibold text-foreground">{money(court.priceFrom)}</span>
+          </p>
+        )}
+        <LazyBookingBoard
+          single
+          courts={[
+            {
+              id: court.id,
+              name: court.name,
+              slug: court.slug,
+              unitCount: court.units.length,
+              provinceName: court.provinceName,
+            },
+          ]}
+        />
+        <p className="mt-3 text-center text-sm text-muted-foreground">
+          Cần hỗ trợ?{" "}
+          <Link href={routes.howToBook} className="underline">
+            Hướng dẫn đặt sân
+          </Link>{" "}
+          ·{" "}
+          <Link href={routes.contact} className="underline">
+            Liên hệ
+          </Link>
+        </p>
+      </div>
+
+      <div className="mt-10">
         <div className="flex min-w-0 flex-col gap-10">
           {court.description && (
             <section>
@@ -228,28 +259,6 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
             </section>
           )}
         </div>
-
-        <aside className="order-first h-fit lg:sticky lg:top-24 lg:order-none">
-          {court.priceFrom !== null && (
-            <p className="mb-3 text-sm text-muted-foreground">
-              Giá từ{" "}
-              <span className="text-xl font-semibold text-foreground">
-                {money(court.priceFrom)}
-              </span>
-            </p>
-          )}
-          <CourtBookingForm courtId={court.id} courtName={court.name} />
-          <p className="mt-3 text-center text-sm text-muted-foreground">
-            Cần hỗ trợ?{" "}
-            <Link href={routes.howToBook} className="underline">
-              Hướng dẫn đặt sân
-            </Link>{" "}
-            ·{" "}
-            <Link href={routes.contact} className="underline">
-              Liên hệ
-            </Link>
-          </p>
-        </aside>
       </div>
     </PageFrame>
   );
