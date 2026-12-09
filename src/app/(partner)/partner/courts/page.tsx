@@ -12,10 +12,7 @@ async function Courts() {
   if (result.locked) return <PortalPage title="Sân của tôi" locked />;
   const courts = result.data.items;
   return (
-    <PortalPage
-      title="Sân của tôi"
-      description="Cần đổi thông tin sân, bảng giá hay khung giờ thì liên hệ datgio.vn."
-    >
+    <PortalPage title="Sân của tôi" description="Sửa thông tin, khung giờ và giá của từng sân.">
       {courts.length === 0 ? (
         <p className="rounded-2xl border p-6 text-muted-foreground">
           Chưa có sân nào gắn với tài khoản này.
@@ -30,6 +27,9 @@ async function Courts() {
                 {court.unitCount} sân chơi · {court.isActive ? "Đang hiển thị" : "Đang ẩn"}
               </p>
               <p className="mt-auto flex gap-4 pt-2 text-sm">
+                <Link prefetch={false} href={routes.partnerCourt(court.id)} className="underline">
+                  Sửa sân
+                </Link>
                 <Link
                   prefetch={false}
                   href={`${routes.partnerCalendar}?court=${court.id}`}

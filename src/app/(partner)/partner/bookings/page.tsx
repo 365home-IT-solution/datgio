@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { PortalBookingList } from "@/features/partner/portal/booking-list";
 import { loadPortal } from "@/features/partner/portal/load";
@@ -39,6 +40,11 @@ async function Bookings({ searchParams }: Pick<PageProps<"/partner/bookings">, "
 
   return (
     <PortalPage title="Đơn đặt sân" description={`${data.total} đơn ở các sân của bạn.`}>
+      <Button asChild className="w-fit rounded-full">
+        <Link prefetch={false} href={routes.partnerNewBooking}>
+          Tạo đơn tại quầy
+        </Link>
+      </Button>
       <nav aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
         {FILTERS.map((item) => (
           <Link
