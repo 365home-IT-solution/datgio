@@ -22,5 +22,5 @@ export const LEGACY_PATHS: Record<string, { url: string; folder: string; nested?
   howToBook: { url: "/huong-dan-dat-san", folder: "/how-to-book" },
   about: { url: "/ve-chung-toi", folder: "/about" },
   contact: { url: "/lien-he", folder: "/contact" },
-  account: { url: "/tai-khoan", folder: "/account" },
+  account: { url: "/tai-khoan", folder: "/account", nested: true },
 };

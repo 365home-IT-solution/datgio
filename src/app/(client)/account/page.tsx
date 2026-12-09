@@ -201,6 +201,11 @@ async function AccountView() {
                       {slotSummary(booking)}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">Mã đơn {booking.code}</p>
+                    <Button asChild size="sm" className="mt-2 rounded-xl">
+                      <Link prefetch={false} href={routes.accountBooking(booking.code)}>
+                        {booking.status === "pending" ? "Thanh toán" : "Xem chi tiết"}
+                      </Link>
+                    </Button>
                   </div>
                   <div className="text-right text-sm">
                     <p className="font-medium">{COURT_BOOKING_STATUS[booking.status].label}</p>
