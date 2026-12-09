@@ -229,6 +229,13 @@ Mã nguồn chỉ cần để lấy `scripts/deploy-bundle.sh` và `deploy/ecosy
   `WORDPRESS_URL`, `WORDPRESS_REVALIDATE_SECRET`, `WORDPRESS_PREVIEW_SECRET`, `BACKEND_URL`, `NEXTAUTH_URL`,
   `NEXTAUTH_SECRET` (xem bảng "Biến môi trường"); `BACKEND_URL=http://127.0.0.1:4000`.
 
+### WordPress trên VPS (một lần)
+
+`bash scripts/setup-wordpress.sh` cài WordPress cùng domain website: chạy trong Docker (`datgio-wp`, cổng nội bộ
+9200, SQLite), chép mu-plugin của dự án, bật Rank Math, và cho Nginx chuyển riêng `/wp-*` sang WordPress. Dữ liệu ở
+`~/apps/datgio-wordpress/` (nhớ sao lưu). Gỡ: xoá dòng `include snippets/datgio-wordpress.conf;` trong cấu hình Nginx,
+tải lại Nginx rồi `docker rm -f datgio-wp`.
+
 ### Triển khai và quay lui
 
 ```bash
