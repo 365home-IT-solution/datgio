@@ -121,10 +121,55 @@ export type RedeemedCoupon = {
   balance: number;
 };
 
+export type CancelPreview = {
+  canCancel: boolean;
+  /** true = đơn chưa thanh toán, huỷ ngay; false = gửi yêu cầu để chi nhánh duyệt */
+  immediate: boolean;
+  refundPercent: number;
+  refundAmount: number;
+  requestStatus: string | null;
+  reason: string | null;
+};
+export type RescheduleResult = {
+  slots?: {
+    unitName: string;
+    date: string;
+    startMinute: number;
+    endMinute: number;
+    price: number;
+  }[];
+};
+export type CheckInCode = {
+  checkInCode: string;
+  checkedInAt: string | null;
+  validFrom: string | null;
+  validUntil: string | null;
+};
+
 const get = <T>(path: string, accessToken?: string) =>
   backendFetch<T>(path, { method: "GET", ...(accessToken ? { accessToken } : {}) });
 
 export const accountApi = {
+  booking: (accessToken: string, code: string) =>
+    get<CourtBooking>(`/court-bookings/${encodeURIComponent(code)}`, accessToken),
+  cancelPreview: (accessToken: string, code: string) =>
+    get<CancelPreview>(`/court-bookings/${encodeURIComponent(code)}/cancel-preview`, accessToken),
+  cancelBooking: (accessToken: string, code: string, reason: string | undefined) =>
+    backendFetch<{ requested?: boolean }>(`/court-bookings/${encodeURIComponent(code)}/cancel`, {
+      body: reason ? { reason } : {},
+      accessToken,
+    }),
+  reschedule: (
+    accessToken: string,
+    code: string,
+    body: { date: string; startMinute: number; dryRun: boolean },
+  ) =>
+    backendFetch<RescheduleResult>(`/court-bookings/${encodeURIComponent(code)}/reschedule`, {
+      body,
+      accessToken,
+    }),
+  checkInCode: (accessToken: string, code: string) =>
+    get<CheckInCode>(`/court-bookings/${encodeURIComponent(code)}/check-in-code`, accessToken),
   courtBookings: (accessToken: string, page = 1, limit = 20) =>
     get<MyCourtBookings>(`/court-bookings?page=${page}&limit=${limit}`, accessToken),
   points: (accessToken: string) => get<MyPoints>("/court-my-points", accessToken),
