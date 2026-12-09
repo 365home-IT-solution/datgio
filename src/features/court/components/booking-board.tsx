@@ -6,11 +6,25 @@ import { useEffect, useMemo, useState } from "react";
 import { DragScrollRow } from "@/components/site/drag-scroll-row";
 import { routes } from "@/constants/routes";
 import { addDays, formatDay, formatMinute, todayVietnam } from "@/features/admin/court-booking";
-import { loadAvailability } from "@/features/court/actions";
+import { useCustomer } from "@/features/auth/use-account";
+import { loadAvailability, registerWaitlist } from "@/features/court/actions";
+import { foldText } from "@/lib/text";
 import { cn } from "@/lib/utils";
 import type { CourtAvailability } from "@/services/backend/court-booking-public";
 
-export type BoardCourt = { id: number; name: string; slug: string; unitCount: number };
+export type BoardCourt = {
+  id: number;
+  name: string;
+  slug: string;
+  unitCount: number;
+  provinceName?: string | null;
+};
+
+/** Slug khu vực của tỉnh/thành (khớp `slugify` của backend: bỏ dấu, chữ thường, gạch ngang) */
+const provinceSlug = (name: string) =>
+  foldText(name)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} ₫`;
 /** Bề rộng một phút trên lưới (px) */
@@ -29,8 +43,20 @@ const key = (unit: number, start: number, end: number) => `${unit}:${start}:${en
  * Lịch đặt sân trực tuyến ở trang chủ (như home-booking-board của 365sport): chọn chi nhánh, chọn ngày, bấm các ô giờ
  * còn trống trên lưới của từng sân chơi, xem tổng giờ và tiền rồi bấm Tiếp theo để sang trang Xác nhận đặt lịch.
  */
-export function BookingBoard({ courts }: { courts: BoardCourt[] }) {
+/**
+ * `single`: bảng của đúng một chi nhánh (trang chi nhánh `/branch/{slug}` của 365sport): không có hàng chọn chi nhánh và
+ * liên kết "Xem tất cả chi nhánh".
+ */
+export function BookingBoard({
+  courts,
+  single = false,
+}: {
+  courts: BoardCourt[];
+  single?: boolean;
+}) {
   const today = useMemo(() => todayVietnam(), []);
+  const { customer } = useCustomer();
+  const [waitNotice, setWaitNotice] = useState<string | null>(null);
   const [courtId, setCourtId] = useState(courts[0]?.id ?? 0);
   const [date, setDate] = useState(today);
   const [data, setData] = useState<{
@@ -89,11 +115,22 @@ export function BookingBoard({ courts }: { courts: BoardCourt[] }) {
       return next;
     });
   const reset = () => setSelected(new Set());
+  /** Ô đã kín: khách đăng nhập đăng ký báo khi có chỗ trống */
+  const wait = async (unitId: number, timeSlotId: number) => {
+    setWaitNotice(null);
+    const result = await registerWaitlist(unitId, date, timeSlotId);
+    setWaitNotice(result.ok ? result.data.message : result.message);
+  };
   const next = routes.checkout(
     court?.slug ?? "",
     date,
     chosen.map((cell) => key(cell.unitId, cell.start, cell.end)).join(","),
   );
+
+  // Như 365sport ("/s/<tỉnh>?view=branches"): xem các chi nhánh của tỉnh/thành đang chọn
+  const allBranchesHref = court?.provinceName
+    ? routes.area(provinceSlug(court.provinceName))
+    : routes.areas;
 
   if (courts.length === 0) return null;
   return (
@@ -101,37 +138,41 @@ export function BookingBoard({ courts }: { courts: BoardCourt[] }) {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 id="home-board" className="text-xl font-semibold sm:text-2xl">
-            Lịch đặt sân trực tuyến
+            {single ? `Lịch đặt sân ${court?.name ?? ""}` : "Lịch đặt sân trực tuyến"}
           </h2>
           <p className="text-sm text-muted-foreground">Xem giờ trống và đặt lịch nhanh chóng</p>
         </div>
-        <Link href={routes.sports} className="text-sm font-medium underline underline-offset-4">
-          Xem tất cả chi nhánh
-        </Link>
+        {!single && (
+          <Link href={allBranchesHref} className="text-sm font-medium underline underline-offset-4">
+            Xem tất cả chi nhánh
+          </Link>
+        )}
       </div>
 
-      <DragScrollRow label="Chi nhánh" className="mt-4 gap-2 pb-1">
-        {courts.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-pressed={item.id === courtId}
-            onClick={() => {
-              setCourtId(item.id);
-              reset();
-            }}
-            className={cn(
-              "shrink-0 rounded-xl border px-4 py-2 text-left transition-colors",
-              item.id === courtId
-                ? "border-primary bg-primary text-primary-foreground"
-                : "bg-card hover:border-primary/40",
-            )}
-          >
-            <span className="block text-sm font-semibold">{item.name}</span>
-            <span className="block text-xs opacity-80">{item.unitCount} sân</span>
-          </button>
-        ))}
-      </DragScrollRow>
+      {!single && (
+        <DragScrollRow label="Chi nhánh" className="mt-4 gap-2 pb-1">
+          {courts.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={item.id === courtId}
+              onClick={() => {
+                setCourtId(item.id);
+                reset();
+              }}
+              className={cn(
+                "shrink-0 rounded-xl border px-4 py-2 text-left transition-colors",
+                item.id === courtId
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "bg-card hover:border-primary/40",
+              )}
+            >
+              <span className="block text-sm font-semibold">{item.name}</span>
+              <span className="block text-xs opacity-80">{item.unitCount} sân</span>
+            </button>
+          ))}
+        </DragScrollRow>
+      )}
 
       <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {LEGEND.map((item) => (
@@ -210,15 +251,22 @@ export function BookingBoard({ courts }: { courts: BoardCourt[] }) {
                       const id = key(unit.id, cell.start, cell.end);
                       const free = cell.state === "free";
                       const on = selected.has(id);
+                      const waitable = cell.state === "booked" && Boolean(customer);
                       return (
                         <button
                           key={id}
                           type="button"
-                          disabled={!free}
-                          aria-pressed={on}
-                          aria-label={`${unit.name} ${formatMinute(cell.start)} đến ${formatMinute(cell.end)}${free ? "" : ", không đặt được"}`}
-                          title={cell.price !== null ? money(cell.price) : undefined}
-                          onClick={() => toggle(id)}
+                          disabled={!free && !waitable}
+                          aria-pressed={free ? on : undefined}
+                          aria-label={`${unit.name} ${formatMinute(cell.start)} đến ${formatMinute(cell.end)}${free ? "" : waitable ? ", đã đặt, bấm để báo khi có chỗ trống" : ", không đặt được"}`}
+                          title={
+                            waitable
+                              ? "Đã đặt. Bấm để báo khi có chỗ trống"
+                              : cell.price !== null
+                                ? money(cell.price)
+                                : undefined
+                          }
+                          onClick={() => (free ? toggle(id) : void wait(unit.id, cell.timeSlotId))}
                           className={cn(
                             "absolute top-1.5 h-9 rounded-md border text-[11px] transition-colors",
                             on && "border-green-600 bg-green-500 text-white",
@@ -242,6 +290,12 @@ export function BookingBoard({ courts }: { courts: BoardCourt[] }) {
           )}
         </DragScrollRow>
       </div>
+
+      {waitNotice && (
+        <p role="status" className="mt-3 text-sm text-muted-foreground">
+          {waitNotice}
+        </p>
+      )}
 
       <div className="mt-4 overflow-hidden rounded-2xl border">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">

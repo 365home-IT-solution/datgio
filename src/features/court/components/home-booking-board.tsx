@@ -10,9 +10,13 @@ export async function HomeBookingBoard({ className }: { className?: string }) {
   return (
     <div className={className}>
       <LazyBookingBoard
-        courts={courts
-          .slice(0, 12)
-          .map(({ id, name, slug, unitCount }) => ({ id, name, slug, unitCount }))}
+        courts={courts.slice(0, 12).map(({ id, name, slug, unitCount, provinceName }) => ({
+          id,
+          name,
+          slug,
+          unitCount,
+          provinceName,
+        }))}
       />
     </div>
   );
