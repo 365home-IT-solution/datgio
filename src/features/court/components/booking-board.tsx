@@ -27,7 +27,7 @@ const key = (unit: number, start: number, end: number) => `${unit}:${start}:${en
 
 /**
  * Lịch đặt sân trực tuyến ở trang chủ (như home-booking-board của 365sport): chọn chi nhánh, chọn ngày, bấm các ô giờ
- * còn trống trên lưới của từng sân chơi, xem tổng giờ và tiền rồi bấm Tiếp theo để sang trang sân và hoàn tất đặt.
+ * còn trống trên lưới của từng sân chơi, xem tổng giờ và tiền rồi bấm Tiếp theo để sang trang Xác nhận đặt lịch.
  */
 export function BookingBoard({ courts }: { courts: BoardCourt[] }) {
   const today = useMemo(() => todayVietnam(), []);
@@ -89,9 +89,11 @@ export function BookingBoard({ courts }: { courts: BoardCourt[] }) {
       return next;
     });
   const reset = () => setSelected(new Set());
-  const next = `${routes.court(court?.slug ?? "")}?date=${date}&slots=${chosen
-    .map((cell) => key(cell.unitId, cell.start, cell.end))
-    .join(",")}`;
+  const next = routes.checkout(
+    court?.slug ?? "",
+    date,
+    chosen.map((cell) => key(cell.unitId, cell.start, cell.end)).join(","),
+  );
 
   if (courts.length === 0) return null;
   return (

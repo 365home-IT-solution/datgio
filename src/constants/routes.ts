@@ -53,6 +53,12 @@ export const routes = {
   /** Trang danh mục môn thể thao theo slug (vd /san-the-thao/bong-da/) */
   sportCategory: (slug: string) => `${LEGACY_PATHS.sports.url}/${encodeURIComponent(slug)}/`,
   preview: (id: number) => `/preview/posts/${id}/`,
+  /**
+   * Trang xác nhận đặt lịch (như `booking-checkout` của 365sport) sau khi chọn khung giờ ở lịch đặt sân: `slots` là các
+   * khung giờ `sân:bắt-đầu:kết-thúc` cách nhau dấu phẩy (không index)
+   */
+  checkout: (courtSlug: string, date: string, slots: string) =>
+    `/checkout/?court=${encodeURIComponent(courtSlug)}&date=${date}&slots=${slots}`,
   /** Tìm sân theo tên, địa chỉ, khu vực: `/search/?q=<từ khoá>` */
   courtSearch: (q = "") => (q ? `/search/?q=${encodeURIComponent(q)}` : "/search/"),
   /** Trang tìm chỗ ở; `slug` rỗng = mọi khu vực. Tham số xem `features/search/search-params.ts`. */

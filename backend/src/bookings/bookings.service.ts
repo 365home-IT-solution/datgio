@@ -2292,15 +2292,20 @@ export class BookingsService {
    * Như `payment_not_configured` của 365sport: sân chưa có tài khoản nhận tiền (của đối tác hoặc mặc định nền tảng) thì không
    * nhận đặt online, để khách không bị đẩy tới bước thanh toán rồi mới lỗi.
    */
-  private async assertPaymentReady(courtId: bigint) {
+  /** Sân có tài khoản nhận tiền (chuyển khoản hoặc PayOS) chưa: trang xác nhận đặt lịch dùng để cảnh báo trước khi khách nhập thông tin */
+  async isPaymentReady(courtId: bigint): Promise<boolean> {
     const court = await this.prisma.courts.findUnique({
       where: { id: courtId },
       select: { partner_id: true },
     });
-    if (
-      !(await this.bankAccountFor(courtId)) &&
-      !(await this.payos.available(court?.partner_id ?? null))
-    ) {
+    return Boolean(
+      (await this.bankAccountFor(courtId)) ||
+      (await this.payos.available(court?.partner_id ?? null)),
+    );
+  }
+
+  private async assertPaymentReady(courtId: bigint) {
+    if (!(await this.isPaymentReady(courtId))) {
       throw apiError(
         422,
         "payment_not_configured",
