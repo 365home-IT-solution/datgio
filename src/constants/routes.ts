@@ -75,9 +75,8 @@ export const routes = {
     `${LEGACY_PATHS.account.url}/bookings/${encodeURIComponent(code)}/`,
   partnerToday: "/partner/today/",
   partnerCalendar: "/partner/calendar/",
-  partnerListings: "/partner/listings/",
-  partnerListing: (id: string) => `/partner/listings/${encodeURIComponent(id)}/`,
-  partnerMessages: "/partner/messages/",
+  partnerBookings: "/partner/bookings/",
+  partnerCourts: "/partner/courts/",
   partnerAccount: "/partner/account/",
   // Trang nghiệp vụ: giữ nguyên đường dẫn của 365home.vn hiện tại.
   /** Danh sách đơn đặt phòng của tài khoản ("Tra cứu đơn đặt phòng") */

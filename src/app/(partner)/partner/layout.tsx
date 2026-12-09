@@ -1,34 +1,45 @@
 import type { Metadata } from "next";
-import { connection } from "next/server";
+import Image from "next/image";
+import Link from "next/link";
 import { Suspense } from "react";
-import { PartnerShell } from "@/features/partner/dashboard/partner-shell";
+import { siteConfig } from "@/config/site";
+import { routes } from "@/constants/routes";
+import { PortalNav } from "@/features/partner/portal/portal-nav";
 
-/** Khu quản lý của đối tác: dữ liệu riêng, không index. */
+/** Khu đối tác của chủ sân: dữ liệu riêng, không index. Từng trang tự kiểm tra đăng nhập. */
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-/**
- * Nội dung khu này nằm trong trình duyệt của đối tác (IndexedDB) và chỉ hiện sau khi nạp xong và
- * đã đăng nhập, nên không có giao diện dựng sẵn để chuyển trang tức thì: bỏ kiểm tra instant navigation
- * (khai báo ở cả layout và từng trang).
- */
-export const instant = false;
-
 export default function PartnerDashboardLayout({ children }: LayoutProps<"/partner">) {
   return (
-    <>
-      {/* Dựng theo request: `PartnerShell` chỉ render trang sau khi nạp dữ liệu trình duyệt, nên dấu
-          hiệu "cố ý động" phải đặt ở đây (vd `/partner/listings/[id]` có id chỉ biết lúc chạy). */}
-      <Suspense>
-        <RequestTimeMarker />
+    <div className="flex flex-1 flex-col max-md:pb-16">
+      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
+        <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
+          <Link
+            href={routes.home}
+            aria-label={`${siteConfig.name} — trang chủ`}
+            className="shrink-0"
+          >
+            <Image
+              src="/logo.webp"
+              alt={siteConfig.name}
+              width={784}
+              height={90}
+              priority
+              className="h-4 w-auto sm:h-5"
+            />
+          </Link>
+          <Suspense fallback={null}>
+            <PortalNav variant="top" />
+          </Suspense>
+          <span className="text-sm font-medium text-muted-foreground">Khu đối tác</span>
+        </div>
+      </header>
+      {children}
+      <Suspense fallback={null}>
+        <PortalNav variant="bottom" />
       </Suspense>
-      <PartnerShell>{children}</PartnerShell>
-    </>
+    </div>
   );
-}
-
-async function RequestTimeMarker() {
-  await connection();
-  return null;
 }

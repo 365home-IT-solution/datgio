@@ -47,6 +47,8 @@ import {
 import { BookingRemindersService } from "./booking-reminders.service.js";
 import { PriceLogsService } from "../courts/price-logs.service.js";
 import { BookingsService } from "./bookings.service.js";
+import { PartnerPortalController } from "./partner-portal.controller.js";
+import { PartnerPortalService } from "./partner-portal.service.js";
 import { CourtDashboardController, CourtPricingController } from "./court-dashboard.controller.js";
 import { CourtDashboardService } from "./court-dashboard.service.js";
 import { CourtBlocksAdminController } from "./court-blocks.controller.js";
@@ -101,6 +103,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
 @Module({
   imports: [MediaModule, CustomersModule, PartnersModule, WarehouseModule],
   controllers: [
+    PartnerPortalController,
     CourtAvailabilityController,
     CourtBookingsController,
     CourtBookingsAdminController,
@@ -153,6 +156,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtEventsService,
     { provide: APP_INTERCEPTOR, useClass: CourtEventsInterceptor },
     BookingsService,
+    PartnerPortalService,
     CourtBlocksService,
     BookingExtrasService,
     BookingLifecycleService,
