@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { z } from "zod";
+import { schedulersEnabled } from "../common/schedulers.js";
 import { normalizePhone } from "../auth/credentials.js";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
@@ -61,6 +62,10 @@ export class BroadcastsService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly prisma: PrismaService) {}
 
   onModuleInit() {
+    if (!schedulersEnabled()) {
+      this.logger.log("Thông báo hẹn giờ: tắt (RUN_SCHEDULERS=false)");
+      return;
+    }
     this.timer = setInterval(() => void this.tick(), INTERVAL_MS);
     this.timer.unref();
   }

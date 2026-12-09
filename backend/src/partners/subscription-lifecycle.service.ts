@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { schedulersEnabled } from "../common/schedulers.js";
 import { PartnerSubscriptionsService } from "./partner-subscriptions.service.js";
 
 /** Nhắc hạn và hết hạn tính theo ngày nên mỗi giờ chạy một lần là đủ */
@@ -15,6 +16,10 @@ export class SubscriptionLifecycleService implements OnModuleInit, OnModuleDestr
   constructor(private readonly subscriptions: PartnerSubscriptionsService) {}
 
   onModuleInit() {
+    if (!schedulersEnabled()) {
+      this.logger.log("Gói đối tác: tắt (RUN_SCHEDULERS=false)");
+      return;
+    }
     this.timer = setInterval(() => void this.tick(), INTERVAL_MS);
     this.timer.unref();
     this.first = setTimeout(() => void this.tick(), 30_000);
