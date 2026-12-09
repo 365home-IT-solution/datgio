@@ -73,6 +73,40 @@ export type MyNotification = {
   read: boolean;
 };
 
+/** Chat hỗ trợ với quản trị (API `/chat`) */
+export type ChatMessage = {
+  id: string;
+  orderId: number | null;
+  senderType: "customer" | "admin";
+  senderName: string | null;
+  body: string;
+  readAt: string | null;
+  createdAt: string | null;
+};
+export type ChatThread = {
+  conversationId: string;
+  unread: number;
+  messages: ChatMessage[];
+  hasMore: boolean;
+};
+
+/** Mã giảm giá còn dùng được của tôi (API `GET /court-coupons/mine`) */
+export type MyCoupon = {
+  id: number;
+  code: string;
+  name: string;
+  description: string | null;
+  type: "percentage" | "fixed";
+  value: number;
+  /** all = mọi sân, court = một sân, slot = khung giờ cụ thể */
+  applyType: string;
+  courtId: number | null;
+  minOrderValue: number | null;
+  maxDiscount: number | null;
+  usageRemaining: number | null;
+  endAt: string | null;
+};
+
 /** Hồ sơ của tôi (API `GET /auth/me`, `PATCH /auth/customers/me`) */
 export type MyProfile = {
   id: string;
@@ -248,4 +282,10 @@ export const accountApi = {
     get<{ items: MyNotification[]; unread: number }>("/court-notifications", accessToken),
   readNotifications: (accessToken: string) =>
     backendFetch<{ updated: number }>("/court-notifications/read-all", { accessToken }),
+  chat: (accessToken: string, beforeId?: string) =>
+    get<ChatThread>(`/chat?limit=50${beforeId ? `&beforeId=${beforeId}` : ""}`, accessToken),
+  sendChat: (accessToken: string, body: string) =>
+    backendFetch<ChatMessage>("/chat/messages", { body: { body }, accessToken }),
+  readChat: (accessToken: string) => backendFetch<{ ok: true }>("/chat/read", { accessToken }),
+  coupons: (accessToken: string) => get<{ items: MyCoupon[] }>("/court-coupons/mine", accessToken),
 };

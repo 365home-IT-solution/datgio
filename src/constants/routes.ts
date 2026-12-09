@@ -73,6 +73,10 @@ export const routes = {
   /** Chi tiết một đơn đặt sân của khách đã đăng nhập */
   accountBooking: (code: string) =>
     `${LEGACY_PATHS.account.url}/bookings/${encodeURIComponent(code)}/`,
+  /** Chat hỗ trợ với quản trị (khách đã đăng nhập) */
+  accountChat: `${LEGACY_PATHS.account.url}/chat/`,
+  /** Mã giảm giá của tôi */
+  accountCoupons: `${LEGACY_PATHS.account.url}/coupons/`,
   partnerToday: "/partner/today/",
   partnerCalendar: "/partner/calendar/",
   partnerBookings: "/partner/bookings/",
