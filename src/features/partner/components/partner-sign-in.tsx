@@ -7,7 +7,7 @@ import { siteConfig } from "@/config/site";
 import { routes } from "@/constants/routes";
 import { PartnerLoginStep } from "@/features/partner/components/partner-login-step";
 
-/** Trang đăng nhập đối tác: đăng nhập xong vào trang tài khoản (gói dịch vụ, đối soát, nhận tiền) */
+/** Trang đăng nhập đối tác: đăng nhập xong vào trang Hôm nay của khu đối tác */
 export function PartnerSignIn() {
   const router = useRouter();
   return (
@@ -25,7 +25,7 @@ export function PartnerSignIn() {
           className="h-5 w-auto"
         />
       </Link>
-      <PartnerLoginStep onSuccess={() => router.push(routes.partnerAccount)} />
+      <PartnerLoginStep onSuccess={() => router.push(routes.partnerToday)} />
       <p className="text-center text-sm">
         <Link href={routes.partner} className="underline underline-offset-4">
           Chưa là đối tác? Đăng ký tại đây
