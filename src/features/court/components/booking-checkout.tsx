@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { FieldErrors } from "@/components/form/field-errors";
 import { FieldGroup, FloatingField } from "@/components/form/floating-field";
+import { QuantityStepper } from "@/components/form/quantity-stepper";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { routes } from "@/constants/routes";
@@ -56,6 +57,7 @@ export function BookingCheckout({
   date,
   slots,
   skipped,
+  services,
   paymentReady,
 }: {
   court: { id: number; name: string; slug: string; address: string };
@@ -63,6 +65,8 @@ export function BookingCheckout({
   slots: CheckoutSlot[];
   /** Số khung giờ đã chọn nhưng không còn trống nên bị bỏ */
   skipped: number;
+  /** Dịch vụ của sân khách có thể thêm vào đơn */
+  services: { id: number; name: string; unit: string | null; price: number }[];
   paymentReady: boolean;
 }) {
   const router = useRouter();
@@ -79,6 +83,8 @@ export function BookingCheckout({
   const [coaches, setCoaches] = useState<Coach[]>([]);
   const [coachId, setCoachId] = useState<number | null>(null);
   const [showCoaches, setShowCoaches] = useState(false);
+  const [showServices, setShowServices] = useState(false);
+  const [picked, setPicked] = useState<Record<number, number>>({});
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedBooking | null>(null);
@@ -93,6 +99,15 @@ export function BookingCheckout({
         endMinute: slot.end,
       })),
     [slots, date],
+  );
+
+  // Dịch vụ đã chọn dạng danh sách gửi backend, thứ tự theo danh sách của sân
+  const serviceList = useMemo(
+    () =>
+      services
+        .filter((item) => (picked[item.id] ?? 0) > 0)
+        .map((item) => ({ serviceId: item.id, quantity: picked[item.id] })),
+    [services, picked],
   );
 
   const customerId = customer?.id;
@@ -126,26 +141,31 @@ export function BookingCheckout({
   // Báo giá cả đơn (khuyến mãi, giảm nhiều khung, mã, gói, huấn luyện viên) mỗi khi đổi lựa chọn
   useEffect(() => {
     let cancelled = false;
-    void quoteOrder(court.id, request, codes, packageId ?? undefined, coachId ?? undefined).then(
-      (result) => {
-        if (cancelled) return;
-        if (result.ok) {
-          setQuote(result.data);
-        } else if (packageId !== null) {
-          setPackageId(null);
-          setCouponError(result.message);
-        } else if (codes.length > 0) {
-          setCodes([]);
-          setCouponError(result.message);
-        } else {
-          setError(result.message);
-        }
-      },
-    );
+    void quoteOrder(
+      court.id,
+      request,
+      codes,
+      packageId ?? undefined,
+      coachId ?? undefined,
+      serviceList,
+    ).then((result) => {
+      if (cancelled) return;
+      if (result.ok) {
+        setQuote(result.data);
+      } else if (packageId !== null) {
+        setPackageId(null);
+        setCouponError(result.message);
+      } else if (codes.length > 0) {
+        setCodes([]);
+        setCouponError(result.message);
+      } else {
+        setError(result.message);
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [court.id, request, codes, packageId, coachId]);
+  }, [court.id, request, codes, packageId, coachId, serviceList]);
 
   const applyCode = async (raw: string) => {
     const code = raw.trim().toUpperCase();
@@ -157,6 +177,7 @@ export function BookingCheckout({
       [...codes, code],
       packageId ?? undefined,
       coachId ?? undefined,
+      serviceList,
     );
     if (!result.ok) return setCouponError(result.message);
     setCodes([...codes, code]);
@@ -167,7 +188,12 @@ export function BookingCheckout({
   const buyerName = customer?.fullName ?? name;
   const buyerPhone = customer?.phone ?? phone;
   const subtotal = slots.reduce((sum, slot) => sum + slot.price, 0);
-  const total = quote?.total ?? subtotal;
+  const servicesPrice = serviceList.reduce(
+    (sum, line) =>
+      sum + (services.find((item) => item.id === line.serviceId)?.price ?? 0) * line.quantity,
+    0,
+  );
+  const total = quote?.total ?? subtotal + servicesPrice;
   const available = myCoupons.filter((item) => !codes.includes(item.code));
   const coach = coaches.find((item) => item.id === coachId) ?? null;
 
@@ -186,6 +212,7 @@ export function BookingCheckout({
         couponCodes: codes.length ? codes : undefined,
         customerPackageId: packageId ?? undefined,
         coachId: coachId ?? undefined,
+        services: serviceList.length > 0 ? serviceList : undefined,
       });
       if (result.ok) setCreated(result.data);
       else setError(result.message);
@@ -280,6 +307,38 @@ export function BookingCheckout({
           Tổng giờ: <span className="font-bold">{hoursLabel(slots)}</span>
         </p>
       </div>
+
+      {services.length > 0 && (
+        <div className="mb-3">
+          <button type="button" onClick={() => setShowServices((open) => !open)} className={GHOST}>
+            {showServices ? "− Ẩn danh sách dịch vụ" : "+ Thêm dịch vụ"}
+          </button>
+          {showServices && (
+            <ul className="mt-2 divide-y rounded-2xl bg-card p-3 text-card-foreground">
+              {services.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{item.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {item.price > 0 ? money(item.price) : "Miễn phí"}
+                      {item.unit && item.price > 0 ? ` / ${item.unit}` : ""}
+                    </p>
+                  </div>
+                  <QuantityStepper
+                    value={picked[item.id] ?? 0}
+                    max={100}
+                    label={item.name}
+                    onChange={(value) => setPicked((current) => ({ ...current, [item.id]: value }))}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {coaches.length > 0 && (
         <div className="mb-3">
@@ -457,6 +516,14 @@ export function BookingCheckout({
             <div key={`c-${item.code}`} className="flex justify-between gap-3 text-primary">
               <span>Mã giảm giá ({item.code})</span>
               <span className="font-semibold tabular-nums">- {money(item.discountAmount)}</span>
+            </div>
+          ))}
+          {quote?.services.map((item) => (
+            <div key={`sv-${item.serviceId}`} className="flex justify-between gap-3">
+              <span className="min-w-0 truncate">
+                {item.name} <span className="text-muted-foreground">× {item.quantity}</span>
+              </span>
+              <span className="shrink-0 font-semibold tabular-nums">+ {money(item.amount)}</span>
             </div>
           ))}
           {coach && quote && quote.coachTotal > 0 && (

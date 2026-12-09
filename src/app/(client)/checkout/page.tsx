@@ -91,6 +91,7 @@ async function Content({ searchParams }: Pick<PageProps<"/checkout">, "searchPar
       }}
       date={date}
       slots={slots}
+      services={court.services}
       skipped={wanted.length - slots.length}
       paymentReady={paymentReady}
     />

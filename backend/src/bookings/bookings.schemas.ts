@@ -38,6 +38,12 @@ const buyer = {
   email: z.string().trim().email("Email không hợp lệ.").max(255).nullable().optional(),
 };
 
+/** Dịch vụ của sân khách chọn lúc đặt ("Thêm dịch vụ" ở trang xác nhận đặt lịch): mã dịch vụ và số lượng */
+export const serviceLines = z
+  .array(z.object({ serviceId: zId, quantity: z.number().int().min(1).max(100).default(1) }))
+  .max(20, "Tối đa 20 dịch vụ.")
+  .default([]);
+
 /**
  * Khách vãng lai đặt sân không cần đăng nhập: họ tên và số điện thoại bắt buộc (số điện thoại cũng là "mật khẩu" để tra
  * cứu đơn về sau), `deviceToken` là token thiết bị để gửi thông báo ở bước thông báo đa kênh.
@@ -52,6 +58,7 @@ export const guestCreateBody = z.object({
   deviceToken: z.string().trim().min(1).max(255).optional(),
   /** Thuê huấn luyện viên của chi nhánh cho các khung giờ đã chọn */
   coachId: zId.optional(),
+  services: serviceLines,
 });
 
 const guestPhone = z.string().trim().min(9, "Nhập số điện thoại của đơn.").max(20);
@@ -127,6 +134,7 @@ export const createBookingBody = z.object({
   customerPackageId: zId.optional(),
   /** Thuê huấn luyện viên của chi nhánh cho các khung giờ đã chọn */
   coachId: zId.optional(),
+  services: serviceLines,
   /** Bỏ trống thì lấy từ hồ sơ khách */
   buyer: z.object(buyer).partial().optional(),
 });
@@ -139,6 +147,7 @@ export const quoteOrderBody = z.object({
   customerPackageId: zId.optional(),
   /** Thuê huấn luyện viên của chi nhánh cho các khung giờ đã chọn */
   coachId: zId.optional(),
+  services: serviceLines,
 });
 
 /** Admin tạo đơn tại quầy: nhập thông tin người đặt, có thể đã thu tiền */

@@ -29,6 +29,15 @@ const slot = z.object({
   endMinute: z.number().int().min(1).max(2880),
 });
 const courtId = z.number().int().positive();
+/** Dịch vụ của sân khách chọn lúc đặt */
+const serviceLines = z
+  .array(
+    z.object({
+      serviceId: z.number().int().positive(),
+      quantity: z.number().int().min(1).max(100),
+    }),
+  )
+  .max(20);
 
 async function run<T>(work: () => Promise<T>): Promise<ActionResult<T>> {
   try {
@@ -70,6 +79,7 @@ const createInput = z.object({
   couponCodes: z.array(z.string().trim().min(1).max(50)).max(5).optional(),
   customerPackageId: z.number().int().positive().optional(),
   coachId: z.number().int().positive().optional(),
+  services: serviceLines.optional(),
 });
 
 /**
@@ -93,6 +103,7 @@ export async function createCourtBooking(input: unknown): Promise<ActionResult<C
             couponCodes: data.couponCodes,
             customerPackageId: data.customerPackageId,
             coachId: data.coachId,
+            services: data.services,
           },
           forwardedFor,
         );
@@ -109,6 +120,7 @@ export async function createCourtBooking(input: unknown): Promise<ActionResult<C
         note: data.note || undefined,
         couponCodes: data.couponCodes,
         coachId: data.coachId,
+        services: data.services,
       },
       forwardedFor,
     );
@@ -122,6 +134,7 @@ export async function quoteOrder(
   couponCodes: string[],
   customerPackageId?: number,
   coachId?: number,
+  services?: { serviceId: number; quantity: number }[],
 ): Promise<ActionResult<OrderQuote>> {
   return run(async () => {
     const data = z
@@ -133,6 +146,7 @@ export async function quoteOrder(
       .parse({ court, slots, codes: couponCodes });
     const packageId = z.number().int().positive().optional().parse(customerPackageId);
     const coach = z.number().int().positive().optional().parse(coachId);
+    const picked = serviceLines.parse(services ?? []);
     const account = await getAccount();
     const token = account?.kind === "customer" ? await getBackendAccessToken() : null;
     return courtBookingApi.quoteOrder(
@@ -142,6 +156,7 @@ export async function quoteOrder(
         couponCodes: data.codes,
         ...(token && packageId ? { customerPackageId: packageId } : {}),
         ...(coach ? { coachId: coach } : {}),
+        ...(picked.length > 0 ? { services: picked } : {}),
       },
       token,
     );
