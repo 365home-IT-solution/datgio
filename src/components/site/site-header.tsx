@@ -1,4 +1,4 @@
-import { MapPin } from "lucide-react";
+import { MapPin, Search as SearchIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { siteConfig } from "@/config/site";
@@ -17,9 +17,12 @@ type Slot = React.ComponentType<{ className?: string }>;
  */
 export function SiteHeader({
   AccountMenu,
+  Search,
   menu,
 }: {
   AccountMenu: Slot;
+  /** Ô tìm sân (nghiệp vụ nằm ở `src/features/`); không truyền thì header không có ô tìm */
+  Search?: Slot;
   /** Menu header do admin dựng ở CMS; không có thì dùng các liên kết mặc định */
   menu?: SiteMenuItem[] | null;
 }) {
@@ -37,7 +40,17 @@ export function SiteHeader({
           />
         </Link>
 
+        {Search && <Search className="hidden max-w-sm flex-1 lg:block" />}
+
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <Link
+            href={routes.courtSearch()}
+            prefetch={false}
+            aria-label="Tìm sân"
+            className="inline-flex size-10 items-center justify-center rounded-full transition-colors duration-200 hover:bg-muted lg:hidden"
+          >
+            <SearchIcon aria-hidden className="size-4" />
+          </Link>
           <Link
             href={routes.map}
             prefetch={false}

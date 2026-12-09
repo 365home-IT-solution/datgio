@@ -5,6 +5,7 @@ import { SiteHeader } from "@/components/site/site-header";
 import { SiteSchema } from "@/components/seo/site-schema";
 import { brandFont } from "@/config/fonts";
 import { AccountMenu } from "@/features/account/components/account-menu";
+import { CourtSearchBox } from "@/features/court/components/court-search-box";
 import { AuthDialog } from "@/features/account/components/auth-dialog";
 import { SitePopupLoader } from "@/features/site-content/site-popup-loader";
 import { getMenu } from "@/services/backend/public-content";
@@ -23,7 +24,7 @@ export default async function ClientLayout({ children }: LayoutProps<"/">) {
         Bỏ qua điều hướng
       </a>
       <SiteSchema />
-      <SiteHeader AccountMenu={AccountMenu} menu={headerMenu} />
+      <SiteHeader AccountMenu={AccountMenu} Search={CourtSearchBox} menu={headerMenu} />
       <AuthDialog />
       <main id="main" className="flex-1">
         {maintenance ? (
