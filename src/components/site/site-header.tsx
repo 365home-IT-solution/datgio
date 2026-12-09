@@ -2,7 +2,9 @@ import { MapPin } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { siteConfig } from "@/config/site";
+import { HeaderMenu } from "@/components/site/header-menu";
 import { routes } from "@/constants/routes";
+import type { SiteMenuItem } from "@/services/backend/public-content";
 
 type Slot = React.ComponentType<{ className?: string }>;
 
@@ -13,7 +15,14 @@ type Slot = React.ComponentType<{ className?: string }>;
  * Trang thu gọn (`compact-page:`, vd trang đăng nhập, tra cứu đơn) tự có thanh trên cùng riêng nên header ẩn trên
  * màn hình nhỏ và bỏ khoảng đệm.
  */
-export function SiteHeader({ AccountMenu }: { AccountMenu: Slot }) {
+export function SiteHeader({
+  AccountMenu,
+  menu,
+}: {
+  AccountMenu: Slot;
+  /** Menu header do admin dựng ở CMS; không có thì dùng các liên kết mặc định */
+  menu?: SiteMenuItem[] | null;
+}) {
   return (
     <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur max-lg:compact-page:hidden">
       <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:h-20 lg:px-12">
@@ -37,27 +46,33 @@ export function SiteHeader({ AccountMenu }: { AccountMenu: Slot }) {
             <MapPin aria-hidden className="size-4" />
             Bản đồ
           </Link>
-          <Link
-            href={routes.explore}
-            prefetch={false}
-            className="hidden h-10 items-center rounded-full px-3.5 text-sm font-medium transition-colors duration-200 hover:bg-muted lg:inline-flex"
-          >
-            Khám phá
-          </Link>
-          <Link
-            href={routes.blog}
-            prefetch={false}
-            className="hidden h-10 items-center rounded-full px-3.5 text-sm font-medium transition-colors duration-200 hover:bg-muted lg:inline-flex"
-          >
-            Nổi bật
-          </Link>
-          <Link
-            href={routes.partner}
-            prefetch={false}
-            className="hidden h-10 items-center rounded-full px-3.5 text-sm font-medium transition-colors duration-200 hover:bg-muted sm:inline-flex"
-          >
-            Làm đối tác
-          </Link>
+          {menu && menu.length > 0 ? (
+            <HeaderMenu items={menu} />
+          ) : (
+            <>
+              <Link
+                href={routes.explore}
+                prefetch={false}
+                className="hidden h-10 items-center rounded-full px-3.5 text-sm font-medium transition-colors duration-200 hover:bg-muted lg:inline-flex"
+              >
+                Khám phá
+              </Link>
+              <Link
+                href={routes.blog}
+                prefetch={false}
+                className="hidden h-10 items-center rounded-full px-3.5 text-sm font-medium transition-colors duration-200 hover:bg-muted lg:inline-flex"
+              >
+                Nổi bật
+              </Link>
+              <Link
+                href={routes.partner}
+                prefetch={false}
+                className="hidden h-10 items-center rounded-full px-3.5 text-sm font-medium transition-colors duration-200 hover:bg-muted sm:inline-flex"
+              >
+                Làm đối tác
+              </Link>
+            </>
+          )}
           <AccountMenu />
         </div>
       </div>
