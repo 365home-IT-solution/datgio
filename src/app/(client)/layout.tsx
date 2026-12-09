@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { BottomNav } from "@/components/site/bottom-nav";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteSchema } from "@/components/seo/site-schema";
@@ -11,7 +13,7 @@ export default async function ClientLayout({ children }: LayoutProps<"/">) {
   const config = await getSiteConfig();
   const maintenance = config.SITE_ACTIVE === "off";
   return (
-    <div className={`${brandFont.variable} flex flex-1 flex-col font-brand`}>
+    <div className={`${brandFont.variable} flex flex-1 flex-col font-brand max-lg:pb-16`}>
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-full focus:bg-background focus:px-4 focus:py-2"
@@ -34,6 +36,9 @@ export default async function ClientLayout({ children }: LayoutProps<"/">) {
         )}
       </main>
       <SiteFooter />
+      <Suspense fallback={null}>
+        <BottomNav />
+      </Suspense>
     </div>
   );
 }

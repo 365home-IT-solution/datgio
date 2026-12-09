@@ -38,6 +38,20 @@ export function SiteHeader({ AccountMenu }: { AccountMenu: Slot }) {
             Bản đồ
           </Link>
           <Link
+            href={routes.explore}
+            prefetch={false}
+            className="hidden h-10 items-center rounded-full px-3.5 text-sm font-medium transition-colors duration-200 hover:bg-muted lg:inline-flex"
+          >
+            Khám phá
+          </Link>
+          <Link
+            href={routes.blog}
+            prefetch={false}
+            className="hidden h-10 items-center rounded-full px-3.5 text-sm font-medium transition-colors duration-200 hover:bg-muted lg:inline-flex"
+          >
+            Nổi bật
+          </Link>
+          <Link
             href={routes.partner}
             prefetch={false}
             className="hidden h-10 items-center rounded-full px-3.5 text-sm font-medium transition-colors duration-200 hover:bg-muted sm:inline-flex"
