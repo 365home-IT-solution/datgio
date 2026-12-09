@@ -1,15 +1,26 @@
+import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import { normalizePhone } from "../auth/credentials.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import type { CustomerListQuery, CustomerStatusBody } from "./customers.schemas.js";
+import { MembershipService } from "./membership.service.js";
+import type {
+  CustomerCreateBody,
+  CustomerListQuery,
+  CustomerStatusBody,
+  CustomerUpdateBody,
+} from "./customers.schemas.js";
 
 /** Số đơn đặt sân gần đây hiện trong hồ sơ khách */
 const RECENT_BOOKINGS = 10;
 
 @Injectable()
 export class CustomersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly membership: MembershipService,
+  ) {}
 
   /** Danh sách khách (không tính tài khoản đã xoá), kèm số đơn và số sân đang chặn */
   async list(query: CustomerListQuery) {
@@ -134,6 +145,68 @@ export class CustomersService {
       data: { status: body.status, updated_at: new Date() },
     });
     return this.detail(id);
+  }
+
+  /**
+   * Admin tạo khách: SĐT chuẩn hoá và không trùng khách đang có. Gán hạng chào mừng và nối các đơn của khách
+   * vãng lai cùng số này như lúc khách tự đăng ký.
+   */
+  async create(body: CustomerCreateBody) {
+    const phone = normalizePhone(body.phone);
+    if (!phone) {
+      throw apiError(400, "invalid_phone", "Số điện thoại chưa đúng. Ví dụ: 0912 345 678");
+    }
+    const taken = await this.prisma.customers.findFirst({
+      where: { phone, deleted_at: null },
+      select: { id: true },
+    });
+    if (taken) throw apiError(409, "phone_taken", "Số điện thoại này đã có tài khoản.");
+    const now = new Date();
+    const row = await this.prisma.customers.create({
+      data: {
+        id: randomUUID(),
+        phone,
+        full_name: body.fullName,
+        date_of_birth: body.dateOfBirth ? new Date(`${body.dateOfBirth}T00:00:00Z`) : null,
+        status: "active",
+        created_at: now,
+        updated_at: now,
+      },
+    });
+    await this.membership.assignWelcomeTier(row.id);
+    await this.membership.claimGuestData(row.id, phone);
+    return this.detail(row.id);
+  }
+
+  async update(id: string, body: CustomerUpdateBody) {
+    await this.mustExist(id);
+    await this.prisma.customers.update({
+      where: { id },
+      data: {
+        full_name: body.fullName,
+        date_of_birth: body.dateOfBirth ? new Date(`${body.dateOfBirth}T00:00:00Z`) : null,
+        updated_at: new Date(),
+      },
+    });
+    return this.detail(id);
+  }
+
+  /**
+   * Xoá mềm như lúc khách tự xoá tài khoản: SĐT đổi sang mã không dùng được để số đó đăng ký lại (cột `phone` là
+   * duy nhất); các đơn đã đặt vẫn giữ `buyer_phone` gốc.
+   */
+  async remove(id: string) {
+    await this.mustExist(id);
+    const now = new Date();
+    await this.prisma.customers.update({
+      where: { id },
+      data: {
+        deleted_at: now,
+        phone: `DEL${id.replaceAll("-", "").slice(0, 16)}`,
+        updated_at: now,
+      },
+    });
+    return { ok: true as const };
   }
 
   private async mustExist(id: string) {

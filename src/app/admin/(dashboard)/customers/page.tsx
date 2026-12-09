@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { loadAdmin } from "@/features/admin/admin-api";
+import { CustomerFormDialog } from "@/features/admin/components/customer-actions";
 import { FilterPill } from "@/features/admin/components/filter-pill";
 import {
   EmptyRows,
@@ -95,6 +96,13 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
                 className="h-10 w-full rounded-full border bg-background pr-4 pl-11 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               />
             </form>
+            <CustomerFormDialog
+              trigger={
+                <Button type="button" className="h-10 rounded-full px-5">
+                  Thêm khách
+                </Button>
+              }
+            />
             <FilterPill
               label="Trạng thái"
               options={STATUSES.map((item) => ({

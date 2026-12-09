@@ -4,7 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { routes } from "@/constants/routes";
 import { loadAdmin } from "@/features/admin/admin-api";
-import { CustomerStatusButton } from "@/features/admin/components/customer-actions";
+import {
+  CustomerDeleteButton,
+  CustomerFormDialog,
+  CustomerStatusButton,
+} from "@/features/admin/components/customer-actions";
+import { Button } from "@/components/ui/button";
 import { CustomerPointsForm, CustomerTierForm } from "@/features/admin/components/customer-loyalty";
 import { StatusPill } from "@/features/admin/components/list-ui";
 import { COURT_BOOKING_STATUS } from "@/features/admin/court-booking";
@@ -57,7 +62,19 @@ export default async function CustomerPage({ params }: PageProps<"/admin/custome
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3">
           <StatusPill tone={active ? "good" : "bad"}>{active ? "Hoạt động" : "Bị khoá"}</StatusPill>
+          <CustomerFormDialog
+            customer={customer}
+            trigger={
+              <Button type="button" variant="outline" className="h-10 rounded-full px-5">
+                Sửa thông tin
+              </Button>
+            }
+          />
           <CustomerStatusButton id={customer.id} active={active} />
+          <CustomerDeleteButton
+            id={customer.id}
+            name={customer.name ?? formatPhone(customer.phone)}
+          />
         </div>
       </section>
 
