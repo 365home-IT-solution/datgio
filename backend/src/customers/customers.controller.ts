@@ -1,9 +1,14 @@
-import { Body, Controller, Get, Param, Patch, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import { Kinds } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { customerListQuery, customerStatusBody } from "./customers.schemas.js";
+import {
+  customerCreateBody,
+  customerListQuery,
+  customerStatusBody,
+  customerUpdateBody,
+} from "./customers.schemas.js";
 import { CustomersService } from "./customers.service.js";
 
 type BodySchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>["schema"];
@@ -28,6 +33,13 @@ export class CustomersAdminController {
     return this.customers.list(query);
   }
 
+  @Post()
+  @ApiBody(doc(customerCreateBody))
+  @ApiOperation({ summary: "Tạo khách (khách đến sân trực tiếp): tên, số điện thoại, ngày sinh" })
+  create(@Body(new ZodBody(customerCreateBody)) body: z.infer<typeof customerCreateBody>) {
+    return this.customers.create(body);
+  }
+
   @Get(":id")
   @ApiOperation({
     summary: "Hồ sơ khách: thông tin, người đi cùng, đơn đặt sân gần đây, sân đang chặn",
@@ -44,5 +56,21 @@ export class CustomersAdminController {
     @Body(new ZodBody(customerStatusBody)) body: z.infer<typeof customerStatusBody>,
   ) {
     return this.customers.setStatus(id, body);
+  }
+
+  @Patch(":id")
+  @ApiBody(doc(customerUpdateBody))
+  @ApiOperation({ summary: "Sửa họ tên và ngày sinh của khách" })
+  update(
+    @Param("id", new ZodBody(zCustomerId)) id: string,
+    @Body(new ZodBody(customerUpdateBody)) body: z.infer<typeof customerUpdateBody>,
+  ) {
+    return this.customers.update(id, body);
+  }
+
+  @Delete(":id")
+  @ApiOperation({ summary: "Xoá khách (xoá mềm, giải phóng số điện thoại)" })
+  remove(@Param("id", new ZodBody(zCustomerId)) id: string) {
+    return this.customers.remove(id);
   }
 }
