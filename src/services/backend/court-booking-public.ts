@@ -99,6 +99,9 @@ const fromGuest = (booking: GuestBooking): CreatedBooking => ({
 });
 
 /** Các khoản giảm của một đơn, theo thứ tự áp dụng */
+/** Dịch vụ của sân khách chọn lúc đặt */
+export type ServiceLine = { serviceId: number; quantity: number };
+
 export type OrderQuote = {
   /** Số khung giờ do gói nhiều buổi chi trả */
   packageSessions: number;
@@ -108,6 +111,9 @@ export type OrderQuote = {
   couponDiscount: number;
   /** Tiền thuê huấn luyện viên (đã nằm trong `total`) */
   coachTotal: number;
+  /** Tiền dịch vụ khách chọn lúc đặt (đã nằm trong `total`) */
+  serviceTotal: number;
+  services: { serviceId: number; name: string; quantity: number; amount: number }[];
   total: number;
   promotions: { id: number; name: string; discountAmount: number }[];
   system: { type: string; label: string; discountAmount: number }[];
@@ -140,6 +146,7 @@ export const courtBookingApi = {
       note?: string;
       couponCodes?: string[];
       coachId?: number;
+      services?: ServiceLine[];
     },
     forwardedFor: string | null,
   ) => fromGuest(await backendFetch<GuestBooking>("/guest/court-bookings", { body, forwardedFor })),
@@ -152,6 +159,7 @@ export const courtBookingApi = {
       couponCodes?: string[];
       customerPackageId?: number;
       coachId?: number;
+      services?: ServiceLine[];
     },
     forwardedFor: string | null,
   ): Promise<CreatedBooking> => {
@@ -176,6 +184,7 @@ export const courtBookingApi = {
       couponCodes?: string[];
       customerPackageId?: number;
       coachId?: number;
+      services?: ServiceLine[];
     },
     accessToken: string | null,
   ) =>

@@ -742,9 +742,12 @@ export class BookingsService {
       couponCodes?: string[];
       customerPackageId?: number;
       coachId?: number;
+      services?: { serviceId: number; quantity: number }[];
     },
   ) {
     const slots = await this.prepare(input.courtId, input.slots, { allowPast: false });
+    const services = await this.serviceExtras(input.courtId, input.services ?? []);
+    const serviceTotal = services.reduce((sum, row) => sum + row.amount, 0);
     const coach = input.coachId
       ? await this.coach.quote(input.courtId, input.coachId, slots)
       : null;
@@ -765,7 +768,14 @@ export class BookingsService {
       systemDiscount: pricing.systemDiscount,
       couponDiscount: pricing.couponDiscount,
       coachTotal: coach?.total ?? 0,
-      total: pricing.total + (coach?.total ?? 0),
+      serviceTotal,
+      services: services.map((row) => ({
+        serviceId: Number(row.service_id),
+        name: row.label,
+        quantity: row.quantity,
+        amount: row.amount,
+      })),
+      total: pricing.total + (coach?.total ?? 0) + serviceTotal,
       promotions: pricing.promotions,
       system: pricing.system,
       coupons: pricing.coupons.map((coupon) => ({
@@ -856,11 +866,54 @@ export class BookingsService {
   }
 
   /** Phần của đơn tạo từ tiền thuê HLV: khoản phát sinh `coach` đã nằm trong tổng đơn */
-  private coachFields(plan: CoachPlan | null, now: Date) {
-    if (!plan) return {};
+  /**
+   * Dịch vụ của sân khách chọn lúc đặt: giá lấy từ bảng dịch vụ (có thể ghi đè theo sân), dịch vụ phải đang bật và có ở sân
+   * đã chọn.
+   */
+  private async serviceExtras(
+    courtId: number,
+    services: { serviceId: number; quantity: number }[],
+  ) {
+    if (services.length === 0) return [];
+    const assigns = await this.prisma.court_service_assigns.findMany({
+      where: {
+        court_id: BigInt(courtId),
+        service_id: { in: services.map((item) => BigInt(item.serviceId)) },
+        court_services: { is_active: true },
+      },
+      include: { court_services: true },
+    });
+    return services.map((item) => {
+      const assign = assigns.find((candidate) => Number(candidate.service_id) === item.serviceId);
+      if (!assign) {
+        throw apiError(404, "service_not_found", "Dịch vụ này không có ở sân đã chọn.");
+      }
+      const unit = Math.round(Number(assign.price_override ?? assign.court_services.price));
+      return {
+        kind: "service",
+        service_id: assign.service_id,
+        label: assign.court_services.name,
+        quantity: item.quantity,
+        unit_price: unit,
+        amount: unit * item.quantity,
+      };
+    });
+  }
+
+  /** Khoản phát sinh ghi cùng đơn lúc đặt: dòng thuê huấn luyện viên và các dịch vụ khách chọn */
+  private coachFields(
+    plan: CoachPlan | null,
+    now: Date,
+    services: Awaited<ReturnType<BookingsService["serviceExtras"]>> = [],
+  ) {
+    if (!plan && services.length === 0) return {};
+    const rows = [
+      ...(plan ? [{ ...this.coach.extraOf(plan), created_at: now }] : []),
+      ...services.map((row) => ({ ...row, created_at: now })),
+    ];
     return {
-      extra_amount: plan.total,
-      court_booking_extras: { create: [{ ...this.coach.extraOf(plan), created_at: now }] },
+      extra_amount: (plan?.total ?? 0) + services.reduce((sum, row) => sum + row.amount, 0),
+      court_booking_extras: { create: rows },
     };
   }
 
@@ -894,7 +947,9 @@ export class BookingsService {
     const coach = input.coachId
       ? await this.coach.quote(input.courtId, input.coachId, slots)
       : null;
-    const total = pricing.total + (coach?.total ?? 0);
+    const services = await this.serviceExtras(input.courtId, input.services);
+    const total =
+      pricing.total + (coach?.total ?? 0) + services.reduce((sum, row) => sum + row.amount, 0);
     // Đơn do gói chi trả hết thì không cần thu tiền, nên không đòi sân phải có tài khoản nhận tiền
     const free = packageUse !== null && total === 0;
     if (!free) await this.assertPaymentReady(BigInt(input.courtId));
@@ -908,7 +963,7 @@ export class BookingsService {
       coach,
       data: {
         ...pricingFields(pricing),
-        ...this.coachFields(coach, now),
+        ...this.coachFields(coach, now, services),
         customer_id: customer.id,
         creator_ip: ip,
         buyer_name: name,
@@ -972,31 +1027,7 @@ export class BookingsService {
       unit_price: number;
       amount: number;
     }[] = [];
-    if (input.services.length > 0) {
-      const assigns = await this.prisma.court_service_assigns.findMany({
-        where: {
-          court_id: BigInt(input.courtId),
-          service_id: { in: input.services.map((item) => BigInt(item.serviceId)) },
-          court_services: { is_active: true },
-        },
-        include: { court_services: true },
-      });
-      for (const item of input.services) {
-        const assign = assigns.find((candidate) => Number(candidate.service_id) === item.serviceId);
-        if (!assign) {
-          throw apiError(404, "service_not_found", "Dịch vụ này không có ở sân đã chọn.");
-        }
-        const unit = Math.round(Number(assign.price_override ?? assign.court_services.price));
-        extras.push({
-          kind: "service",
-          service_id: assign.service_id,
-          label: assign.court_services.name,
-          quantity: item.quantity,
-          unit_price: unit,
-          amount: unit * item.quantity,
-        });
-      }
-    }
+    extras.push(...(await this.serviceExtras(input.courtId, input.services)));
     if (coach) extras.push(this.coach.extraOf(coach));
     for (const item of input.adjustments) {
       extras.push({
@@ -2102,7 +2133,9 @@ export class BookingsService {
     const coach = input.coachId
       ? await this.coach.quote(input.courtId, input.coachId, slots)
       : null;
-    const total = pricing.total + (coach?.total ?? 0);
+    const services = await this.serviceExtras(input.courtId, input.services);
+    const total =
+      pricing.total + (coach?.total ?? 0) + services.reduce((sum, row) => sum + row.amount, 0);
     const created = await this.insert({
       courtId: BigInt(input.courtId),
       holderKey: `guest:${phone}`,
@@ -2111,7 +2144,7 @@ export class BookingsService {
       coach,
       data: {
         ...pricingFields(pricing),
-        ...this.coachFields(coach, now),
+        ...this.coachFields(coach, now, services),
         customer_id: null,
         creator_ip: ip,
         buyer_name: input.buyer.name,
