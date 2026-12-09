@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { schedulersEnabled } from "../common/schedulers.js";
 import { WarehouseRentalsService } from "../warehouse/warehouse-rentals.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { BookingRemindersService } from "./booking-reminders.service.js";
@@ -30,6 +31,10 @@ export class BookingLifecycleService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
+    if (!schedulersEnabled()) {
+      this.logger.log("Vòng đời đơn: tắt (RUN_SCHEDULERS=false)");
+      return;
+    }
     this.timer = setInterval(() => void this.tick(), INTERVAL_MS);
     // Không giữ tiến trình sống chỉ vì bộ hẹn giờ (tắt server êm khi nhận tín hiệu dừng)
     this.timer.unref();

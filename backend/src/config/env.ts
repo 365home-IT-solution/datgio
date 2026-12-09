@@ -30,6 +30,11 @@ export const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
     PORT: z.coerce.number().int().positive().default(4000),
+    /**
+     * Bật các tác vụ nền chạy trong API (vòng đời đơn, thông báo hẹn giờ, gói đối tác, camera). Chạy nhiều bản API thì
+     * đặt `false` ở mọi bản trừ một bản (xem `common/schedulers.ts`). Giá trị thật được đọc ở đó từ process.env.
+     */
+    RUN_SCHEDULERS: z.enum(["true", "false"]).default("true"),
     DATABASE_URL: z.url(),
     /**
      * Schema chứa các bảng (vd `365home` khi nhập từ bản dump v3). Adapter `pg` không đọc `?schema=` trong

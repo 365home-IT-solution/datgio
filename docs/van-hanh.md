@@ -16,6 +16,15 @@ Mỗi lần có commit mới vào `dev` hoặc `main`, workflow **Deploy** (GitH
 database (biến `RUN_MIGRATIONS=true`), chuyển `current` sang bản mới rồi khởi động lại PM2. Migration lỗi thì dừng
 trước khi chuyển bản, bản đang chạy giữ nguyên.
 
+## Tác vụ nền
+
+Huỷ đơn quá hạn thanh toán, tự trả sân, nhắc nhận sân, thông báo hẹn giờ, gói đối tác hết hạn và cảnh báo camera chạy
+bằng bộ hẹn giờ **trong tiến trình API** (`datgio-test-api`), mỗi tác vụ một lượt mỗi phút hoặc mỗi giờ. Dọn rác ảnh lúc 03:00
+chạy ở tiến trình worker qua hàng đợi nên an toàn khi có nhiều bản.
+
+Hiện chỉ có **một** bản API nên không cần làm gì. Khi chạy thêm bản API (cân tải), đặt `RUN_SCHEDULERS=false` trong
+`backend.env` của mọi bản **trừ một**; nếu không, nhắc nhở và thông báo hẹn giờ có thể gửi hai lần.
+
 ## Kiểm tra nhanh
 
 ```bash

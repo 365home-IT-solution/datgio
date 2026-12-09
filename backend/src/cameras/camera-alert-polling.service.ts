@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { schedulersEnabled } from "../common/schedulers.js";
 import { vietnamNow } from "../bookings/bookings.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { CamerasService } from "./cameras.service.js";
@@ -32,6 +33,10 @@ export class CameraAlertPollingService implements OnModuleInit, OnModuleDestroy 
   ) {}
 
   onModuleInit() {
+    if (!schedulersEnabled()) {
+      this.logger.log("Cảnh báo camera: tắt (RUN_SCHEDULERS=false)");
+      return;
+    }
     this.timer = setInterval(() => void this.tick(), INTERVAL_MS);
     this.timer.unref();
   }
