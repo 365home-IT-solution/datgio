@@ -136,6 +136,14 @@ async function AccountView() {
             <dd className="font-medium">{formatPhone(account.phone)}</dd>
           </div>
         </dl>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline" className="rounded-full">
+            <Link href={routes.accountCoupons}>Mã giảm giá</Link>
+          </Button>
+          <Button asChild size="sm" variant="outline" className="rounded-full">
+            <Link href={routes.accountChat}>Chat hỗ trợ</Link>
+          </Button>
+        </div>
         {points && <PointsCard points={points} />}
         {referral && <ReferralCard referral={referral} />}
         {skills && <SkillCard data={skills} />}
