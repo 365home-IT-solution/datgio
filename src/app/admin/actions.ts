@@ -1034,6 +1034,45 @@ export async function changeCustomerStatus(
   return run((token) => adminApi.setCustomerStatus(token, id, parsed.data));
 }
 
+const customerFields = z.object({
+  fullName: z.string().trim().min(2).max(255),
+  dateOfBirth: z.union([z.iso.date(), z.literal("")]).optional(),
+});
+
+/** Tạo khách mới (khách đến sân trực tiếp) */
+export async function createCustomer(input: unknown): Promise<ActionResult<AdminCustomerDetail>> {
+  await requireAdmin();
+  const parsed = customerFields
+    .extend({ phone: z.string().trim().min(1).max(20) })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, message: INVALID };
+  const { dateOfBirth, ...rest } = parsed.data;
+  return run((token) =>
+    adminApi.createCustomer(token, { ...rest, dateOfBirth: dateOfBirth || null }),
+  );
+}
+
+/** Sửa họ tên và ngày sinh của khách */
+export async function updateCustomer(
+  id: string,
+  input: unknown,
+): Promise<ActionResult<AdminCustomerDetail>> {
+  await requireAdmin();
+  const parsed = customerFields.safeParse(input);
+  if (!parsed.success || !customerId.safeParse(id).success) return { ok: false, message: INVALID };
+  const { dateOfBirth, ...rest } = parsed.data;
+  return run((token) =>
+    adminApi.updateCustomer(token, id, { ...rest, dateOfBirth: dateOfBirth || null }),
+  );
+}
+
+/** Xoá khách (xoá mềm) */
+export async function deleteCustomer(id: string): Promise<ActionResult<{ ok: true }>> {
+  await requireAdmin();
+  if (!customerId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deleteCustomer(token, id));
+}
+
 /**
  * Lưới NGÀY × KHUNG GIỜ của một sân chơi (chỉ đọc, không làm mới trang) cho form tạo đơn: 14 ngày từ `from`
  * (mặc định hôm nay), mỗi ô có giá và trạng thái trống, đã đặt, đang giữ, đã qua.

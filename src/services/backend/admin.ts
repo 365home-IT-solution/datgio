@@ -576,6 +576,25 @@ export const adminApi = {
       method: "GET",
       accessToken: token,
     }),
+  createCustomer: (
+    token: string,
+    body: { phone: string; fullName: string; dateOfBirth?: string | null },
+  ) => backendFetch<AdminCustomerDetail>("/admin/customer-accounts", { accessToken: token, body }),
+  updateCustomer: (
+    token: string,
+    id: string,
+    body: { fullName: string; dateOfBirth?: string | null },
+  ) =>
+    backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}`, {
+      method: "PATCH",
+      accessToken: token,
+      body,
+    }),
+  deleteCustomer: (token: string, id: string) =>
+    backendFetch<{ ok: true }>(`/admin/customer-accounts/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
   setCustomerStatus: (token: string, id: string, status: "active" | "inactive") =>
     backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}/status`, {
       method: "PATCH",

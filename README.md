@@ -9,7 +9,8 @@ nối PostgreSQL theo cấu trúc 365home v3. Next.js gọi backend từ server,
 
 📘 Tài liệu thêm:
 [Hướng dẫn biên tập viên đăng bài chuẩn SEO](docs/huong-dan-bien-tap-seo.md) ·
-[Chạy WordPress trên máy để phát triển](docs/wordpress-local.md)
+[Chạy WordPress trên máy để phát triển](docs/wordpress-local.md) ·
+[Vận hành: deploy, sao lưu, khôi phục, quay lại bản cũ](docs/van-hanh.md)
 
 | Hạng mục      | Công nghệ                                                                                    |
 | ------------- | -------------------------------------------------------------------------------------------- |

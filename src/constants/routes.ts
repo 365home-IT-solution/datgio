@@ -53,6 +53,8 @@ export const routes = {
   /** Trang danh mục môn thể thao theo slug (vd /san-the-thao/bong-da/) */
   sportCategory: (slug: string) => `${LEGACY_PATHS.sports.url}/${encodeURIComponent(slug)}/`,
   preview: (id: number) => `/preview/posts/${id}/`,
+  /** Tìm sân theo tên, địa chỉ, khu vực: `/search/?q=<từ khoá>` */
+  courtSearch: (q = "") => (q ? `/search/?q=${encodeURIComponent(q)}` : "/search/"),
   /** Trang tìm chỗ ở; `slug` rỗng = mọi khu vực. Tham số xem `features/search/search-params.ts`. */
   search: (slug = "") => (slug ? `/s/${encodeURIComponent(slug)}/` : "/s/"),
   /**
