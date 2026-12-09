@@ -6,11 +6,13 @@ import { SiteSchema } from "@/components/seo/site-schema";
 import { brandFont } from "@/config/fonts";
 import { AccountMenu } from "@/features/account/components/account-menu";
 import { AuthDialog } from "@/features/account/components/auth-dialog";
+import { SitePopupLoader } from "@/features/site-content/site-popup-loader";
+import { getMenu } from "@/services/backend/public-content";
 import { getSiteConfig } from "@/services/backend/site-config";
 
 /** Layout khu vực khách (public website). */
 export default async function ClientLayout({ children }: LayoutProps<"/">) {
-  const config = await getSiteConfig();
+  const [config, headerMenu] = await Promise.all([getSiteConfig(), getMenu("header")]);
   const maintenance = config.SITE_ACTIVE === "off";
   return (
     <div className={`${brandFont.variable} flex flex-1 flex-col font-brand max-lg:pb-16`}>
@@ -21,7 +23,7 @@ export default async function ClientLayout({ children }: LayoutProps<"/">) {
         Bỏ qua điều hướng
       </a>
       <SiteSchema />
-      <SiteHeader AccountMenu={AccountMenu} />
+      <SiteHeader AccountMenu={AccountMenu} menu={headerMenu} />
       <AuthDialog />
       <main id="main" className="flex-1">
         {maintenance ? (
@@ -36,6 +38,9 @@ export default async function ClientLayout({ children }: LayoutProps<"/">) {
         )}
       </main>
       <SiteFooter />
+      <Suspense fallback={null}>
+        <SitePopupLoader />
+      </Suspense>
       <Suspense fallback={null}>
         <BottomNav />
       </Suspense>

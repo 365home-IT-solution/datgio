@@ -1,5 +1,9 @@
 import { ChevronDown } from "lucide-react";
 import { JsonLd } from "@/components/seo/json-ld";
+import { getFaq } from "@/services/backend/public-content";
+
+/** Mã bộ hỏi đáp (CMS > Hỏi đáp) hiện ở trang chủ; chưa tạo thì dùng các câu mặc định bên dưới */
+const HOME_FAQ_SLUG = "trang-chu";
 
 /** Câu trả lời phải khớp luồng thật (giữ chỗ 60 phút, thanh toán chuyển khoản, tra cứu theo số điện thoại) */
 const QUESTIONS = [
@@ -26,14 +30,16 @@ const QUESTIONS = [
 ];
 
 /** Câu hỏi thường gặp, kèm dữ liệu cấu trúc FAQPage cho công cụ tìm kiếm */
-export function HomeFaq({ className }: { className?: string }) {
+export async function HomeFaq({ className }: { className?: string }) {
+  const cms = await getFaq(HOME_FAQ_SLUG);
+  const questions = cms && cms.items.length > 0 ? cms.items : QUESTIONS;
   return (
     <section aria-labelledby="home-faq" className={className}>
       <JsonLd
         data={{
           "@context": "https://schema.org",
           "@type": "FAQPage",
-          mainEntity: QUESTIONS.map((item) => ({
+          mainEntity: questions.map((item) => ({
             "@type": "Question",
             name: item.question,
             acceptedAnswer: { "@type": "Answer", text: item.answer },
@@ -44,7 +50,7 @@ export function HomeFaq({ className }: { className?: string }) {
         Câu hỏi thường gặp
       </h2>
       <div className="mt-4 divide-y rounded-2xl border bg-card">
-        {QUESTIONS.map((item) => (
+        {questions.map((item) => (
           <details key={item.question} className="group px-5 py-4">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-medium [&::-webkit-details-marker]:hidden">
               <h3>{item.question}</h3>

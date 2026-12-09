@@ -70,6 +70,10 @@ export const routes = {
   /** Khu quản lý của đối tác (không index; đường dẫn mới nên viết tiếng Anh) */
   /** Đăng nhập khu đối tác */
   partnerLogin: "/partner-login/",
+  /** Trang ghép sẵn do admin dựng (banner, sân, khuyến mãi): `/pages/<mã>/` */
+  appPage: (slug: string) => `/pages/${encodeURIComponent(slug)}/`,
+  /** Biểu mẫu do admin dựng ở CMS */
+  cmsForm: (id: number) => `/forms/${id}/`,
   /** Chi tiết một đơn đặt sân của khách đã đăng nhập */
   accountBooking: (code: string) =>
     `${LEGACY_PATHS.account.url}/bookings/${encodeURIComponent(code)}/`,
