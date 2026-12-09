@@ -5,7 +5,14 @@ import type { TransferInfo } from "./court-booking-public";
 import { BackendError, backendFetch } from "./client";
 
 /** Đơn đặt sân của khách đang đăng nhập (API `GET /court-bookings`) */
-export type MyCourtBookings = { items: CourtBooking[]; total: number; page: number; limit: number };
+export type MyCourtBookings = {
+  items: CourtBooking[];
+  total: number;
+  page: number;
+  limit: number;
+  /** Các sân khách từng đặt, để lọc */
+  courts: { id: number; name: string }[];
+};
 
 /** Gói nhiều buổi của tôi (API `GET /court-my-packages`) và gói đang bán (`GET /court-packages`) */
 export type MyPackage = {
@@ -204,8 +211,11 @@ export const accountApi = {
     }),
   checkInCode: (accessToken: string, code: string) =>
     get<CheckInCode>(`/court-bookings/${encodeURIComponent(code)}/check-in-code`, accessToken),
-  courtBookings: (accessToken: string, page = 1, limit = 20) =>
-    get<MyCourtBookings>(`/court-bookings?page=${page}&limit=${limit}`, accessToken),
+  courtBookings: (accessToken: string, page = 1, limit = 20, courtId?: number) =>
+    get<MyCourtBookings>(
+      `/court-bookings?page=${page}&limit=${limit}${courtId ? `&courtId=${courtId}` : ""}`,
+      accessToken,
+    ),
   points: (accessToken: string) => get<MyPoints>("/court-my-points", accessToken),
   referral: (accessToken: string) => get<MyReferral>("/court-referral", accessToken),
   profile: (accessToken: string) => get<MyProfile>("/auth/me", accessToken),

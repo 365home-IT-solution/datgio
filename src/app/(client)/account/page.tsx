@@ -51,7 +51,7 @@ export const metadata: Metadata = {
 };
 
 /** Tài khoản khách: thông tin và lịch sử đặt sân. Chưa đăng nhập thì hiện form tra cứu đơn bằng số điện thoại. */
-export default function AccountPage() {
+export default function AccountPage({ searchParams }: PageProps<"/account">) {
   return (
     <PageFrame
       trail={[{ name: "Tài khoản", path: routes.account }]}
@@ -59,14 +59,32 @@ export default function AccountPage() {
       description="Thông tin và lịch sử đặt sân. Chưa có tài khoản vẫn tra cứu được đơn bằng số điện thoại."
     >
       <Suspense fallback={<div className="mt-8 h-64" aria-hidden />}>
-        <AccountView />
+        <AccountView searchParams={searchParams} />
       </Suspense>
     </PageFrame>
   );
 }
 
-async function AccountView() {
+const PAGE_SIZE = 20;
+const positiveInt = (value: string | string[] | undefined) => {
+  const n = Number(Array.isArray(value) ? value[0] : value);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+};
+
+/** Đường dẫn trang tài khoản kèm trang và sân đang lọc (`?trang=`, `?san=`) */
+const historyHref = (page: number, courtId?: number) => {
+  const query = new URLSearchParams();
+  if (page > 1) query.set("trang", String(page));
+  if (courtId) query.set("san", String(courtId));
+  const text = query.toString();
+  return text ? `${routes.account}?${text}` : routes.account;
+};
+
+async function AccountView({ searchParams }: Pick<PageProps<"/account">, "searchParams">) {
   const account = await getAccount();
+  const query = await searchParams;
+  const pageNo = positiveInt(query.trang) ?? 1;
+  const courtFilter = positiveInt(query.san);
   // Chưa đăng nhập (hoặc không phải khách): tra cứu đơn của khách vãng lai bằng số điện thoại
   if (account?.kind !== "customer") return <GuestBookingLookup />;
 
@@ -85,7 +103,7 @@ async function AccountView() {
   try {
     const token = await getBackendAccessToken();
     if (!token) redirect(routes.login);
-    bookings = await accountApi.courtBookings(token);
+    bookings = await accountApi.courtBookings(token, pageNo, PAGE_SIZE, courtFilter);
     canOpenMatch = await openMatchEnabled(token);
     // Phần phụ: lỗi một phần không làm mất lịch sử đặt sân
     const extra = await Promise.allSettled([
@@ -180,6 +198,41 @@ async function AccountView() {
             )}
           </div>
         </div>
+        {bookings && bookings.courts.length > 1 && (
+          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Lọc theo sân">
+            <Button
+              asChild
+              size="sm"
+              variant={courtFilter ? "outline" : "default"}
+              className="rounded-full"
+            >
+              <Link
+                prefetch={false}
+                href={historyHref(1)}
+                aria-current={courtFilter ? undefined : "true"}
+              >
+                Tất cả sân
+              </Link>
+            </Button>
+            {bookings.courts.map((court) => (
+              <Button
+                key={court.id}
+                asChild
+                size="sm"
+                variant={courtFilter === court.id ? "default" : "outline"}
+                className="rounded-full"
+              >
+                <Link
+                  prefetch={false}
+                  href={historyHref(1, court.id)}
+                  aria-current={courtFilter === court.id ? "true" : undefined}
+                >
+                  {court.name}
+                </Link>
+              </Button>
+            ))}
+          </div>
+        )}
         {bookings === null ? (
           <p className="mt-4 text-muted-foreground">
             Không tải được lịch sử đặt sân. Vui lòng thử lại sau.
@@ -253,6 +306,46 @@ async function AccountView() {
               );
             })}
           </ul>
+        )}
+        {bookings && bookings.total > PAGE_SIZE && (
+          <nav
+            aria-label="Phân trang lịch sử đặt sân"
+            className="mt-4 flex items-center justify-between gap-3"
+          >
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="rounded-full aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              aria-disabled={pageNo <= 1}
+            >
+              <Link
+                prefetch={false}
+                href={historyHref(pageNo - 1, courtFilter)}
+                aria-label="Trang trước"
+              >
+                Trang trước
+              </Link>
+            </Button>
+            <span className="text-sm text-muted-foreground tabular-nums">
+              Trang {pageNo} / {Math.ceil(bookings.total / PAGE_SIZE)}
+            </span>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="rounded-full aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              aria-disabled={pageNo >= Math.ceil(bookings.total / PAGE_SIZE)}
+            >
+              <Link
+                prefetch={false}
+                href={historyHref(pageNo + 1, courtFilter)}
+                aria-label="Trang sau"
+              >
+                Trang sau
+              </Link>
+            </Button>
+          </nav>
         )}
       </section>
 

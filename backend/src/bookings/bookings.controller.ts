@@ -38,6 +38,8 @@ const doc = (schema: z.ZodType) => ({
   schema: z.toJSONSchema(schema, { io: "input" }) as BodySchema,
 });
 
+const mineQuery = zPage.extend({ courtId: z.coerce.number().int().positive().optional() });
+
 /** Giờ trống và báo giá: công khai, không cần đăng nhập */
 @ApiTags("courts")
 @Controller("courts")
@@ -164,8 +166,11 @@ export class CourtBookingsController {
 
   @Get()
   @ApiOperation({ summary: "Đơn đặt sân của tôi" })
-  mine(@CurrentUser() user: AuthUser, @Query(new ZodBody(zPage)) query: z.infer<typeof zPage>) {
-    return this.bookings.mine(user, query.page, query.limit);
+  mine(
+    @CurrentUser() user: AuthUser,
+    @Query(new ZodBody(mineQuery)) query: z.infer<typeof mineQuery>,
+  ) {
+    return this.bookings.mine(user, query.page, query.limit, query.courtId);
   }
 
   @Get(":code/check-in-code")
