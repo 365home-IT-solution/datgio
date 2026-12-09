@@ -39,7 +39,7 @@ export function AuthDialog() {
           )}
         >
           <DialogDescription className="sr-only">
-            Đăng nhập hoặc tạo tài khoản 365home bằng số điện thoại.
+            Đăng nhập hoặc tạo tài khoản datgio.vn bằng số điện thoại.
           </DialogDescription>
           <AuthFlow
             initialStep={step}

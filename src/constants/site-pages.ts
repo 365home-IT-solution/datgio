@@ -10,8 +10,15 @@ export const sitePages: {
   priority?: number;
 }[] = [
   { path: "/", changeFrequency: "daily", priority: 1 },
-  { path: "/blog/", changeFrequency: "daily", priority: 0.8 },
+  { path: "/san-the-thao/", changeFrequency: "daily", priority: 0.9 },
+  { path: "/khu-vuc/", changeFrequency: "daily", priority: 0.8 },
+  { path: "/ban-do/", changeFrequency: "daily", priority: 0.8 },
+  { path: "/kham-pha/", changeFrequency: "daily", priority: 0.7 },
+  { path: "/bang-gia/", changeFrequency: "weekly", priority: 0.7 },
+  { path: "/khuyen-mai/", changeFrequency: "daily", priority: 0.7 },
+  { path: "/tin-tuc/", changeFrequency: "daily", priority: 0.8 },
+  { path: "/huong-dan-dat-san/", changeFrequency: "monthly", priority: 0.6 },
+  { path: "/ve-chung-toi/", changeFrequency: "monthly", priority: 0.5 },
+  { path: "/lien-he/", changeFrequency: "monthly", priority: 0.5 },
   { path: "/dang-ky-hop-tac/", changeFrequency: "monthly", priority: 0.5 },
-  { path: "/dang-nhap/", changeFrequency: "monthly", priority: 0.3 },
-  { path: "/ticket-booking/", changeFrequency: "monthly", priority: 0.3 },
 ];

@@ -13,6 +13,13 @@ export type BranchDto = {
   managerName: string | null;
   checkinTime: string | null;
   checkoutTime: string | null;
+  /** Tỉnh/Thành phố và Phường/Xã hiện hành (mã theo provinces.open-api.vn v2), tên chụp lại lúc chọn */
+  provinceCode: number | null;
+  provinceName: string | null;
+  wardCode: number | null;
+  wardName: string | null;
+  /** Số nhà, tên đường */
+  address: string | null;
   latitude: number | null;
   longitude: number | null;
   policy: string | null;
@@ -28,11 +35,37 @@ export type BranchInput = {
   managerName: string | null;
   checkinTime: string | null;
   checkoutTime: string | null;
+  provinceCode?: number | null;
+  provinceName?: string | null;
+  wardCode?: number | null;
+  wardName?: string | null;
+  address?: string | null;
   latitude: number | null;
   longitude: number | null;
   policy: string | null;
   isActive: boolean;
 };
+
+/** Tên và mã của tỉnh / phường đi cùng nhau; có phường thì phải có tỉnh */
+type Location = {
+  provinceCode: number | null;
+  provinceName: string | null;
+  wardCode: number | null;
+  wardName: string | null;
+};
+
+function assertLocation(location: Location) {
+  const { provinceCode, provinceName, wardCode, wardName } = location;
+  if ((provinceCode === null) !== (provinceName === null)) {
+    throw apiError(400, "location_invalid", "Tỉnh/Thành phố cần có cả mã và tên.");
+  }
+  if ((wardCode === null) !== (wardName === null)) {
+    throw apiError(400, "location_invalid", "Phường/Xã cần có cả mã và tên.");
+  }
+  if (wardCode !== null && provinceCode === null) {
+    throw apiError(400, "location_invalid", "Chọn Tỉnh/Thành phố trước khi chọn Phường/Xã.");
+  }
+}
 
 const toBranch = (row: branches, roomCount = 0): BranchDto => ({
   id: Number(row.id),
@@ -43,6 +76,11 @@ const toBranch = (row: branches, roomCount = 0): BranchDto => ({
   managerName: row.operation_manager_name,
   checkinTime: timeToText(row.checkin_time),
   checkoutTime: timeToText(row.checkout_time),
+  provinceCode: row.province_code,
+  provinceName: row.province_name,
+  wardCode: row.ward_code,
+  wardName: row.ward_name,
+  address: row.address,
   latitude: num(row.latitude),
   longitude: num(row.longitude),
   policy: row.default_policy,
@@ -58,6 +96,11 @@ const toData = (input: Partial<BranchInput>) => ({
   operation_manager_name: input.managerName,
   checkin_time: textToTime(input.checkinTime),
   checkout_time: textToTime(input.checkoutTime),
+  province_code: input.provinceCode,
+  province_name: input.provinceName,
+  ward_code: input.wardCode,
+  ward_name: input.wardName,
+  address: input.address,
   latitude: input.latitude,
   longitude: input.longitude,
   default_policy: input.policy,
@@ -110,6 +153,12 @@ export class BranchesService {
   }
 
   async create(input: BranchInput): Promise<BranchDto> {
+    assertLocation({
+      provinceCode: input.provinceCode ?? null,
+      provinceName: input.provinceName ?? null,
+      wardCode: input.wardCode ?? null,
+      wardName: input.wardName ?? null,
+    });
     const now = new Date();
     const row = await this.prisma.branches.create({
       data: {
@@ -125,10 +174,26 @@ export class BranchesService {
 
   async update(id: number, input: Partial<BranchInput>): Promise<BranchDto> {
     const current = await this.find(id);
+    const patch = { ...input };
+    // Đổi tỉnh mà không gửi phường thì phường cũ (thuộc tỉnh khác) không còn đúng: xoá
+    if (
+      patch.provinceCode !== undefined &&
+      patch.provinceCode !== current.province_code &&
+      patch.wardCode === undefined
+    ) {
+      patch.wardCode = null;
+      patch.wardName = null;
+    }
+    assertLocation({
+      provinceCode: patch.provinceCode !== undefined ? patch.provinceCode : current.province_code,
+      provinceName: patch.provinceName !== undefined ? patch.provinceName : current.province_name,
+      wardCode: patch.wardCode !== undefined ? patch.wardCode : current.ward_code,
+      wardName: patch.wardName !== undefined ? patch.wardName : current.ward_name,
+    });
     await this.prisma.branches.update({
       where: { id: current.id },
       // Không đổi slug khi đổi tên: slug nằm trong URL công khai
-      data: { ...toData(input), updated_at: new Date() },
+      data: { ...toData(patch), updated_at: new Date() },
     });
     return this.get(id);
   }

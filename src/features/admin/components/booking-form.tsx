@@ -546,7 +546,9 @@ export function BookingForm({ rooms }: { rooms: RoomOption[] }) {
               variant="ghost"
               className="h-11 rounded-full text-sm text-muted-foreground"
             >
-              <Link href={routes.adminBookings}>Quay lại</Link>
+              <Link prefetch={false} href={routes.adminBookings}>
+                Quay lại
+              </Link>
             </Button>
           </div>
         </section>

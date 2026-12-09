@@ -16,7 +16,7 @@ const POLICIES: { icon: string; title: string; text: string }[] = [
   {
     icon: "/icons/policies/online-payment.webp",
     title: "Thanh toán trực tuyến",
-    text: "Thanh toán ngay trên website hoặc ứng dụng 365home qua các phương thức được hỗ trợ ở bước thanh toán.",
+    text: "Thanh toán ngay trên website hoặc ứng dụng datgio.vn qua các phương thức được hỗ trợ ở bước thanh toán.",
   },
   {
     icon: "/icons/policies/reschedule.webp",

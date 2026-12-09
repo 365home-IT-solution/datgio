@@ -229,18 +229,22 @@ model audit_logs {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model banners {
-  id           BigInt    @id @default(autoincrement())
-  title        String?   @db.VarChar(255)
-  url          String?   @db.VarChar(500)
+  id           BigInt       @id @default(autoincrement())
+  title        String?      @db.VarChar(255)
+  url          String?      @db.VarChar(500)
   description  String?
-  image        String    @db.VarChar(255)
+  image        String       @db.VarChar(255)
   image_width  BigInt?
   image_height BigInt?
-  disk         String?   @default("public") @db.VarChar(255)
-  is_active    Boolean   @default(true)
-  sort_order   Int       @default(0)
-  created_at   DateTime? @db.Timestamptz(6)
-  updated_at   DateTime? @db.Timestamptz(6)
+  disk         String?      @default("public") @db.VarChar(255)
+  is_active    Boolean      @default(true)
+  sort_order   Int          @default(0)
+  created_at   DateTime?    @db.Timestamptz(6)
+  updated_at   DateTime?    @db.Timestamptz(6)
+  image_id     BigInt?
+  media_files  media_files? @relation(fields: [image_id], references: [id], onDelete: SetNull, map: "banners_image_id_foreign")
+
+  @@index([image_id], map: "banners_image_id_index")
 }
 
 model blind_bags {
@@ -291,6 +295,11 @@ model branches {
   parent_id                         BigInt?
   sort_order                        BigInt                          @default(0)
   deleted_at                        DateTime?                       @db.Timestamptz(6)
+  province_code                     Int?
+  province_name                     String?                         @db.VarChar(100)
+  ward_code                         Int?
+  ward_name                         String?                         @db.VarChar(100)
+  address                           String?                         @db.VarChar(255)
   access_codes                      access_codes[]
   additional_service_branches       additional_service_branches[]
   branch_payos_accounts             branch_payos_accounts?
@@ -331,7 +340,9 @@ model branches {
   @@index([is_active], map: "branches_is_active_index")
   @@index([parent_id], map: "branches_parent_id_index")
   @@index([partner_id], map: "branches_partner_id_index")
+  @@index([province_code], map: "branches_province_code_index")
   @@index([updated_at], map: "branches_updated_at_index")
+  @@index([ward_code], map: "branches_ward_code_index")
 }
 
 model businesses {
@@ -1235,6 +1246,18 @@ model customer_membership_logs {
 }
 
 model customers {
+  court_ratings                              court_ratings[]
+  court_wishlists                            court_wishlists[]
+  court_customer_packages                    court_customer_packages[]
+  court_invoice_requests                     court_invoice_requests[]
+  court_slot_waitlists                       court_slot_waitlists[]
+  court_booking_notifications                court_booking_notifications[]
+  court_coupon_customers                     court_coupon_customers[]
+  court_coupons                              court_coupons[]
+  court_booking_series                       court_booking_series[]
+  court_customer_blocks                      court_customer_blocks[]
+  court_bookings                             court_bookings[]
+  court_slot_holds                           court_slot_holds[]
   id                                         String                        @id @db.Uuid
   full_name                                  String?                       @db.VarChar(255)
   date_of_birth                              DateTime?                     @db.Date
@@ -1249,10 +1272,15 @@ model customers {
   cccd_qr_image                              String?                       @db.VarChar(255)
   cccd_data                                  Json?
   created_at                                 DateTime?                     @db.Timestamptz(6)
+  no_show_count                              Int                           @default(0)
   updated_at                                 DateTime?                     @db.Timestamptz(6)
   deleted_at                                 DateTime?                     @db.Timestamptz(6)
   membership_tier_id                         BigInt?
   total_spending                             Decimal                       @default(0.00) @db.Decimal(15, 2)
+  loyalty_points                             Int                           @default(0)
+  skill_level                                String?                       @db.VarChar(20)
+  sport_levels                               Json?
+  loyalty_transactions                       loyalty_transactions[]
   welcome_coupon_sent_at                     DateTime?                     @db.Timestamptz(6)
   province_id                                BigInt?
   province_name                              String?                       @db.VarChar(255)
@@ -1939,6 +1967,8 @@ model media_files {
   posts             posts[]
   courts            courts[]
   sport_categories  sport_categories[]
+  banners           banners[]
+  popup_images      popup_images[]
 
   @@index([checksum], map: "media_files_checksum_index")
   @@index([disk, path], map: "media_files_disk_path_index")
@@ -2807,6 +2837,10 @@ model partner_subscriptions {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model partners {
+  court_promotions                  court_promotions[]
+  court_coupons                     court_coupons[]
+  court_time_slots                  court_time_slots[]
+  courts                            courts[]
   id                                String                          @id @db.Uuid
   name                              String                          @db.VarChar(255)
   partner_type                      String                          @default("homestay") @db.VarChar(20)
@@ -2905,6 +2939,7 @@ model partners {
   partner_refund_claims             partner_refund_claims[]
   partner_sepay_accounts            partner_sepay_accounts[]
   partner_settlements               partner_settlements[]
+  court_partner_settlements         court_partner_settlements[]
   partner_status_logs               partner_status_logs[]
   partner_subscriptions             partner_subscriptions?
   users_partners_created_byTousers  users?                          @relation("partners_created_byTousers", fields: [created_by], references: [id], onUpdate: Restrict, map: "partners_created_by_foreign")
@@ -2977,15 +3012,19 @@ model phone_branch_blocks {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model popup_images {
-  id           BigInt    @id @default(autoincrement())
-  image        String    @db.VarChar(255)
-  disk         String?   @default("public") @db.VarChar(255)
+  id           BigInt       @id @default(autoincrement())
+  image        String       @db.VarChar(255)
+  disk         String?      @default("public") @db.VarChar(255)
   image_width  BigInt?
   image_height BigInt?
-  url          String?   @db.VarChar(500)
-  sort_order   Int       @default(0)
-  created_at   DateTime? @db.Timestamptz(6)
-  updated_at   DateTime? @db.Timestamptz(6)
+  url          String?      @db.VarChar(500)
+  sort_order   Int          @default(0)
+  created_at   DateTime?    @db.Timestamptz(6)
+  updated_at   DateTime?    @db.Timestamptz(6)
+  image_id     BigInt?
+  media_files  media_files? @relation(fields: [image_id], references: [id], onDelete: SetNull, map: "popup_images_image_id_foreign")
+
+  @@index([image_id], map: "popup_images_image_id_index")
 }
 
 model positions {
@@ -3399,18 +3438,19 @@ model referral_codes {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model referral_settings {
-  id              BigInt    @id @default(autoincrement())
-  is_enabled      Boolean   @default(false)
-  coupon_type     String    @default("fixed") @db.VarChar(12)
-  coupon_value    Decimal   @default(50000.00) @db.Decimal(12, 2)
-  min_order_value Decimal?  @db.Decimal(12, 2)
-  max_discount    Decimal?  @db.Decimal(15, 2)
-  validity_days   Int       @default(30)
-  monthly_limit   Int       @default(10)
-  apply_days      Int       @default(7)
-  share_url_base  String    @default("https://365home.vn/r/") @db.VarChar(255)
-  created_at      DateTime? @db.Timestamptz(6)
-  updated_at      DateTime? @db.Timestamptz(6)
+  id                    BigInt    @id @default(autoincrement())
+  is_enabled            Boolean   @default(false)
+  coupon_type           String    @default("fixed") @db.VarChar(12)
+  coupon_value          Decimal   @default(50000.00) @db.Decimal(12, 2)
+  referrer_coupon_value Decimal   @default(10) @db.Decimal(12, 2)
+  min_order_value       Decimal?  @db.Decimal(12, 2)
+  max_discount          Decimal?  @db.Decimal(15, 2)
+  validity_days         Int       @default(30)
+  monthly_limit         Int       @default(10)
+  apply_days            Int       @default(7)
+  share_url_base        String    @default("https://365home.vn/r/") @db.VarChar(255)
+  created_at            DateTime? @db.Timestamptz(6)
+  updated_at            DateTime? @db.Timestamptz(6)
 }
 
 model referrals {
@@ -3980,6 +4020,8 @@ model subscription_plans {
   trial_months          Int                     @default(6)
   period_discounts      Json?
   support_info          Json?
+  max_branches          Int?
+  features              Json                    @default("[]")
   is_default            Boolean                 @default(false)
   is_active             Boolean                 @default(true)
   sort_order            BigInt                  @default(0)
@@ -4413,6 +4455,13 @@ model user_data_scopes {
 }
 
 model users {
+  court_ratings_replied                                                         court_ratings[]              @relation("court_ratings_replied_by")
+  court_booking_series                                                          court_booking_series[]
+  court_slot_blocks                                                             court_slot_blocks[]
+  court_customer_blocks                                                         court_customer_blocks[]
+  court_bookings                                                                court_bookings[]
+  court_booking_payments                                                        court_booking_payments[]
+  court_booking_extras                                                          court_booking_extras[]
   id                                                                            String                       @id @db.Uuid
   full_name                                                                     String?                      @db.VarChar(255)
   date_of_birth                                                                 DateTime?                    @db.Date
@@ -4429,6 +4478,7 @@ model users {
   created_at                                                                    DateTime?                    @db.Timestamptz(6)
   updated_at                                                                    DateTime?                    @db.Timestamptz(6)
   deleted_at                                                                    DateTime?                    @db.Timestamptz(6)
+  suspended_at                                                                  DateTime?                    @db.Timestamptz(6)
   cccd_declarations                                                             cccd_declarations[]
   comment_replies                                                               comment_replies[]
   comments                                                                      comments[]
@@ -4853,6 +4903,8 @@ model court_services {
   created_at            DateTime?               @db.Timestamptz(6)
   updated_at            DateTime?               @db.Timestamptz(6)
   court_service_assigns court_service_assigns[]
+  court_booking_extras  court_booking_extras[]
+  warehouse_item_id      BigInt?
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -4871,59 +4923,1202 @@ model court_service_assigns {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model courts {
-  id                     BigInt                  @id @default(autoincrement())
-  sport_category_id      BigInt
-  branch_id              BigInt?
-  name                   String                  @db.VarChar(255)
-  slug                   String                  @unique(map: "courts_slug_unique") @db.VarChar(255)
-  short_description      String?                 @db.VarChar(500)
-  description            String?
-  thumbnail_id           BigInt?
-  length_m               Decimal?                @db.Decimal(6, 2)
-  width_m                Decimal?                @db.Decimal(6, 2)
-  surface                String?                 @db.VarChar(30)
-  is_indoor              Boolean                 @default(false)
-  capacity               Int?                    @db.SmallInt
-  price_per_hour         Decimal                 @default(0) @db.Decimal(15, 2)
-  peak_price_per_hour    Decimal?                @db.Decimal(15, 2)
-  weekend_price_per_hour Decimal?                @db.Decimal(15, 2)
-  open_time              DateTime?               @db.Time(6)
-  close_time             DateTime?               @db.Time(6)
-  address                String?                 @db.VarChar(255)
-  latitude               Decimal?                @db.Decimal(10, 7)
-  longitude              Decimal?                @db.Decimal(10, 7)
-  map_url                String?                 @db.VarChar(255)
-  is_active              Boolean                 @default(true)
-  is_featured            Boolean                 @default(false)
-  sort_order             Int                     @default(0)
-  created_at             DateTime?               @db.Timestamptz(6)
-  updated_at             DateTime?               @db.Timestamptz(6)
-  deleted_at             DateTime?               @db.Timestamptz(6)
-  court_amenity_assigns  court_amenity_assigns[]
-  court_service_assigns  court_service_assigns[]
-  branches               branches?               @relation(fields: [branch_id], references: [id], onUpdate: NoAction, map: "courts_branch_id_foreign")
-  sport_categories       sport_categories        @relation(fields: [sport_category_id], references: [id], onUpdate: NoAction, map: "courts_sport_category_id_foreign")
-  media_files            media_files?            @relation(fields: [thumbnail_id], references: [id], onUpdate: NoAction, map: "courts_thumbnail_id_foreign")
+  court_ratings             court_ratings[]
+  court_wishlists           court_wishlists[]
+  rating_score              Decimal?                    @db.Decimal(2, 1)
+  court_customer_packages   court_customer_packages[]
+  court_package_plans       court_package_plans[]
+  court_coupons             court_coupons[]
+  court_price_board_targets court_price_board_targets[]
+  court_booking_series      court_booking_series[]
+  court_slot_blocks         court_slot_blocks[]
+  court_customer_blocks     court_customer_blocks[]
+  court_bookings            court_bookings[]
+  id                        BigInt                      @id @default(autoincrement())
+  sport_category_id         BigInt
+  partner_id                String?                     @db.Uuid
+  cancellation_tiers        Json?
+  branch_id                 BigInt?
+  name                      String                      @db.VarChar(255)
+  slug                      String                      @unique(map: "courts_slug_unique") @db.VarChar(255)
+  short_description         String?                     @db.VarChar(500)
+  description               String?
+  thumbnail_id              BigInt?
+  address                   String?                     @db.VarChar(255)
+  latitude                  Decimal?                    @db.Decimal(10, 7)
+  longitude                 Decimal?                    @db.Decimal(10, 7)
+  map_url                   String?                     @db.VarChar(255)
+  is_active                 Boolean                     @default(true)
+  is_featured               Boolean                     @default(false)
+  sort_order                Int                         @default(0)
+  created_at                DateTime?                   @db.Timestamptz(6)
+  updated_at                DateTime?                   @db.Timestamptz(6)
+  deleted_at                DateTime?                   @db.Timestamptz(6)
+  province_code             Int?
+  province_name             String?                     @db.VarChar(100)
+  ward_code                 Int?
+  ward_name                 String?                     @db.VarChar(100)
+  court_amenity_assigns     court_amenity_assigns[]
+  court_service_assigns     court_service_assigns[]
+  court_units               court_units[]
+  branches                  branches?                   @relation(fields: [branch_id], references: [id], onUpdate: NoAction, map: "courts_branch_id_foreign")
+  partners                  partners?                   @relation(fields: [partner_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "courts_partner_id_foreign")
+  sport_categories          sport_categories            @relation(fields: [sport_category_id], references: [id], onUpdate: NoAction, map: "courts_sport_category_id_foreign")
+  media_files               media_files?                @relation(fields: [thumbnail_id], references: [id], onUpdate: NoAction, map: "courts_thumbnail_id_foreign")
 
   @@index([is_active, sort_order], map: "courts_active_sort_index")
   @@index([branch_id], map: "courts_branch_id_index")
+  @@index([partner_id], map: "courts_partner_id_index")
   @@index([sport_category_id], map: "courts_sport_category_id_index")
+  @@index([province_code], map: "courts_province_code_index")
+  @@index([ward_code], map: "courts_ward_code_index")
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model sport_categories {
-  id          BigInt    @id @default(autoincrement())
-  slug        String    @unique(map: "sport_categories_slug_unique") @db.VarChar(255)
-  name        String    @db.VarChar(255)
-  icon        String?   @db.VarChar(255)
+  id          BigInt       @id @default(autoincrement())
+  slug        String       @unique(map: "sport_categories_slug_unique") @db.VarChar(255)
+  name        String       @db.VarChar(255)
+  icon        String?      @db.VarChar(255)
   description String?
-  is_active   Boolean   @default(true)
-  sort_order  Int       @default(0)
-  created_at  DateTime? @db.Timestamptz(6)
-  updated_at  DateTime? @db.Timestamptz(6)
+  is_active   Boolean      @default(true)
+  is_outdoor  Boolean      @default(false)
+  sort_order  Int          @default(0)
+  created_at  DateTime?    @db.Timestamptz(6)
+  updated_at  DateTime?    @db.Timestamptz(6)
   image_id    BigInt?
   courts      courts[]
   media_files media_files? @relation(fields: [image_id], references: [id], onUpdate: NoAction, map: "sport_categories_image_id_foreign")
 
   @@index([image_id], map: "sport_categories_image_id_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model court_units {
+  court_slot_waitlists      court_slot_waitlists[]
+  court_promotion_slots     court_promotion_slots[]
+  court_unit_slots          court_unit_slots[]
+  court_price_board_targets court_price_board_targets[]
+  court_booking_series      court_booking_series[]
+  court_slot_blocks         court_slot_blocks[]
+  court_booking_slots       court_booking_slots[]
+  court_slot_holds          court_slot_holds[]
+  id                        BigInt                      @id @default(autoincrement())
+  court_id                  BigInt
+  name                      String                      @db.VarChar(255)
+  is_active                 Boolean                     @default(true)
+  sort_order                Int                         @default(0)
+  created_at                DateTime?                   @db.Timestamptz(6)
+  updated_at                DateTime?                   @db.Timestamptz(6)
+  cleaning_status           String                      @default("clean") @db.VarChar(10)
+  cleaning_marked_at        DateTime?                   @db.Timestamptz(6)
+  cleaned_at                DateTime?                   @db.Timestamptz(6)
+  cleaned_by                String?                     @db.VarChar(40)
+  full_booking_discount     String?                     @db.VarChar(20)
+  bulk_discount_rules       Json?
+  courts                    courts                      @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_units_court_id_foreign")
+
+  @@index([court_id], map: "court_units_court_id_index")
+}
+
+model court_booking_payments {
+  id             BigInt         @id @default(autoincrement())
+  booking_id     BigInt
+  kind           String         @default("payment") @db.VarChar(10)
+  method         String?        @db.VarChar(15)
+  amount         BigInt
+  status         String         @default("pending") @db.VarChar(10)
+  provider_ref   String?        @db.VarChar(100)
+  note           String?        @db.VarChar(255)
+  raw            Json?
+  paid_at        DateTime?      @db.Timestamptz(6)
+  created_by     String?        @db.Uuid
+  created_at     DateTime?      @db.Timestamptz(6)
+  updated_at     DateTime?      @db.Timestamptz(6)
+  court_bookings court_bookings @relation(fields: [booking_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_booking_payments_booking_id_foreign")
+  users          users?         @relation(fields: [created_by], references: [id], onUpdate: NoAction, map: "court_booking_payments_created_by_foreign")
+
+  @@index([booking_id], map: "court_booking_payments_booking_id_index")
+  @@index([provider_ref], map: "court_booking_payments_provider_ref_index")
+}
+
+model court_booking_slots {
+  id             BigInt         @id @default(autoincrement())
+  booking_id     BigInt
+  unit_id        BigInt
+  slot_date      DateTime       @db.Date
+  start_minute   Int            @db.SmallInt
+  end_minute     Int            @db.SmallInt
+  price          BigInt
+  time_slot_id   BigInt?
+  status         String         @default("active") @db.VarChar(10)
+  court_bookings court_bookings @relation(fields: [booking_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_booking_slots_booking_id_foreign")
+  court_units    court_units    @relation(fields: [unit_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "court_booking_slots_unit_id_foreign")
+
+  @@index([booking_id], map: "court_booking_slots_booking_id_index")
+  @@index([unit_id, slot_date], map: "court_booking_slots_unit_date_index")
+}
+
+model court_bookings {
+  court_package_redemptions   court_package_redemptions[]
+  spending_counted_at         DateTime?                     @db.Timestamptz(6)
+  loyalty_transactions        loyalty_transactions[]
+  court_invoice_requests      court_invoice_requests?
+  court_booking_notifications court_booking_notifications[]
+  id                          BigInt                        @id @default(autoincrement())
+  code                        String                        @unique(map: "court_bookings_code_unique") @db.VarChar(20)
+  court_id                    BigInt
+  customer_id                 String?                       @db.Uuid
+  created_by                  String?                       @db.Uuid
+  creator_ip                  String?                       @db.VarChar(45)
+  buyer_name                  String                        @db.VarChar(255)
+  buyer_phone                 String                        @db.VarChar(20)
+  buyer_email                 String?                       @db.VarChar(255)
+  source                      String                        @default("web") @db.VarChar(10)
+  status                      String                        @default("pending") @db.VarChar(12)
+  total_amount                BigInt                        @default(0)
+  deposit_amount              BigInt                        @default(0)
+  paid_amount                 BigInt                        @default(0)
+  note                        String?
+  admin_note                  String?
+  corporate_account_id        BigInt?
+  corporate_hours             Decimal?                      @db.Decimal(8, 2)
+  expires_at                  DateTime?                     @db.Timestamptz(6)
+  checked_in_at               DateTime?                     @db.Timestamptz(6)
+  checked_out_at              DateTime?                     @db.Timestamptz(6)
+  checked_in_by               String?                       @db.VarChar(40)
+  checked_out_by              String?                       @db.VarChar(40)
+  cancel_request_status       String?                       @db.VarChar(10)
+  cancel_requested_at         DateTime?                     @db.Timestamptz(6)
+  cancel_request_reason       String?                       @db.VarChar(500)
+  cancel_request_reviewed_at  DateTime?                     @db.Timestamptz(6)
+  cancel_request_reviewed_by  String?                       @db.VarChar(40)
+  cancel_request_note         String?                       @db.VarChar(500)
+  cancelled_at                DateTime?                     @db.Timestamptz(6)
+  cancel_reason               String?                       @db.VarChar(255)
+  reschedule_count            Int                           @default(0) @db.SmallInt
+  rescheduled_at              DateTime?                     @db.Timestamptz(6)
+  weather_resolution          String?                       @db.VarChar(10)
+  weather_resolved_at         DateTime?                     @db.Timestamptz(6)
+  created_at                  DateTime?                     @db.Timestamptz(6)
+  updated_at                  DateTime?                     @db.Timestamptz(6)
+  court_booking_payments      court_booking_payments[]
+  court_booking_slots         court_booking_slots[]
+  courts                      courts                        @relation(fields: [court_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "court_bookings_court_id_foreign")
+  users                       users?                        @relation(fields: [created_by], references: [id], onUpdate: NoAction, map: "court_bookings_created_by_foreign")
+  customers                   customers?                    @relation(fields: [customer_id], references: [id], onUpdate: NoAction, map: "court_bookings_customer_id_foreign")
+
+  guest_device_token   String?                @db.VarChar(255)
+  no_show_at           DateTime?              @db.Timestamptz(6)
+  extra_amount         BigInt                 @default(0)
+  team_name            String?                @db.VarChar(255)
+  description          String?
+  commission_percent   Int?                   @db.SmallInt
+  coupon_codes         Json?
+  coupon_discount      BigInt                 @default(0)
+  promotion_discount   BigInt                 @default(0)
+  system_discount      BigInt                 @default(0)
+  discount_details     Json?
+  extra_due_at         DateTime?              @db.Timestamptz(6)
+  payment_proof        String?                @db.VarChar(100)
+  bank_transfer_status String?                @db.VarChar(10)
+  proof_uploaded_at    DateTime?              @db.Timestamptz(6)
+  court_booking_extras court_booking_extras[]
+  series_id            BigInt?
+  court_booking_series court_booking_series?  @relation(fields: [series_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_bookings_series_id_foreign")
+
+  @@index([series_id], map: "court_bookings_series_id_index")
+  @@index([court_id], map: "court_bookings_court_id_index")
+  @@index([customer_id], map: "court_bookings_customer_id_index")
+  @@index([status, created_at], map: "court_bookings_status_index")
+}
+
+/// Khoản phát sinh của đơn đặt sân (dịch vụ, phụ thu, giảm giá); `amount` có dấu, `voided_at` đặt khi gỡ
+model court_booking_extras {
+  id             BigInt          @id @default(autoincrement())
+  booking_id     BigInt
+  kind           String          @db.VarChar(10)
+  service_id     BigInt?
+  label          String          @db.VarChar(255)
+  quantity       Int             @default(1)
+  unit_price     BigInt          @default(0)
+  amount         BigInt          @default(0)
+  note           String?         @db.VarChar(255)
+  created_by     String?         @db.Uuid
+  voided_at      DateTime?       @db.Timestamptz(6)
+  created_at     DateTime?       @db.Timestamptz(6)
+  court_bookings court_bookings  @relation(fields: [booking_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_booking_extras_booking_id_foreign")
+  court_services court_services? @relation(fields: [service_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_booking_extras_service_id_foreign")
+  users          users?          @relation(fields: [created_by], references: [id], onUpdate: NoAction, map: "court_booking_extras_created_by_foreign")
+
+  @@index([booking_id], map: "court_booking_extras_booking_id_index")
+}
+
+/// Khách bị chặn đặt một sân thể thao (cơ sở / chi nhánh đặt sân), do admin đặt ở trang Khách hàng
+model court_customer_blocks {
+  id          BigInt    @id @default(autoincrement())
+  customer_id String    @db.Uuid
+  court_id    BigInt
+  reason      String?   @db.VarChar(500)
+  blocked_by  String?   @db.Uuid
+  created_at  DateTime? @db.Timestamptz(6)
+  updated_at  DateTime? @db.Timestamptz(6)
+  courts      courts    @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_customer_blocks_court_id_foreign")
+  customers   customers @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_customer_blocks_customer_id_foreign")
+  users       users?    @relation(fields: [blocked_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_customer_blocks_blocked_by_foreign")
+
+  @@unique([customer_id, court_id], map: "court_customer_blocks_customer_id_court_id_unique")
+  @@index([court_id], map: "court_customer_blocks_court_id_index")
+}
+
+/// Khoá khung giờ / đóng sân tạm (bảo trì); `unit_id` rỗng = mọi sân chơi của cơ sở
+model court_slot_blocks {
+  id           BigInt       @id @default(autoincrement())
+  court_id     BigInt
+  unit_id      BigInt?
+  date_from    DateTime     @db.Date
+  date_to      DateTime     @db.Date
+  start_minute Int          @default(0) @db.SmallInt
+  end_minute   Int          @default(1440) @db.SmallInt
+  reason       String?      @db.VarChar(255)
+  blocked_by   String?      @db.Uuid
+  created_at   DateTime?    @db.Timestamptz(6)
+  updated_at   DateTime?    @db.Timestamptz(6)
+  courts       courts       @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_slot_blocks_court_id_foreign")
+  court_units  court_units? @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_slot_blocks_unit_id_foreign")
+  users        users?       @relation(fields: [blocked_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_slot_blocks_blocked_by_foreign")
+
+  @@index([court_id, date_to], map: "court_slot_blocks_court_date_index")
+  @@index([unit_id], map: "court_slot_blocks_unit_id_index")
+}
+
+/// Chuỗi đặt định kỳ theo tuần: cùng sân chơi, cùng khung giờ, mỗi tuần một đơn `court_bookings`
+model court_booking_series {
+  id             BigInt           @id @default(autoincrement())
+  court_id       BigInt
+  unit_id        BigInt
+  weekday        Int              @db.SmallInt
+  start_minute   Int              @db.SmallInt
+  end_minute     Int              @db.SmallInt
+  date_from      DateTime         @db.Date
+  date_to        DateTime         @db.Date
+  buyer_name     String           @db.VarChar(255)
+  buyer_phone    String           @db.VarChar(20)
+  buyer_email    String?          @db.VarChar(255)
+  customer_id    String?          @db.Uuid
+  note           String?
+  created_by     String?          @db.Uuid
+  cancelled_at   DateTime?        @db.Timestamptz(6)
+  cancel_reason  String?          @db.VarChar(255)
+  created_at     DateTime?        @db.Timestamptz(6)
+  updated_at     DateTime?        @db.Timestamptz(6)
+  court_bookings court_bookings[]
+  courts         courts           @relation(fields: [court_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "court_booking_series_court_id_foreign")
+  court_units    court_units      @relation(fields: [unit_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "court_booking_series_unit_id_foreign")
+  customers      customers?       @relation(fields: [customer_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_booking_series_customer_id_foreign")
+  users          users?           @relation(fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_booking_series_created_by_foreign")
+
+  @@index([court_id], map: "court_booking_series_court_id_index")
+  @@index([customer_id], map: "court_booking_series_customer_id_index")
+}
+
+/// Sự kiện thời tiết xấu của một sân thể thao: đơn bị ảnh hưởng được hoàn tiền 100% hoặc đổi lịch miễn phí
+model court_slot_holds {
+  id           BigInt      @id @default(autoincrement())
+  unit_id      BigInt
+  slot_date    DateTime    @db.Date
+  start_minute Int         @db.SmallInt
+  end_minute   Int         @db.SmallInt
+  customer_id  String?     @db.Uuid
+  holder_key   String      @db.VarChar(64)
+  expires_at   DateTime    @db.Timestamptz(6)
+  created_at   DateTime?   @db.Timestamptz(6)
+  customers    customers?  @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_slot_holds_customer_id_foreign")
+  court_units  court_units @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_slot_holds_unit_id_foreign")
+
+  @@index([expires_at], map: "court_slot_holds_expires_at_index")
+  @@index([holder_key], map: "court_slot_holds_holder_key_index")
+}
+
+/// Bảng giá nâng cao (Price Board): điều chỉnh giá theo khoảng ngày, thứ và độ ưu tiên; `ranges` là các khoảng giờ bị chỉnh
+model court_price_boards {
+  court_price_board_prices  court_price_board_prices[]
+  id                        BigInt                      @id @default(autoincrement())
+  name                      String                      @db.VarChar(255)
+  note                      String?
+  preset_code               String?                     @db.VarChar(30)
+  scope                     String                      @db.VarChar(8)
+  partner_id                String?                     @db.Uuid
+  start_date                DateTime?                   @db.Date
+  end_date                  DateTime?                   @db.Date
+  weekdays                  Int?                        @db.SmallInt
+  priority                  Int                         @default(0) @db.SmallInt
+  is_active                 Boolean                     @default(false)
+  adjustment_type           String                      @db.VarChar(10)
+  adjustment_value          Decimal                     @db.Decimal(12, 2)
+  timeslot_ids              Json?
+  created_by                String?                     @db.Uuid
+  created_at                DateTime?                   @db.Timestamptz(6)
+  updated_at                DateTime?                   @db.Timestamptz(6)
+  court_price_board_targets court_price_board_targets[]
+
+  @@index([is_active, scope], map: "court_price_boards_active_index")
+}
+
+model court_price_board_targets {
+  id                 BigInt             @id @default(autoincrement())
+  board_id           BigInt
+  court_id           BigInt?
+  unit_id            BigInt?
+  court_price_boards court_price_boards @relation(fields: [board_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_price_board_targets_board_id_foreign")
+  courts             courts?            @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_price_board_targets_court_id_foreign")
+  court_units        court_units?       @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_price_board_targets_unit_id_foreign")
+
+  @@index([board_id], map: "court_price_board_targets_board_index")
+  @@index([court_id], map: "court_price_board_targets_court_index")
+  @@index([unit_id], map: "court_price_board_targets_unit_index")
+}
+
+model court_price_templates {
+  id                 BigInt                  @id @default(autoincrement())
+  partner_id         String?                 @db.Uuid
+  source_template_id BigInt?
+  name               String                  @db.VarChar(255)
+  note               String?
+  is_active          Boolean                 @default(true)
+  sort_order         Int                     @default(0)
+  slots              Json                    @default("[]")
+  created_by         String?                 @db.Uuid
+  created_at         DateTime?               @db.Timestamptz(6)
+  updated_at         DateTime?               @db.Timestamptz(6)
+  source             court_price_templates?  @relation("court_price_templates_source", fields: [source_template_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_price_templates_source_foreign")
+  forks              court_price_templates[] @relation("court_price_templates_source")
+
+  @@index([partner_id, is_active], map: "court_price_templates_partner_index")
+}
+
+model court_price_logs {
+  id         BigInt   @id @default(autoincrement())
+  court_id   BigInt?
+  unit_id    BigInt?
+  board_id   BigInt?
+  source     String   @db.VarChar(10)
+  note       String?
+  old_slots  Json?
+  new_slots  Json?
+  changed_by String?  @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([court_id, created_at(sort: Desc)], map: "court_price_logs_court_index")
+  @@index([created_at(sort: Desc)], map: "court_price_logs_created_index")
+}
+
+/// Khung giờ cố định (như `time_slots` của 365sport): partner_id rỗng = khung hệ thống dùng chung
+model court_time_slots {
+  court_slot_waitlists     court_slot_waitlists[]
+  court_price_board_prices court_price_board_prices[]
+  court_promotion_slots    court_promotion_slots[]
+  id                       BigInt                     @id @default(autoincrement())
+  partner_id               String?                    @db.Uuid
+  start_minute             Int                        @db.SmallInt
+  end_minute               Int                        @db.SmallInt
+  label                    String?                    @db.VarChar(100)
+  created_at               DateTime?                  @db.Timestamptz(6)
+  updated_at               DateTime?                  @db.Timestamptz(6)
+  court_unit_slots         court_unit_slots[]
+  court_coupon_slots       court_coupon_slots[]
+  partners                 partners?                  @relation(fields: [partner_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_time_slots_partner_foreign")
+}
+
+/// Khung giờ của một sân chơi kèm giá của khung (như `room_time_slots`); blocked_dates là các ngày bị chặn
+model court_unit_slots {
+  id               BigInt           @id @default(autoincrement())
+  unit_id          BigInt
+  time_slot_id     BigInt
+  price            BigInt
+  blocked_dates    Json             @default("[]")
+  created_at       DateTime?        @db.Timestamptz(6)
+  updated_at       DateTime?        @db.Timestamptz(6)
+  court_units      court_units      @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_unit_slots_unit_foreign")
+  court_time_slots court_time_slots @relation(fields: [time_slot_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_unit_slots_slot_foreign")
+
+  @@unique([unit_id, time_slot_id], map: "court_unit_slots_unique")
+}
+
+/// Mã giảm giá cho đặt sân (như `coupons` của 365sport); customer_id hoặc court_coupon_customers giới hạn người dùng mã
+model court_coupons {
+  id                     BigInt                   @id @default(autoincrement())
+  partner_id             String?                  @db.Uuid
+  code                   String                   @unique(map: "court_coupons_code_unique") @db.VarChar(50)
+  name                   String                   @db.VarChar(255)
+  description            String?                  @db.VarChar(500)
+  type                   String                   @db.VarChar(10)
+  value                  BigInt
+  apply_type             String                   @default("all_courts") @db.VarChar(15)
+  court_id               BigInt?
+  min_order_value        BigInt?
+  max_discount           BigInt?
+  usage_limit            Int?
+  used_count             Int                      @default(0)
+  start_at               DateTime?                @db.Timestamptz(6)
+  end_at                 DateTime?                @db.Timestamptz(6)
+  is_active              Boolean                  @default(true)
+  customer_id            String?                  @db.Uuid
+  created_by             String?                  @db.Uuid
+  created_at             DateTime?                @db.Timestamptz(6)
+  updated_at             DateTime?                @db.Timestamptz(6)
+  partners               partners?                @relation(fields: [partner_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_coupons_partner_foreign")
+  courts                 courts?                  @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_coupons_court_foreign")
+  customers              customers?               @relation(fields: [customer_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_coupons_customer_foreign")
+  court_coupon_slots     court_coupon_slots[]
+  court_coupon_customers court_coupon_customers[]
+}
+
+model court_coupon_slots {
+  coupon_id        BigInt
+  time_slot_id     BigInt
+  court_coupons    court_coupons    @relation(fields: [coupon_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_coupon_slots_coupon_foreign")
+  court_time_slots court_time_slots @relation(fields: [time_slot_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_coupon_slots_slot_foreign")
+
+  @@id([coupon_id, time_slot_id])
+}
+
+model court_coupon_customers {
+  coupon_id     BigInt
+  customer_id   String        @db.Uuid
+  assigned_at   DateTime?     @db.Timestamptz(6)
+  court_coupons court_coupons @relation(fields: [coupon_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_coupon_customers_coupon_foreign")
+  customers     customers     @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_coupon_customers_customer_foreign")
+
+  @@id([coupon_id, customer_id])
+}
+
+/// Khuyến mãi theo khung giờ (như `promotions` của 365sport): giảm hoặc tăng giá theo % / tiền trong khoảng ngày
+model court_promotions {
+  id                      BigInt                  @id @default(autoincrement())
+  partner_id              String?                 @db.Uuid
+  name                    String                  @db.VarChar(255)
+  description             String?
+  type                    String                  @db.VarChar(20)
+  value                   BigInt
+  label_client            String?                 @db.VarChar(100)
+  start_at                DateTime                @db.Timestamptz(6)
+  end_at                  DateTime                @db.Timestamptz(6)
+  applicable_days_of_week Json                    @default("[]")
+  excluded_dates          Json                    @default("[]")
+  applicable_time_slots   Json                    @default("[]")
+  is_active               Boolean                 @default(true)
+  created_by              String?                 @db.Uuid
+  created_at              DateTime?               @db.Timestamptz(6)
+  updated_at              DateTime?               @db.Timestamptz(6)
+  partners                partners?               @relation(fields: [partner_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_promotions_partner_foreign")
+  court_promotion_slots   court_promotion_slots[]
+}
+
+model court_promotion_slots {
+  promotion_id     BigInt
+  unit_id          BigInt
+  time_slot_id     BigInt
+  court_promotions court_promotions @relation(fields: [promotion_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_promotion_slots_promotion_foreign")
+  court_units      court_units      @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_promotion_slots_unit_foreign")
+  court_time_slots court_time_slots @relation(fields: [time_slot_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_promotion_slots_slot_foreign")
+
+  @@id([promotion_id, unit_id, time_slot_id])
+}
+
+/// Bộ giá riêng của bảng giá nâng cao tạo từ mẫu giá: giá từng khung giờ thay giá của sân chơi khi bảng thắng
+model court_price_board_prices {
+  board_id           BigInt
+  time_slot_id       BigInt
+  price              BigInt
+  court_price_boards court_price_boards @relation(fields: [board_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_price_board_prices_board_foreign")
+  court_time_slots   court_time_slots   @relation(fields: [time_slot_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_price_board_prices_slot_foreign")
+
+  @@id([board_id, time_slot_id])
+}
+
+/// Thông báo trong ứng dụng của đơn đặt sân (nhắc nhận sân, nhắc hết hạn); mỗi loại một thông báo cho mỗi đơn
+model court_booking_notifications {
+  id             BigInt          @id @default(autoincrement())
+  booking_id     BigInt?
+  broadcast_id   BigInt?
+  customer_id    String?         @db.Uuid
+  buyer_phone    String          @db.VarChar(20)
+  kind           String          @db.VarChar(30)
+  title          String          @db.VarChar(255)
+  body           String
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  read_at        DateTime?       @db.Timestamptz(6)
+  court_bookings court_bookings? @relation(fields: [booking_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_booking_notifications_booking_foreign")
+  customers      customers?      @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_booking_notifications_customer_foreign")
+
+  @@unique([booking_id, kind], map: "court_booking_notifications_unique")
+  @@index([customer_id, created_at], map: "court_booking_notifications_customer_index")
+  @@index([buyer_phone, created_at], map: "court_booking_notifications_phone_index")
+}
+
+/// Đăng ký "báo khi có chỗ trống" của khách cho một khung giờ đã kín (như `slot_waitlists` của 365sport)
+model court_slot_waitlists {
+  id               BigInt           @id @default(autoincrement())
+  customer_id      String           @db.Uuid
+  unit_id          BigInt
+  slot_date        DateTime         @db.Date
+  time_slot_id     BigInt
+  notified_at      DateTime?        @db.Timestamptz(6)
+  created_at       DateTime         @default(now()) @db.Timestamptz(6)
+  customers        customers        @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_slot_waitlists_customer_foreign")
+  court_units      court_units      @relation(fields: [unit_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_slot_waitlists_unit_foreign")
+  court_time_slots court_time_slots @relation(fields: [time_slot_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_slot_waitlists_slot_foreign")
+
+  @@index([unit_id, slot_date, time_slot_id, notified_at], map: "court_slot_waitlists_lookup_index")
+  @@index([customer_id, notified_at], map: "court_slot_waitlists_customer_index")
+}
+
+/// Yêu cầu hoá đơn VAT của đơn đặt sân (như `invoice_requests` của 365sport)
+model court_invoice_requests {
+  id             BigInt         @id @default(autoincrement())
+  booking_id     BigInt         @unique(map: "court_invoice_requests_booking_unique")
+  customer_id    String?        @db.Uuid
+  partner_id     String?        @db.Uuid
+  company_name   String         @db.VarChar(255)
+  tax_code       String         @db.VarChar(20)
+  address        String         @db.VarChar(500)
+  email          String         @db.VarChar(255)
+  note           String?        @db.VarChar(500)
+  status         String         @default("pending") @db.VarChar(10)
+  invoice_number String?        @db.VarChar(50)
+  invoice_file   String?        @db.VarChar(500)
+  issued_at      DateTime?      @db.Timestamptz(6)
+  reject_reason  String?        @db.VarChar(500)
+  handled_by     String?        @db.Uuid
+  created_at     DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime       @default(now()) @db.Timestamptz(6)
+  court_bookings court_bookings @relation(fields: [booking_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_invoice_requests_booking_foreign")
+  customers      customers?     @relation(fields: [customer_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_invoice_requests_customer_foreign")
+
+  @@index([status, created_at], map: "court_invoice_requests_status_index")
+}
+
+/// Gói nhiều buổi bán sẵn (như `package_plans` của 365sport): phạm vi một chi nhánh hoặc một số sân chơi của chi nhánh
+model court_package_plans {
+  id                      BigInt                    @id @default(autoincrement())
+  partner_id              String?                   @db.Uuid
+  court_id                BigInt
+  unit_ids                Json?
+  name                    String                    @db.VarChar(255)
+  sessions_count          Int
+  price                   BigInt
+  validity_days           Int?
+  is_active               Boolean                   @default(true)
+  created_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  courts                  courts                    @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_package_plans_court_foreign")
+  court_customer_packages court_customer_packages[]
+}
+
+/// Gói khách đã mua (như `customer_packages` của 365sport): giữ bản chụp phạm vi, số buổi và hạn tại lúc mua
+model court_customer_packages {
+  court_package_redemptions court_package_redemptions[]
+  id                        BigInt                      @id @default(autoincrement())
+  plan_id                   BigInt?
+  partner_id                String?                     @db.Uuid
+  customer_id               String?                     @db.Uuid
+  buyer_phone               String                      @db.VarChar(20)
+  buyer_name                String                      @db.VarChar(255)
+  court_id                  BigInt
+  unit_ids                  Json?
+  name                      String                      @db.VarChar(255)
+  sessions_total            Int
+  sessions_remaining        Int
+  price_paid                BigInt                      @default(0)
+  purchased_at              DateTime                    @default(now()) @db.Timestamptz(6)
+  expires_at                DateTime?                   @db.Timestamptz(6)
+  sale_channel              String                      @default("admin") @db.VarChar(10)
+  created_by                String?                     @db.Uuid
+  court_package_plans       court_package_plans?        @relation(fields: [plan_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_customer_packages_plan_foreign")
+  customers                 customers?                  @relation(fields: [customer_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_customer_packages_customer_foreign")
+  courts                    courts                      @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_customer_packages_court_foreign")
+
+  @@index([buyer_phone, expires_at], map: "court_customer_packages_phone_index")
+  @@index([customer_id], map: "court_customer_packages_customer_index")
+}
+
+/// Đơn khách tự mua gói bằng QR (như đơn `package_purchase` của 365sport): chờ thanh toán, tiền về đúng thì kích hoạt gói
+model court_package_orders {
+  id                   BigInt    @id @default(autoincrement())
+  creator_ip           String?   @db.VarChar(45)
+  code                 String    @unique(map: "court_package_orders_code_key") @db.VarChar(20)
+  plan_id              BigInt?
+  partner_id           String?   @db.Uuid
+  court_id             BigInt
+  customer_id          String?   @db.Uuid
+  buyer_name           String    @db.VarChar(255)
+  buyer_phone          String    @db.VarChar(20)
+  name                 String    @db.VarChar(255)
+  sessions_count       Int
+  unit_ids             Json?
+  validity_days        Int?
+  amount               BigInt
+  /// pending (chờ thanh toán), paid (đã kích hoạt gói), expired (quá hạn), cancelled (đã huỷ)
+  status               String    @default("pending") @db.VarChar(10)
+  expires_at           DateTime  @db.Timestamptz(6)
+  paid_at              DateTime? @db.Timestamptz(6)
+  package_id           BigInt?
+  provider_ref         String?   @unique(map: "court_package_orders_provider_ref_key") @db.VarChar(100)
+  payment_proof        String?   @db.VarChar(100)
+  bank_transfer_status String?   @db.VarChar(10)
+  proof_uploaded_at    DateTime? @db.Timestamptz(6)
+  created_at           DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([customer_id, status], map: "court_package_orders_customer_index")
+  @@index([status, created_at], map: "court_package_orders_status_index")
+}
+
+/// Nhật ký trừ buổi của gói nhiều buổi (như `package_redemptions` của 365sport)
+model court_package_redemptions {
+  id                      BigInt                  @id @default(autoincrement())
+  package_id              BigInt
+  booking_id              BigInt
+  slot_id                 BigInt?
+  redeemed_at             DateTime                @default(now()) @db.Timestamptz(6)
+  refunded_at             DateTime?               @db.Timestamptz(6)
+  court_customer_packages court_customer_packages @relation(fields: [package_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_package_redemptions_package_foreign")
+  court_bookings          court_bookings          @relation(fields: [booking_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_package_redemptions_booking_foreign")
+
+  @@index([booking_id, refunded_at], map: "court_package_redemptions_booking_index")
+  @@index([package_id], map: "court_package_redemptions_package_index")
+}
+
+/// Điểm thưởng của khách (như `loyalty_transactions` của 365sport): tích khi đơn đủ tiền, thu hồi khi huỷ, đổi lấy mã giảm giá, admin chỉnh tay
+model loyalty_transactions {
+  id             BigInt          @id @default(autoincrement())
+  customer_id    String          @db.Uuid
+  booking_id     BigInt?
+  type           String          @db.VarChar(10)
+  points         Int
+  balance_after  Int
+  coupon_code    String?         @db.VarChar(50)
+  note           String?         @db.VarChar(255)
+  created_by     String?         @db.Uuid
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  customers      customers       @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "loyalty_transactions_customer_foreign")
+  court_bookings court_bookings? @relation(fields: [booking_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "loyalty_transactions_booking_foreign")
+
+  @@index([customer_id, id])
+  @@index([booking_id])
+}
+
+/// Đối soát hoa hồng theo tháng giữa nền tảng và đối tác (như `PartnerSettlement` của 365sport): doanh thu ròng × tỉ lệ hợp đồng
+model court_partner_settlements {
+  id                BigInt    @id @default(autoincrement())
+  partner_id        String    @db.Uuid
+  month             String    @db.VarChar(7)
+  order_count       Int       @default(0)
+  gross_revenue     BigInt    @default(0)
+  refunds           BigInt    @default(0)
+  net_revenue       BigInt    @default(0)
+  commission_rate   Decimal   @default(0) @db.Decimal(5, 2)
+  commission_amount BigInt    @default(0)
+  adjustment_amount BigInt    @default(0)
+  adjustment_note   String?   @db.VarChar(500)
+  amount_due        BigInt    @default(0)
+  status            String    @default("pending") @db.VarChar(10)
+  paid_at           DateTime? @db.Timestamptz(6)
+  payment_method    String?   @db.VarChar(15)
+  payment_reference String?   @db.VarChar(100)
+  created_by        String?   @db.VarChar(40)
+  created_at        DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime  @default(now()) @db.Timestamptz(6)
+  partners          partners  @relation(fields: [partner_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_partner_settlements_partner_foreign")
+
+  @@unique([partner_id, month], map: "court_partner_settlements_partner_month_key")
+  @@index([month, status], map: "court_partner_settlements_month_index")
+}
+
+model court_ratings {
+  id          BigInt    @id @default(autoincrement())
+  customer_id String    @db.Uuid
+  court_id    BigInt
+  booking_id  BigInt?
+  star        Int       @db.SmallInt
+  comment     String?
+  is_hidden   Boolean   @default(false)
+  reply       String?
+  replied_at  DateTime? @db.Timestamptz(6)
+  replied_by  String?   @db.Uuid
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime  @default(now()) @db.Timestamptz(6)
+  customers   customers @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_ratings_customer_foreign")
+  courts      courts    @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_ratings_court_foreign")
+  users       users?    @relation("court_ratings_replied_by", fields: [replied_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "court_ratings_replied_by_foreign")
+
+  @@unique([customer_id, court_id], map: "court_ratings_customer_court_key")
+  @@index([court_id, is_hidden], map: "court_ratings_court_index")
+}
+
+model court_wishlists {
+  id          BigInt    @id @default(autoincrement())
+  customer_id String    @db.Uuid
+  court_id    BigInt
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  customers   customers @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_wishlists_customer_foreign")
+  courts      courts    @relation(fields: [court_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "court_wishlists_court_foreign")
+
+  @@unique([customer_id, court_id], map: "court_wishlists_customer_court_key")
+  @@index([court_id], map: "court_wishlists_court_index")
+}
+
+/// Khoá PayOS riêng của đối tác (khoá bí mật đã mã hoá AES-256-GCM)
+model court_payos_credentials {
+  partner_id       String   @id @db.Uuid
+  client_id        String   @db.VarChar(255)
+  api_key_enc      String
+  checksum_key_enc String
+  is_active        Boolean  @default(true)
+  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// Link thanh toán PayOS đã tạo cho đơn đặt sân
+model court_payos_links {
+  id              BigInt    @id @default(autoincrement())
+  booking_id      BigInt
+  partner_id      String?   @db.Uuid
+  order_code      BigInt    @unique(map: "court_payos_links_order_code_unique")
+  amount          BigInt
+  payment_link_id String?   @db.VarChar(255)
+  checkout_url    String?
+  qr_code         String?
+  status          String    @default("pending") @db.VarChar(10)
+  expires_at      DateTime? @db.Timestamptz(6)
+  paid_at         DateTime? @db.Timestamptz(6)
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([booking_id], map: "court_payos_links_booking_index")
+}
+
+/// Tài khoản khách doanh nghiệp: hạn mức giờ sân mỗi kỳ dùng chung cho nhiều nhân viên
+model court_corporate_accounts {
+  id                       BigInt    @id @default(autoincrement())
+  partner_id               String?   @db.Uuid
+  company_name             String    @db.VarChar(255)
+  tax_code                 String?   @db.VarChar(50)
+  contact_name             String    @db.VarChar(255)
+  contact_phone            String    @db.VarChar(20)
+  contact_email            String?   @db.VarChar(255)
+  billing_address          String?
+  monthly_hour_quota       Decimal   @db.Decimal(8, 2)
+  hours_used_current_cycle Decimal   @default(0) @db.Decimal(8, 2)
+  cycle_start_date         DateTime  @db.Date
+  status                   String    @default("active") @db.VarChar(20)
+  notes                    String?
+  created_at               DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime  @default(now()) @db.Timestamptz(6)
+  deleted_at               DateTime? @db.Timestamptz(6)
+
+  @@index([partner_id], map: "court_corporate_accounts_partner_index")
+}
+
+/// Nhân viên của khách doanh nghiệp (một khách thường được gán vào công ty)
+model court_corporate_employees {
+  id          BigInt    @id @default(autoincrement())
+  account_id  BigInt
+  customer_id String    @db.Uuid
+  added_at    DateTime  @default(now()) @db.Timestamptz(6)
+  removed_at  DateTime? @db.Timestamptz(6)
+
+  @@index([account_id], map: "court_corporate_employees_account_index")
+  @@index([customer_id], map: "court_corporate_employees_customer_index")
+}
+
+/// "Tìm bạn chơi": khách đã đặt sân mở đơn của mình cho khách khác xin ghép cùng chơi (mỗi đơn một kèo)
+model court_open_matches {
+  id                  BigInt   @id @default(autoincrement())
+  booking_id          BigInt   @unique(map: "court_open_matches_booking_unique")
+  host_customer_id    String   @db.Uuid
+  court_id            BigInt
+  unit_id             BigInt?
+  play_date           DateTime @db.Date
+  start_minute        Int      @db.SmallInt
+  end_minute          Int      @db.SmallInt
+  players_needed      Int      @db.SmallInt
+  players_joined      Int      @default(0) @db.SmallInt
+  min_skill_level     String?  @db.VarChar(20)
+  max_skill_level     String?  @db.VarChar(20)
+  price_per_player    BigInt?
+  note                String?
+  status              String   @default("open") @db.VarChar(10)
+  bank_bin            String?  @db.VarChar(10)
+  bank_account_number String?  @db.VarChar(50)
+  bank_account_holder String?  @db.VarChar(150)
+  created_at          DateTime @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([status, court_id, unit_id, play_date], map: "court_open_matches_browse_index")
+}
+
+/// Khách đã xin ghép vào một kèo; rời kèo thì giữ dòng với trạng thái "left"
+model court_open_match_participants {
+  id            BigInt   @id @default(autoincrement())
+  open_match_id BigInt
+  customer_id   String   @db.Uuid
+  status        String   @default("joined") @db.VarChar(10)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([open_match_id, customer_id], map: "court_open_match_participants_unique")
+}
+
+/// Trình độ người chơi theo từng môn (sport_type = "general" là trình độ chung): tự khai hoặc nhân viên xác nhận
+model player_skill_levels {
+  id                      BigInt    @id @default(autoincrement())
+  customer_id             String    @db.Uuid
+  sport_type              String    @default("general") @db.VarChar(100)
+  level                   String    @db.VarChar(30)
+  source                  String    @default("self") @db.VarChar(10)
+  assessed_by             String?   @db.Uuid
+  assessed_at             DateTime? @db.Timestamptz(6)
+  note                    String?   @db.VarChar(500)
+  assessment_requested_at DateTime? @db.Timestamptz(6)
+  created_at              DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([customer_id, sport_type], map: "player_skill_levels_unique")
+  @@index([level], map: "player_skill_levels_level_index")
+}
+
+/// Lịch sử đổi trình độ người chơi
+model player_skill_level_logs {
+  id          BigInt   @id @default(autoincrement())
+  customer_id String   @db.Uuid
+  sport_type  String   @default("general") @db.VarChar(100)
+  from_level  String?  @db.VarChar(30)
+  to_level    String?  @db.VarChar(30)
+  source      String   @default("self") @db.VarChar(10)
+  changed_by  String?  @db.Uuid
+  note        String?  @db.VarChar(500)
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([customer_id], map: "player_skill_level_logs_customer_index")
+}
+
+/// Huấn luyện viên của một chi nhánh sân, khách thuê theo giờ khi đặt sân
+model court_coaches {
+  id               BigInt   @id @default(autoincrement())
+  court_id         BigInt
+  partner_id       String?  @db.Uuid
+  name             String   @db.VarChar(255)
+  slug             String   @unique(map: "court_coaches_slug_unique") @db.VarChar(255)
+  phone            String?  @db.VarChar(20)
+  email            String?  @db.VarChar(255)
+  photo            String?  @db.VarChar(500)
+  specialties      String?  @db.VarChar(500)
+  certifications   String?  @db.VarChar(500)
+  bio              String?
+  years_experience Int      @default(0)
+  hourly_rate      BigInt   @default(0)
+  is_active        Boolean  @default(true)
+  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([court_id, is_active], map: "court_coaches_court_index")
+}
+
+/// HLV được thuê trong một đơn đặt sân (giữ tên và giá lúc đặt), dùng để chặn trùng giờ của HLV
+model court_booking_coaches {
+  id          BigInt   @id @default(autoincrement())
+  booking_id  BigInt
+  coach_id    BigInt
+  coach_name  String   @db.VarChar(255)
+  hourly_rate BigInt   @default(0)
+  minutes     Int
+  subtotal    BigInt   @default(0)
+  starts_at   DateTime @db.Timestamptz(6)
+  ends_at     DateTime @db.Timestamptz(6)
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([booking_id], map: "court_booking_coaches_booking_index")
+  @@index([coach_id, starts_at, ends_at], map: "court_booking_coaches_coach_index")
+}
+
+/// Đội nhóm của khách: trưởng nhóm ngầm định qua leader_customer_id, vào nhóm bằng mã hoặc lời mời theo số điện thoại
+model teams {
+  id                 BigInt    @id @default(autoincrement())
+  leader_customer_id String    @db.Uuid
+  code               String    @unique(map: "teams_code_unique") @db.VarChar(8)
+  name               String    @db.VarChar(100)
+  description        String?   @db.VarChar(500)
+  status             String    @default("active") @db.VarChar(10)
+  disbanded_at       DateTime? @db.Timestamptz(6)
+  created_at         DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([leader_customer_id], map: "teams_leader_index")
+}
+
+/// Quan hệ của một khách với một nhóm: pending, invited, approved, rejected, declined
+model team_members {
+  id                     BigInt    @id @default(autoincrement())
+  team_id                BigInt
+  customer_id            String    @db.Uuid
+  status                 String    @default("pending") @db.VarChar(10)
+  invited_by_customer_id String?   @db.Uuid
+  requested_at           DateTime? @db.Timestamptz(6)
+  decided_at             DateTime? @db.Timestamptz(6)
+  created_at             DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([team_id, customer_id], map: "team_members_unique")
+  @@index([customer_id, status], map: "team_members_customer_index")
+}
+
+/// Tin nhắn chat của nhóm
+model team_messages {
+  id          BigInt   @id @default(autoincrement())
+  team_id     BigInt
+  customer_id String   @db.Uuid
+  body        String
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([team_id, id], map: "team_messages_team_index")
+}
+
+/// Giải đấu: các đội đăng ký (cần duyệt), admin xếp trận và nhập tỉ số
+model tournaments {
+  id                    BigInt   @id @default(autoincrement())
+  partner_id            String?  @db.Uuid
+  title                 String   @db.VarChar(150)
+  description           String?
+  location              String?  @db.VarChar(255)
+  banner                String?  @db.VarChar(500)
+  start_date            DateTime @db.Date
+  end_date              DateTime @db.Date
+  registration_deadline DateTime @db.Date
+  max_teams             Int      @default(16)
+  entry_fee             BigInt   @default(0)
+  prize_info            String?  @db.VarChar(500)
+  status                String   @default("draft") @db.VarChar(10)
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([status], map: "tournaments_status_index")
+}
+
+/// Đội đăng ký giải: pending, approved, rejected
+model tournament_teams {
+  id            BigInt   @id @default(autoincrement())
+  tournament_id BigInt
+  team_id       BigInt
+  registered_by String?  @db.Uuid
+  status        String   @default("pending") @db.VarChar(10)
+  fee_paid      Boolean  @default(false)
+  note          String?  @db.VarChar(255)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([tournament_id, team_id], map: "tournament_teams_unique")
+}
+
+/// Trận đấu của giải; có tỉ số đủ hai bên thì status = finished
+model tournament_matches {
+  id            BigInt    @id @default(autoincrement())
+  tournament_id BigInt
+  round         String?   @db.VarChar(50)
+  team_a_id     BigInt
+  team_b_id     BigInt
+  scheduled_at  DateTime? @db.Timestamptz(6)
+  venue         String?   @db.VarChar(255)
+  score_a       Int?
+  score_b       Int?
+  status        String    @default("scheduled") @db.VarChar(10)
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([tournament_id, scheduled_at], map: "tournament_matches_tournament_index")
+}
+
+/// Quỹ nhóm góp tiền đặt sân (trưởng nhóm tạo, tiền chuyển thẳng vào tài khoản của trưởng nhóm, không đi qua hệ thống)
+model booking_funds {
+  id                  BigInt    @id @default(autoincrement())
+  leader_customer_id  String    @db.Uuid
+  team_id             BigInt?
+  invite_code         String    @unique(map: "booking_funds_code_unique") @db.VarChar(8)
+  title               String    @db.VarChar(150)
+  note                String?   @db.VarChar(1000)
+  target_amount       Int
+  court_id            BigInt?
+  unit_id             BigInt?
+  slot_date           DateTime? @db.Date
+  slot_start_minute   Int?      @db.SmallInt
+  slot_end_minute     Int?      @db.SmallInt
+  bank_bin            String    @db.VarChar(10)
+  bank_account_number String    @db.VarChar(50)
+  bank_account_holder String    @db.VarChar(150)
+  status              String    @default("collecting") @db.VarChar(12)
+  closed_at           DateTime? @db.Timestamptz(6)
+  created_at          DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([leader_customer_id], map: "booking_funds_leader_index")
+}
+
+/// Thành viên của quỹ: pending, approved, rejected (trưởng nhóm ngầm định, không có dòng)
+model booking_fund_members {
+  id           BigInt    @id @default(autoincrement())
+  fund_id      BigInt
+  customer_id  String    @db.Uuid
+  status       String    @default("pending") @db.VarChar(10)
+  requested_at DateTime? @db.Timestamptz(6)
+  decided_at   DateTime? @db.Timestamptz(6)
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([fund_id, customer_id], map: "booking_fund_members_unique")
+  @@index([customer_id, status], map: "booking_fund_members_customer_index")
+}
+
+/// Khoản góp kèm biên lai (tệp riêng tư): pending, confirmed, rejected
+model booking_fund_contributions {
+  id            BigInt    @id @default(autoincrement())
+  fund_id       BigInt
+  customer_id   String    @db.Uuid
+  amount        Int
+  receipt_photo String    @db.VarChar(300)
+  status        String    @default("pending") @db.VarChar(10)
+  confirmed_at  DateTime? @db.Timestamptz(6)
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([fund_id, status], map: "booking_fund_contributions_fund_index")
+}
+
+model booking_fund_messages {
+  id          BigInt   @id @default(autoincrement())
+  fund_id     BigInt
+  customer_id String   @db.Uuid
+  body        String
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([fund_id, id], map: "booking_fund_messages_fund_index")
+}
+
+/// Cấu hình kết nối Frigate/go2rtc của đối tác (một dòng duy nhất, id = 1); mật khẩu đã mã hoá
+model court_camera_settings {
+  id         Int      @id @default(1) @db.SmallInt
+  base_url   String?  @db.VarChar(255)
+  username   String?
+  password   String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// Camera an ninh gắn theo sân (như `Camera` của 365sport); `rtsp_url` đã mã hoá
+model court_cameras {
+  id                    BigInt    @id @default(autoincrement())
+  court_id              BigInt
+  name                  String    @db.VarChar(255)
+  stream_key            String    @db.VarChar(255)
+  frigate_camera_name   String?   @db.VarChar(255)
+  rtsp_url              String?
+  note                  String?   @db.VarChar(500)
+  is_active             Boolean   @default(true)
+  alert_enabled         Boolean   @default(false)
+  alert_start_minute    Int?      @db.SmallInt
+  alert_end_minute      Int?      @db.SmallInt
+  alert_last_checked_at DateTime? @db.Timestamptz(6)
+  created_at            DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([court_id, stream_key], map: "court_cameras_stream_unique")
+}
+
+/// Cảnh báo phát hiện người ngoài giờ (như `CameraAlert` của 365sport)
+model court_camera_alerts {
+  id               BigInt    @id @default(autoincrement())
+  camera_id        BigInt
+  frigate_event_id String    @db.VarChar(100)
+  detected_at      DateTime  @db.Timestamptz(6)
+  label            String    @default("person") @db.VarChar(50)
+  acknowledged_by  String?   @db.VarChar(36)
+  acknowledged_at  DateTime? @db.Timestamptz(6)
+  note             String?   @db.VarChar(500)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([camera_id, frigate_event_id], map: "court_camera_alerts_event_unique")
+  @@index([acknowledged_at, detected_at(sort: Desc)], map: "court_camera_alerts_open_index")
+}
+
+/// Thông báo gửi hàng loạt của admin (như `NotificationFcm` của 365sport)
+model court_broadcasts {
+  id            BigInt    @id @default(autoincrement())
+  title         String    @db.VarChar(255)
+  body          String    @db.VarChar(1000)
+  audience      String    @db.VarChar(10)
+  phones        Json?
+  scheduled_at  DateTime? @db.Timestamptz(6)
+  sent_at       DateTime? @db.Timestamptz(6)
+  status        String    @default("scheduled") @db.VarChar(10)
+  sent_count    Int       @default(0)
+  missing_count Int       @default(0)
+  created_by    String?   @db.VarChar(36)
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([status, scheduled_at], map: "court_broadcasts_due_index")
+}
+
+/// Mã giảm giá có sẵn gắn thêm cho hạng thành viên (như `membership_tier_coupon` của 365sport)
+model court_membership_tier_coupons {
+  tier_id    BigInt
+  coupon_id  BigInt
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([tier_id, coupon_id])
+  @@index([coupon_id], map: "court_tier_coupons_coupon_index")
+}
+
+/// Cấu hình dịch vụ ngoài do admin nhập (khoá bí mật được mã hoá)
+model court_integration_settings {
+  key        String   @id @db.VarChar(100)
+  value      String
+  is_secret  Boolean  @default(false)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// Cơ sở (courts) mà nhân viên có vai trò hạn chế được xem; không có dòng nào là không giới hạn theo cơ sở
+model staff_court_access {
+  user_id    String    @db.Uuid
+  court_id   BigInt
+  created_by String?   @db.Uuid
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@id([user_id, court_id])
+  @@index([court_id], map: "staff_court_access_court_idx")
+}
+
+/// Phạm vi dữ liệu theo nhân viên (như DataScope.scope_own_data): chỉ thấy đơn do chính mình tạo
+model staff_data_scopes {
+  user_id           String    @id @db.Uuid
+  only_own_bookings Boolean   @default(false)
+  updated_at        DateTime? @db.Timestamptz(6)
+}
+
+/// Nhật ký mượn, trả dụng cụ gắn với dịch vụ thuê của đơn đặt sân
+model warehouse_item_rentals {
+  id                BigInt    @id @default(autoincrement())
+  booking_extra_id  BigInt
+  warehouse_item_id BigInt
+  quantity          Decimal   @db.Decimal(15, 2)
+  rented_at         DateTime  @db.Timestamptz(6)
+  returned_at       DateTime? @db.Timestamptz(6)
+  status            String    @default("rented") @db.VarChar(20)
+  created_by        String?   @db.Uuid
+  created_at        DateTime? @db.Timestamptz(6)
+  updated_at        DateTime? @db.Timestamptz(6)
+
+  @@index([status], map: "warehouse_item_rentals_status_idx")
+  @@index([booking_extra_id], map: "warehouse_item_rentals_extra_idx")
+  @@index([warehouse_item_id], map: "warehouse_item_rentals_item_idx")
 }

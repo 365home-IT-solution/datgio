@@ -21,7 +21,13 @@ export const backendAuth = {
     }),
 
   register: (
-    input: { registrationToken: string; fullName: string; dateOfBirth: string; password?: string },
+    input: {
+      registrationToken: string;
+      fullName: string;
+      dateOfBirth: string;
+      password?: string;
+      referralCode?: string;
+    },
     forwardedFor?: string | null,
   ) =>
     backendFetch<BackendSession<CustomerUser>>("/auth/customers/register", {

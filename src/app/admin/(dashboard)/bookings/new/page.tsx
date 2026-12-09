@@ -15,6 +15,7 @@ export default async function NewBookingPage() {
     <>
       <section className="flex items-center gap-3 rounded-3xl bg-background p-5">
         <Link
+          prefetch={false}
           href={routes.adminBookings}
           aria-label="Về danh sách đặt phòng"
           className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"

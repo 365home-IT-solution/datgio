@@ -83,7 +83,7 @@ export function PostDetailDrawer({
             </Button>
           )}
           <Button asChild variant="outline" className="h-12 flex-1 rounded-xl text-base">
-            <Link href={item.viewUrl} target="_blank">
+            <Link prefetch={false} href={item.viewUrl} target="_blank">
               <Eye aria-hidden />
               Xem bài
             </Link>

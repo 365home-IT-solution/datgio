@@ -31,16 +31,14 @@ export default async function CourtsPage({ searchParams }: PageProps<"/admin/cou
   const q = one(params.q)?.trim() || undefined;
   const status = one(params.status);
   const categoryId = Number(one(params.category)) || undefined;
-  const branchId = Number(one(params.branch)) || undefined;
   const page = Math.max(1, Number(one(params.page)) || 1);
   const activeStatus = status === "active" || status === "hidden" ? status : "";
 
-  const [list, all, categories, branches] = await loadAdmin((api, token) =>
+  const [list, all, categories] = await loadAdmin((api, token) =>
     Promise.all([
       api.courts(token, {
         q,
         categoryId,
-        branchId,
         status: activeStatus || undefined,
         page,
         limit: PAGE_SIZE,
@@ -48,7 +46,6 @@ export default async function CourtsPage({ searchParams }: PageProps<"/admin/cou
       // Số liệu chung (không theo bộ lọc) cho hàng thẻ trạng thái
       api.courts(token, { limit: 1 }),
       api.sportCategories(token),
-      api.branches(token),
     ]),
   );
   const pages = Math.max(1, Math.ceil(list.total / PAGE_SIZE));
@@ -64,7 +61,7 @@ export default async function CourtsPage({ searchParams }: PageProps<"/admin/cou
     const text = search.toString();
     return text ? `${routes.adminCourts}?${text}` : routes.adminCourts;
   };
-  const filtered = Boolean(q || status || categoryId || branchId);
+  const filtered = Boolean(q || status || categoryId);
 
   return (
     <>
@@ -101,7 +98,6 @@ export default async function CourtsPage({ searchParams }: PageProps<"/admin/cou
             <form action={routes.adminCourts} role="search" className="relative w-full md:w-72">
               {activeStatus && <input type="hidden" name="status" value={activeStatus} />}
               {categoryId && <input type="hidden" name="category" value={categoryId} />}
-              {branchId && <input type="hidden" name="branch" value={branchId} />}
               <Search
                 aria-hidden
                 className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
@@ -149,25 +145,10 @@ export default async function CourtsPage({ searchParams }: PageProps<"/admin/cou
                 })),
               ]}
             />
-            <FilterPill
-              label="Chi nhánh"
-              options={[
-                {
-                  label: "Tất cả",
-                  href: hrefWith({ branch: undefined, page: undefined }),
-                  active: !branchId,
-                },
-                ...branches.map((branch) => ({
-                  label: branch.name,
-                  href: hrefWith({ branch: String(branch.id), page: undefined }),
-                  active: branch.id === branchId,
-                })),
-              ]}
-            />
           </>
         }
       >
-        <TableHead cols={COLS} labels={["Sân", "Danh mục", "Giá mỗi giờ", "Trạng thái", ""]} />
+        <TableHead cols={COLS} labels={["Sân", "Danh mục", "Sân chơi và giá", "Trạng thái", ""]} />
         {list.items.length === 0 ? (
           <EmptyRows>
             {filtered
@@ -212,16 +193,16 @@ function CourtRow({ court }: { court: CourtSummary }) {
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium">{court.name}</span>
           <span className="block truncate text-xs text-muted-foreground">
-            {court.branch?.name ?? "Chưa có chi nhánh"}
-            {court.capacity ? ` · ${court.capacity} người` : ""}
-            {` · ${court.isIndoor ? "Trong nhà" : "Ngoài trời"}`}
+            {[court.wardName, court.provinceName].filter(Boolean).join(", ") || "Chưa có địa chỉ"}
           </span>
         </span>
       </span>
       <span className="hidden truncate text-sm md:block">{court.category.name}</span>
       <span className="hidden md:block">
-        <span className="block text-sm tabular-nums">{formatMoney(court.pricePerHour)}</span>
-        <span className="block text-xs text-muted-foreground">mỗi giờ</span>
+        <span className="block text-sm tabular-nums">
+          {court.priceFrom === null ? "Chưa có giá" : `Từ ${formatMoney(court.priceFrom)}`}
+        </span>
+        <span className="block text-xs text-muted-foreground">{court.unitCount} sân chơi</span>
       </span>
       <StatusPill tone={court.isActive ? "good" : "neutral"}>
         {court.isActive ? "Đang hiển thị" : "Đã ẩn"}
@@ -257,7 +238,7 @@ function PageLink({
   }
   return (
     <Button asChild variant="outline" size="icon" className="size-10 rounded-full">
-      <Link href={href} aria-label={label}>
+      <Link prefetch={false} href={href} aria-label={label}>
         {children}
       </Link>
     </Button>

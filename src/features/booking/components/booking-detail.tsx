@@ -280,7 +280,7 @@ export function BookingDetail({ bookingId }: { bookingId: string }) {
             {active && (
               <Field label="Chính sách huỷ">
                 Huỷ trước giờ nhận phòng được hoàn từ 70% tiền phòng (trừ 10% phí xử lý). Liên hệ
-                365home kèm mã đơn để huỷ hoặc đổi giờ.
+                datgio.vn kèm mã đơn để huỷ hoặc đổi giờ.
               </Field>
             )}
           </dl>

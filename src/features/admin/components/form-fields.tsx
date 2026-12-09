@@ -17,7 +17,7 @@ import { brandFont } from "@/config/fonts";
 import { cn } from "@/lib/utils";
 
 /** Ô nhập kiểu website: cao 48px, bo 12px, chữ 16px */
-const CONTROL = "h-12 rounded-xl px-4 text-base md:text-base";
+export const CONTROL = "h-12 rounded-xl px-4 text-base md:text-base";
 
 /**
  * Một mục của form sửa (như trình soạn chỗ ở của Airbnb): tiêu đề, mô tả xám, nội dung;
@@ -53,7 +53,7 @@ type FieldProps = {
   className?: string;
 };
 
-function FieldShell({
+export function FieldShell({
   id,
   label,
   hint,

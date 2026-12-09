@@ -10,7 +10,16 @@ import { redirectIfMoved } from "@/services/wordpress/redirects";
  */
 export const metadata: Metadata = { robots: { index: false } };
 
-const RESERVED = new Set(["admin", "api", "preview", "_next"]);
+const RESERVED = new Set([
+  "admin",
+  "api",
+  "preview",
+  "_next",
+  // Đường dẫn của WordPress: không đem đi hỏi WordPress
+  "wp-admin",
+  "wp-includes",
+  "wp-login.php",
+]);
 
 // Cache Components cần >= 1 param; placeholder trả 404
 export function generateStaticParams() {

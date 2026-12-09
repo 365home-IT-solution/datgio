@@ -1,19 +1,21 @@
+import { Suspense } from "react";
+import { BottomNav } from "@/components/site/bottom-nav";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteSchema } from "@/components/seo/site-schema";
 import { brandFont } from "@/config/fonts";
 import { AccountMenu } from "@/features/account/components/account-menu";
 import { AuthDialog } from "@/features/account/components/auth-dialog";
-import { BookingModeTabs } from "@/features/search/components/booking-mode-tabs";
-import { RegionPicker } from "@/features/search/components/region-picker";
-import { SearchBar } from "@/features/search/components/search-bar";
-import { SearchBarCompact } from "@/features/search/components/search-bar-compact";
-import { SearchMobile } from "@/features/search/components/search-mobile";
+import { SitePopupLoader } from "@/features/site-content/site-popup-loader";
+import { getMenu } from "@/services/backend/public-content";
+import { getSiteConfig } from "@/services/backend/site-config";
 
 /** Layout khu vực khách (public website). */
-export default function ClientLayout({ children }: LayoutProps<"/">) {
+export default async function ClientLayout({ children }: LayoutProps<"/">) {
+  const [config, headerMenu] = await Promise.all([getSiteConfig(), getMenu("header")]);
+  const maintenance = config.SITE_ACTIVE === "off";
   return (
-    <div className={`${brandFont.variable} flex flex-1 flex-col font-brand`}>
+    <div className={`${brandFont.variable} flex flex-1 flex-col font-brand max-lg:pb-16`}>
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-full focus:bg-background focus:px-4 focus:py-2"
@@ -21,19 +23,27 @@ export default function ClientLayout({ children }: LayoutProps<"/">) {
         Bỏ qua điều hướng
       </a>
       <SiteSchema />
-      <SiteHeader
-        ModeTabs={BookingModeTabs}
-        SearchBar={SearchBar}
-        SearchCompact={SearchBarCompact}
-        SearchMobile={SearchMobile}
-        RegionPicker={RegionPicker}
-        AccountMenu={AccountMenu}
-      />
+      <SiteHeader AccountMenu={AccountMenu} menu={headerMenu} />
       <AuthDialog />
       <main id="main" className="flex-1">
-        {children}
+        {maintenance ? (
+          <div className="mx-auto max-w-xl px-4 py-24 text-center">
+            <h1 className="text-2xl font-semibold">Website đang bảo trì</h1>
+            <p className="mt-3 text-muted-foreground">
+              Chúng tôi đang nâng cấp hệ thống. Vui lòng quay lại sau ít phút.
+            </p>
+          </div>
+        ) : (
+          children
+        )}
       </main>
       <SiteFooter />
+      <Suspense fallback={null}>
+        <SitePopupLoader />
+      </Suspense>
+      <Suspense fallback={null}>
+        <BottomNav />
+      </Suspense>
     </div>
   );
 }

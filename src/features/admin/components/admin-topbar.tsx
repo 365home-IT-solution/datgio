@@ -16,6 +16,8 @@ import { routes } from "@/constants/routes";
 
 const LIST_TITLES: Record<string, string> = {
   [routes.adminBookings]: "Đặt phòng",
+  [routes.adminCourtBookings]: "Đặt sân",
+  [routes.adminCourtRefunds]: "Hoàn tiền",
   [routes.adminRooms]: "Phòng",
   [routes.adminCourts]: "Sân thể thao",
   [routes.adminBranches]: "Chi nhánh",
@@ -24,7 +26,7 @@ const LIST_TITLES: Record<string, string> = {
 
 /**
  * Thanh trên mặc định của admin theo mẫu: lời chào bên trái (chỉ ở trang tổng quan), ô tìm phòng,
- * chọn chi nhánh, nút thêm phòng. Tìm và chọn chi nhánh đều chuyển sang danh sách phòng đã lọc.
+ * chọn chi nhánh (chỉ ở khu phòng), nút thêm phòng. Tìm và chọn chi nhánh đều chuyển sang danh sách đã lọc.
  * Menu tài khoản (`account`) đặt ở cuối.
  */
 export function AdminTopbar({
@@ -44,17 +46,25 @@ export function AdminTopbar({
   const title = LIST_TITLES[pathname];
   const onBookings = pathname === routes.adminBookings;
   const onMedia = pathname === routes.adminMedia;
-  // Khu sân thể thao: tìm, lọc chi nhánh và nút thêm trỏ về danh sách / form sân
+  // Khu đặt sân: tìm đơn, không lọc theo chi nhánh (sân có địa chỉ riêng), nút tạo đơn tại quầy
+  const onCourtBookings = pathname.startsWith(routes.adminCourtBookings);
+  // Trang Hoàn tiền: tìm khoản hoàn, không có nút thêm
+  const onRefunds = pathname.startsWith(routes.adminCourtRefunds);
+  // Khu sân thể thao: tìm và nút thêm trỏ về danh sách / form sân (sân có địa chỉ riêng nên không lọc theo chi nhánh)
   const onCourts =
     pathname.startsWith(routes.adminCourts) || pathname.startsWith(routes.adminCourtCatalog);
   const listRoute = onCourts ? routes.adminCourts : routes.adminRooms;
   const searchLabel = onBookings
     ? "Tìm đặt phòng"
-    : onMedia
-      ? "Tìm ảnh"
-      : onCourts
-        ? "Tìm sân"
-        : "Tìm phòng";
+    : onRefunds
+      ? "Tìm khoản hoàn"
+      : onCourtBookings
+        ? "Tìm đơn đặt sân"
+        : onMedia
+          ? "Tìm ảnh"
+          : onCourts
+            ? "Tìm sân"
+            : "Tìm phòng";
 
   return (
     <div className="flex flex-wrap items-center gap-3 lg:flex-nowrap">
@@ -74,9 +84,13 @@ export function AdminTopbar({
           const q = query.trim();
           const target = onBookings
             ? routes.adminBookings
-            : onMedia
-              ? routes.adminMedia
-              : listRoute;
+            : onRefunds
+              ? routes.adminCourtRefunds
+              : onCourtBookings
+                ? routes.adminCourtBookings
+                : onMedia
+                  ? routes.adminMedia
+                  : listRoute;
           router.push(q ? `${target}?q=${encodeURIComponent(q)}` : target);
         }}
       >
@@ -93,38 +107,55 @@ export function AdminTopbar({
         />
       </form>
 
-      <DropdownMenu>
-        <DropdownMenuTrigger className="flex h-12 shrink-0 items-center gap-2 rounded-full bg-background px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <Building2 aria-hidden className="size-4" />
-          <span className="max-sm:hidden">Tất cả chi nhánh</span>
-          <ChevronDown aria-hidden className="size-4 text-muted-foreground" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          className={`${brandFont.className} max-h-80 w-60 rounded-2xl p-2`}
-        >
-          <DropdownMenuItem asChild className="rounded-lg">
-            <Link href={listRoute}>Tất cả chi nhánh</Link>
-          </DropdownMenuItem>
-          {branches.map((branch) => (
-            <DropdownMenuItem key={branch.id} asChild className="rounded-lg">
-              <Link href={`${listRoute}?branch=${branch.id}`}>{branch.name}</Link>
+      {!onCourts && !onCourtBookings && !onRefunds && (
+        <DropdownMenu>
+          <DropdownMenuTrigger className="flex h-12 shrink-0 items-center gap-2 rounded-full bg-background px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Building2 aria-hidden className="size-4" />
+            <span className="max-sm:hidden">Tất cả chi nhánh</span>
+            <ChevronDown aria-hidden className="size-4 text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className={`${brandFont.className} max-h-80 w-60 rounded-2xl p-2`}
+          >
+            <DropdownMenuItem asChild className="rounded-lg">
+              <Link prefetch={false} href={listRoute}>
+                Tất cả chi nhánh
+              </Link>
             </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {branches.map((branch) => (
+              <DropdownMenuItem key={branch.id} asChild className="rounded-lg">
+                <Link prefetch={false} href={`${listRoute}?branch=${branch.id}`}>
+                  {branch.name}
+                </Link>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
 
       {account}
 
-      <Button
-        asChild
-        className="hidden h-12 rounded-full bg-foreground px-5 text-sm font-medium text-background hover:bg-foreground/90 sm:flex"
-      >
-        <Link href={onCourts ? routes.adminCourtNew : routes.adminRoomNew}>
-          <Plus aria-hidden />
-          {onCourts ? "Thêm sân" : "Thêm phòng"}
-        </Link>
-      </Button>
+      {!onRefunds && (
+        <Button
+          asChild
+          className="hidden h-12 rounded-full bg-foreground px-5 text-sm font-medium text-background hover:bg-foreground/90 sm:flex"
+        >
+          <Link
+            prefetch={false}
+            href={
+              onCourtBookings
+                ? routes.adminCourtBookingNew
+                : onCourts
+                  ? routes.adminCourtNew
+                  : routes.adminRoomNew
+            }
+          >
+            <Plus aria-hidden />
+            {onCourtBookings ? "Tạo đơn" : onCourts ? "Thêm sân" : "Thêm phòng"}
+          </Link>
+        </Button>
+      )}
     </div>
   );
 }

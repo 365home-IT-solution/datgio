@@ -9,6 +9,8 @@ import { AdminTopbar } from "@/features/admin/components/admin-topbar";
 import { loadAdmin } from "@/features/admin/admin-api";
 import { AdminNav } from "@/features/admin/components/admin-nav";
 import { requireAdmin } from "@/features/auth/session";
+import { adminApi } from "@/services/backend/admin";
+import { adminToken } from "@/features/admin/admin-api";
 
 /**
  * Khung admin theo mẫu dashboard: nền xám ấm, sidebar là thẻ bo tròn bên trái (logo, menu, thẻ tài
@@ -23,22 +25,23 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
     <div className="flex flex-1 gap-4 bg-muted lg:px-4 lg:pb-4">
       <aside className="sticky top-4 hidden h-[calc(100dvh-2rem)] w-52 shrink-0 flex-col gap-4 rounded-[28px] bg-background p-3 lg:flex">
         <Link
+          prefetch={false}
           href={routes.admin}
-          aria-label="365home — trang quản trị"
+          aria-label="datgio.vn — trang quản trị"
           className="flex h-10 items-center px-2"
         >
           <Image
             src="/logo.webp"
-            alt="365home"
-            width={256}
-            height={162}
+            alt="datgio.vn"
+            width={784}
+            height={90}
             priority
-            className="h-8 w-auto"
+            className="h-4 w-auto"
           />
         </Link>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <Suspense fallback={null}>
-            <AdminNav variant="side" />
+            <NavWithGrants variant="side" />
           </Suspense>
         </div>
         <Suspense fallback={<Skeleton className="h-14 w-full rounded-2xl" />}>
@@ -48,11 +51,12 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
 
       <div className="flex min-w-0 flex-1 flex-col gap-2 p-3 sm:p-4 lg:p-0 lg:pt-0">
         <Link
+          prefetch={false}
           href={routes.admin}
-          aria-label="365home — trang quản trị"
+          aria-label="datgio.vn — trang quản trị"
           className="w-fit px-1 lg:hidden"
         >
-          <Image src="/logo.webp" alt="365home" width={256} height={162} className="h-8 w-auto" />
+          <Image src="/logo.webp" alt="datgio.vn" width={784} height={90} className="h-4 w-auto" />
         </Link>
         <div className="sticky top-0 z-30 -mx-3 bg-muted px-3 py-2 sm:-mx-4 sm:px-4 lg:mx-0 lg:px-0 lg:pt-4 lg:pb-2">
           <Suspense fallback={<Skeleton className="h-12 w-full rounded-full" />}>
@@ -73,7 +77,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
       </div>
 
       <Suspense fallback={null}>
-        <AdminNav variant="bottom" />
+        <NavWithGrants variant="bottom" />
       </Suspense>
     </div>
   );
@@ -81,7 +85,8 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
 
 async function Topbar({ wordpressAdminUrl }: { wordpressAdminUrl: string | null }) {
   const admin = await requireAdmin();
-  const branches = await loadAdmin((api, token) => api.branches(token));
+  // Vai trò không có quyền xem chi nhánh thì bộ chọn chi nhánh để trống
+  const branches = await loadAdmin((api, token) => api.branches(token)).catch(() => []);
   const firstName = admin.fullName?.trim().split(/s+/).at(-1);
   return (
     <AdminTopbar
@@ -114,6 +119,13 @@ async function SidebarUser() {
       </span>
     </div>
   );
+}
+
+/** Menu chỉ hiện các mục vai trò của tài khoản được xem */
+async function NavWithGrants({ variant }: { variant: "side" | "bottom" }) {
+  const token = await adminToken();
+  const grants = await adminApi.myPermissions(token).catch(() => null);
+  return <AdminNav variant={variant} grants={grants ?? undefined} />;
 }
 
 async function AdminGate({ children }: { children: React.ReactNode }) {

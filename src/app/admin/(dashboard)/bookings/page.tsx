@@ -176,7 +176,7 @@ export default async function BookingsPage({ searchParams }: PageProps<"/admin/b
               asChild
               className="ml-auto h-10 rounded-full bg-foreground px-5 text-sm text-background hover:bg-foreground/90"
             >
-              <Link href={routes.adminBookingNew}>
+              <Link prefetch={false} href={routes.adminBookingNew}>
                 <Plus aria-hidden />
                 Tạo booking
               </Link>
@@ -302,7 +302,7 @@ function PageLink({
   }
   return (
     <Button asChild variant="outline" size="icon" className="size-10 rounded-full">
-      <Link href={href} aria-label={label}>
+      <Link prefetch={false} href={href} aria-label={label}>
         {children}
       </Link>
     </Button>

@@ -249,7 +249,7 @@ function PageLink({
   }
   return (
     <Button asChild variant="outline" size="icon" className="size-10 rounded-full">
-      <Link href={href} aria-label={label}>
+      <Link prefetch={false} href={href} aria-label={label}>
         {children}
       </Link>
     </Button>

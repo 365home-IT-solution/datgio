@@ -20,9 +20,16 @@ export type CategoryDto = {
   /** Ảnh của danh mục (bản 400px), null nếu chưa chọn */
   image: { id: number; url: string | null } | null;
   isActive: boolean;
+  isOutdoor: boolean;
   sortOrder: number;
   courtCount: number;
 };
+
+/** Danh mục hiện cho khách (chỉ danh mục đang bật) */
+export type PublicCategoryDto = { id: number; name: string; slug: string; imageUrl: string | null };
+
+/** Danh mục kèm mô tả, cho trang danh mục của khách */
+export type PublicCategoryDetailDto = PublicCategoryDto & { description: string | null };
 
 export type AmenityDto = {
   id: number;
@@ -42,6 +49,9 @@ export type ServiceDto = {
   isActive: boolean;
   sortOrder: number;
   courtCount: number;
+  /** Vật tư cho thuê kèm dịch vụ (thuê dụng cụ); null là dịch vụ thường */
+  warehouseItemId: number | null;
+  warehouseItemName: string | null;
 };
 
 type CategoryRow = sport_categories & { media_files?: media_files | null };
@@ -60,6 +70,7 @@ const toCategory = (
     ? { id: Number(row.media_files.id), url: thumbUrl(row.media_files) }
     : null,
   isActive: row.is_active,
+  isOutdoor: row.is_outdoor,
   sortOrder: row.sort_order,
   courtCount,
 });
@@ -73,7 +84,11 @@ const toAmenity = (row: court_amenities, courtCount = 0): AmenityDto => ({
   courtCount,
 });
 
-const toService = (row: court_services, courtCount = 0): ServiceDto => ({
+const toService = (
+  row: court_services,
+  courtCount = 0,
+  itemName: string | null = null,
+): ServiceDto => ({
   id: Number(row.id),
   name: row.name,
   description: row.description,
@@ -82,6 +97,8 @@ const toService = (row: court_services, courtCount = 0): ServiceDto => ({
   isActive: row.is_active,
   sortOrder: row.sort_order,
   courtCount,
+  warehouseItemId: row.warehouse_item_id === null ? null : Number(row.warehouse_item_id),
+  warehouseItemName: itemName,
 });
 
 /** Danh mục dùng khi tạo sân: môn thể thao (`sport_categories`), tiện ích và dịch vụ đi kèm */
@@ -130,6 +147,37 @@ export class CourtCatalogService {
     return rows.map((row) => toCategory(row, this.thumbUrl, countOf.get(row.id) ?? 0));
   }
 
+  /** Danh mục đang bật cho website khách, theo thứ tự hiển thị; chỉ tên, slug và ảnh */
+  async publicCategories(): Promise<PublicCategoryDto[]> {
+    const rows = await this.prisma.sport_categories.findMany({
+      where: { is_active: true },
+      include: this.categoryInclude,
+      orderBy: [{ sort_order: "asc" }, { name: "asc" }],
+    });
+    return rows.map((row) => ({
+      id: Number(row.id),
+      name: row.name,
+      slug: row.slug,
+      imageUrl: row.media_files ? this.thumbUrl(row.media_files) : null,
+    }));
+  }
+
+  /** Một danh mục đang bật theo slug; không có hoặc đã ẩn thì 404 */
+  async publicCategory(slug: string): Promise<PublicCategoryDetailDto> {
+    const row = await this.prisma.sport_categories.findFirst({
+      where: { slug, is_active: true },
+      include: this.categoryInclude,
+    });
+    if (!row) throw apiError(404, "category_not_found", "Không tìm thấy danh mục.");
+    return {
+      id: Number(row.id),
+      name: row.name,
+      slug: row.slug,
+      description: row.description,
+      imageUrl: row.media_files ? this.thumbUrl(row.media_files) : null,
+    };
+  }
+
   private async uniqueCategorySlug(name: string) {
     const base = slugify(name) || "danh-muc";
     for (let i = 1; ; i++) {
@@ -151,6 +199,7 @@ export class CourtCatalogService {
           image_id: input.imageId ? BigInt(input.imageId) : null,
           description: input.description,
           is_active: input.isActive,
+          is_outdoor: input.isOutdoor ?? false,
           sort_order: input.sortOrder,
           created_at: now,
           updated_at: now,
@@ -179,6 +228,7 @@ export class CourtCatalogService {
             input.imageId === undefined ? undefined : input.imageId ? BigInt(input.imageId) : null,
           description: input.description,
           is_active: input.isActive,
+          is_outdoor: input.isOutdoor,
           sort_order: input.sortOrder,
           updated_at: new Date(),
         },
@@ -253,11 +303,31 @@ export class CourtCatalogService {
       this.prisma.court_service_assigns.groupBy({ by: ["service_id"], _count: { _all: true } }),
     ]);
     const countOf = new Map(counts.map((c) => [c.service_id, c._count._all]));
-    return rows.map((row) => toService(row, countOf.get(row.id) ?? 0));
+    const itemIds = rows.flatMap((row) => (row.warehouse_item_id ? [row.warehouse_item_id] : []));
+    const items = itemIds.length
+      ? await this.prisma.warehouse_items.findMany({
+          where: { id: { in: itemIds } },
+          select: { id: true, name: true },
+        })
+      : [];
+    return rows.map((row) =>
+      toService(
+        row,
+        countOf.get(row.id) ?? 0,
+        items.find((item) => item.id === row.warehouse_item_id)?.name ?? null,
+      ),
+    );
+  }
+
+  private async assertItem(itemId: number | null | undefined) {
+    if (!itemId) return;
+    const found = await this.prisma.warehouse_items.count({ where: { id: BigInt(itemId) } });
+    if (!found) throw apiError(400, "item_not_found", "Vật tư cho thuê không tồn tại.");
   }
 
   async createService(input: ServiceInput): Promise<ServiceDto> {
     await this.assertServiceNameFree(input.name);
+    await this.assertItem(input.warehouseItemId);
     const now = new Date();
     const row = await this.prisma.court_services.create({
       data: {
@@ -267,6 +337,7 @@ export class CourtCatalogService {
         unit: input.unit,
         is_active: input.isActive,
         sort_order: input.sortOrder,
+        warehouse_item_id: input.warehouseItemId ? BigInt(input.warehouseItemId) : null,
         created_at: now,
         updated_at: now,
       },
@@ -278,6 +349,7 @@ export class CourtCatalogService {
     const current = await this.prisma.court_services.findUnique({ where: { id: BigInt(id) } });
     if (!current) throw apiError(404, "service_not_found", "Không tìm thấy dịch vụ.");
     if (input.name !== undefined) await this.assertServiceNameFree(input.name, current.id);
+    await this.assertItem(input.warehouseItemId);
     const row = await this.prisma.court_services.update({
       where: { id: current.id },
       data: {
@@ -287,6 +359,9 @@ export class CourtCatalogService {
         unit: input.unit,
         is_active: input.isActive,
         sort_order: input.sortOrder,
+        ...(input.warehouseItemId !== undefined && {
+          warehouse_item_id: input.warehouseItemId ? BigInt(input.warehouseItemId) : null,
+        }),
         updated_at: new Date(),
       },
     });

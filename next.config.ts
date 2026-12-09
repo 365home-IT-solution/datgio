@@ -55,24 +55,27 @@ const nextConfig: NextConfig = {
   },
   // URL tiếng Việt có sẵn → thư mục route tiếng Anh (xem src/constants/legacy-paths.ts)
   async rewrites() {
-    return Object.values(LEGACY_PATHS).map(({ url, folder }) => ({
-      source: url,
-      destination: `${folder}/`,
-    }));
+    return Object.values(LEGACY_PATHS).flatMap(({ url, folder, nested }) => [
+      { source: url, destination: `${folder}/` },
+      ...(nested ? [{ source: `${url}/:path+`, destination: `${folder}/:path+/` }] : []),
+    ]);
   },
   async redirects() {
     return [
-      // Trang 1 của blog trùng /blog/ → 308 ngay ở tầng routing (tránh nội dung trùng lặp)
-      { source: "/blog/page/1", destination: "/blog/", permanent: true },
+      // Trang 1 của tin tức trùng /tin-tuc/ → 308 ngay ở tầng routing (tránh nội dung trùng lặp)
+      { source: "/tin-tuc/page/1", destination: "/tin-tuc/", permanent: true },
+      // Trang đăng ký đối tác cũ gộp vào trang "Làm đối tác"
+      { source: "/partner-signup", destination: "/dang-ky-hop-tac/", permanent: true },
       // Khu quản lý đối tác không có trang gốc → mở "Hôm nay". Đặt ở tầng routing vì layout khu này chỉ
       // render trang con sau khi nạp dữ liệu trình duyệt, redirect() trong page.tsx sẽ không chạy.
       { source: "/partner", destination: "/partner/today/", permanent: false },
       // Thư mục route tiếng Anh → URL tiếng Việt có sẵn của 365home.vn (một URL duy nhất cho SEO)
-      ...Object.values(LEGACY_PATHS).map(({ url, folder }) => ({
-        source: folder,
-        destination: `${url}/`,
-        permanent: true,
-      })),
+      ...Object.values(LEGACY_PATHS).flatMap(({ url, folder, nested }) => [
+        { source: folder, destination: `${url}/`, permanent: true },
+        ...(nested
+          ? [{ source: `${folder}/:path+`, destination: `${url}/:path+/`, permanent: true }]
+          : []),
+      ]),
       // Redirect quản lý trong WordPress (Yoast Premium, Rank Math, Redirection, slug cũ).
       // Nạp lúc build; redirect thêm sau deploy được xử lý lúc chạy (redirectIfMoved).
       ...(await wordpressRedirects()),

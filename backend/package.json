@@ -20,8 +20,10 @@
     "db:migrate:new": "prisma migrate dev --create-only",
     "db:baseline": "prisma migrate resolve --applied 0_init",
     "db:pull": "prisma db pull && prisma generate",
+    "db:use": "node scripts/use-db.mjs",
     "seed:staff": "tsx scripts/seed-staff.ts",
-    "seed:demo": "tsx scripts/seed-demo.ts"
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "seed:sport-demo": "tsx scripts/seed-sport-demo.ts"
   },
   "engines": {
     "node": ">=20"
@@ -42,6 +44,7 @@
     "@prisma/client": "^7.10.1",
     "bcrypt": "^6.0.0",
     "bullmq": "^6.7.7",
+    "exceljs": "^4.4.0",
     "helmet": "^8.3.0",
     "ioredis": "^6.0.0",
     "nestjs-pino": "^5.3.2",

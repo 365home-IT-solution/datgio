@@ -39,7 +39,7 @@ export const mediaApi = {
         signal: AbortSignal.timeout(60_000),
       });
     } catch {
-      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ 365home.");
+      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ datgio.vn.");
     }
     const data: unknown = await response.json().catch(() => null);
     if (!response.ok) {
@@ -61,7 +61,7 @@ export const mediaApi = {
 export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 
 /** Đường dẫn ảnh riêng tư (CCCD) backend trả về, dạng `cccd/2026/11/<uuid>.jpg` */
-export const CCCD_PATH = /^cccd\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
+export const CCCD_PATH = /^(cccd|proof)\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 
 /** Ảnh giấy tờ riêng tư: tải lên và đọc lại, đều đi qua route của Next.js kèm token admin */
 export const privateFilesApi = {
@@ -85,7 +85,7 @@ export const privateFilesApi = {
         signal: AbortSignal.timeout(60_000),
       });
     } catch {
-      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ 365home.");
+      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ datgio.vn.");
     }
     const data: unknown = await response.json().catch(() => null);
     if (!response.ok) {
@@ -108,7 +108,7 @@ export const privateFilesApi = {
         signal: AbortSignal.timeout(30_000),
       });
     } catch {
-      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ 365home.");
+      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ datgio.vn.");
     }
   },
 };

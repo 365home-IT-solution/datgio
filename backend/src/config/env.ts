@@ -19,6 +19,13 @@ const optionalDir = z
   .optional()
   .transform((value) => value || undefined);
 
+/** Biến để trống (`KEY=`) coi như không đặt */
+const blank = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    schema.optional(),
+  );
+
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
@@ -74,11 +81,57 @@ export const envSchema = z
     MEDIA_TMP_DIR: optionalDir,
     /** URL công khai của thư mục `public/`, vd https://media.365home.vn (dev: backend tự phục vụ /media) */
     MEDIA_PUBLIC_URL: z.url().default("http://localhost:4000/media"),
+    /**
+     * Tài khoản nhận tiền chuyển khoản (VietQR) mặc định của nền tảng, dùng khi đối tác của sân chưa có tài khoản riêng
+     * (bảng `partner_sepay_accounts`). Đặt cả ba hoặc không đặt: BIN ngân hàng 6 số, số tài khoản, tên chủ tài khoản.
+     */
+    PAYMENT_BANK_BIN: blank(
+      z
+        .string()
+        .trim()
+        .regex(/^\d{6}$/, "BIN ngân hàng gồm 6 chữ số"),
+    ),
+    PAYMENT_BANK_ACCOUNT: blank(
+      z
+        .string()
+        .trim()
+        .regex(/^\d{6,20}$/, "số tài khoản gồm 6 đến 20 chữ số"),
+    ),
+    PAYMENT_BANK_HOLDER: blank(z.string().trim().max(100)),
+    /**
+     * Token xác thực webhook Pay2S (my.pay2s.vn > Danh sách webhook > biểu tượng chìa khoá). Pay2S gửi kèm
+     * `Authorization: Bearer <token>`. Không đặt thì endpoint /webhooks/pay2s tắt (503).
+     */
+    PAY2S_WEBHOOK_TOKEN: blank(z.string().trim().min(16, "token webhook tối thiểu 16 ký tự")),
+    /**
+     * Khoá API của webhook Sepay (my.sepay.vn > Tích hợp Webhooks > kiểu chứng thực API Key). Sepay gửi kèm
+     * `Authorization: Apikey <khoá>`. Không đặt thì endpoint /webhooks/sepay tắt (503).
+     */
+    SEPAY_WEBHOOK_KEY: blank(z.string().trim().min(16, "khoá webhook tối thiểu 16 ký tự")),
+    /**
+     * Checksum key của kênh thanh toán PayOS (my.payos.vn > Kênh thanh toán). Webhook PayOS ký dữ liệu bằng khoá này
+     * (HMAC SHA256). Không đặt thì endpoint /webhooks/payos tắt (503).
+     */
+    PAYOS_CHECKSUM_KEY: blank(z.string().trim().min(16, "checksum key tối thiểu 16 ký tự")),
+    /** Client ID và API Key của kênh PayOS dùng chung của nền tảng (đối tác chưa tự nhập khoá riêng thì dùng cặp này) */
+    PAYOS_CLIENT_ID: blank(z.string().trim().min(8, "client id tối thiểu 8 ký tự")),
+    PAYOS_API_KEY: blank(z.string().trim().min(8, "api key tối thiểu 8 ký tự")),
+    /** Địa chỉ API PayOS; đổi khi thử với bản giả lập */
+    PAYOS_API_URL: z.url().default("https://api-merchant.payos.vn"),
+    /** Trang khách quay về sau khi thanh toán hoặc huỷ ở PayOS */
+    PAYOS_RETURN_URL: z.url().default("http://localhost:3000/account/"),
+    /** Tên ngân hàng hiện cho khách (vd "Vietcombank"), không bắt buộc */
+    PAYMENT_BANK_NAME: blank(z.string().trim().max(100)),
     /** Backend tự phục vụ `public/` ở /media (dev); production để web server (media.365home.vn) phục vụ */
     MEDIA_SERVE_STATIC: z
       .enum(["true", "false"])
       .optional()
       .transform((value) => (value === undefined ? undefined : value === "true")),
+    /** Bật tính năng "Tìm bạn chơi" (ghép kèo) như `FEATURE_OPEN_MATCH` của 365sport; mặc định tắt */
+    FEATURE_OPEN_MATCH: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
     /** Bật tài liệu API (Swagger) ở /docs; mặc định bật khi không phải production */
     SWAGGER_ENABLED: z
       .enum(["true", "false"])
@@ -86,6 +139,15 @@ export const envSchema = z
       .transform((value) => (value === undefined ? undefined : value === "true")),
   })
   .superRefine((env, ctx) => {
+    const bank = [env.PAYMENT_BANK_BIN, env.PAYMENT_BANK_ACCOUNT, env.PAYMENT_BANK_HOLDER];
+    if (bank.some(Boolean) && !bank.every(Boolean)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PAYMENT_BANK_BIN"],
+        message:
+          "đặt đủ PAYMENT_BANK_BIN, PAYMENT_BANK_ACCOUNT và PAYMENT_BANK_HOLDER, hoặc bỏ cả ba",
+      });
+    }
     if (env.NODE_ENV !== "production") return;
     if (env.OTP_MODE === "dev") {
       ctx.addIssue({

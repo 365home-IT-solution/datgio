@@ -54,6 +54,8 @@ export type BackendCredentials =
       fullName: string;
       dateOfBirth: string;
       password?: string;
+      /** Mã giới thiệu của bạn bè (không bắt buộc) */
+      referralCode?: string;
     }
   | { flow: "password"; phone: string; password: string }
   | { flow: "staff"; login: string; password: string; kind: "admin" | "partner" };

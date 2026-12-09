@@ -8,7 +8,9 @@ import {
   CarouselPrevious,
 } from "@/components/ui/carousel";
 import { routes } from "@/constants/routes";
+import { isExternal, safeHref } from "@/lib/safe-url";
 import { cn } from "@/lib/utils";
+import { getBanners } from "@/services/backend/public-content";
 
 type Banner = {
   src: string;
@@ -17,21 +19,24 @@ type Banner = {
   /** Chữ nằm sẵn trong ảnh nên `alt` phải đọc lại đủ nội dung */
   alt: string;
   href?: string;
+  /** Ảnh admin tải lên (chưa biết kích thước thật, không qua tối ưu ảnh của Next) */
+  remote?: boolean;
 };
 
 const BANNERS: Banner[] = [
   {
-    src: "/banners/member-signup.webp",
+    src: "/banners/book-court.webp",
     width: 1200,
     height: 420,
-    alt: "Đăng ký thành viên 365HOME.VN, nhận ngay ưu đãi mới: tặng coupon giảm 200.000đ cho người dùng mới. Đăng ký ngay.",
-    href: routes.login,
+    alt: "datgio.vn: đặt sân thể thao online, giữ chỗ ngay. Xem giờ trống và chọn khung giờ bạn muốn.",
+    href: routes.sports,
   },
   {
-    src: "/banners/app-download.webp",
-    width: 1029,
-    height: 360,
-    alt: "Nhận ưu đãi liền tay khi tải app 365HOME.VN: dùng ứng dụng để săn deals mỗi ngày, ưu đãi thành viên 200.000đ, giảm đến 55%. Có trên App Store và Google Play.",
+    src: "/banners/find-nearby.webp",
+    width: 1200,
+    height: 420,
+    alt: "datgio.vn: tìm sân gần bạn trên bản đồ. Xem giá, giờ mở cửa và chỉ đường tới sân.",
+    href: routes.map,
   },
 ];
 
@@ -39,12 +44,27 @@ const BANNERS: Banner[] = [
 const NAV_BUTTON =
   "size-9 border-0 bg-card/90 shadow-md backdrop-blur hover:bg-card disabled:hidden pointer-coarse:hidden";
 
-/** Banner khuyến mãi trên trang chủ: máy tính hiện 2 banner cạnh nhau, điện thoại vuốt từng banner. */
-export function HomeBanners({ className }: { className?: string }) {
+/**
+ * Banner khuyến mãi trên trang chủ: máy tính hiện 2 banner cạnh nhau, điện thoại vuốt từng banner.
+ * Lấy banner admin đang bật; chưa có banner nào thì dùng hai banner mặc định của website.
+ */
+export async function HomeBanners({ className }: { className?: string }) {
+  const fromAdmin = await getBanners();
+  const banners: Banner[] =
+    fromAdmin.length > 0
+      ? fromAdmin.map((item) => ({
+          src: item.imageUrl,
+          width: 1200,
+          height: 420,
+          alt: [item.title, item.description].filter(Boolean).join(". ") || "Ưu đãi từ datgio.vn",
+          href: safeHref(item.url) ?? undefined,
+          remote: true,
+        }))
+      : BANNERS;
   return (
     <Carousel opts={{ align: "start" }} aria-label="Ưu đãi" className={cn("relative", className)}>
       <CarouselContent className="-ml-3 sm:-ml-4">
-        {BANNERS.map((banner, index) => {
+        {banners.map((banner, index) => {
           const image = (
             <Image
               src={banner.src}
@@ -53,6 +73,7 @@ export function HomeBanners({ className }: { className?: string }) {
               height={banner.height}
               sizes="(min-width: 1152px) 560px, (min-width: 768px) 50vw, 100vw"
               priority={index === 0}
+              unoptimized={banner.remote}
               className="aspect-20/7 w-full object-cover"
             />
           );
@@ -61,6 +82,7 @@ export function HomeBanners({ className }: { className?: string }) {
               {banner.href ? (
                 <Link
                   href={banner.href}
+                  {...(isExternal(banner.href) && { target: "_blank", rel: "noopener noreferrer" })}
                   className="block overflow-hidden rounded-3xl transition-shadow duration-200 hover:shadow-lg focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   {image}

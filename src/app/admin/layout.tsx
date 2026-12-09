@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { brandFont } from "@/config/fonts";
 
 export const metadata: Metadata = {
-  title: { default: "Quản trị", template: "%s · Quản trị 365home" },
+  title: { default: "Quản trị", template: "%s · Quản trị datgio.vn" },
   robots: { index: false, follow: false },
 };
 

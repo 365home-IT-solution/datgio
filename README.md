@@ -75,7 +75,12 @@ src/
 │   ├── layout.tsx              # <html lang="vi">, font Inter (vietnamese), Providers, metadataBase
 │   ├── (client)/               # Website công khai — header/footer, JSON-LD Organization/WebSite
 │   │   ├── page.tsx            # Trang chủ: SEO từ "SEO trang" "/" trong WordPress
-│   │   ├── blog/               # /blog/, /blog/page/[n]/, /blog/[slug]/
+│   │   ├── blog/               # Tin tức: URL /tin-tuc/, /tin-tuc/page/[n]/, /tin-tuc/[slug]/ (thư mục giữ tên blog, xem legacy-paths.ts)
+│   │   ├── sports/ (+ [slug]/) # /san-the-thao/, /san-the-thao/[môn]/
+│   │   ├── areas/ (+ [slug]/)  # /khu-vuc/, /khu-vuc/[tỉnh hoặc phường]/ (SEO local)
+│   │   ├── courts/[slug]/      # Chi tiết sân /san/[tên-sân]/: ảnh, bảng giá, tiện ích, dịch vụ
+│   │   ├── pricing/, promotions/, how-to-book/, about/, contact/  # /bang-gia/, /khuyen-mai/, /huong-dan-dat-san/, /ve-chung-toi/, /lien-he/
+│   │   ├── account/            # /tai-khoan/: thông tin và lịch sử đặt sân (không index)
 │   │   │   └── {category,tag,author}/[slug]/(page/[n]/)  # Trang lưu trữ
 │   │   ├── preview/[type]/[id] # Xem trước bản nháp (Draft Mode)
 │   │   ├── s/[[...location]]/  # Tìm chỗ ở: /s/, /s/<khu-vực>/ (bộ lọc trên URL, không index)
@@ -86,7 +91,7 @@ src/
 │   │   └── [...missing]/       # URL không khớp → hỏi WordPress có redirect không → 404
 │   ├── admin/
 │   │   ├── login/              # Đăng nhập (login-form.tsx đặt cạnh page.tsx)
-│   │   └── (dashboard)/        # Tổng quan, rooms/, branches/, catalog/ (quản lý phòng qua API backend), media/ (thư viện ảnh: tải lên, sửa alt/title/caption, xoá, qua API backend); seo/, ui-kit/ ẩn khỏi menu — cần đăng nhập
+│   │   └── (dashboard)/        # Tổng quan, court-bookings/ (đặt sân: danh sách, tạo đơn tại quầy, chi tiết, nhận sân, huỷ và yêu cầu huỷ, lịch sân theo ngày, qua API backend), court-refunds/ (hoàn tiền khi huỷ đơn). Menu trái gom theo nhóm thu gọn nhiều tầng (`features/admin/components/nav.ts`), site-tree/ (cây trang website), areas/ (khu vực), promotions/ (khuyến mãi, chỉ đọc), rooms/, branches/, catalog/ (quản lý phòng qua API backend), media/ (thư viện ảnh: tải lên, sửa alt/title/caption, xoá, qua API backend); seo/, ui-kit/ ẩn khỏi menu — cần đăng nhập
 │   ├── (partner)/              # Khu đối tác — layout riêng, không có header/thanh tìm kiếm của site
 │   │   ├── become-a-partner/   # Đăng chỗ ở từng bước (URL /dang-ky-hop-tac/, xem constants/legacy-paths.ts)
 │   │   └── partner/            # Khu quản lý, không index: today/, calendar/, listings/(/[id]), messages/, account/
@@ -224,6 +229,13 @@ Mã nguồn chỉ cần để lấy `scripts/deploy-bundle.sh` và `deploy/ecosy
   `WORDPRESS_URL`, `WORDPRESS_REVALIDATE_SECRET`, `WORDPRESS_PREVIEW_SECRET`, `BACKEND_URL`, `NEXTAUTH_URL`,
   `NEXTAUTH_SECRET` (xem bảng "Biến môi trường"); `BACKEND_URL=http://127.0.0.1:4000`.
 
+### WordPress trên VPS (một lần)
+
+`bash scripts/setup-wordpress.sh` cài WordPress cùng domain website: chạy trong Docker (`datgio-wp`, cổng nội bộ
+9200, SQLite), chép mu-plugin của dự án, bật Rank Math, và cho Nginx chuyển riêng `/wp-*` sang WordPress. Dữ liệu ở
+`~/apps/datgio-wordpress/` (nhớ sao lưu). Gỡ: xoá dòng `include snippets/datgio-wordpress.conf;` trong cấu hình Nginx,
+tải lại Nginx rồi `docker rm -f datgio-wp`.
+
 ### Triển khai và quay lui
 
 ```bash
@@ -318,7 +330,7 @@ VPS vẫn cần chuẩn bị một lần (Node 24 bằng nvm, PM2) như mục tr
 
    Thiết lập chi tiết: [hướng dẫn biên tập](docs/huong-dan-bien-tap-seo.md#thiết-lập-chung-quản-trị-viên).
 
-4. **SEO trang**: tạo một mục cho mỗi trang trong `src/constants/site-pages.ts` (ít nhất `/` và `/blog/`).
+4. **SEO trang**: tạo một mục cho mỗi trang trong `src/constants/site-pages.ts` (ít nhất `/` và `/tin-tuc/`; đường dẫn công khai của tin tức là `/tin-tuc/`, permalink WordPress vẫn là `/blog/%postname%/`).
 5. **Xem trước bản nháp**: tạo Application Password cho một user biên tập, điền
    `WORDPRESS_APP_USER` / `WORDPRESS_APP_PASSWORD`.
 6. Ảnh offload sang CDN (S3, R2, BunnyCDN...)? Thêm host vào `WORDPRESS_IMAGE_HOSTS`.

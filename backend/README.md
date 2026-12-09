@@ -41,6 +41,14 @@ npm run seed:staff -- --email admin@365home.local --password "mat-khau-dai" --ro
 npm run seed:staff -- --email doitac@example.com --password "..." --partner <partner-uuid>
 ```
 
+Dữ liệu mẫu cho luồng đặt sân (3 đối tác, 6 chi nhánh, mỗi chi nhánh 2 sân chơi và bảng giá, dịch vụ đi kèm, theo bộ mẫu của
+365sport). Chạy lại không tạo trùng, chỉ thêm; **từ chối chạy vào database server** (cấu hình `.env.server-db`) nếu không có
+`--allow-server`:
+
+```bash
+npm run seed:sport-demo
+```
+
 | Lệnh                | Việc làm                                                         |
 | ------------------- | ---------------------------------------------------------------- |
 | `npm run start:dev` | Chạy API (cổng 4000), tự build lại khi sửa                       |
@@ -48,6 +56,23 @@ npm run seed:staff -- --email doitac@example.com --password "..." --partner <par
 | `npm run typecheck` | `tsc --noEmit`                                                   |
 | `npm run build`     | Build vào `dist/` (`npm start` để chạy)                          |
 | `npm run db:pull`   | Đọc lại cấu trúc database → `prisma/schema.prisma` + sinh client |
+
+### Chuyển giữa database local và database server
+
+Dùng một lệnh thay vì sửa `.env` bằng tay (chạy trong thư mục `backend`):
+
+| Lệnh                                   | Việc làm                                                     |
+| -------------------------------------- | ------------------------------------------------------------ |
+| `npm run db:use -- local`              | Dùng database local                                          |
+| `npm run db:use -- server`             | Dùng database server (**dữ liệu thật**)                      |
+| `npm run db:use -- status`             | Đang dùng cấu hình nào (che mật khẩu)                        |
+| `npm run db:use -- save local\|server` | Lưu cấu hình hiện tại của `.env` thành `local` hoặc `server` |
+
+Mỗi cấu hình là một file `.env.local-db` hoặc `.env.server-db` (git bỏ qua) chỉ giữ 3 khoá: `DATABASE_URL`,
+`DATABASE_SCHEMA`, `MEDIA_PUBLIC_URL`. Chuyển cấu hình chỉ thay 3 khoá này trong `.env`, các khoá khác giữ nguyên.
+Chưa có `.env.local-db` thì lệnh `local` tạo mẫu để bạn điền mật khẩu và tên database. Sau khi chuyển, khởi động lại
+backend. Với `server`: cần tunnel SSH đang mở (cổng tunnel đổi thì sửa `.env.server-db`) và không chạy
+`db:migrate`, `db:baseline` hay script nhập tay trên đó (deploy tự chạy migration).
 
 ## Database và migration
 
@@ -70,23 +95,32 @@ lần (database đã có schema v3 từ trước), sau đó mỗi lần triển 
 
 ## Biến môi trường
 
-| Biến                 | Bắt buộc | Ý nghĩa                                                                                  |
-| -------------------- | -------- | ---------------------------------------------------------------------------------------- |
-| `DATABASE_URL`       | ✔        | Chuỗi kết nối PostgreSQL                                                                 |
-| `DATABASE_SCHEMA`    |          | Schema chứa các bảng, mặc định `public` (database nhập từ bản dump v3: `365home`)        |
-| `MEDIA_ROOT`         |          | Gốc lưu tệp, mặc định `storage` (có `public/`, `private/`, `tmp/`)                       |
-| `MEDIA_PUBLIC_DIR`   |          | Thư mục ảnh công khai nếu không theo `MEDIA_ROOT/public` (vd `~/www/media.365home.vn`)   |
-| `MEDIA_PRIVATE_DIR`  |          | Thư mục giấy tờ riêng tư nếu không theo `MEDIA_ROOT/private`                             |
-| `MEDIA_TMP_DIR`      |          | Thư mục file gốc chờ xử lý nếu không theo `MEDIA_ROOT/tmp`                               |
-| `JWT_SECRET`         | ✔        | ≥ 32 ký tự; ký access token và mã đăng ký tạm                                            |
-| `JWT_REFRESH_SECRET` | ✔        | ≥ 32 ký tự, khác `JWT_SECRET`; ký refresh token                                          |
-| `JWT_ACCESS_TTL`     |          | Hạn access token (giây), mặc định 900 (15 phút)                                          |
-| `JWT_REFRESH_TTL`    |          | Hạn refresh token (giây), mặc định 2592000 (30 ngày)                                     |
-| `ADMIN_ROLES`        |          | Tên role (bảng `roles`) được coi là admin, cách nhau dấu phẩy                            |
-| `OTP_MODE`           |          | `zns` (mặc định, chưa nối Zalo → 503) hoặc `dev` (mã 6 số bất kỳ, cấm ở production)      |
-| `TRUST_PROXY`        |          | Proxy được tin để lấy IP thật từ `X-Forwarded-For` (server Next.js), mặc định `loopback` |
-| `SWAGGER_ENABLED`    |          | Bật `/docs`; mặc định bật khi không phải production                                      |
-| `PORT`               |          | Mặc định 4000                                                                            |
+| Biến                                                              | Bắt buộc | Ý nghĩa                                                                                                                                                                                                         |
+| ----------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                    | ✔        | Chuỗi kết nối PostgreSQL                                                                                                                                                                                        |
+| `DATABASE_SCHEMA`                                                 |          | Schema chứa các bảng, mặc định `public` (database nhập từ bản dump v3: `365home`)                                                                                                                               |
+| `MEDIA_ROOT`                                                      |          | Gốc lưu tệp, mặc định `storage` (có `public/`, `private/`, `tmp/`)                                                                                                                                              |
+| `MEDIA_PUBLIC_DIR`                                                |          | Thư mục ảnh công khai nếu không theo `MEDIA_ROOT/public` (vd `~/www/media.365home.vn`)                                                                                                                          |
+| `MEDIA_PRIVATE_DIR`                                               |          | Thư mục giấy tờ riêng tư nếu không theo `MEDIA_ROOT/private`                                                                                                                                                    |
+| `MEDIA_TMP_DIR`                                                   |          | Thư mục file gốc chờ xử lý nếu không theo `MEDIA_ROOT/tmp`                                                                                                                                                      |
+| `JWT_SECRET`                                                      | ✔        | ≥ 32 ký tự; ký access token và mã đăng ký tạm                                                                                                                                                                   |
+| `JWT_REFRESH_SECRET`                                              | ✔        | ≥ 32 ký tự, khác `JWT_SECRET`; ký refresh token                                                                                                                                                                 |
+| `JWT_ACCESS_TTL`                                                  |          | Hạn access token (giây), mặc định 900 (15 phút)                                                                                                                                                                 |
+| `JWT_REFRESH_TTL`                                                 |          | Hạn refresh token (giây), mặc định 2592000 (30 ngày)                                                                                                                                                            |
+| `ADMIN_ROLES`                                                     |          | Tên role (bảng `roles`) được coi là admin, cách nhau dấu phẩy                                                                                                                                                   |
+| `OTP_MODE`                                                        |          | `zns` (mặc định, chưa nối Zalo → 503) hoặc `dev` (mã 6 số bất kỳ, cấm ở production)                                                                                                                             |
+| `TRUST_PROXY`                                                     |          | Proxy được tin để lấy IP thật từ `X-Forwarded-For` (server Next.js), mặc định `loopback`                                                                                                                        |
+| `PAYMENT_BANK_BIN`, `PAYMENT_BANK_ACCOUNT`, `PAYMENT_BANK_HOLDER` |          | Tài khoản nhận tiền chuyển khoản VietQR mặc định (BIN 6 số, số tài khoản, tên chủ tài khoản); đặt đủ cả ba hoặc bỏ trống. Đối tác có tài khoản riêng (bảng `partner_sepay_accounts`) thì dùng tài khoản đó      |
+| `PAYMENT_BANK_NAME`                                               |          | Tên ngân hàng hiện cho khách (vd Vietcombank), không bắt buộc                                                                                                                                                   |
+| `PAY2S_WEBHOOK_TOKEN`                                             |          | Token webhook Pay2S (my.pay2s.vn > Danh sách webhook > biểu tượng chìa khoá); đặt endpoint webhook là `/webhooks/pay2s`. Có token thì tiền chuyển khoản về tự ghi nhận vào đơn; bỏ trống thì endpoint tắt (503) |
+| `SEPAY_WEBHOOK_KEY`                                               |          | Khoá API webhook Sepay (kiểu chứng thực API Key); đặt endpoint webhook là `/webhooks/sepay`. Bỏ trống thì endpoint tắt (503)                                                                                    |
+| `PAYOS_CHECKSUM_KEY`                                              |          | Checksum key của kênh thanh toán PayOS; đặt endpoint webhook là `/webhooks/payos`. Bỏ trống thì endpoint tắt (503)                                                                                              |
+| `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`                                |          | Khoá kênh PayOS chung để tạo link thanh toán; đối tác có thể nhập khoá riêng ở khu đối tác. Bỏ trống thì chỉ dùng khoá riêng                                                                                    |
+| `PAYOS_API_URL`                                                   |          | Mặc định `https://api-merchant.payos.vn`                                                                                                                                                                        |
+| `PAYOS_RETURN_URL`                                                |          | Trang khách quay lại sau khi thanh toán/huỷ trên PayOS (mặc định `http://localhost:3000/account/`)                                                                                                              |
+| `FEATURE_OPEN_MATCH`                                              |          | Bật "Tìm bạn chơi" (ghép kèo) như 365sport; mặc định tắt, tắt thì API trả 404                                                                                                                                   |
+| `SWAGGER_ENABLED`                                                 |          | Bật `/docs`; mặc định bật khi không phải production                                                                                                                                                             |
+| `PORT`                                                            |          | Mặc định 4000                                                                                                                                                                                                   |
 
 Production: thiếu biến, còn giá trị mẫu `change-me…`, hai khoá JWT trùng nhau hoặc `OTP_MODE=dev` thì
 server **dừng ngay** khi khởi động.
@@ -130,10 +164,17 @@ sửa bằng `PATCH` (chỉ gửi trường cần đổi). Chưa có xoá: ẩn 
 | --------------------------------------------- | ------------------------------------------------------------------------------- |
 | `GET/POST /admin/room-types`, `PATCH …/:id`   | Loại phòng (`room_types`), kèm số phòng đang dùng                               |
 | `GET/POST /admin/amenities`, `PATCH …/:id`    | Tiện ích dùng chung (`room_amenities`, `partner_id` rỗng), nhóm theo `type`     |
-| `GET/POST /admin/branches`, `GET/PATCH …/:id` | Chi nhánh (`branches`, chưa xoá), kèm số phòng                                  |
+| `GET/POST /admin/branches`, `GET/PATCH …/:id` | Chi nhánh (`branches`, chưa xoá), kèm số phòng và địa chỉ (xem bên dưới)        |
 | `GET /admin/rooms?q=&branchId=&status=&page=` | Danh sách phòng, lọc theo tên / chi nhánh / `active` \| `hidden`                |
 | `GET /admin/rooms/stats`                      | Số liệu cho trang Tổng quan (thiếu chi nhánh, thiếu giá, đang ẩn…)              |
 | `GET/POST /admin/rooms`, `GET/PATCH …/:id`    | Phòng, ghi luôn tiện ích (`room_amenity_assigns`) và đặc điểm (`room_specials`) |
+
+**Địa chỉ chi nhánh** theo đơn vị hành chính hiện hành (sau sáp nhập 2025: Tỉnh/Thành phố → Phường/Xã, không còn cấp huyện), chọn từ API
+`https://provinces.open-api.vn/api/v2/` (Next.js gọi và cache 24 giờ, backend không gọi API ngoài). Lưu **cột trực tiếp trên `branches`**
+(migration `branch_location`): `province_code` + `province_name`, `ward_code` + `ward_name`, `address` (số nhà, đường); mã để lọc và tìm,
+tên chụp lại để hiển thị không phụ thuộc API. Không dùng các bảng cũ `provinces`, `wards`, `province_branches` (dữ liệu trước sáp nhập).
+Ràng buộc (cả ở API lẫn `CHECK` của database): mã đi kèm tên; có phường thì phải có tỉnh (400 `location_invalid`). Khi sửa: không
+gửi trường địa chỉ = giữ nguyên; đổi tỉnh mà không gửi phường = xoá phường cũ (thuộc tỉnh khác).
 
 Chưa làm: khung giờ và giá theo ngày (`time_slots`, `room_time_slots`, `override_room_prices`, bảng giá),
 ảnh phòng (`media_attachments`), khoá cửa (TTLock).
@@ -144,27 +185,98 @@ Bộ bảng riêng cho sân thể thao (migration `sport_courts`), **không dùn
 sau nối khoá ngoại vào `courts`. Quy ước giống phần phòng: chỉ `kind = admin`, thêm bằng `POST` (đủ trường), sửa bằng
 `PATCH` (chỉ gửi trường cần đổi), đổi tên không đổi `slug`. Id là số nguyên (`bigint`).
 
-| Bảng                                       | Nội dung                                                                                         |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `sport_categories`                         | Danh mục môn thể thao / loại sân (bóng đá, cầu lông…)                                            |
-| `courts`                                   | Sân: thông tin cơ bản, thông số (kích thước, mặt sân, sức chứa, trong nhà), giá theo giờ, giờ mở |
-| `court_amenities`, `court_amenity_assigns` | Tiện ích (đèn chiếu sáng, phòng thay đồ…) và sân nào có tiện ích nào                             |
-| `court_services`, `court_service_assigns`  | Dịch vụ đi kèm (thuê bóng, trọng tài…), sân có thể ghi đè giá (`price_override`)                 |
+| Bảng                                                   | Nội dung                                                                                  |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `sport_categories`                                     | Danh mục môn thể thao / loại sân (bóng đá, cầu lông…)                                     |
+| `courts`                                               | Sân thể thao: thông tin cơ bản, địa chỉ riêng (tỉnh, phường, số nhà, toạ độ), ảnh         |
+| `court_units`                                          | Sân chơi (Sân 1 … Sân N) của một sân; `price_mode` = `shared` (bảng giá chung) hoặc `own` |
+| `court_price_tables`, `…_columns`, `…_rows`, `…_cells` | Bảng giá: một bảng chung mỗi sân (`unit_id` trống) và tối đa một bảng riêng mỗi sân chơi  |
+| `court_amenities`, `court_amenity_assigns`             | Tiện ích (đèn chiếu sáng, phòng thay đồ…) và sân nào có tiện ích nào                      |
+| `court_services`, `court_service_assigns`              | Dịch vụ đi kèm (thuê bóng, trọng tài…), sân có thể ghi đè giá (`price_override`)          |
 
-| Route                                                | Việc làm                                                                                                                                               |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET/POST /admin/sport-categories`, `PATCH …/:id`    | Danh mục môn thể thao, kèm số sân đang dùng và ảnh tuỳ chọn (`imageId` trỏ tới `media_files`, trả `image: {id, url}`). Chưa có xoá: ẩn bằng `isActive` |
-| `GET/POST /admin/court-amenities`, `PATCH …/:id`     | Tiện ích của sân (tên duy nhất, trùng trả 409 `amenity_name_taken`)                                                                                    |
-| `GET/POST /admin/court-services`, `PATCH …/:id`      | Dịch vụ đi kèm (tên duy nhất, trùng trả 409 `service_name_taken`)                                                                                      |
-| `GET /admin/courts?q=&categoryId=&branchId=&status=` | Danh sách sân (kèm `total`, `active`), lọc theo tên / danh mục / chi nhánh / `active` \| `hidden`, phân trang `page`, `limit`                          |
-| `GET/POST /admin/courts`, `GET/PATCH/DELETE …/:id`   | Sân, ghi luôn tiện ích, dịch vụ và ảnh. `DELETE` là xoá mềm (`deleted_at`), gỡ ảnh khỏi sân                                                            |
+| Route                                              | Việc làm                                                                                                                                               |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET/POST /admin/sport-categories`, `PATCH …/:id`  | Danh mục môn thể thao, kèm số sân đang dùng và ảnh tuỳ chọn (`imageId` trỏ tới `media_files`, trả `image: {id, url}`). Chưa có xoá: ẩn bằng `isActive` |
+| `GET/POST /admin/court-amenities`, `PATCH …/:id`   | Tiện ích của sân (tên duy nhất, trùng trả 409 `amenity_name_taken`)                                                                                    |
+| `GET/POST /admin/court-services`, `PATCH …/:id`    | Dịch vụ đi kèm (tên duy nhất, trùng trả 409 `service_name_taken`)                                                                                      |
+| `GET /admin/courts?q=&categoryId=&status=`         | Danh sách sân (kèm `total`, `active`, `unitCount`, `priceFrom`), lọc theo tên / danh mục / `active` hoặc `hidden`, phân trang `page`, `limit`          |
+| `GET/POST /admin/courts`, `GET/PATCH/DELETE …/:id` | Sân, ghi luôn tiện ích, dịch vụ và ảnh. `DELETE` là xoá mềm (`deleted_at`), gỡ ảnh khỏi sân                                                            |
 
 Ảnh của sân dùng thư viện media hiện có: gửi `photos` là mảng `{ id, altText, title, caption }` (id của `media_files`),
 thứ tự trong mảng là thứ tự hiện, **ảnh đầu là ảnh bìa** (lưu ở `courts.thumbnail_id`). Backend lưu vào `media_attachments`
 (loại `court`, bộ `gallery`), cập nhật `alt_text` / `title` / `caption` của ảnh và tính lại `is_used` cho ảnh thêm hoặc gỡ.
 Chỉ nhận ảnh công khai thuộc thư mục `courts` hoặc `other`, chưa xoá, không lỗi xử lý (400 `photo_not_found`).
+
+**Sân chơi và bảng giá.** Gửi `units: [{ id?, name, priceMode, priceTable? }]` (1–50) cùng `priceTable` chung của sân (`null` khi
+mọi sân chơi dùng bảng riêng); khi sửa, hai trường này phải đi cùng nhau. Bảng giá là `{ columns: string[], rows: [{ weekdays, startMinute, endMinute, prices }] }`:
+`columns[0]` là cột giá gốc "Cố định" (luôn đứng đầu, bắt buộc có giá ở mọi hàng), tối đa 8 cột và 40 hàng; `weekdays` là các thứ
+1 (T2) … 7 (CN), lưu dạng mặt nạ bit (T2-CN = 127); giờ tính bằng phút từ 0 giờ (`1440` = hết ngày); hai khung giờ không được chồng
+nhau ở cùng một thứ. Ghi theo kiểu thay thế trong một transaction: sân chơi có `id` được giữ nguyên, sân chơi vắng mặt bị xoá, bảng giá
+dựng lại. Migration `court_units_and_pricing` chuyển sân cũ thành một sân chơi "Sân 1" dùng bảng giá chung dựng từ giá và giờ mở cũ
+(giá cuối tuần khác thì tách T2-T6 và T7-CN) rồi bỏ các cột kích thước, mặt sân, sức chứa, giá và giờ mở.
 Ảnh của danh mục (`sport_categories.image_id`, tuỳ chọn): chọn từ thư viện, nhận ảnh công khai đã xử lý xong và chưa xoá ở bất kỳ thư mục nào. Thêm: bỏ trống `imageId` = không có ảnh; sửa: bỏ trống = giữ ảnh, `null` = bỏ ảnh. Ảnh đang làm ảnh danh mục tính là "đang dùng" (không bị dọn rác, không xoá được), hiện ở "nơi đang dùng" (loại `category`, khoá `category-image:<id>`) và gỡ được bằng `detach`.
 Mặt sân (`surface`): `artificial_grass`, `natural_grass`, `hard`, `carpet`, `concrete`, `wood`, `clay`, `sand`, `other`.
+
+## Đặt sân thể thao
+
+Đặt giờ theo **sân chơi** (`court_units`, Sân 1 … Sân N) và tính giá từ **bảng giá** của sân (`court_price_*`). Thời gian lưu
+bằng ngày + phút từ 0 giờ (giống bảng giá), múi giờ Việt Nam. Bước đặt 30 phút, mỗi khung giờ 1 đến 8 giờ, đặt trước tối đa 90 ngày.
+
+| Bảng                     | Nội dung                                                                                                                                  |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `court_bookings`         | Đơn đặt sân: mã đơn, người đặt, trạng thái, tổng tiền, cọc, đã thu, hạn thanh toán                                                        |
+| `court_booking_slots`    | Từng khung giờ của đơn, **giá chốt lúc đặt**; ràng buộc loại trừ (kiểu range, không cần extension) chặn hai đơn trùng giờ ở cùng sân chơi |
+| `court_slot_holds`       | Giữ chỗ tạm 15 phút (cũng có ràng buộc loại trừ); hết hạn thì xoá khi có người xem giờ hoặc đặt                                           |
+| `court_booking_payments` | Lần thu / hoàn tiền (`payos`, `sepay`, `bank_transfer`, `cash`...); cổng thanh toán nối ở bước sau                                        |
+
+Giá một khung giờ = với mỗi hàng bảng giá áp dụng cho thứ của ngày đặt: giá (VND/giờ) của cột được chọn × số phút giao nhau.
+Ô trống ở cột phụ dùng giá cột gốc ("Cố định") của hàng đó; khung giờ phải nằm trọn trong các hàng (ngoài giờ mở cửa → 400
+`outside_open_hours`). Sân chơi `price_mode = own` dùng bảng riêng, ngược lại dùng bảng chung của sân.
+
+| Route                                                     | Ai gọi    | Việc làm                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /courts/:id/availability?date=`                      | công khai | Lưới 30 phút của từng sân chơi: `free`, `booked`, `held`, `past`, kèm giá                                                                                                                                                                                                     |
+| `GET /courts/:courtId/units/:unitId/calendar?from=&days=` | công khai | Lưới **ngày × khung giờ (mỗi giờ)** của một sân chơi, mặc định 14 ngày từ hôm nay (như `getTimeslotGridData` của 365sport): mỗi ô có `price` và `state` (`free`, `booked`, `held`, `past`); trả thêm `dates`, `slots`, `columns`. Chỉ khung giờ đã **kết thúc** mới là `past` |
+| `GET /admin/partners`                                     | admin     | Đối tác cho ô "Đối tác" (đã xác nhận, hoặc đang sở hữu sân)                                                                                                                                                                                                                   |
+| `POST /courts/:id/quote`                                  | công khai | Báo giá một khung giờ (`columnId` tuỳ chọn)                                                                                                                                                                                                                                   |
+| `POST /court-bookings/holds/:courtId`                     | khách     | Giữ chỗ 15 phút; `DELETE /court-bookings/holds/:holdId` để bỏ                                                                                                                                                                                                                 |
+| `POST /court-bookings`                                    | khách     | Tạo đơn chờ thanh toán (tự huỷ sau 15 phút nếu chưa trả cọc); khách chỉ dùng cột gốc                                                                                                                                                                                          |
+| `GET /court-bookings`, `GET …/:code`                      | khách     | Đơn của tôi                                                                                                                                                                                                                                                                   |
+| `GET /court-bookings/:code/cancel-preview`                | khách     | Xem trước huỷ: `canCancel`, `refundPercent`, `refundAmount`, `policy` (mốc của chi nhánh), `requestStatus`, `reason`                                                                                                                                                          |
+| `POST /court-bookings/:code/cancel`                       | khách     | Đơn chưa thanh toán huỷ ngay (không hoàn tiền); đơn đã thanh toán **gửi yêu cầu huỷ** (`requested: true`) để admin duyệt, khi khung giờ đầu tiên chưa bắt đầu                                                                                                                 |
+| `GET/POST /admin/court-bookings`                          | admin     | Danh sách (kèm số đơn theo trạng thái), tạo đơn tại quầy (chọn cột giá, cho phép giờ đã qua)                                                                                                                                                                                  |
+| `GET/PATCH /admin/court-bookings/:id`                     | admin     | Chi tiết; đổi trạng thái `confirmed` / `no_show` (hoàn thành qua Trả sân), ghi chú nội bộ                                                                                                                                                                                     |
+| `GET /court-bookings/:code/check-in-code`                 | khách     | Mã nhận sân (8 ký tự) và nội dung QR `SPORT365:<mã đơn>:<mã>` của đơn đã xác nhận, kèm `validFrom` / `validUntil`                                                                                                                                                             |
+| `POST /admin/court-bookings/:id/check-in`                 | admin     | Nhận sân; body `{ code?, force? }`. `force` bỏ qua khung giờ để sửa sai sót                                                                                                                                                                                                   |
+| `POST /admin/court-bookings/check-in-scan`                | admin     | Nhận sân bằng nội dung QR `{ payload }`; luôn phải trong khung giờ                                                                                                                                                                                                            |
+| `POST /admin/court-bookings/:id/check-out`                | admin     | Trả sân (phải nhận sân trước); đơn chuyển sang `completed`                                                                                                                                                                                                                    |
+| `POST /admin/court-bookings/:id/collect`                  | admin     | Ghi nhận thu tiền; đủ cọc thì đơn chuyển sang `confirmed`                                                                                                                                                                                                                     |
+| `POST /admin/court-bookings/:id/cancel`                   | admin     | Huỷ trực tiếp; body `{ reason?, refundAmount? }` (bỏ trống = tiền hoàn theo chính sách, sửa được từ 0 đến số đã thu). Trả `refundDue`                                                                                                                                         |
+| `POST /admin/court-bookings/:id/cancel-request/approve`   | admin     | Duyệt yêu cầu huỷ: huỷ thật, hoàn theo chính sách tại lúc duyệt, giải phóng giờ; body `{ note? }`                                                                                                                                                                             |
+| `POST /admin/court-bookings/:id/cancel-request/reject`    | admin     | Từ chối yêu cầu huỷ, đơn giữ nguyên, khách gửi lại được; body `{ note? }`                                                                                                                                                                                                     |
+| `GET /admin/court-refunds?status=&q=`                     | admin     | Khoản hoàn tiền (`pending` mặc định, `done`, `all`), kèm `pendingCount` và `pendingAmount`                                                                                                                                                                                    |
+| `POST /admin/court-refunds/:id/complete`                  | admin     | Xác nhận đã hoàn tiền `{ method: cash \| bank_transfer, note? }`; không xử lý hai lần (`refund_already_done`)                                                                                                                                                                 |
+
+**Đối tác → Chi nhánh → Sân.** Luồng đặt sân theo 365sport: đối tác (`partners`) → chi nhánh = sân thể thao (`courts`, cột `partner_id`
+cho phép trống, `GET /admin/courts?partnerId=<uuid|none>` lọc theo đối tác) → sân = sân chơi (`court_units`) → lưới khung giờ. Sân chưa gán
+đối tác (`partner_id` trống) vẫn đặt được.
+
+**Nhận sân và trả sân** (theo `OrderLifecycleService` của 365sport). Chỉ đơn `confirmed` (đã thanh toán), chưa huỷ, chưa vắng mặt, chưa
+nhận sân mới nhận sân được, trong khoảng từ 30 phút trước khung giờ đầu tiên đến hết khung giờ cuối. Trả sân đặt `checked_out_at` và chuyển
+đơn sang `completed`. Không đánh dấu `no_show` được khi đã nhận sân. Mã nhận sân là HMAC-SHA256 của mã đơn (khoá `JWT_SECRET`) lấy 8 ký tự
+in hoa. Lỗi: `not_paid`, `booking_cancelled`, `booking_no_show`, `already_checked_in`, `already_checked_out`, `too_early`, `too_late`,
+`not_checked_in`, `check_in_code_invalid`, `qr_invalid`.
+
+**Chính sách huỷ và hoàn tiền** (theo `OrderCancelRequestService`, `OrderCancellationService` và `customerCancelRefundPercent` của 365sport).
+Chi nhánh (sân thể thao) cấu hình `courts.cancellation_tiers`: `[{ hoursBefore, refundPercent }]` (tối đa 10 mốc, không trùng số giờ). Khi huỷ,
+hệ thống chọn mốc có `hoursBefore` lớn nhất mà số giờ còn lại tới khung giờ đầu tiên vẫn đạt; huỷ muộn hơn mọi mốc thì hoàn 0%; chưa cấu hình
+mốc nào thì hoàn 70%. Tiền hoàn = số đã thu × phần trăm. Khách không tự huỷ ngay mà gửi yêu cầu (`cancel_request_status`: `pending`, `approved`,
+`rejected`); admin duyệt thì huỷ thật và tính hoàn **tại lúc duyệt**. Khoản hoàn ghi thành giao dịch `refund` ở `court_booking_payments`
+(`status = pending`, `method` trống) cho đến khi nhân viên xác nhận đã hoàn bằng tiền mặt hoặc chuyển khoản. Lỗi: `cancel_request_pending`,
+`cancel_not_allowed`, `no_cancel_request`, `refund_too_much`, `refund_already_done`.
+
+Mã lỗi hay gặp: `slot_taken` (đã có người đặt), `slot_held` (người khác đang giữ), `slot_in_past`, `outside_open_hours`,
+`cancel_too_late`. Cọc hiện là 100% tổng tiền (`DEPOSIT_PERCENT`), cấu hình theo sân sẽ làm cùng bước thanh toán.
 
 ## Upload ảnh và tài liệu (đang làm)
 

@@ -17,7 +17,7 @@ const TYPES = {
 } as const;
 
 /** `cccd/2026/11/<uuid>.jpg`: đường dẫn tương đối dưới thư mục `private/` */
-export const CCCD_PATH = /^cccd\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
+export const CCCD_PATH = /^(cccd|proof)\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 
 /** Nhận dạng định dạng bằng chữ ký đầu file (không tin mime / đuôi file do trình duyệt gửi) */
 function sniff(buffer: Buffer): keyof typeof TYPES | null {
@@ -53,7 +53,20 @@ export class PrivateFilesService {
   }
 
   async saveCccd(file: { buffer: Buffer; size: number } | undefined): Promise<{ path: string }> {
-    if (!file?.buffer?.length) throw apiError(400, "file_required", "Vui lòng chọn ảnh CCCD.");
+    return this.save("cccd", file, "Vui lòng chọn ảnh CCCD.");
+  }
+
+  /** Ảnh biên lai chuyển khoản của khách (riêng tư như CCCD) */
+  async saveProof(file: { buffer: Buffer; size: number } | undefined): Promise<{ path: string }> {
+    return this.save("proof", file, "Vui lòng chọn ảnh biên lai.");
+  }
+
+  private async save(
+    kind: "cccd" | "proof",
+    file: { buffer: Buffer; size: number } | undefined,
+    missing: string,
+  ): Promise<{ path: string }> {
+    if (!file?.buffer?.length) throw apiError(400, "file_required", missing);
     if (file.size > MAX_DOCUMENT_BYTES) {
       throw apiError(413, "file_too_large", "Ảnh quá lớn, tối đa 8 MB.");
     }
@@ -61,7 +74,7 @@ export class PrivateFilesService {
     if (!format) throw apiError(415, "unsupported_image", "Chỉ nhận ảnh JPG, PNG hoặc WebP.");
 
     const now = new Date();
-    const path = `cccd/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, "0")}/${randomUUID()}.${TYPES[format].ext}`;
+    const path = `${kind}/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, "0")}/${randomUUID()}.${TYPES[format].ext}`;
     const full = this.resolvePath(path);
     await mkdir(dirname(full), { recursive: true });
     await writeFile(full, file.buffer, { mode: 0o600 });
@@ -72,7 +85,7 @@ export class PrivateFilesService {
   async assertExists(path: string): Promise<void> {
     const full = this.resolvePath(path);
     await access(full).catch(() => {
-      throw apiError(400, "file_not_found", "Ảnh CCCD chưa tải lên hoặc đã bị xoá.");
+      throw apiError(400, "file_not_found", "Ảnh chưa tải lên hoặc đã bị xoá.");
     });
   }
 

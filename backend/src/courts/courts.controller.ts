@@ -1,12 +1,19 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
-import { Kinds } from "../common/access.js";
+import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { zId } from "../rooms/values.js";
 import { CourtCatalogService } from "./court-catalog.service.js";
 import { amenityBody, categoryBody, courtBody, courtQuery, serviceBody } from "./courts.schemas.js";
 import { CourtsService } from "./courts.service.js";
+import { priceLogQuery, PriceLogsService } from "./price-logs.service.js";
+import {
+  PriceTemplatesService,
+  templateApplyBody,
+  templateBody,
+  templateQuery,
+} from "./price-templates.service.js";
 
 type BodySchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>["schema"];
 
@@ -27,7 +34,24 @@ export class CourtsAdminController {
   constructor(
     private readonly catalog: CourtCatalogService,
     private readonly courts: CourtsService,
+    private readonly templates: PriceTemplatesService,
+    private readonly priceLogs: PriceLogsService,
   ) {}
+
+  @Get("court-time-slots")
+  @ApiOperation({
+    summary:
+      "Khung giờ dùng chung (hệ thống và của đối tác) để chọn khi điều chỉnh giá theo khung giờ",
+  })
+  timeSlots() {
+    return this.courts.timeSlots();
+  }
+
+  @Get("partners")
+  @ApiOperation({ summary: "Đối tác cho ô chọn đối tác (đã xác nhận hoặc đang sở hữu sân)" })
+  partners() {
+    return this.courts.partners();
+  }
 
   /* ---------- Danh mục môn thể thao ---------- */
 
@@ -122,15 +146,104 @@ export class CourtsAdminController {
   @Patch("courts/:id")
   @ApiBody(doc(courtBody.partial()))
   updateCourt(
+    @CurrentUser() user: AuthUser,
     @Param("id", new ZodBody(zId)) id: number,
     @Body(new ZodBody(courtBody.partial())) body: Partial<z.infer<typeof courtBody>>,
   ) {
-    return this.courts.update(id, body);
+    return this.courts.update(id, body, { userId: user.id, source: "manual" });
+  }
+
+  /* ---------- Mẫu giá và nhật ký đổi giá ---------- */
+
+  @Get("court-price-templates")
+  @ApiOperation({ summary: "Mẫu giá (hệ thống và của đối tác), lọc theo phạm vi, trạng thái, tên" })
+  templateList(@Query(new ZodBody(templateQuery)) query: z.infer<typeof templateQuery>) {
+    return this.templates.list(query);
+  }
+
+  @Post("court-price-templates")
+  @ApiBody(doc(templateBody))
+  templateCreate(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(templateBody)) body: z.infer<typeof templateBody>,
+  ) {
+    return this.templates.create(user, body);
+  }
+
+  @Get("court-price-templates/:id")
+  templateGet(@Param("id", new ZodBody(zId)) id: number) {
+    return this.templates.get(id);
+  }
+
+  @Patch("court-price-templates/:id")
+  @ApiBody(doc(templateBody))
+  templateUpdate(
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(templateBody)) body: z.infer<typeof templateBody>,
+  ) {
+    return this.templates.update(id, body);
+  }
+
+  @Delete("court-price-templates/:id")
+  @ApiOperation({ summary: "Xoá mẫu giá; sân đã áp không bị ảnh hưởng" })
+  templateRemove(@Param("id", new ZodBody(zId)) id: number) {
+    return this.templates.remove(id);
+  }
+
+  @Post("court-price-templates/:id/duplicate")
+  @ApiOperation({ summary: 'Nhân bản mẫu giá (thêm "(copy)", mặc định tắt)' })
+  templateDuplicate(@CurrentUser() user: AuthUser, @Param("id", new ZodBody(zId)) id: number) {
+    return this.templates.duplicate(user, id);
+  }
+
+  @Post("court-price-templates/:id/apply")
+  @ApiBody(doc(templateApplyBody))
+  @ApiOperation({
+    summary: "Áp mẫu vào bảng giá của các sân (thay thế hoặc gộp)",
+    description:
+      "Áp cho bảng giá chung và bảng giá riêng của các sân chơi. Có sân không áp được thì không sân nào bị đổi.",
+  })
+  templateApply(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(templateApplyBody)) body: z.infer<typeof templateApplyBody>,
+  ) {
+    return this.templates.apply(user, id, body);
+  }
+
+  @Get("court-price-logs")
+  @ApiOperation({ summary: "Nhật ký đổi giá: sửa tay, áp mẫu giá, đổi bảng giá nâng cao" })
+  priceLogList(@Query(new ZodBody(priceLogQuery)) query: z.infer<typeof priceLogQuery>) {
+    return this.priceLogs.list(query);
   }
 
   @Delete("courts/:id")
   @ApiOperation({ summary: "Xoá mềm sân (ẩn và gỡ ảnh khỏi sân)" })
   removeCourt(@Param("id", new ZodBody(zId)) id: number) {
     return this.courts.remove(id);
+  }
+}
+
+/** API công khai cho website khách (không cần đăng nhập): chỉ đọc dữ liệu đang hiển thị */
+@ApiTags("public")
+@Public()
+@Controller("sport-categories")
+export class CourtsPublicController {
+  constructor(
+    private readonly catalog: CourtCatalogService,
+    private readonly courts: CourtsService,
+  ) {}
+
+  @Get()
+  @ApiOperation({ summary: "Danh mục môn thể thao đang bật (tên, slug, ảnh)" })
+  list() {
+    return this.catalog.publicCategories();
+  }
+
+  @Get(":slug")
+  @ApiOperation({ summary: "Một danh mục đang bật kèm các sân đang hiển thị của danh mục" })
+  async detail(@Param("slug") slug: string) {
+    const category = await this.catalog.publicCategory(slug);
+    return { ...category, courts: await this.courts.publicByCategory(category.id) };
   }
 }

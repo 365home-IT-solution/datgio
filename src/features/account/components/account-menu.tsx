@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleUserRound, Menu, Newspaper, ReceiptText } from "lucide-react";
+import { CircleUserRound, Heart, MapPin, Menu, Newspaper, ReceiptText } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -18,8 +18,11 @@ import { signOutAccount, useCustomer } from "@/features/auth/use-account";
 import { formatPhone } from "@/lib/phone";
 
 const LINKS = [
-  { href: routes.bookingLookup, label: "Tra cứu đơn đặt phòng", icon: ReceiptText },
-  { href: routes.blog, label: "Nổi bật", icon: Newspaper },
+  { href: routes.map, label: "Bản đồ sân", icon: MapPin },
+  { href: routes.favorites, label: "Sân yêu thích", icon: Heart },
+  { href: routes.account, label: "Tài khoản và lịch sử đặt sân", icon: CircleUserRound },
+  { href: routes.bookingLookup, label: "Tra cứu đơn đặt sân", icon: ReceiptText },
+  { href: routes.blog, label: "Tin tức", icon: Newspaper },
 ];
 
 /** Nút tròn 40px nền xám như header Airbnb */
@@ -48,7 +51,7 @@ export function AccountMenu() {
     <div className="flex items-center gap-3">
       {user ? (
         <Link
-          href={routes.login}
+          href={routes.account}
           prefetch={false}
           aria-label={`Tài khoản của ${name}`}
           className={`${ROUND_BUTTON} bg-foreground text-background`}
@@ -104,7 +107,7 @@ export function AccountMenu() {
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">Làm đối tác</span>
                 <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">
-                  Đăng chỗ ở lên 365home và kiếm thêm thu nhập thật dễ dàng.
+                  Đưa sân của bạn lên datgio.vn để nhận khách đặt lịch trực tuyến.
                 </span>
               </span>
               <Image

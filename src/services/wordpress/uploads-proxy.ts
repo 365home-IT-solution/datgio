@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "@/config/env";
+import { siteConfig } from "@/config/site";
 import { proxyUploadsEnabled } from "./uploads";
 
 /** Header từ WordPress được chuyển tiếp cho trình duyệt. */
@@ -23,7 +24,13 @@ export async function proxyUpload(
   prefix: string,
   segments: string[],
 ): Promise<Response> {
-  if (!proxyUploadsEnabled() || !env.wordpressUrl)
+  // WordPress cùng địa chỉ với website mà request vẫn tới đây nghĩa là máy chủ web không phục vụ thư mục uploads:
+  // chuyển tiếp nữa thì website tự gọi lại mình
+  if (
+    !proxyUploadsEnabled() ||
+    !env.wordpressUrl ||
+    new URL(env.wordpressUrl).host === new URL(siteConfig.url).host
+  )
     return new Response("Not found", { status: 404 });
   if (segments.some((s) => s === ".." || s === "." || s.includes("\\"))) {
     return new Response("Bad request", { status: 400 });

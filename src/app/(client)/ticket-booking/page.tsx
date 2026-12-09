@@ -6,9 +6,9 @@ import { pageMetadata } from "@/services/wordpress/seo-pages";
 /** SEO: WordPress → "SEO trang" có đường dẫn "/ticket-booking/". Thiếu thì dùng giá trị trong code. */
 export function generateMetadata() {
   return pageMetadata(routes.bookingLookup, {
-    title: "Tra cứu đơn đặt phòng",
+    title: "Tra cứu đơn đặt sân",
     description:
-      "Xem lại đơn đặt phòng 365home: giờ nhận phòng, trả phòng, mã mở khoá tự check-in, địa chỉ và trạng thái thanh toán.",
+      "Xem lại đơn đặt sân trên datgio.vn bằng số điện thoại: giờ chơi, địa chỉ sân và trạng thái thanh toán.",
   });
 }
 

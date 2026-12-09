@@ -23,9 +23,10 @@ export async function SiteSchema() {
             "@id": orgId,
             name: org?.name ?? siteConfig.name,
             url: absoluteUrl("/"),
-            ...(org?.logo && {
-              [isPerson ? "image" : "logo"]: { "@type": "ImageObject", url: org.logo },
-            }),
+            [isPerson ? "image" : "logo"]: {
+              "@type": "ImageObject",
+              url: org?.logo ?? absoluteUrl("/logo.webp"),
+            },
             ...(seo.social.length > 0 && { sameAs: seo.social }),
           },
           {

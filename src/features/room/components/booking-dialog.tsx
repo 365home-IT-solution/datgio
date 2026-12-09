@@ -173,9 +173,9 @@ export function BookingDialog() {
             <Image
               src="/logo.webp"
               alt={siteConfig.name}
-              width={256}
-              height={162}
-              className="h-14 w-auto"
+              width={784}
+              height={90}
+              className="h-6 w-auto"
             />
           </div>
           {/* Điện thoại: nút X góc phải */}
@@ -377,7 +377,7 @@ export function BookingDialog() {
                         Tôi xác nhận đã đủ 18 tuổi (hoặc có người giám hộ đi cùng), đã đọc và đồng ý
                         với <span className="font-medium text-foreground underline">Nội quy</span>{" "}
                         và <span className="font-medium text-foreground underline">Chính sách</span>{" "}
-                        của 365home, bao gồm điều kiện hoàn tiền (hoàn từ 70% khi huỷ, 10% phí xử
+                        của datgio.vn, bao gồm điều kiện hoàn tiền (hoàn từ 70% khi huỷ, 10% phí xử
                         lý).
                       </label>
                     </div>

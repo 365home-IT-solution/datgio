@@ -1,7 +1,6 @@
 import {
   ArrowDownRight,
   ArrowUpRight,
-  BedDouble,
   Building2,
   ChevronRight,
   CircleCheck,
@@ -24,6 +23,7 @@ import {
 import { bucketLabel, parseRange, rangeCaption } from "@/features/admin/revenue-range";
 import { RangeToggle } from "@/features/admin/components/range-toggle";
 import { formatAgo, formatClock, formatMoney } from "@/features/admin/format";
+import { CourtBoard } from "@/features/admin/components/court-board";
 import { requireAdmin } from "@/features/auth/session";
 import { cn } from "@/lib/utils";
 
@@ -81,8 +81,13 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
   const range = parseRange(one(params.range));
 
   const demo = one(params.demo) === "1";
-  const [stats, realRevenue, realToday] = await loadAdmin((api, token) =>
-    Promise.all([api.roomStats(token), api.revenue(token, range), api.today(token)]),
+  const [stats, realRevenue, realToday, board] = await loadAdmin((api, token) =>
+    Promise.all([
+      api.courtStats(token),
+      api.revenue(token, range),
+      api.today(token),
+      api.boardOverview(token),
+    ]),
   );
   // Xem trước giao diện bằng dữ liệu mẫu (`?demo=1`), luôn có biểu ngữ báo rõ
   const revenue = demo ? demoRevenue(range) : realRevenue;
@@ -111,49 +116,43 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
       value: compactMoney(average).text,
       suffix: compactMoney(average).unit,
     },
-    { label: "Đã nhận phòng", value: String(revenue.checkedIn) },
+    { label: "Đã nhận sân", value: String(revenue.checkedIn) },
     {
       label: "Tỉ lệ huỷ",
       value: `${pct(revenue.cancelled, revenue.orders)}%`,
       change: delta(revenue.cancelled, revenue.prevCancelled),
       inverse: true,
     },
-    { label: "Phòng hiển thị", value: `${stats.active}/${stats.total}` },
+    { label: "Sân hiển thị", value: `${stats.active}/${stats.total}` },
   ];
 
   const funnel = [
     { label: "Đơn mới", value: revenue.orders, unit: "đơn", pill: "bg-accent" },
     { label: "Đã thanh toán", value: revenue.paid, unit: "đơn" },
-    { label: "Đã nhận phòng", value: revenue.checkedIn, unit: "đơn" },
-    { label: "Đang ở", value: revenue.staying, unit: "đơn" },
-    { label: "Đã trả phòng", value: revenue.checkedOut, unit: "đơn" },
+    { label: "Đã nhận sân", value: revenue.checkedIn, unit: "đơn" },
+    { label: "Đang chơi", value: revenue.staying, unit: "đơn" },
+    { label: "Đã trả sân", value: revenue.checkedOut, unit: "đơn" },
   ];
   const funnelPeak = Math.max(revenue.orders, 1);
 
   const todos: Todo[] = [
-    stats.noBranch > 0 && {
+    stats.noPartner > 0 && {
       icon: Building2,
-      title: `${stats.noBranch} phòng chưa gán chi nhánh`,
-      text: "Gán chi nhánh để khách biết phòng ở đâu.",
-      href: routes.adminRooms,
+      title: `${stats.noPartner} sân chưa gán đối tác`,
+      text: "Gán đối tác để sân có tài khoản nhận tiền và báo cáo đúng.",
+      href: routes.adminCourts,
     },
     stats.noPrice > 0 && {
       icon: Tag,
-      title: `${stats.noPrice} phòng chưa có giá`,
-      text: "Phòng chưa có giá thì khách không đặt được.",
-      href: routes.adminRooms,
+      title: `${stats.noPrice} sân chưa có giá`,
+      text: "Sân chưa có khung giờ và giá thì khách không đặt được.",
+      href: routes.adminCourts,
     },
     stats.hidden > 0 && {
       icon: EyeOff,
-      title: `${stats.hidden} phòng đang ẩn khỏi website`,
+      title: `${stats.hidden} sân đang ẩn khỏi website`,
       text: "Kiểm tra lại nếu không cố ý ẩn.",
-      href: `${routes.adminRooms}?status=hidden`,
-    },
-    stats.emptyBranches > 0 && {
-      icon: BedDouble,
-      title: `${stats.emptyBranches} chi nhánh chưa có phòng`,
-      text: "Thêm phòng hoặc tạm ngừng chi nhánh.",
-      href: routes.adminBranches,
+      href: `${routes.adminCourts}?status=hidden`,
     },
   ].filter((todo): todo is Todo => Boolean(todo));
 
@@ -197,13 +196,13 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
     },
     {
       id: "funnel",
-      label: "Doanh thu và đặt phòng",
+      label: "Doanh thu và đặt sân",
       node: (
         <section aria-labelledby="funnel-heading" className={cn(CARD, "sm:p-6")}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 id="funnel-heading" className="text-xl font-semibold">
-                Doanh thu và đặt phòng
+                Doanh thu và đặt sân
               </h2>
               <p className="text-sm text-muted-foreground">
                 Từ đơn mới đến doanh thu · {rangeCaption(range)}
@@ -311,26 +310,32 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
       ),
     },
     {
+      id: "court-board",
+      label: "Tình trạng sân",
+      node: <CourtBoard initial={board} />,
+    },
+    {
       id: "cluster",
-      label: "Đặt phòng, tin nhắn và nhật ký",
+      label: "Đặt sân, tin nhắn và nhật ký",
       node: (
         <div className="grid gap-4 @4xl/main:grid-cols-3">
           <section aria-labelledby="today-heading" className={CARD}>
             <div className="flex items-center justify-between gap-4">
               <h2 id="today-heading" className="text-lg font-semibold">
-                Đặt phòng hôm nay
+                Đặt sân hôm nay
               </h2>
               <Link
-                href={routes.adminBookings}
+                prefetch={false}
+                href={routes.adminCourtBookings}
                 className="flex items-center text-sm text-muted-foreground hover:text-foreground"
               >
-                Tất cả đặt phòng
+                Tất cả đặt sân
                 <ChevronRight aria-hidden className="size-4" />
               </Link>
             </div>
             {today.bookings.length === 0 ? (
               <p className="py-10 text-center text-sm text-muted-foreground">
-                Hôm nay chưa có lượt nhận hoặc trả phòng.
+                Hôm nay chưa có đơn đặt sân.
               </p>
             ) : (
               <ul className="mt-3 divide-y">
@@ -411,11 +416,11 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
           <div className="flex flex-col gap-4">
             <section aria-labelledby="log-heading" className={CARD}>
               <h2 id="log-heading" className="text-lg font-semibold">
-                Nhật ký nhận / trả phòng
+                Nhật ký nhận / trả sân
               </h2>
               {today.log.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  Chưa có lượt nhận hoặc trả phòng gần đây.
+                  Chưa có lượt nhận hoặc trả sân gần đây.
                 </p>
               ) : (
                 <ul className="mt-3 divide-y">
@@ -430,7 +435,7 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">
-                          {entry.guest} · {entry.kind === "checkin" ? "nhận phòng" : "trả phòng"}
+                          {entry.guest} · {entry.kind === "checkin" ? "nhận sân" : "trả sân"}
                         </span>
                         <span className="block truncate text-xs text-muted-foreground">
                           {entry.room}
@@ -458,13 +463,14 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
               {todos.length === 0 ? (
                 <p className="mt-3 flex items-center gap-3 rounded-2xl bg-muted p-4">
                   <CircleCheck aria-hidden className="size-6 shrink-0 text-primary" />
-                  <span className="text-sm font-medium">Phòng đều ổn, không có việc tồn.</span>
+                  <span className="text-sm font-medium">Sân đều ổn, không có việc tồn.</span>
                 </p>
               ) : (
                 <ul className="mt-3 flex flex-col gap-2">
                   {todos.map(({ icon: Icon, title, text, href }) => (
                     <li key={title}>
                       <Link
+                        prefetch={false}
                         href={href}
                         className="flex items-center gap-3 rounded-2xl bg-muted p-3.5 transition-colors hover:bg-accent"
                       >
@@ -496,9 +502,10 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
           <span className="font-medium">
             {demo
               ? "Đang xem dữ liệu mẫu, số liệu bên dưới không phải dữ liệu thật."
-              : "Chưa có đơn đặt phòng nào."}
+              : "Chưa có đơn đặt sân nào."}
           </span>
           <Link
+            prefetch={false}
             href={demo ? routes.admin : `${routes.admin}?demo=1`}
             className="font-semibold underline underline-offset-4"
           >

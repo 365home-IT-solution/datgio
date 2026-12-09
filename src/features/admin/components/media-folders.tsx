@@ -216,6 +216,7 @@ export function MediaFolders({
             return (
               <li key={folder.id} className="relative">
                 <Link
+                  prefetch={false}
                   href={hrefs[folder.path] ?? "#"}
                   aria-label={`${folder.label}, ${folder.totalCount} ảnh`}
                   onClick={(event) => {
@@ -276,7 +277,7 @@ export function MediaFolders({
                       className={cn(brandFont.className, "w-56 rounded-xl p-1.5")}
                     >
                       <DropdownMenuItem asChild className="rounded-lg">
-                        <Link href={hrefs[folder.path] ?? "#"}>
+                        <Link prefetch={false} href={hrefs[folder.path] ?? "#"}>
                           <FolderOpen aria-hidden />
                           Mở thư mục
                         </Link>

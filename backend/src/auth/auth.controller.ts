@@ -1,8 +1,8 @@
-import { Body, Controller, Get, HttpCode, Post } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Patch, Post } from "@nestjs/common";
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { z } from "zod";
-import { type AuthUser, CurrentUser, Public } from "../common/access.js";
+import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { CustomerAuthService } from "./customer-auth.service.js";
 import { StaffAuthService } from "./staff-auth.service.js";
@@ -19,6 +19,17 @@ const registerBody = z.object({
   fullName: z.string().trim().min(2, "Vui lòng nhập họ và tên.").max(255),
   dateOfBirth: z.iso.date("Ngày sinh chưa đúng."),
   password: z.string().min(8, "Mật khẩu cần ít nhất 8 ký tự.").max(200).optional(),
+  referralCode: z.string().trim().max(20).optional(),
+});
+
+const profileBody = z.object({
+  fullName: z.string().trim().min(2, "Vui lòng nhập họ và tên.").max(255).optional(),
+  dateOfBirth: z.iso.date("Ngày sinh chưa đúng.").optional(),
+});
+
+const changePasswordBody = z.object({
+  currentPassword: z.string().max(200).optional(),
+  newPassword: z.string().min(8, "Mật khẩu cần ít nhất 8 ký tự.").max(200),
 });
 
 const customerLoginBody = phoneBody.extend({ password: z.string().min(1).max(200) });
@@ -118,6 +129,49 @@ export class AuthController {
   async refresh(@Body(new ZodBody(refreshBody)) body: z.infer<typeof refreshBody>) {
     const { id, table } = await this.tokens.readRefresh(body.refreshToken);
     return table === "customer" ? this.customersAuth.refresh(id) : this.staffAuth.refresh(id);
+  }
+
+  @Patch("customers/me")
+  @Kinds("customer")
+  @ApiBearerAuth()
+  @ApiBody(doc(profileBody))
+  @ApiOperation({ summary: "Khách cập nhật tên, ngày sinh" })
+  updateProfile(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(profileBody)) body: z.infer<typeof profileBody>,
+  ) {
+    return this.customersAuth.updateProfile(user.id, body);
+  }
+
+  @Throttle(AUTH_THROTTLE)
+  @Post("customers/change-password")
+  @HttpCode(200)
+  @Kinds("customer")
+  @ApiBearerAuth()
+  @ApiBody(doc(changePasswordBody))
+  @ApiOperation({ summary: "Đổi mật khẩu (khách chưa có mật khẩu thì đặt lần đầu)" })
+  changePassword(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(changePasswordBody)) body: z.infer<typeof changePasswordBody>,
+  ) {
+    return this.customersAuth.changePassword(user.id, body);
+  }
+
+  @Post("customers/deactivate")
+  @HttpCode(200)
+  @Kinds("customer")
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Khách tự vô hiệu hoá tài khoản" })
+  deactivate(@CurrentUser() user: AuthUser) {
+    return this.customersAuth.deactivate(user.id);
+  }
+
+  @Delete("customers/account")
+  @Kinds("customer")
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Khách tự xoá tài khoản (xoá mềm)" })
+  deleteAccount(@CurrentUser() user: AuthUser) {
+    return this.customersAuth.deleteAccount(user.id);
   }
 
   @Get("me")

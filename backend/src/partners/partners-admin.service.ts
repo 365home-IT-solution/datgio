@@ -1,0 +1,268 @@
+import { randomInt, randomUUID } from "node:crypto";
+import { Injectable } from "@nestjs/common";
+import { z } from "zod";
+import { hashPassword, normalizePhone } from "../auth/credentials.js";
+import { apiError } from "../common/errors.js";
+import type { Prisma } from "../generated/prisma/client.js";
+import { PrismaService } from "../prisma/prisma.service.js";
+import { zPage } from "../rooms/values.js";
+
+const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+const text = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Tối đa ${max} ký tự.`)
+    .nullish()
+    .transform((value) => value || null);
+const date = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày có dạng YYYY-MM-DD.")
+  .nullish()
+  .transform((value) => value || null);
+
+export const partnersQuery = zPage.extend({
+  q: z.string().trim().max(100).optional(),
+  active: z.enum(["1", "0"]).optional(),
+});
+
+export const partnerProfileBody = z.object({
+  name: z.string().trim().min(2, "Nhập tên cơ sở.").max(255),
+  representativeName: text(255),
+  representativePosition: text(100),
+  representativeDob: date,
+  representativeIdNumber: text(255),
+  representativeIdIssuedAt: date,
+  representativeIdIssuedPlace: text(255),
+  email: z.string().trim().email("Email không hợp lệ.").max(255).nullish().or(z.literal("")),
+  legalName: text(255),
+  taxCode: text(255),
+  businessLicenseDate: date,
+  businessLicenseIssuer: text(255),
+  address: text(255),
+  bankName: text(255),
+  bankBranch: text(255),
+  bankAccountNumber: text(255),
+  bankAccountHolder: text(255),
+  isActive: z.boolean(),
+});
+
+export const partnerUserBody = z.object({
+  fullName: z.string().trim().min(2, "Nhập họ tên.").max(255),
+  phone: z.string().trim().min(1, "Nhập số điện thoại."),
+  email: z.string().trim().email("Email không hợp lệ.").max(255).nullish().or(z.literal("")),
+});
+
+const newPassword = () =>
+  Array.from({ length: 10 }, () => PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)]).join("");
+
+const day = (value: Date | null) => value?.toISOString().slice(0, 10) ?? null;
+const toDate = (value: string | null) => (value ? new Date(`${value}T00:00:00.000Z`) : null);
+
+type Row = Prisma.partnersGetPayload<{
+  include: {
+    partner_subscriptions: { include: { subscription_plans: { select: { name: true } } } };
+  };
+}>;
+
+const toDto = (row: Row) => ({
+  id: row.id,
+  name: row.name,
+  partnerType: row.partner_type,
+  phone: row.phone,
+  email: row.email,
+  isActive: row.is_active,
+  representativeName: row.representative_name,
+  representativePosition: row.representative_position,
+  representativeDob: day(row.representative_date_of_birth),
+  representativeIdNumber: row.representative_id_number,
+  representativeIdIssuedAt: day(row.representative_id_issued_at),
+  representativeIdIssuedPlace: row.representative_id_issued_place,
+  legalName: row.legal_name,
+  taxCode: row.tax_code,
+  businessLicenseDate: day(row.business_license_date),
+  businessLicenseIssuer: row.business_license_issuer,
+  address: row.address,
+  bankName: row.bank_name,
+  bankBranch: row.bank_branch,
+  bankAccountNumber: row.bank_account_number,
+  bankAccountHolder: row.bank_account_holder,
+  verifiedAt: row.verified_at?.toISOString() ?? null,
+  planName: row.partner_subscriptions?.subscription_plans.name ?? null,
+  expiresAt: row.partner_subscriptions?.expires_at?.toISOString() ?? null,
+});
+
+/**
+ * Hồ sơ đối tác đã duyệt (như PartnerResource của 365sport): admin xem và sửa thông tin người đại diện, pháp lý,
+ * ngân hàng, bật/tắt hoạt động và cấp lại mật khẩu tạm cho tài khoản chủ (hiện một lần, không gửi email).
+ */
+@Injectable()
+export class PartnersAdminService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private readonly include = {
+    partner_subscriptions: { include: { subscription_plans: { select: { name: true } } } },
+  } satisfies Prisma.partnersInclude;
+
+  async list(query: z.infer<typeof partnersQuery>) {
+    const where: Prisma.partnersWhereInput = {
+      deleted_at: null,
+      verification_status: "approved",
+      ...(query.active && { is_active: query.active === "1" }),
+      ...(query.q && {
+        OR: [
+          { name: { contains: query.q, mode: "insensitive" } },
+          { phone: { contains: query.q } },
+          { representative_name: { contains: query.q, mode: "insensitive" } },
+        ],
+      }),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.partners.findMany({
+        where,
+        include: this.include,
+        orderBy: { created_at: "desc" },
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+      this.prisma.partners.count({ where }),
+    ]);
+    return { items: rows.map(toDto), total, page: query.page, limit: query.limit };
+  }
+
+  private async find(id: string) {
+    const row = await this.prisma.partners.findFirst({
+      where: { id, deleted_at: null, verification_status: "approved" },
+      include: this.include,
+    });
+    if (!row) throw apiError(404, "partner_not_found", "Không tìm thấy đối tác.");
+    return row;
+  }
+
+  async update(id: string, body: z.infer<typeof partnerProfileBody>) {
+    await this.find(id);
+    const row = await this.prisma.partners.update({
+      where: { id },
+      data: {
+        name: body.name,
+        representative_name: body.representativeName,
+        representative_position: body.representativePosition,
+        representative_date_of_birth: toDate(body.representativeDob),
+        representative_id_number: body.representativeIdNumber,
+        representative_id_issued_at: toDate(body.representativeIdIssuedAt),
+        representative_id_issued_place: body.representativeIdIssuedPlace,
+        email: body.email || null,
+        legal_name: body.legalName,
+        tax_code: body.taxCode,
+        business_license_date: toDate(body.businessLicenseDate),
+        business_license_issuer: body.businessLicenseIssuer,
+        address: body.address,
+        bank_name: body.bankName,
+        bank_branch: body.bankBranch,
+        bank_account_number: body.bankAccountNumber,
+        bank_account_holder: body.bankAccountHolder,
+        is_active: body.isActive,
+        updated_at: new Date(),
+      },
+      include: this.include,
+    });
+    return toDto(row);
+  }
+
+  /** Tài khoản chủ là tài khoản tạo sớm nhất của đối tác */
+  private async ownerId(partnerId: string) {
+    const owner = await this.prisma.users.findFirst({
+      where: { partner_id: partnerId, deleted_at: null },
+      orderBy: { created_at: "asc" },
+      select: { id: true },
+    });
+    return owner?.id ?? null;
+  }
+
+  /** Cấp lại mật khẩu tạm cho tài khoản chủ; mật khẩu cũ mất hiệu lực */
+  async resetPassword(id: string) {
+    await this.find(id);
+    const owner = await this.ownerId(id);
+    if (!owner) throw apiError(422, "owner_not_found", "Đối tác chưa có tài khoản chủ.");
+    return this.resetUser(id, owner);
+  }
+
+  /** Các tài khoản đăng nhập của đối tác (chủ và nhân viên) */
+  async users(id: string) {
+    await this.find(id);
+    const rows = await this.prisma.users.findMany({
+      where: { partner_id: id, deleted_at: null },
+      orderBy: { created_at: "asc" },
+      select: { id: true, full_name: true, phone: true, email: true, created_at: true },
+    });
+    return rows.map((row, index) => ({
+      id: row.id,
+      fullName: row.full_name,
+      phone: row.phone,
+      email: row.email,
+      isOwner: index === 0,
+      createdAt: row.created_at?.toISOString() ?? null,
+    }));
+  }
+
+  /** Thêm nhân viên đối tác: đăng nhập bằng số điện thoại với mật khẩu tạm hiện một lần */
+  async addUser(id: string, body: z.infer<typeof partnerUserBody>) {
+    await this.find(id);
+    const phone = normalizePhone(body.phone);
+    if (!phone) throw apiError(422, "invalid_phone", "Số điện thoại không hợp lệ.");
+    if ((await this.prisma.users.count({ where: { phone, deleted_at: null } })) > 0) {
+      throw apiError(409, "phone_taken", "Số điện thoại đã có tài khoản khác.");
+    }
+    const password = newPassword();
+    const now = new Date();
+    const user = await this.prisma.users.create({
+      data: {
+        id: randomUUID(),
+        full_name: body.fullName,
+        phone,
+        phone_verified_at: now,
+        email: body.email || null,
+        partner_id: id,
+        password: await hashPassword(password),
+        created_at: now,
+        updated_at: now,
+      },
+      select: { id: true },
+    });
+    return { ok: true as const, id: user.id, phone, password };
+  }
+
+  private async resetUser(partnerId: string, userId: string) {
+    const user = await this.prisma.users.findFirst({
+      where: { id: userId, partner_id: partnerId, deleted_at: null },
+      select: { id: true, phone: true },
+    });
+    if (!user) throw apiError(404, "user_not_found", "Không tìm thấy tài khoản.");
+    const password = newPassword();
+    await this.prisma.users.update({
+      where: { id: user.id },
+      data: { password: await hashPassword(password), updated_at: new Date() },
+    });
+    return { ok: true as const, phone: user.phone, password };
+  }
+
+  async resetUserPassword(id: string, userId: string) {
+    await this.find(id);
+    return this.resetUser(id, userId);
+  }
+
+  /** Gỡ tài khoản nhân viên (xoá mềm, số điện thoại dùng lại được); không gỡ tài khoản chủ */
+  async removeUser(id: string, userId: string) {
+    await this.find(id);
+    if ((await this.ownerId(id)) === userId) {
+      throw apiError(409, "owner_locked", "Không gỡ được tài khoản chủ của đối tác.");
+    }
+    const done = await this.prisma.users.updateMany({
+      where: { id: userId, partner_id: id, deleted_at: null },
+      data: { deleted_at: new Date() },
+    });
+    if (done.count === 0) throw apiError(404, "user_not_found", "Không tìm thấy tài khoản.");
+    return { id: userId };
+  }
+}

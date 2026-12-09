@@ -6,6 +6,8 @@ import { RateLimiter } from "../common/rate-limiter.js";
 import type { customers } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { hashPassword, hasUsablePassword, normalizePhone, verifyPassword } from "./credentials.js";
+import { MembershipService } from "../customers/membership.service.js";
+import { ReferralService } from "../customers/referral.service.js";
 import { OtpService } from "./otp.service.js";
 import { TokensService } from "./tokens.service.js";
 
@@ -48,6 +50,8 @@ export class CustomerAuthService {
     private readonly prisma: PrismaService,
     private readonly otp: OtpService,
     private readonly tokens: TokensService,
+    private readonly membership: MembershipService,
+    private readonly referral: ReferralService,
   ) {}
 
   private phoneOrFail(input: string): string {
@@ -63,7 +67,7 @@ export class CustomerAuthService {
 
   private assertActive(row: customers) {
     if (row.status !== "active") {
-      throw apiError(403, "account_locked", "Tài khoản đang bị khoá. Vui lòng liên hệ 365home.");
+      throw apiError(403, "account_locked", "Tài khoản đang bị khoá. Vui lòng liên hệ datgio.vn.");
     }
   }
 
@@ -99,6 +103,7 @@ export class CustomerAuthService {
     fullName: string;
     dateOfBirth: string;
     password?: string;
+    referralCode?: string;
   }) {
     const phone = await this.tokens.readRegistration(input.registrationToken);
     if (await this.findByPhone(phone)) {
@@ -120,6 +125,9 @@ export class CustomerAuthService {
         updated_at: now,
       },
     });
+    await this.membership.assignWelcomeTier(row.id);
+    await this.membership.claimGuestData(row.id, phone);
+    await this.referral.applyOnRegister(row.id, input.referralCode);
     return this.session(row);
   }
 
@@ -157,5 +165,72 @@ export class CustomerAuthService {
 
   async profile(id: string) {
     return toProfile(await this.active(id));
+  }
+
+  /** Cập nhật hồ sơ (tên, ngày sinh) như `ZaloOtpController::update` của 365sport */
+  async updateProfile(id: string, input: { fullName?: string; dateOfBirth?: string }) {
+    await this.active(id);
+    const row = await this.prisma.customers.update({
+      where: { id },
+      data: {
+        ...(input.fullName ? { full_name: input.fullName } : {}),
+        ...(input.dateOfBirth ? { date_of_birth: new Date(`${input.dateOfBirth}T00:00:00Z`) } : {}),
+        updated_at: new Date(),
+      },
+    });
+    return toProfile(row);
+  }
+
+  /**
+   * Đổi mật khẩu: phải nhập đúng mật khẩu hiện tại và mật khẩu mới phải khác. Khách đăng ký bằng OTP chưa có mật khẩu thì được
+   * đặt lần đầu mà không cần mật khẩu hiện tại (365sport không có lối này nên tài khoản như vậy không đặt được mật khẩu).
+   */
+  async changePassword(id: string, input: { currentPassword?: string; newPassword: string }) {
+    const row = await this.active(id);
+    if (hasUsablePassword(row.password)) {
+      const check = await verifyPassword(row.password, input.currentPassword ?? "");
+      if (!check.ok) throw apiError(422, "wrong_password", "Mật khẩu hiện tại không đúng.");
+      if (input.currentPassword === input.newPassword) {
+        throw apiError(422, "same_password", "Mật khẩu mới phải khác mật khẩu hiện tại.");
+      }
+    }
+    const now = new Date();
+    await this.prisma.customers.update({
+      where: { id },
+      data: {
+        password: await hashPassword(input.newPassword),
+        password_updated_at: now,
+        updated_at: now,
+      },
+    });
+    return { ok: true as const };
+  }
+
+  /** Khách tự vô hiệu hoá tài khoản: không đăng nhập được nữa, admin mở lại được */
+  async deactivate(id: string) {
+    await this.active(id);
+    await this.prisma.customers.update({
+      where: { id },
+      data: { status: "inactive", updated_at: new Date() },
+    });
+    return { ok: true as const };
+  }
+
+  /**
+   * Khách tự xoá tài khoản (xoá mềm). Số điện thoại được đổi sang mã không dùng được để khách đăng ký lại bằng số đó
+   * (cột `phone` là duy nhất); các đơn đã đặt vẫn giữ `buyer_phone` gốc.
+   */
+  async deleteAccount(id: string) {
+    await this.active(id);
+    const now = new Date();
+    await this.prisma.customers.update({
+      where: { id },
+      data: {
+        deleted_at: now,
+        phone: `DEL${id.replaceAll("-", "").slice(0, 16)}`,
+        updated_at: now,
+      },
+    });
+    return { ok: true as const };
   }
 }

@@ -1,6 +1,6 @@
 /**
  * Phòng và lịch trống cho bảng lịch đặt phòng. Module thuần (không React, không DOM).
- * Chưa có API đặt phòng: dev dùng dữ liệu mẫu, production trả rỗng (bảng lịch tự ẩn).
+ * Chưa có API đặt phòng: trả rỗng (bảng lịch tự ẩn).
  */
 
 export type RoomSlot = {
@@ -20,66 +20,12 @@ export type BookableRoom = {
 
 export type RoomsResult = {
   rooms: BookableRoom[];
-  /** true = dữ liệu mẫu (chỉ khi dev), giao diện phải ghi rõ cho người xem */
+  /** true = dữ liệu mẫu, giao diện phải ghi rõ cho người xem (hiện không còn dữ liệu mẫu) */
   isSample: boolean;
 };
 
-const slots = (ranges: [string, string][]): RoomSlot[] =>
-  ranges.map(([start, end]) => ({ id: `${start}-${end}`, start, end }));
-
-/** Dữ liệu MẪU: tên phòng và khung giờ hư cấu. */
-const SAMPLE_ROOMS: BookableRoom[] = [
-  {
-    id: "pinky",
-    name: "Pinky",
-    flashSale: true,
-    slots: slots([
-      ["09:30", "12:20"],
-      ["12:50", "15:40"],
-      ["16:10", "19:00"],
-      ["19:30", "22:20"],
-      ["22:50", "08:50"],
-    ]),
-  },
-  {
-    id: "crimson",
-    name: "Crimson",
-    flashSale: true,
-    slots: slots([
-      ["09:50", "12:40"],
-      ["13:10", "16:00"],
-      ["16:30", "19:20"],
-      ["19:50", "22:40"],
-      ["23:10", "09:10"],
-    ]),
-  },
-  {
-    id: "double-deluxe-304b",
-    name: "Double Deluxe 304b",
-    flashSale: false,
-    slots: slots([
-      ["10:00", "13:00"],
-      ["13:30", "16:30"],
-      ["17:00", "20:00"],
-      ["21:00", "09:00"],
-    ]),
-  },
-  {
-    id: "twin-superior-302a",
-    name: "Twin Superior 302a",
-    flashSale: false,
-    slots: slots([
-      ["10:00", "13:00"],
-      ["13:30", "16:30"],
-      ["17:00", "20:00"],
-      ["21:00", "09:00"],
-    ]),
-  },
-];
-
 export function getBookableRooms(): RoomsResult {
-  if (process.env.NODE_ENV === "production") return { rooms: [], isSample: false };
-  return { rooms: SAMPLE_ROOMS, isSample: true };
+  return { rooms: [], isSample: false };
 }
 
 export function isOvernight(slot: RoomSlot): boolean {

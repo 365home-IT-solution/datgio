@@ -244,7 +244,9 @@ export function BookingEditor({ order, rooms }: { order: OrderDetail; rooms: Roo
           </p>
           <div className="flex shrink-0 gap-2">
             <Button asChild variant="ghost" className="h-12 rounded-xl px-5 text-base underline">
-              <Link href={routes.adminBookings}>Quay lại</Link>
+              <Link prefetch={false} href={routes.adminBookings}>
+                Quay lại
+              </Link>
             </Button>
             <Button
               type="submit"

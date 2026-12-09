@@ -15,17 +15,17 @@ export function bookingStage(booking: {
   switch (booking.stage) {
     case "checked_in":
       return {
-        label: "Đã nhận phòng",
+        label: "Đã nhận sân",
         tone: "dark",
         className: "bg-primary text-primary-foreground",
       };
     case "staying":
-      return { label: "Đang ở", tone: "good" };
+      return { label: "Đang chơi", tone: "good" };
     case "checked_out":
-      return { label: "Đã trả phòng", tone: "neutral", className: "text-muted-foreground" };
+      return { label: "Đã trả sân", tone: "neutral", className: "text-muted-foreground" };
     default:
       return booking.payment === "paid"
         ? { label: "Đã thanh toán", tone: "good" }
-        : { label: "Chờ nhận phòng", tone: "warn" };
+        : { label: "Chờ nhận sân", tone: "warn" };
   }
 }

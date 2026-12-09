@@ -16,14 +16,14 @@ export default function LoginPage() {
     <>
       <header className="border-b">
         <div className="mx-auto flex h-16 max-w-[1440px] items-center px-4 sm:px-6 lg:h-20 lg:px-10">
-          <Link href={routes.home} aria-label="365home — trang chủ">
+          <Link prefetch={false} href={routes.home} aria-label="datgio.vn — trang chủ">
             <Image
               src="/logo.webp"
-              alt="365home"
-              width={256}
-              height={162}
+              alt="datgio.vn"
+              width={784}
+              height={90}
               priority
-              className="h-9 w-auto lg:h-11"
+              className="h-5 w-auto lg:h-6"
             />
           </Link>
         </div>

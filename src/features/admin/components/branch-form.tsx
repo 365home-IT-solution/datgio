@@ -11,6 +11,8 @@ import { fromNumber, toDecimal, toText } from "@/features/admin/format";
 import { cn } from "@/lib/utils";
 import type { Branch, BranchInput } from "@/types/admin";
 import { FormSection, SwitchRow, TextAreaField, TextField } from "./form-fields";
+import { LocationFields } from "./location-fields";
+import type { SearchOption } from "./search-select";
 
 const initialValues = (branch: Branch | null) => ({
   name: branch?.name ?? "",
@@ -19,6 +21,7 @@ const initialValues = (branch: Branch | null) => ({
   description: branch?.description ?? "",
   checkinTime: branch?.checkinTime ?? "14:00",
   checkoutTime: branch?.checkoutTime ?? "12:00",
+  address: branch?.address ?? "",
   latitude: fromNumber(branch?.latitude),
   longitude: fromNumber(branch?.longitude),
   policy: branch?.policy ?? "",
@@ -31,6 +34,16 @@ type Values = ReturnType<typeof initialValues>;
 export function BranchForm({ branch }: { branch: Branch | null }) {
   const router = useRouter();
   const [values, setValues] = useState<Values>(() => initialValues(branch));
+  // Tỉnh/Thành phố và Phường/Xã (đơn vị hành chính hiện hành); lưu cả mã và tên
+  const [location, setLocation] = useState<{
+    province: SearchOption | null;
+    ward: SearchOption | null;
+  }>(() => ({
+    province: branch?.provinceCode
+      ? { code: branch.provinceCode, name: branch.provinceName ?? "" }
+      : null,
+    ward: branch?.wardCode ? { code: branch.wardCode, name: branch.wardName ?? "" } : null,
+  }));
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
@@ -58,6 +71,11 @@ export function BranchForm({ branch }: { branch: Branch | null }) {
       description: toText(values.description),
       checkinTime: values.checkinTime || null,
       checkoutTime: values.checkoutTime || null,
+      provinceCode: location.province?.code ?? null,
+      provinceName: location.province?.name ?? null,
+      wardCode: location.ward?.code ?? null,
+      wardName: location.ward?.name ?? null,
+      address: toText(values.address),
       latitude,
       longitude,
       policy: toText(values.policy),
@@ -75,83 +93,103 @@ export function BranchForm({ branch }: { branch: Branch | null }) {
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col pb-28">
-      <FormSection title="Thông tin chi nhánh">
-        <TextField
-          label="Tên chi nhánh"
-          value={values.name}
-          onChange={set("name")}
-          maxLength={255}
-        />
-        <div className="grid gap-5 sm:grid-cols-2">
+      <div className="rounded-3xl bg-background p-5 md:p-8">
+        <FormSection title="Thông tin chi nhánh">
           <TextField
-            label="Loại hình lưu trú"
-            value={values.lodgingType}
-            onChange={set("lodgingType")}
-            placeholder="Homestay, khách sạn…"
+            label="Tên chi nhánh"
+            value={values.name}
+            onChange={set("name")}
+            maxLength={255}
           />
-          <TextField
-            label="Người quản lý vận hành"
-            value={values.managerName}
-            onChange={set("managerName")}
-          />
-        </div>
-        <TextAreaField label="Mô tả" value={values.description} onChange={set("description")} />
-      </FormSection>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <TextField
+              label="Loại hình lưu trú"
+              value={values.lodgingType}
+              onChange={set("lodgingType")}
+              placeholder="Homestay, khách sạn…"
+            />
+            <TextField
+              label="Người quản lý vận hành"
+              value={values.managerName}
+              onChange={set("managerName")}
+            />
+          </div>
+          <TextAreaField label="Mô tả" value={values.description} onChange={set("description")} />
+        </FormSection>
 
-      <FormSection
-        title="Giờ nhận và trả phòng"
-        description="Mặc định cho các phòng của chi nhánh."
-      >
-        <div className="grid gap-5 sm:grid-cols-2">
-          <TextField
-            label="Giờ nhận phòng"
-            type="time"
-            value={values.checkinTime}
-            onChange={set("checkinTime")}
-          />
-          <TextField
-            label="Giờ trả phòng"
-            type="time"
-            value={values.checkoutTime}
-            onChange={set("checkoutTime")}
-          />
-        </div>
-      </FormSection>
+        <FormSection
+          title="Giờ nhận và trả phòng"
+          description="Mặc định cho các phòng của chi nhánh."
+        >
+          <div className="grid gap-5 sm:grid-cols-2">
+            <TextField
+              label="Giờ nhận phòng"
+              type="time"
+              value={values.checkinTime}
+              onChange={set("checkinTime")}
+            />
+            <TextField
+              label="Giờ trả phòng"
+              type="time"
+              value={values.checkoutTime}
+              onChange={set("checkoutTime")}
+            />
+          </div>
+        </FormSection>
 
-      <FormSection title="Vị trí" description="Toạ độ dùng để hiện chi nhánh trên bản đồ.">
-        <div className="grid gap-5 sm:grid-cols-2">
-          <TextField
-            label="Vĩ độ"
-            value={values.latitude}
-            onChange={set("latitude")}
-            inputMode="decimal"
-            placeholder="10.0341"
+        <FormSection
+          title="Địa chỉ và vị trí"
+          description="Tỉnh/Thành phố và Phường/Xã theo đơn vị hành chính hiện hành (sau sáp nhập 2025). Toạ độ dùng để hiện chi nhánh trên bản đồ."
+        >
+          <LocationFields
+            province={location.province}
+            ward={location.ward}
+            onChange={(next) => {
+              setLocation(next);
+              setSaved(false);
+            }}
           />
           <TextField
-            label="Kinh độ"
-            value={values.longitude}
-            onChange={set("longitude")}
-            inputMode="decimal"
-            placeholder="105.7882"
+            label="Số nhà, tên đường"
+            value={values.address}
+            onChange={set("address")}
+            maxLength={255}
+            placeholder="12 Nguyễn Trãi"
           />
-        </div>
-      </FormSection>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <TextField
+              label="Vĩ độ"
+              value={values.latitude}
+              onChange={set("latitude")}
+              inputMode="decimal"
+              placeholder="10.0341"
+            />
+            <TextField
+              label="Kinh độ"
+              value={values.longitude}
+              onChange={set("longitude")}
+              inputMode="decimal"
+              placeholder="105.7882"
+            />
+          </div>
+        </FormSection>
 
-      <FormSection title="Chính sách và hiển thị">
-        <TextAreaField
-          label="Chính sách mặc định"
-          value={values.policy}
-          onChange={set("policy")}
-          rows={5}
-          hint="Quy định nhận phòng, huỷ phòng… áp dụng cho chi nhánh."
-        />
-        <SwitchRow
-          label="Đang hoạt động"
-          description="Tắt khi chi nhánh tạm ngừng nhận khách."
-          checked={values.isActive}
-          onCheckedChange={set("isActive")}
-        />
-      </FormSection>
+        <FormSection title="Chính sách và hiển thị">
+          <TextAreaField
+            label="Chính sách mặc định"
+            value={values.policy}
+            onChange={set("policy")}
+            rows={5}
+            hint="Quy định nhận phòng, huỷ phòng… áp dụng cho chi nhánh."
+          />
+          <SwitchRow
+            label="Đang hoạt động"
+            description="Tắt khi chi nhánh tạm ngừng nhận khách."
+            checked={values.isActive}
+            onCheckedChange={set("isActive")}
+          />
+        </FormSection>
+      </div>
 
       <div className="fixed inset-x-0 bottom-16 z-30 border-t bg-background/95 backdrop-blur md:bottom-0">
         <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-10">
@@ -163,7 +201,9 @@ export function BranchForm({ branch }: { branch: Branch | null }) {
           </p>
           <div className="flex shrink-0 gap-2">
             <Button asChild variant="ghost" className="h-12 rounded-xl px-5 text-base underline">
-              <Link href={routes.adminBranches}>{branch ? "Quay lại" : "Huỷ"}</Link>
+              <Link prefetch={false} href={routes.adminBranches}>
+                {branch ? "Quay lại" : "Huỷ"}
+              </Link>
             </Button>
             <Button
               type="submit"

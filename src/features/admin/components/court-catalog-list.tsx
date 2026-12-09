@@ -17,7 +17,7 @@ import { fromNumber, formatMoney, toAmount, toText } from "@/features/admin/form
 import { thumbUrl } from "@/features/admin/media";
 import { cn } from "@/lib/utils";
 import type { CourtAmenity, CourtService, SportCategory } from "@/types/admin";
-import { SwitchRow, TextAreaField, TextField } from "./form-fields";
+import { SelectField, SwitchRow, TextAreaField, TextField } from "./form-fields";
 import { RoomPhotoLibrary } from "./room-photo-library";
 import { RoomThumb } from "./room-thumb";
 
@@ -49,17 +49,24 @@ const isCategory = (item: Item): item is SportCategory => "slug" in item;
  * Danh sách danh mục môn thể thao, tiện ích hoặc dịch vụ của sân: mỗi dòng có tên, số sân đang dùng,
  * trạng thái; bấm "Sửa" hay "Thêm" mở hộp thoại. Không có xoá: tắt "Đang dùng" để ẩn.
  */
-export function CourtCatalogList({ kind, items }: { kind: Kind; items: Item[] }) {
+export function CourtCatalogList({
+  kind,
+  items,
+  rentableItems = [],
+}: {
+  kind: Kind;
+  items: Item[];
+  /** Vật tư trong kho có thể gắn với dịch vụ thuê dụng cụ */
+  rentableItems?: { id: number; name: string }[];
+}) {
   const [editing, setEditing] = useState<Item | "new" | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
       {items.length === 0 ? (
-        <p className="rounded-2xl border px-6 py-10 text-center text-muted-foreground">
-          Chưa có {LABEL[kind].one} nào.
-        </p>
+        <p className="py-10 text-center text-muted-foreground">Chưa có {LABEL[kind].one} nào.</p>
       ) : (
-        <ul className="divide-y rounded-2xl border">
+        <ul className="divide-y">
           {items.map((item) => (
             <li key={item.id} className="flex items-center gap-4 px-5 py-3">
               {isCategory(item) && (
@@ -71,6 +78,7 @@ export function CourtCatalogList({ kind, items }: { kind: Kind; items: Item[] })
                   {item.courtCount} sân đang dùng
                   {isService(item) &&
                     ` · ${formatMoney(item.price)}${item.unit ? ` / ${item.unit}` : ""}`}
+                  {isService(item) && item.warehouseItemName && ` · thuê ${item.warehouseItemName}`}
                 </span>
               </span>
               <span
@@ -112,6 +120,7 @@ export function CourtCatalogList({ kind, items }: { kind: Kind; items: Item[] })
             key={editing === "new" ? "new" : editing.id}
             kind={kind}
             item={editing === "new" ? null : editing}
+            rentableItems={rentableItems}
             onDone={() => setEditing(null)}
           />
         )}
@@ -123,10 +132,12 @@ export function CourtCatalogList({ kind, items }: { kind: Kind; items: Item[] })
 function CatalogDialog({
   kind,
   item,
+  rentableItems,
   onDone,
 }: {
   kind: Kind;
   item: Item | null;
+  rentableItems: { id: number; name: string }[];
   onDone: () => void;
 }) {
   const [name, setName] = useState(item?.name ?? "");
@@ -135,8 +146,12 @@ function CatalogDialog({
   );
   const [price, setPrice] = useState(item && isService(item) ? fromNumber(item.price) : "0");
   const [unit, setUnit] = useState(item && isService(item) ? (item.unit ?? "") : "");
+  const [warehouseItemId, setWarehouseItemId] = useState(
+    item && isService(item) && item.warehouseItemId ? String(item.warehouseItemId) : "",
+  );
   const [sortOrder, setSortOrder] = useState(String(item?.sortOrder ?? 0));
   const [isActive, setIsActive] = useState(item?.isActive ?? true);
+  const [isOutdoor, setIsOutdoor] = useState(item && isCategory(item) ? item.isOutdoor : false);
   // Ảnh tuỳ chọn của danh mục (chọn từ thư viện)
   const [image, setImage] = useState<{ id: number; url: string | null } | null>(
     item && isCategory(item) ? item.image : null,
@@ -169,6 +184,7 @@ function CatalogDialog({
             ...base,
             description: toText(description),
             imageId: image?.id ?? null,
+            isOutdoor,
           })
         : kind === "service"
           ? saveCourtService(id, {
@@ -178,6 +194,7 @@ function CatalogDialog({
               unit: toText(unit),
               isActive,
               sortOrder: order,
+              warehouseItemId: warehouseItemId ? Number(warehouseItemId) : null,
             })
           : saveCourtAmenity(id, base)
     ).catch(() => null);
@@ -216,6 +233,20 @@ function CatalogDialog({
                 placeholder="lượt, chai, giờ…"
               />
             </div>
+          )}
+          {kind === "service" && (
+            <SelectField
+              label="Vật tư cho thuê kèm (tuỳ chọn)"
+              hint="Chọn vật tư trong kho nếu đây là dịch vụ thuê dụng cụ: đơn có dịch vụ này sẽ ghi lượt mượn, kiểm tồn khả dụng và tự trả khi đơn kết thúc."
+              value={warehouseItemId}
+              clearLabel="Không gắn vật tư"
+              placeholder="Không gắn vật tư"
+              options={rentableItems.map((entry) => ({
+                value: String(entry.id),
+                label: entry.name,
+              }))}
+              onChange={setWarehouseItemId}
+            />
           )}
           {kind === "category" && (
             <div className="flex flex-col gap-2">
@@ -276,6 +307,14 @@ function CatalogDialog({
             inputMode="numeric"
             hint="Số nhỏ hiện trước."
           />
+          {kind === "category" && (
+            <SwitchRow
+              label="Sân ngoài trời"
+              description="Đơn của sân ngoài trời được hoàn tiền hoặc đổi lịch khi trời mưa (admin xử lý từng đơn)."
+              checked={isOutdoor}
+              onCheckedChange={setIsOutdoor}
+            />
+          )}
           <SwitchRow
             label="Đang dùng"
             description={`Tắt thì không chọn được ${label} này cho sân mới.`}
