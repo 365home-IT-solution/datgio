@@ -2252,10 +2252,13 @@ export class BookingsService {
   }
 
   /** Đơn của khách đang đăng nhập (mới nhất trước) */
-  async mine(user: AuthUser, page: number, limit: number) {
+  async mine(user: AuthUser, page: number, limit: number, courtId?: number) {
     await this.sweepExpired();
-    const where: Prisma.court_bookingsWhereInput = { customer_id: user.id };
-    const [rows, total] = await Promise.all([
+    const where: Prisma.court_bookingsWhereInput = {
+      customer_id: user.id,
+      ...(courtId && { court_id: BigInt(courtId) }),
+    };
+    const [rows, total, mine] = await Promise.all([
       this.prisma.court_bookings.findMany({
         where,
         include: BOOKING_INCLUDE,
@@ -2264,8 +2267,21 @@ export class BookingsService {
         take: limit,
       }),
       this.prisma.court_bookings.count({ where }),
+      // Các sân khách từng đặt, để lọc theo sân ở trang tài khoản
+      this.prisma.court_bookings.groupBy({ by: ["court_id"], where: { customer_id: user.id } }),
     ]);
-    return { items: rows.map((row) => this.toDto(row)), total, page, limit };
+    const courts = await this.prisma.courts.findMany({
+      where: { id: { in: mine.map((item) => item.court_id) } },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+    return {
+      items: rows.map((row) => this.toDto(row)),
+      total,
+      page,
+      limit,
+      courts: courts.map((court) => ({ id: Number(court.id), name: court.name })),
+    };
   }
 
   /**
