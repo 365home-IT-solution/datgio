@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
+import { CourtsModule } from "../courts/courts.module.js";
 import { CustomersModule } from "../customers/customers.module.js";
 import { MediaModule } from "../media/media.module.js";
 import { WarehouseModule } from "../warehouse/warehouse.module.js";
@@ -101,7 +102,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
 
 /** Đặt sân thể thao: giờ trống, báo giá theo bảng giá, giữ chỗ, đơn đặt sân */
 @Module({
-  imports: [MediaModule, CustomersModule, PartnersModule, WarehouseModule],
+  imports: [MediaModule, CourtsModule, CustomersModule, PartnersModule, WarehouseModule],
   controllers: [
     PartnerPortalController,
     CourtAvailabilityController,

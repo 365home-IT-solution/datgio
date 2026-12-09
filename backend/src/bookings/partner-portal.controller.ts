@@ -1,11 +1,15 @@
-import { Controller, Get, HttpCode, Param, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { zId } from "../rooms/values.js";
 import {
+  type PortalBookingInput,
+  type PortalCourtInput,
   PartnerPortalService,
+  portalBookingBody,
+  portalCourtBody,
   portalBookingsQuery,
   portalCalendarQuery,
 } from "./partner-portal.service.js";
@@ -60,5 +64,42 @@ export class PartnerPortalController {
   @ApiOperation({ summary: "Trả sân" })
   checkOut(@CurrentUser() user: AuthUser, @Param("id", new ZodBody(zId)) id: number) {
     return this.portal.checkOut(user, id);
+  }
+
+  @Get("courts/:id")
+  @ApiOperation({ summary: "Chi tiết sân của tôi: thông tin, sân chơi, khung giờ và giá" })
+  court(@CurrentUser() user: AuthUser, @Param("id", new ZodBody(zId)) id: number) {
+    return this.portal.court(user, id);
+  }
+
+  @Patch("courts/:id")
+  @ApiOperation({
+    summary: "Sửa sân của tôi: tên, mô tả, địa chỉ, ẩn hiện, sân chơi, khung giờ, giá",
+  })
+  updateCourt(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(portalCourtBody)) body: PortalCourtInput,
+  ) {
+    return this.portal.updateCourt(user, id, body);
+  }
+
+  @Post("bookings/preview")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Xem trước giá đơn tại quầy (không giữ chỗ, không lưu)" })
+  preview(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(portalBookingBody)) body: PortalBookingInput,
+  ) {
+    return this.portal.previewBooking(user, body);
+  }
+
+  @Post("bookings")
+  @ApiOperation({ summary: "Tạo đơn tại quầy cho khách đến trực tiếp" })
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(portalBookingBody)) body: PortalBookingInput,
+  ) {
+    return this.portal.createBooking(user, body);
   }
 }

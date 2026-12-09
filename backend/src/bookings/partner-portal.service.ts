@@ -5,7 +5,9 @@ import { apiError } from "../common/errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { zId, zPage } from "../rooms/values.js";
-import { zDate } from "./bookings.schemas.js";
+import { courtBody } from "../courts/courts.schemas.js";
+import { CourtsService } from "../courts/courts.service.js";
+import { adminCreateBookingBody, zDate } from "./bookings.schemas.js";
 import { BookingsService } from "./bookings.service.js";
 
 export const portalBookingsQuery = zPage.extend({
@@ -15,6 +17,32 @@ export const portalBookingsQuery = zPage.extend({
   from: zDate.optional(),
   to: zDate.optional(),
 });
+/** Chủ sân chỉ sửa được thông tin hiển thị, khung giờ, giá và ẩn hiện; danh mục, đối tác, chính sách huỷ do nền tảng quản */
+export const portalCourtBody = courtBody
+  .pick({
+    name: true,
+    shortDescription: true,
+    description: true,
+    address: true,
+    isActive: true,
+    units: true,
+  })
+  .partial();
+
+/** Đơn tại quầy của chủ sân: không có hoa hồng, doanh nghiệp, gói, huấn luyện viên hay tự sửa tổng tiền */
+export const portalBookingBody = adminCreateBookingBody.pick({
+  courtId: true,
+  slots: true,
+  services: true,
+  buyer: true,
+  note: true,
+  status: true,
+  paidAmount: true,
+  paymentMethod: true,
+});
+export type PortalCourtInput = z.infer<typeof portalCourtBody>;
+export type PortalBookingInput = z.infer<typeof portalBookingBody>;
+
 export const portalCalendarQuery = z.object({ courtId: zId, date: zDate.optional() });
 
 const INCLUDE = {
@@ -62,6 +90,7 @@ export class PartnerPortalService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly bookings: BookingsService,
+    private readonly courtsService: CourtsService,
   ) {}
 
   private partnerOf(user: AuthUser): string {
@@ -226,5 +255,30 @@ export class PartnerPortalService {
     await this.ownBooking(user, id);
     await this.bookings.checkOut(user, id);
     return { ok: true };
+  }
+
+  /** Chi tiết sân để sửa: thông tin, các sân chơi, khung giờ và giá */
+  async court(user: AuthUser, courtId: number) {
+    await this.ownCourt(user, courtId);
+    return this.courtsService.get(courtId);
+  }
+
+  async updateCourt(user: AuthUser, courtId: number, input: PortalCourtInput) {
+    await this.ownCourt(user, courtId);
+    return this.courtsService.update(courtId, input, { userId: user.id, source: "manual" });
+  }
+
+  async previewBooking(user: AuthUser, input: PortalBookingInput) {
+    await this.ownCourt(user, input.courtId);
+    return this.bookings.previewForAdmin({ ...input, adjustments: [] });
+  }
+
+  async createBooking(user: AuthUser, input: PortalBookingInput) {
+    await this.ownCourt(user, input.courtId);
+    return this.bookings.createForAdmin(user, {
+      ...input,
+      adjustments: [],
+      depositAmount: 0,
+    });
   }
 }

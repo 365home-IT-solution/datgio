@@ -77,6 +77,8 @@ export const routes = {
   partnerCalendar: "/partner/calendar/",
   partnerBookings: "/partner/bookings/",
   partnerCourts: "/partner/courts/",
+  partnerCourt: (id: number) => `/partner/courts/${id}/`,
+  partnerNewBooking: "/partner/bookings/new/",
   partnerAccount: "/partner/account/",
   // Trang nghiệp vụ: giữ nguyên đường dẫn của 365home.vn hiện tại.
   /** Danh sách đơn đặt phòng của tài khoản ("Tra cứu đơn đặt phòng") */

@@ -1,4 +1,5 @@
 import "server-only";
+import type { Court } from "@/types/admin";
 import { backendFetch } from "./client";
 
 export type PortalBooking = {
@@ -42,7 +43,7 @@ export type PortalCalendar = {
   units: {
     id: number;
     name: string;
-    cells: { start: number; end: number; state: string }[];
+    cells: { start: number; end: number; price: number; state: string }[];
   }[];
   bookings: {
     unitId: number;
@@ -53,6 +54,25 @@ export type PortalCalendar = {
     status: string;
   }[];
 };
+export type PortalCourtInput = {
+  name?: string;
+  shortDescription?: string | null;
+  description?: string | null;
+  address?: string | null;
+  isActive?: boolean;
+  units?: unknown[];
+};
+export type PortalBookingInput = {
+  courtId: number;
+  slots: { unitId: number; date: string; startMinute: number; endMinute: number }[];
+  buyer: { name: string; phone: string };
+  note?: string;
+  status: "confirmed" | "pending";
+  paidAmount: number;
+  paymentMethod: "cash" | "bank_transfer";
+  services: [];
+};
+export type PortalBookingPreview = { total: number };
 export type PortalBookingList = {
   items: PortalBooking[];
   total: number;
@@ -71,6 +91,20 @@ export const partnerPortalApi = {
     get<PortalBookingList>(`bookings?${query}`, token),
   calendar: (token: string, courtId: number, date: string) =>
     get<PortalCalendar>(`calendar?courtId=${courtId}&date=${date}`, token),
+  court: (token: string, id: number) => get<Court>(`courts/${id}`, token),
+  updateCourt: (token: string, id: number, body: PortalCourtInput) =>
+    backendFetch<Court>(`/partner/portal/courts/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+  previewBooking: (token: string, body: PortalBookingInput) =>
+    backendFetch<PortalBookingPreview>("/partner/portal/bookings/preview", {
+      body,
+      accessToken: token,
+    }),
+  createBooking: (token: string, body: PortalBookingInput) =>
+    backendFetch<{ code: string }>("/partner/portal/bookings", { body, accessToken: token }),
   checkIn: (token: string, id: number) =>
     backendFetch<{ ok: true }>(`/partner/portal/bookings/${id}/check-in`, {
       body: {},
