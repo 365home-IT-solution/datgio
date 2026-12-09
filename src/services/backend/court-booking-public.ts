@@ -115,6 +115,17 @@ export type OrderQuote = {
 };
 
 export const courtBookingApi = {
+  /** Sân đã có tài khoản nhận tiền chưa; lỗi mạng thì coi là đã sẵn sàng (khi tạo đơn backend vẫn chặn nếu chưa) */
+  paymentReady: async (courtId: number): Promise<boolean> => {
+    try {
+      const result = await backendFetch<{ ready: boolean }>(`/courts/${courtId}/payment-ready`, {
+        method: "GET",
+      });
+      return result.ready;
+    } catch {
+      return true;
+    }
+  },
   availability: (courtId: number, date: string) =>
     backendFetch<CourtAvailability>(`/courts/${courtId}/availability?date=${date}`, {
       method: "GET",

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getBackendAccessToken } from "@/features/auth/backend-token";
 import { getAccount } from "@/features/auth/session";
 import { normalizePhone } from "@/lib/phone";
-import { accountApi, type MyPackage } from "@/services/backend/account";
+import { accountApi, type MyCoupon, type MyPackage } from "@/services/backend/account";
 import { BackendError } from "@/services/backend/client";
 import {
   courtBookingApi,
@@ -330,5 +330,17 @@ export async function uploadPaymentProof(
     if (!phone) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
     const result = await courtBookingApi.uploadProof(code, file, { phone });
     return { status: result.bankTransferStatus };
+  });
+}
+
+/** Mã giảm giá còn dùng được của khách đang đăng nhập áp dụng được cho sân này (rỗng nếu chưa đăng nhập) */
+export async function loadMyCoupons(court: number): Promise<ActionResult<MyCoupon[]>> {
+  return run(async () => {
+    const id = courtId.parse(court);
+    const account = await getAccount();
+    const token = account?.kind === "customer" ? await getBackendAccessToken() : null;
+    if (!token) return [];
+    const { items } = await accountApi.coupons(token);
+    return items.filter((item) => item.applyType === "all" || item.courtId === id);
   });
 }

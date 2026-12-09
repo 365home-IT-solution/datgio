@@ -61,6 +61,15 @@ export class CourtAvailabilityController {
   }
 
   @Public()
+  @Get(":id/payment-ready")
+  @ApiOperation({
+    summary: "Sân đã có tài khoản nhận tiền chưa (chưa có thì chưa nhận đặt online)",
+  })
+  async paymentReady(@Param("id", new ZodBody(zId)) id: number) {
+    return { ready: await this.bookings.isPaymentReady(BigInt(id)) };
+  }
+
+  @Public()
   @Get(":courtId/units/:unitId/calendar")
   @ApiOperation({
     summary: "Lưới ngày × khung giờ (mỗi giờ) của một sân chơi",

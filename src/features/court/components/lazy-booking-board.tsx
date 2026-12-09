@@ -22,7 +22,13 @@ const BookingBoard = dynamic(
 /**
  * Lịch đặt sân chỉ tải mã và gọi lấy giờ trống khi khách cuộn gần tới (cách 400px), để phần đầu trang chủ hiện nhanh.
  */
-export function LazyBookingBoard({ courts }: { courts: BoardCourt[] }) {
+export function LazyBookingBoard({
+  courts,
+  single = false,
+}: {
+  courts: BoardCourt[];
+  single?: boolean;
+}) {
   const holder = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
 
@@ -42,5 +48,9 @@ export function LazyBookingBoard({ courts }: { courts: BoardCourt[] }) {
     return () => observer.disconnect();
   }, []);
 
-  return <div ref={holder}>{near ? <BookingBoard courts={courts} /> : <Placeholder />}</div>;
+  return (
+    <div ref={holder}>
+      {near ? <BookingBoard courts={courts} single={single} /> : <Placeholder />}
+    </div>
+  );
 }
