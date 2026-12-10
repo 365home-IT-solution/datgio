@@ -359,3 +359,19 @@ export async function loadMyCoupons(court: number): Promise<ActionResult<MyCoupo
     return items.filter((item) => item.applyType === "all" || item.courtId === id);
   });
 }
+
+/** Trạng thái đơn sau khi quay về từ PayOS (theo mã giao dịch PayOS gắn trên địa chỉ quay về) */
+export async function loadPayosResult(
+  orderCode: string,
+): Promise<
+  ActionResult<{ code: string; status: PaymentStatus["status"]; paid: number; total: number }>
+> {
+  return run(() =>
+    courtBookingApi.payosReturn(
+      z
+        .string()
+        .regex(/^\d{6,20}$/)
+        .parse(orderCode),
+    ),
+  );
+}
