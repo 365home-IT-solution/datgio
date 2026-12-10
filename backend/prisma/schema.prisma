@@ -2877,6 +2877,7 @@ model partners {
   bank_branch                       String?                         @db.VarChar(255)
   bank_account_number               String?                         @db.VarChar(255)
   bank_account_holder               String?                         @db.VarChar(255)
+  payment_method_preference         String?                         @db.VarChar(30)
   momo_phone                        String?                         @db.VarChar(255)
   zalopay_id                        String?                         @db.VarChar(255)
   vnpay_id                          String?                         @db.VarChar(255)

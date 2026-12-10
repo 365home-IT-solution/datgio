@@ -2445,6 +2445,7 @@ const partnerProfileInput = z.object({
   bankBranch: optionalText(255),
   bankAccountNumber: optionalText(255),
   bankAccountHolder: optionalText(255),
+  paymentMethodPreference: z.enum(["payos", "bank_transfer_sepay", "bank_transfer_manual", ""]),
   isActive: z.boolean(),
 });
 

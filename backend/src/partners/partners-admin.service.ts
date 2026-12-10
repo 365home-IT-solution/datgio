@@ -45,6 +45,11 @@ export const partnerProfileBody = z.object({
   bankBranch: text(255),
   bankAccountNumber: text(255),
   bankAccountHolder: text(255),
+  /** Cách thu tiền đặt sân; trống = chưa chọn (dùng tài khoản ngân hàng nếu có, không thì PayOS) */
+  paymentMethodPreference: z
+    .enum(["payos", "bank_transfer_sepay", "bank_transfer_manual", ""])
+    .nullish()
+    .transform((value) => value || null),
   isActive: z.boolean(),
 });
 
@@ -88,6 +93,7 @@ const toDto = (row: Row) => ({
   bankBranch: row.bank_branch,
   bankAccountNumber: row.bank_account_number,
   bankAccountHolder: row.bank_account_holder,
+  paymentMethodPreference: row.payment_method_preference,
   verifiedAt: row.verified_at?.toISOString() ?? null,
   planName: row.partner_subscriptions?.subscription_plans.name ?? null,
   expiresAt: row.partner_subscriptions?.expires_at?.toISOString() ?? null,
@@ -162,6 +168,7 @@ export class PartnersAdminService {
         bank_branch: body.bankBranch,
         bank_account_number: body.bankAccountNumber,
         bank_account_holder: body.bankAccountHolder,
+        payment_method_preference: body.paymentMethodPreference,
         is_active: body.isActive,
         updated_at: new Date(),
       },

@@ -2,7 +2,7 @@ import { bookingScope } from "../access/court-scope.js";
 import { WarehouseRentalsService } from "../warehouse/warehouse-rentals.service.js";
 import { MembershipService } from "../customers/membership.service.js";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { Injectable } from "@nestjs/common";
+import { HttpException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { AuthUser } from "../common/access.js";
 import { normalizePhone } from "../auth/credentials.js";
@@ -55,7 +55,12 @@ import type {
   WeatherRescheduleInput,
   SlotInput,
 } from "./bookings.schemas.js";
-import { type BankAccount, type TransferInfo, vietQrUrl } from "./payment-transfer.js";
+import {
+  type BankAccount,
+  type PaymentMethod,
+  type TransferInfo,
+  vietQrUrl,
+} from "./payment-transfer.js";
 import { PayosService } from "./payos.service.js";
 
 /** Múi giờ nghiệp vụ: giờ Việt Nam (UTC+7, không có giờ mùa hè) */
@@ -71,8 +76,10 @@ const DEPOSIT_PERCENT = 100;
 /** Giới hạn đặt liên tục theo IP (như `BookingRateLimiter` của 365sport) */
 const MAX_PENDING_PER_IP = 3;
 const COOLDOWN_SECONDS = 20;
-/** Hạn thanh toán của đơn chuyển khoản: 60 phút (PayOS của bản cũ chỉ 15 phút, web mới chỉ có chuyển khoản) */
+/** Hạn thanh toán của đơn chuyển khoản: 60 phút (như 365sport) */
 export const PAYMENT_MINUTES = 60;
+/** Hạn thanh toán của đơn PayOS: 15 phút, khách được chuyển thẳng sang trang PayOS (như 365sport) */
+export const PAYOS_MINUTES = 15;
 
 /** Số đơn tối đa của một lần xuất file */
 const EXPORT_LIMIT = 5000;
@@ -974,7 +981,9 @@ export class BookingsService {
         total_amount: total,
         deposit_amount: Math.round((total * DEPOSIT_PERCENT) / 100),
         note: input.note ?? null,
-        expires_at: free ? null : new Date(now.getTime() + PAYMENT_MINUTES * 60_000),
+        expires_at: free
+          ? null
+          : new Date(now.getTime() + (await this.payMinutesFor(BigInt(input.courtId))) * 60_000),
       },
     });
   }
@@ -2156,7 +2165,9 @@ export class BookingsService {
         deposit_amount: Math.round((total * DEPOSIT_PERCENT) / 100),
         note: input.note ?? null,
         guest_device_token: input.deviceToken ?? null,
-        expires_at: new Date(now.getTime() + PAYMENT_MINUTES * 60_000),
+        expires_at: new Date(
+          now.getTime() + (await this.payMinutesFor(BigInt(input.courtId))) * 60_000,
+        ),
       },
     });
     return this.guestLookup(created.code, phone);
@@ -2325,6 +2336,32 @@ export class BookingsService {
    * Như `payment_not_configured` của 365sport: sân chưa có tài khoản nhận tiền (của đối tác hoặc mặc định nền tảng) thì không
    * nhận đặt online, để khách không bị đẩy tới bước thanh toán rồi mới lỗi.
    */
+  /**
+   * Cách thu tiền hiệu lực của sân (như `Partner::effectivePaymentMethod` của 365sport): đối tác chọn PayOS hoặc chuyển
+   * khoản; chọn chuyển khoản mà chưa có tài khoản nhận tiền, hoặc chọn PayOS mà chưa có khoá, thì dùng cách còn lại.
+   * Đối tác chưa chọn (null): có tài khoản ngân hàng thì chuyển khoản, không thì PayOS. `null` khi không có cách nào.
+   */
+  async paymentMethodFor(courtId: bigint): Promise<PaymentMethod | null> {
+    const court = await this.prisma.courts.findUnique({
+      where: { id: courtId },
+      select: { partner_id: true, partners: { select: { payment_method_preference: true } } },
+    });
+    const [account, payos] = await Promise.all([
+      this.bankAccountFor(courtId),
+      this.payos.available(court?.partner_id ?? null),
+    ]);
+    const choice = court?.partners?.payment_method_preference ?? null;
+    const wantsBank = choice !== null && choice.startsWith("bank_transfer");
+    if (choice === "payos") return payos ? "payos" : account ? "bank_transfer" : null;
+    if (wantsBank) return account ? "bank_transfer" : payos ? "payos" : null;
+    return account ? "bank_transfer" : payos ? "payos" : null;
+  }
+
+  /** Hạn thanh toán của đơn mới: PayOS 15 phút, chuyển khoản 60 phút */
+  private async payMinutesFor(courtId: bigint): Promise<number> {
+    return (await this.paymentMethodFor(courtId)) === "payos" ? PAYOS_MINUTES : PAYMENT_MINUTES;
+  }
+
   /** Sân có tài khoản nhận tiền (chuyển khoản hoặc PayOS) chưa: trang xác nhận đặt lịch dùng để cảnh báo trước khi khách nhập thông tin */
   async isPaymentReady(courtId: bigint): Promise<boolean> {
     const court = await this.prisma.courts.findUnique({
@@ -2455,19 +2492,36 @@ export class BookingsService {
     row: BookingRow,
     amount: number,
     dueBy: Date | null,
+    /** `customer`: chỉ cách thu hiệu lực của sân; `admin`: cả hai để thu tại quầy hoặc gửi khách */
+    mode: "customer" | "admin" = "customer",
   ): Promise<TransferInfo | null> {
-    const [account, payos] = await Promise.all([
+    const [account, payos, method] = await Promise.all([
       this.bankAccountFor(row.courts.id),
       this.payos.available(row.courts.partner_id),
+      this.paymentMethodFor(row.courts.id),
     ]);
-    if (!account && !payos) return null;
+    if (!method) return null;
+    const bank = mode === "admin" || method === "bank_transfer" ? account : null;
+    const withPayos = mode === "admin" ? payos : method === "payos";
+    const qr = (target: BankAccount) => vietQrUrl(target, amount, row.code);
     return {
-      ...(account ?? { bankName: null, bankBin: "", accountNumber: "", accountHolder: "" }),
+      ...(bank ?? { bankName: null, bankBin: "", accountNumber: "", accountHolder: "" }),
       amount,
       content: row.code,
-      qrUrl: account ? vietQrUrl(account, amount, row.code) : "",
+      qrUrl: bank ? qr(bank) : "",
       dueBy: dueBy?.toISOString() ?? null,
-      payos,
+      payos: withPayos,
+      method,
+      // Sân thu bằng PayOS: giữ sẵn tài khoản ngân hàng cho trường hợp PayOS lỗi
+      fallback:
+        method === "payos" && mode === "customer" && account
+          ? {
+              bankName: account.bankName,
+              accountNumber: account.accountNumber,
+              accountHolder: account.accountHolder,
+              qrUrl: qr(account),
+            }
+          : null,
       proofStatus: row.bank_transfer_status,
     };
   }
@@ -2495,15 +2549,38 @@ export class BookingsService {
     return { amount, dueBy: row.status === "pending" ? row.expires_at : null };
   }
 
-  private payosLinkFor(row: BookingRow, due: { amount: number; dueBy: Date | null } | null) {
+  private async payosLinkFor(row: BookingRow, due: { amount: number; dueBy: Date | null } | null) {
     if (!due) {
       throw apiError(409, "nothing_to_pay", "Đơn này không còn khoản nào cần thanh toán.");
     }
-    return this.payos.linkForBooking(
-      { id: row.id, code: row.code, partnerId: row.courts.partner_id },
-      due.amount,
-      due.dueBy,
-    );
+    try {
+      return await this.payos.linkForBooking(
+        { id: row.id, code: row.code, partnerId: row.courts.partner_id },
+        due.amount,
+        due.dueBy,
+      );
+    } catch (error) {
+      await this.fallBackToBank(row, error);
+      throw error;
+    }
+  }
+
+  /**
+   * PayOS lỗi (không tạo được link) mà sân có tài khoản ngân hàng: kéo hạn giữ chỗ lên 60 phút kể từ lúc tạo đơn như đơn
+   * chuyển khoản, để khách chuyển khoản thay thế (như 365sport). Giao diện hiện tài khoản dự phòng trong `transfer.fallback`.
+   */
+  private async fallBackToBank(row: BookingRow, error: unknown) {
+    const body = error instanceof HttpException ? error.getResponse() : null;
+    const code =
+      typeof body === "object" && body !== null ? (body as { code?: string }).code : null;
+    if (row.status !== "pending" || !row.expires_at || !row.created_at) return;
+    if (code !== "payos_error" || !(await this.bankAccountFor(row.courts.id))) return;
+    const until = new Date(row.created_at.getTime() + PAYMENT_MINUTES * 60_000);
+    if (until.getTime() <= row.expires_at.getTime()) return;
+    await this.prisma.court_bookings.updateMany({
+      where: { id: row.id, status: "pending" },
+      data: { expires_at: until, updated_at: new Date() },
+    });
   }
 
   /** Link thanh toán PayOS cho đơn của khách đã đăng nhập */
@@ -2576,7 +2653,7 @@ export class BookingsService {
     const due = this.adminDue(row);
     if (!due) return null;
     const { amount } = due;
-    return this.transferInfo(row, amount, due.dueBy);
+    return this.transferInfo(row, amount, due.dueBy, "admin");
   }
 
   /** Thông tin chuyển khoản của đơn khách vãng lai (mã đơn kèm số điện thoại) */
