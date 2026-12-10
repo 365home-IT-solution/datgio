@@ -15,6 +15,7 @@ import { loadCoachOptions } from "@/features/coach/actions";
 import {
   createCourtBooking,
   loadMyCoupons,
+  loadGuestPackages,
   loadUsablePackages,
   quoteOrder,
 } from "@/features/court/actions";
@@ -71,6 +72,7 @@ export function BookingCheckout({
 }) {
   const router = useRouter();
   const { customer } = useCustomer();
+  const customerId = customer?.id;
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   // Khách vãng lai nhập đủ 10 số thì báo giá tính cả giảm giá khách quen
@@ -82,7 +84,14 @@ export function BookingCheckout({
   const [couponError, setCouponError] = useState<string | null>(null);
   const [myCoupons, setMyCoupons] = useState<MyCoupon[]>([]);
   const [myPackages, setMyPackages] = useState<MyPackage[]>([]);
-  const [packageId, setPackageId] = useState<number | null>(null);
+  const [guestPackages, setGuestPackages] = useState<MyPackage[]>([]);
+  const [pickedPackage, setPickedPackage] = useState<number | null>(null);
+  // Gói dùng được: của tài khoản đang đăng nhập, hoặc (khách vãng lai) của số điện thoại đã nhập đủ
+  const usablePackages = customerId ? myPackages : quotePhone ? guestPackages : [];
+  const packageId =
+    pickedPackage !== null && usablePackages.some((item) => item.id === pickedPackage)
+      ? pickedPackage
+      : null;
   const [coaches, setCoaches] = useState<Coach[]>([]);
   const [coachId, setCoachId] = useState<number | null>(null);
   const [showCoaches, setShowCoaches] = useState(false);
@@ -113,7 +122,6 @@ export function BookingCheckout({
     [services, picked],
   );
 
-  const customerId = customer?.id;
   useEffect(() => {
     if (!customerId) return;
     let cancelled = false;
@@ -142,6 +150,18 @@ export function BookingCheckout({
   }, [court.id, request]);
 
   // Báo giá cả đơn (khuyến mãi, giảm nhiều khung, mã, gói, huấn luyện viên) mỗi khi đổi lựa chọn
+  // Khách vãng lai: gói theo số điện thoại đã nhập (như 365sport nhận gói theo số điện thoại)
+  useEffect(() => {
+    if (customerId || !quotePhone) return;
+    let cancelled = false;
+    void loadGuestPackages(court.id, quotePhone).then((result) => {
+      if (!cancelled) setGuestPackages(result.ok ? result.data : []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [court.id, customerId, quotePhone]);
+
   useEffect(() => {
     let cancelled = false;
     void quoteOrder(
@@ -157,7 +177,7 @@ export function BookingCheckout({
       if (result.ok) {
         setQuote(result.data);
       } else if (packageId !== null) {
-        setPackageId(null);
+        setPickedPackage(null);
         setCouponError(result.message);
       } else if (codes.length > 0) {
         setCodes([]);
@@ -379,17 +399,17 @@ export function BookingCheckout({
         </div>
       )}
 
-      {myPackages.length > 0 && (
+      {usablePackages.length > 0 && (
         <div className={cn(CARD, "mb-3")}>
           <p className="mb-2 font-bold">Dùng gói nhiều buổi</p>
           <ul className="space-y-1.5">
-            {myPackages.map((item) => (
+            {usablePackages.map((item) => (
               <li key={item.id}>
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"
                     checked={packageId === item.id}
-                    onChange={() => setPackageId(packageId === item.id ? null : item.id)}
+                    onChange={() => setPickedPackage(packageId === item.id ? null : item.id)}
                   />
                   <span>
                     {item.name}{" "}

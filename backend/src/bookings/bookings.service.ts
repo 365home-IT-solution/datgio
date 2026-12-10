@@ -762,10 +762,19 @@ export class BookingsService {
     const coach = input.coachId
       ? await this.coach.quote(input.courtId, input.coachId, slots)
       : null;
-    const packageUse =
-      input.customerPackageId && user?.kind === "customer"
+    const packageUse = !input.customerPackageId
+      ? null
+      : user?.kind === "customer"
         ? await this.coverWithPackage(user.id, input.courtId, slots, input.customerPackageId)
-        : null;
+        : input.phone
+          ? await this.coverWithPackage(
+              null,
+              input.courtId,
+              slots,
+              input.customerPackageId,
+              input.phone,
+            )
+          : null;
     const customer =
       user?.kind === "customer"
         ? await this.prisma.customers.findUnique({
@@ -856,18 +865,22 @@ export class BookingsService {
    * `package_covered` của 365sport. Sửa trực tiếp giá trong `slots`.
    */
   private async coverWithPackage(
-    customerId: string,
+    customerId: string | null,
     courtId: number,
     slots: PreparedSlot[],
     packageId: number,
+    /** Khách vãng lai: gói nhận theo số điện thoại (như `findValidForPhoneAndProduct` của 365sport) */
+    guestPhone: string | null = null,
   ): Promise<{ id: bigint; covered: Set<number> }> {
-    const customer = await this.prisma.customers.findUnique({
-      where: { id: customerId },
-      select: { phone: true },
-    });
+    const customer = customerId
+      ? await this.prisma.customers.findUnique({
+          where: { id: customerId },
+          select: { phone: true },
+        })
+      : null;
     const pack = await this.packages.assertUsable(
       packageId,
-      customer?.phone ?? "",
+      customer?.phone ?? guestPhone ?? "",
       BigInt(courtId),
       slots.map((slot) => slot.unitId),
       customerId,
@@ -2150,6 +2163,9 @@ export class BookingsService {
     const slots = await this.prepare(input.courtId, input.slots, {
       allowPast: false,
     });
+    const packageUse = input.customerPackageId
+      ? await this.coverWithPackage(null, input.courtId, slots, input.customerPackageId, phone)
+      : null;
     const pricing = await this.price(input.courtId, slots, input.couponCodes, null, phone);
     const coach = input.coachId
       ? await this.coach.quote(input.courtId, input.coachId, slots)
@@ -2157,11 +2173,15 @@ export class BookingsService {
     const services = await this.serviceExtras(input.courtId, input.services);
     const total =
       pricing.total + (coach?.total ?? 0) + services.reduce((sum, row) => sum + row.amount, 0);
+    // Đơn do gói chi trả hết thì không cần thu tiền, nên không đòi sân phải có tài khoản nhận tiền
+    const free = packageUse !== null && total === 0;
+    if (!free) await this.assertPaymentReady(BigInt(input.courtId));
     const created = await this.insert({
       courtId: BigInt(input.courtId),
       holderKey: `guest:${phone}`,
       slots,
       coupons: pricing.coupons,
+      packageUse,
       coach,
       data: {
         ...pricingFields(pricing),
@@ -2172,17 +2192,22 @@ export class BookingsService {
         buyer_phone: phone,
         buyer_email: input.buyer.email ?? null,
         source: "web",
-        status: "pending",
+        status: free ? "confirmed" : "pending",
         total_amount: total,
         deposit_amount: Math.round((total * DEPOSIT_PERCENT) / 100),
         note: input.note ?? null,
         guest_device_token: input.deviceToken ?? null,
-        expires_at: new Date(
-          now.getTime() + (await this.payMinutesFor(BigInt(input.courtId))) * 60_000,
-        ),
+        expires_at: free
+          ? null
+          : new Date(now.getTime() + (await this.payMinutesFor(BigInt(input.courtId))) * 60_000),
       },
     });
     return this.guestLookup(created.code, phone);
+  }
+
+  /** Gói còn dùng được của một số điện thoại ở một sân (khách vãng lai chọn khi đặt) */
+  guestUsablePackages(courtId: number, phone: string) {
+    return this.packages.usable(phone, courtId);
   }
 
   /**

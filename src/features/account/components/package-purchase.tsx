@@ -18,6 +18,7 @@ import {
   loadPackageOrder,
   uploadPackageProof,
 } from "@/features/account/package-actions";
+import { uploadPackageOrderProof } from "@/features/court/actions";
 import type { PackageOrder } from "@/services/backend/account";
 
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} ₫`;
@@ -107,12 +108,15 @@ export function PackagePurchase({ planId, name }: { planId: number; name: string
   );
 }
 
-function OrderBody({
+export function OrderBody({
   order,
   onChange,
+  guestPhone,
 }: {
   order: PackageOrder;
   onChange: (next: PackageOrder) => void;
+  /** Khách vãng lai: số điện thoại của đơn, để tải biên lai */
+  guestPhone?: string;
 }) {
   if (order.status === "paid") {
     return (
@@ -158,7 +162,7 @@ function OrderBody({
           <Row label="Nội dung" value={info.content} copy={info.content} />
         </dl>
       </div>
-      <ProofUpload order={order} onChange={onChange} />
+      <ProofUpload order={order} onChange={onChange} guestPhone={guestPhone} />
       <p className="text-xs text-muted-foreground">
         Giữ nguyên nội dung chuyển khoản. Đơn giữ đến{" "}
         {new Date(order.expiresAt).toLocaleTimeString("vi-VN", {
@@ -174,9 +178,11 @@ function OrderBody({
 function ProofUpload({
   order,
   onChange,
+  guestPhone,
 }: {
   order: PackageOrder;
   onChange: (next: PackageOrder) => void;
+  guestPhone?: string;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -188,11 +194,14 @@ function ProofUpload({
     const data = new FormData();
     data.set("code", order.code);
     data.set("file", file);
-    const result = await uploadPackageProof(data).catch(() => null);
+    if (guestPhone) data.set("phone", guestPhone);
+    const result = await (
+      guestPhone ? uploadPackageOrderProof(data) : uploadPackageProof(data)
+    ).catch(() => null);
     setPending(false);
     if (!result) return setError("Không tải được ảnh. Vui lòng thử lại.");
     if (!result.ok) return setError(result.message);
-    onChange(result.order);
+    onChange("order" in result ? result.order : result.data);
   };
 
   if (order.bankTransferStatus === "pending") {

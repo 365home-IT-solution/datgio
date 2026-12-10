@@ -7,6 +7,7 @@ import type { Prisma } from "../generated/prisma/client.js";
 import { PrivateFilesService } from "../media/private-files.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { zId, zPage } from "../rooms/values.js";
+import { normalizePhone } from "../auth/credentials.js";
 import { BookingsService } from "./bookings.service.js";
 import { type TransferProvider, transferRef } from "./payment-transfer.js";
 import { type TransferInfo, vietQrUrl } from "./payment-transfer.js";
@@ -21,6 +22,19 @@ const HOLD_MINUTES = 60;
 const PROOF_HOLD_HOURS = 2;
 
 export const createOrderBody = z.object({ planId: zId });
+
+/** Khách vãng lai mua gói: tên và số điện thoại (gói gắn theo số điện thoại, như 365sport) */
+export const guestCreateOrderBody = z.object({
+  planId: zId,
+  buyer: z.object({
+    name: z.string().trim().min(2, "Nhập họ tên.").max(255),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^(0|\+?84)\d{9}$/, "Số điện thoại không hợp lệ."),
+  }),
+});
+export const guestPhoneQuery = z.object({ phone: z.string().trim().min(9).max(20) });
 
 export const orderQuery = zPage.extend({
   status: z.enum(["all", "pending", "paid", "expired", "cancelled"]).default("all"),
@@ -123,6 +137,40 @@ export class CourtPackageOrdersService {
     if (!customer.phone) {
       throw apiError(422, "phone_required", "Tài khoản cần có số điện thoại để mua gói.");
     }
+    return this.createFromPlan(
+      plan,
+      {
+        customerId: customer.id,
+        name: customer.full_name?.trim() || "Khách",
+        phone: customer.phone,
+      },
+      ip,
+    );
+  }
+
+  /** Khách vãng lai mua gói: không cần tài khoản, gói gắn theo số điện thoại đã nhập */
+  async createForGuest(
+    planId: number,
+    buyer: { name: string; phone: string },
+    ip: string | null = null,
+  ) {
+    await this.sweepExpired();
+    const plan = await this.prisma.court_package_plans.findUnique({
+      where: { id: BigInt(planId) },
+    });
+    if (!plan || !plan.is_active) {
+      throw apiError(404, "package_plan_not_found", "Gói không còn được bán.");
+    }
+    const phone = normalizePhone(buyer.phone);
+    if (!phone) throw apiError(400, "phone_invalid", "Số điện thoại không hợp lệ.");
+    return this.createFromPlan(plan, { customerId: null, name: buyer.name, phone }, ip);
+  }
+
+  private async createFromPlan(
+    plan: Prisma.court_package_plansGetPayload<object>,
+    buyer: { customerId: string | null; name: string; phone: string },
+    ip: string | null,
+  ) {
     if (!(await this.bookings.bankAccountFor(plan.court_id))) {
       throw apiError(
         422,
@@ -131,7 +179,13 @@ export class CourtPackageOrdersService {
       );
     }
     const open = await this.prisma.court_package_orders.findFirst({
-      where: { customer_id: customer.id, plan_id: plan.id, status: "pending" },
+      where: {
+        plan_id: plan.id,
+        status: "pending",
+        ...(buyer.customerId
+          ? { customer_id: buyer.customerId }
+          : { customer_id: null, buyer_phone: buyer.phone }),
+      },
     });
     if (open) return this.dto(open);
     // Như 365sport: mua gói cũng bị giới hạn tạo đơn theo IP, tính chung với đơn đặt sân
@@ -145,9 +199,9 @@ export class CourtPackageOrdersService {
         plan_id: plan.id,
         partner_id: plan.partner_id,
         court_id: plan.court_id,
-        customer_id: customer.id,
-        buyer_name: customer.full_name?.trim() || "Khách",
-        buyer_phone: customer.phone,
+        customer_id: buyer.customerId,
+        buyer_name: buyer.name,
+        buyer_phone: buyer.phone,
         name: plan.name,
         sessions_count: plan.sessions_count,
         unit_ids: parseUnitIds(plan.unit_ids) ?? undefined,
@@ -174,9 +228,36 @@ export class CourtPackageOrdersService {
     return this.dto(await this.own(user, code));
   }
 
+  /** Đơn mua gói của khách vãng lai: mã đơn kèm số điện thoại, sai một trong hai đều báo không tìm thấy */
+  private async guestOwn(code: string, phoneInput: string) {
+    await this.sweepExpired();
+    const row = await this.prisma.court_package_orders.findUnique({ where: { code } });
+    const phone = normalizePhone(phoneInput);
+    if (!row || row.customer_id !== null || !phone || row.buyer_phone !== phone) {
+      throw apiError(404, "package_order_not_found", "Không tìm thấy đơn mua gói.");
+    }
+    return row;
+  }
+
+  async getForGuest(code: string, phone: string) {
+    return this.dto(await this.guestOwn(code, phone));
+  }
+
+  async uploadForGuest(
+    code: string,
+    phone: string,
+    file: { buffer: Buffer; size: number } | undefined,
+  ) {
+    const row = await this.guestOwn(code, phone);
+    return this.saveProof(row, file);
+  }
+
   /** Tải ảnh biên lai: đơn chờ duyệt, hạn đơn kéo dài để admin kịp đối chiếu */
   async upload(user: AuthUser, code: string, file: { buffer: Buffer; size: number } | undefined) {
-    const row = await this.own(user, code);
+    return this.saveProof(await this.own(user, code), file);
+  }
+
+  private async saveProof(row: OrderRow, file: { buffer: Buffer; size: number } | undefined) {
     if (row.status !== "pending") {
       throw apiError(422, "order_not_pending", "Đơn này không còn chờ thanh toán.");
     }

@@ -38,6 +38,20 @@ export class GuestBookingsController {
 
   @Public()
   @Throttle(GUEST_THROTTLE)
+  @Get("packages")
+  @ApiOperation({
+    summary: "Gói nhiều buổi còn dùng được của một số điện thoại ở một sân",
+    description:
+      "Gói gắn theo số điện thoại (như 365sport); dùng id gói ở `customerPackageId` khi báo giá và đặt sân.",
+  })
+  packages(@Query("courtId") courtId: string, @Query("phone") phone: string) {
+    const id = Number(courtId);
+    if (!Number.isInteger(id) || id <= 0) return { items: [] };
+    return this.bookings.guestUsablePackages(id, phone ?? "");
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
   @Get("payos-return/:orderCode")
   @ApiOperation({
     summary:

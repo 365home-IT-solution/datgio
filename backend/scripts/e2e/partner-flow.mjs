@@ -7,6 +7,7 @@
  * rồi dọn sạch ở cuối kể cả khi lỗi. Không đụng tới sân mẫu có sẵn (chỉ đọc vị trí, danh mục để sao chép sang sân tạm).
  */
 import { randomBytes, randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { hash } from "@node-rs/argon2";
 import {
   call,
@@ -417,6 +418,7 @@ async function main() {
 
   /* ---------- 6b. Cách thu tiền của đối tác ---------- */
   t.section("6b. Cách thu tiền và hạn giữ chỗ");
+  await sleep(61_000);
   await db.query("update partners set verification_status='approved' where id=any($1)", [
     [A.partnerId, B.partnerId],
   ]);
@@ -519,6 +521,8 @@ async function main() {
 
   /* ---------- 6c. Giảm giá khách quen ---------- */
   t.section("6c. Giảm giá khách quen");
+  // các đường dẫn khách vãng lai giới hạn 20 lượt mỗi phút mỗi IP: chờ hết giới hạn của mục trước
+  await sleep(61_000);
   const loyalDay = vnDate(47);
   const loyalSlot = guestSlot(480, 540, loyalDay);
   const regular = "0912345670"; // khách của đơn tại quầy đã hoàn thành ở mục 4: đã có 1 đơn thanh toán
@@ -617,6 +621,143 @@ async function main() {
   });
   t.check("phần trăm ngoài 0–100 bị từ chối (400)", badRate.status === 400, show(badRate));
 
+  /* ---------- 6d. Khách vãng lai mua và dùng gói nhiều buổi ---------- */
+  t.section("6d. Khách vãng lai mua và dùng gói nhiều buổi");
+  await sleep(61_000);
+  const planRes = await call("POST", "/admin/court-packages/plans", admin.token, {
+    courtId: idA,
+    unitIds: [],
+    name: "E2E Goi 2 buoi",
+    sessionsCount: 2,
+    price: 200000,
+    validityDays: 30,
+    isActive: true,
+  });
+  t.check("admin tạo gói 2 buổi cho sân A", planRes.status === 201, show(planRes));
+  const plans = await call("GET", `/court-packages?courtId=${idA}`);
+  t.check(
+    "gói hiện ở danh sách bán công khai của sân",
+    plans.json?.items?.some((item) => item.id === planRes.json?.id),
+    show(plans),
+  );
+  await relax(db);
+  const buyPkg = await call("POST", "/guest/court-package-orders", null, {
+    planId: planRes.json?.id,
+    buyer: guestBuyer,
+  });
+  t.check(
+    "khách vãng lai tạo đơn mua gói: có mã G..., thông tin chuyển khoản, chưa thanh toán",
+    buyPkg.status === 201 &&
+      /^G\d{6}/.test(buyPkg.json?.code ?? "") &&
+      buyPkg.json?.status === "pending" &&
+      Boolean(buyPkg.json?.transfer?.qrUrl),
+    show(buyPkg),
+  );
+  const pkgCode = buyPkg.json?.code;
+  const pkgAgain = await call("POST", "/guest/court-package-orders", null, {
+    planId: planRes.json?.id,
+    buyer: guestBuyer,
+  });
+  t.check(
+    "mua lại cùng gói khi còn đơn chờ: trả lại đơn cũ",
+    pkgAgain.json?.code === pkgCode,
+    show(pkgAgain),
+  );
+  const lookupOk = await call(
+    "GET",
+    `/guest/court-package-orders/${pkgCode}?phone=${guestBuyer.phone}`,
+  );
+  const lookupBad = await call("GET", `/guest/court-package-orders/${pkgCode}?phone=0900000002`);
+  t.check(
+    "tra đơn mua gói: đúng số điện thoại thấy, sai số điện thoại 404",
+    lookupOk.status === 200 && lookupBad.status === 404,
+    show(lookupOk) + " | " + show(lookupBad),
+  );
+  const pkgBefore = await call(
+    "GET",
+    `/guest/court-bookings/packages?courtId=${idA}&phone=${guestBuyer.phone}`,
+  );
+  t.check(
+    "chưa thanh toán: chưa có gói nào dùng được",
+    pkgBefore.json?.items?.length === 0,
+    show(pkgBefore),
+  );
+  const confirm = await call(
+    "POST",
+    `/admin/court-package-orders/${buyPkg.json?.id}/confirm`,
+    admin.token,
+  );
+  t.check(
+    "admin xác nhận đã nhận tiền: gói được kích hoạt",
+    confirm.status === 201 || confirm.status === 200,
+    show(confirm),
+  );
+  const usable = await call(
+    "GET",
+    `/guest/court-bookings/packages?courtId=${idA}&phone=${guestBuyer.phone}`,
+  );
+  const pkg = usable.json?.items?.[0];
+  t.check(
+    "sau khi kích hoạt: gói 2 buổi dùng được theo số điện thoại",
+    pkg && pkg.sessionsRemaining === 2,
+    show(usable),
+  );
+  const otherPhone = await call(
+    "GET",
+    `/guest/court-bookings/packages?courtId=${idA}&phone=0900000003`,
+  );
+  t.check(
+    "số điện thoại khác không thấy gói",
+    otherPhone.json?.items?.length === 0,
+    show(otherPhone),
+  );
+  const pkgDay = vnDate(48);
+  const pkgSlots = [guestSlot(360, 420, pkgDay), guestSlot(420, 480, pkgDay)];
+  const wrong = await call("POST", "/guest/court-bookings/quote", null, {
+    courtId: idA,
+    slots: pkgSlots,
+    customerPackageId: pkg?.id,
+    phone: "0900000003",
+  });
+  t.check("dùng gói bằng số điện thoại khác bị từ chối (422)", wrong.status === 422, show(wrong));
+  const quote = await call("POST", "/guest/court-bookings/quote", null, {
+    courtId: idA,
+    slots: pkgSlots,
+    customerPackageId: pkg?.id,
+    phone: guestBuyer.phone,
+  });
+  t.check(
+    "báo giá dùng gói: 2 buổi do gói chi trả, tổng 0",
+    quote.json?.packageSessions === 2 && quote.json?.total === 0,
+    show(quote),
+  );
+  await relax(db);
+  // đơn mua gói cũng tính vào giới hạn 20 giây theo IP: lùi giờ tạo để không phải chờ
+  await db.query(
+    "update court_package_orders set created_at = now() - interval '10 minutes' where buyer_name like 'E2E %'",
+  );
+
+  const bookPkg = await call("POST", "/guest/court-bookings", null, {
+    courtId: idA,
+    slots: pkgSlots,
+    buyer: guestBuyer,
+    customerPackageId: pkg?.id,
+  });
+  t.check(
+    "đặt sân bằng gói: đơn xác nhận ngay, không cần thanh toán",
+    bookPkg.status === 201 && bookPkg.json?.status === "confirmed",
+    show(bookPkg),
+  );
+  const pkgAfter = await call(
+    "GET",
+    `/guest/court-bookings/packages?courtId=${idA}&phone=${guestBuyer.phone}`,
+  );
+  t.check(
+    "gói đã dùng hết buổi: không còn dùng được",
+    pkgAfter.json?.items?.length === 0,
+    show(pkgAfter),
+  );
+
   /* ---------- 7. Gói dịch vụ hết hạn ---------- */
   t.section("7. Gói dịch vụ hết hạn bị khoá");
   const locked = await call("GET", `${P}/overview`, C.token);
@@ -649,6 +790,14 @@ try {
   await step(
     "slot",
     "delete from court_booking_slots where unit_id in (select cu.id from court_units cu join courts c on c.id=cu.court_id where c.name like 'E2E %')",
+  );
+  await step(
+    "đơn mua gói",
+    "delete from court_package_orders where court_id in (select id from courts where name like 'E2E %')",
+  );
+  await step(
+    "gói đã bán (khách vãng lai)",
+    "delete from court_customer_packages where court_id in (select id from courts where name like 'E2E %')",
   );
   await step("sân", "delete from courts where name like 'E2E %'");
   await step(

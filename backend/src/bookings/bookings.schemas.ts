@@ -59,6 +59,8 @@ export const guestCreateBody = z.object({
   /** Thuê huấn luyện viên của chi nhánh cho các khung giờ đã chọn */
   coachId: zId.optional(),
   services: serviceLines,
+  /** Dùng gói nhiều buổi của số điện thoại này: các khung giờ sớm nhất do gói chi trả */
+  customerPackageId: zId.optional(),
 });
 
 const guestPhone = z.string().trim().min(9, "Nhập số điện thoại của đơn.").max(20);
