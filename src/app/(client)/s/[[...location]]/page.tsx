@@ -1,76 +1,68 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
-import { findLocation, LOCATIONS } from "@/constants/locations";
-import { SearchHydrator } from "@/features/search/components/search-hydrator";
-import { SearchResults as ResultList } from "@/features/search/components/search-results";
-import { getListings } from "@/features/search/listings";
-import { locationLabel, parseSearchCriteria } from "@/features/search/search-params";
+import { getAllCourts } from "@/features/court/all-courts";
+import { CourtMapView } from "@/features/court/components/court-map-view";
+import { getArea } from "@/services/backend/catalog";
+import { getSiteConfig } from "@/services/backend/site-config";
 
-/** Trang kết quả phụ thuộc bộ lọc trên URL → không cho index (tránh vô số URL trùng nội dung). */
-export const metadata: Metadata = {
-  title: "Tìm chỗ ở",
-  robots: { index: false, follow: true },
-};
+const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
-/** Prerender khung trang cho "mọi khu vực" và từng khu vực đã biết. */
-export function generateStaticParams() {
-  return [{ location: [] }, ...LOCATIONS.map((location) => ({ location: [location.slug] }))];
+/** Kết quả phụ thuộc bộ lọc trên URL → không cho index (tránh vô số URL trùng nội dung) */
+export async function generateMetadata({
+  params,
+}: PageProps<"/s/[[...location]]">): Promise<Metadata> {
+  const { location } = await params;
+  const area = location?.[0] ? await getArea(location[0]).catch(() => null) : null;
+  return {
+    title: `Tìm kiếm sân${area ? ` tại ${area.name}` : ""}`,
+    description:
+      "Tìm kiếm sân thể thao theo giờ chất lượng, xem giá theo khung giờ và đặt lịch online.",
+    robots: { index: false, follow: true },
+  };
 }
 
-export default function SearchPage(props: PageProps<"/s/[[...location]]">) {
-  return (
-    // data-compact-header: header chung dùng kiểu thu gọn (biến thể compact-page: trong globals.css)
-    <section data-compact-header className="px-4 sm:px-6 lg:px-12 lg:pb-12">
-      <Suspense fallback={<div className="h-40 animate-pulse rounded-3xl bg-muted" />}>
-        <SearchResults params={props.params} searchParams={props.searchParams} />
-      </Suspense>
-    </section>
-  );
-}
-
-async function SearchResults({
+async function Content({
   params,
   searchParams,
 }: Pick<PageProps<"/s/[[...location]]">, "params" | "searchParams">) {
-  const [{ location }, rawQuery] = await Promise.all([params, searchParams]);
+  await connection();
+  const [{ location }, query] = await Promise.all([params, searchParams]);
   const segments = location ?? [];
+  // Chỉ nhận /s/ và /s/<khu-vực>/ (tỉnh/thành hoặc phường/xã có sân), như `/s/{location?}` của 365sport
+  if (segments.length > 1) notFound();
   const slug = segments[0] ?? "";
-  // Chỉ nhận /s/ và /s/<khu-vực-đã-biết>/
-  if (segments.length > 1 || (slug && !findLocation(slug))) notFound();
+  const [all, config, area] = await Promise.all([
+    getAllCourts(),
+    getSiteConfig(),
+    slug ? getArea(slug) : Promise.resolve(null),
+  ]);
+  if (slug && !area) notFound();
 
-  // Tham số lặp lại (?a=1&a=2) → lấy giá trị đầu
-  const query = Object.fromEntries(
-    Object.entries(rawQuery).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]),
+  const inArea = area ? new Set(area.courts.map((court) => court.id)) : null;
+  const type = one(query.type);
+  const courts = all.courts.filter(
+    (court) => (!inArea || inArea.has(court.id)) && (!type || court.categorySlug === type),
   );
-  const criteria = parseSearchCriteria(slug, query);
-  const place = locationLabel(criteria);
-  const title = place ? `tại ${place}` : "ở mọi khu vực";
-  const { listings, isSample } = getListings(criteria);
-
+  // Có khoá CARTO (Cài đặt > Bản đồ) thì dùng nền Voyager như 365sport, không thì nền Esri
   return (
-    <>
-      <SearchHydrator locationSlug={slug} query={query} />
-      {listings.length > 0 ? (
-        // Đổi khu vực, hình thức hay loại phòng → làm mới bộ lọc (khoảng giá phụ thuộc hình thức)
-        <ResultList
-          key={`${slug}-${criteria.mode}-${criteria.roomType}`}
-          listings={listings}
-          mode={criteria.mode}
-          title={title}
-          note={
-            isSample ? "Dữ liệu mẫu (chỉ khi chạy dev): tên và giá chỗ ở là hư cấu." : undefined
-          }
-        />
-      ) : (
-        <div className="mt-8 rounded-3xl border border-dashed p-10 text-center">
-          <h1 className="text-lg font-medium">Chưa có dữ liệu chỗ ở {title}</h1>
-          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            Trang này đã nhận đúng tiêu chí trên thanh tìm kiếm. Danh sách chỗ ở sẽ hiển thị khi
-            website được nối với dữ liệu đặt phòng.
-          </p>
-        </div>
-      )}
-    </>
+    <CourtMapView
+      courts={courts}
+      tileKey={config.CARTO_BASEMAPS_KEY || null}
+      initialSearch={one(query.q)?.slice(0, 100) ?? ""}
+    />
+  );
+}
+
+/**
+ * Trang tìm kiếm sân `/s/{khu vực?}` (như `searchProduct` của 365sport): danh sách sân bên trái, bản đồ bên phải, lọc theo
+ * khu vực trên đường dẫn và `?type=` (môn), `?q=` (từ khoá). `?view=branches` giống mặc định vì sân của datgio chính là chi nhánh.
+ */
+export default function SearchPage(props: PageProps<"/s/[[...location]]">) {
+  return (
+    <Suspense fallback={<div aria-hidden className="h-[60dvh]" />}>
+      <Content params={props.params} searchParams={props.searchParams} />
+    </Suspense>
   );
 }
