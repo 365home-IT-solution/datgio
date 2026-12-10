@@ -24,7 +24,7 @@ Các quy tắc chi tiết nằm trong `.claude/rules/` và được nạp tự �
 | `npm run dev`                     | Dev server (Turbopack), tự bật WordPress local |
 | `npm run lint`                    | ESLint                                         |
 | `npm run typecheck`               | Sinh route types + `tsc --noEmit`              |
-| `npm run format:check`            | Kiểm tra Prettier (CI chạy lệnh này)           |
+| `npm run format:check`            | Kiểm tra Prettier (chạy trước khi mở PR)       |
 | `npm run format`                  | Prettier (kèm sắp xếp class Tailwind)          |
 | `npm run build`                   | Build production                               |
 | `cd backend && npm run start:dev` | Backend NestJS (cần `npm run db:up` trước)     |
