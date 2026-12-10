@@ -2446,6 +2446,9 @@ const partnerProfileInput = z.object({
   bankAccountNumber: optionalText(255),
   bankAccountHolder: optionalText(255),
   paymentMethodPreference: z.enum(["payos", "bank_transfer_sepay", "bank_transfer_manual", ""]),
+  loyaltyDiscountEnabled: z.union([z.boolean(), z.literal("")]),
+  loyaltyDiscountRate2ndOrder: z.union([z.number().min(0).max(100), z.literal("")]),
+  loyaltyDiscountRate3rdPlus: z.union([z.number().min(0).max(100), z.literal("")]),
   isActive: z.boolean(),
 });
 

@@ -1,4 +1,6 @@
 import { Injectable } from "@nestjs/common";
+import { normalizePhone } from "../auth/credentials.js";
+import { IntegrationSettingsService } from "../integrations/integration-settings.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import {
   type AppliedPromotion,
@@ -50,6 +52,7 @@ export class BookingDiscountService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly coupons: CourtCouponsService,
+    private readonly settings: IntegrationSettingsService,
   ) {}
 
   private async promotionRules(slots: DiscountSlot[], partnerId: string | null) {
@@ -91,12 +94,56 @@ export class BookingDiscountService {
     return byLink;
   }
 
+  /**
+   * Giảm giá khách quen (như `getLoyaltyDiscountRate` của 365sport): khách đã có 1 đơn thanh toán thì đơn này hưởng mức
+   * "thứ 2", đã có từ 2 đơn trở lên thì mức "thứ 3 trở đi"; đếm theo số điện thoại. Đối tác ghi đè được bật/tắt và hai
+   * mức; chưa ghi đè thì theo cài đặt chung (mặc định tắt). Sân không thuộc đối tác nào thì không có giảm giá này.
+   */
+  private async loyaltyDiscount(
+    partnerId: string | null,
+    buyerPhone: string | null | undefined,
+    amount: number,
+  ): Promise<SystemDiscount | null> {
+    const phone = buyerPhone ? normalizePhone(buyerPhone) : null;
+    if (!partnerId || !phone || amount <= 0) return null;
+    const partner = await this.prisma.partners.findUnique({
+      where: { id: partnerId },
+      select: {
+        loyalty_discount_enabled: true,
+        loyalty_discount_rate_2nd_order: true,
+        loyalty_discount_rate_3rd_plus: true,
+      },
+    });
+    if (!partner) return null;
+    const enabled =
+      partner.loyalty_discount_enabled ?? this.settings.get("LOYALTY_DISCOUNT_ENABLED") === "true";
+    if (!enabled) return null;
+    const rate = (own: unknown, key: string) =>
+      own !== null && own !== undefined ? Number(own) : Number(this.settings.get(key) ?? 0) || 0;
+    const rate2nd = rate(
+      partner.loyalty_discount_rate_2nd_order,
+      "LOYALTY_DISCOUNT_RATE_2ND_ORDER",
+    );
+    const rate3rd = rate(partner.loyalty_discount_rate_3rd_plus, "LOYALTY_DISCOUNT_RATE_3RD_PLUS");
+    if (rate2nd <= 0 && rate3rd <= 0) return null;
+    const paid = await this.prisma.court_bookings.count({
+      where: { buyer_phone: phone, status: { in: ["confirmed", "completed"] } },
+    });
+    const percent = paid === 1 ? rate2nd : paid >= 2 ? rate3rd : 0;
+    const discount = Math.trunc((amount * Math.min(100, Math.max(0, percent))) / 100);
+    return discount > 0
+      ? { type: "loyalty", label: "Giảm giá khách quen", discountAmount: discount }
+      : null;
+  }
+
   async compute(args: {
     courtId: bigint;
     partnerId: string | null;
     slots: DiscountSlot[];
     couponCodes: string[] | undefined;
     customerId: string | null;
+    /** Số điện thoại người đặt, để tính giảm giá khách quen */
+    buyerPhone?: string | null;
   }): Promise<OrderPricing> {
     const { slots } = args;
     const subtotal = slots.reduce((sum, slot) => sum + slot.price, 0);
@@ -151,6 +198,18 @@ export class BookingDiscountService {
       }
     }
 
+    // Như 365sport: không áp dụng cho đơn đặt cả ngày; tính trên giá sau khuyến mãi và giảm theo số khung, trước mã giảm giá
+    if (!system.some((item) => item.type === "full_booking")) {
+      const loyalty = await this.loyaltyDiscount(
+        args.partnerId,
+        args.buyerPhone,
+        Math.max(0, subtotal - promotionDiscount - systemDiscount),
+      );
+      if (loyalty) {
+        systemDiscount += loyalty.discountAmount;
+        system.push(loyalty);
+      }
+    }
     const couponBase = Math.max(0, subtotal - promotionDiscount - systemDiscount);
     const coupon = await this.coupons.apply(args.couponCodes, {
       courtId: args.courtId,

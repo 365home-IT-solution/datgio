@@ -14,7 +14,7 @@ export type IntegrationField = {
 
 /** Tab của trang Cài đặt: các tab khai báo ở `src/features/admin/settings-tabs.ts` phải khớp các khoá này */
 export type SettingsTab =
-  "brand" | "seo" | "tracking" | "payment" | "zalo" | "notify" | "map" | "auth";
+  "brand" | "seo" | "tracking" | "payment" | "loyalty" | "zalo" | "notify" | "map" | "auth";
 
 export type IntegrationGroup = {
   key: string;
@@ -179,6 +179,37 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         label: "Trang khách quay về",
         kind: "text",
         hint: "Sau khi thanh toán hoặc huỷ ở PayOS, vd https://datgio.vn/account/",
+      },
+    ],
+  },
+  {
+    key: "loyalty",
+    tab: "loyalty",
+    title: "Giảm giá khách quen",
+    description:
+      "Tự động giảm giá cho khách đặt sân lại (tính theo số điện thoại đã có đơn thanh toán thành công trước đó). Đây là cài đặt mặc định; từng đối tác có thể ghi đè trong hồ sơ đối tác. Mặc định tắt.",
+    fields: [
+      {
+        key: "LOYALTY_DISCOUNT_ENABLED",
+        label: "Kích hoạt giảm giá khách quen",
+        kind: "select",
+        hint: "Tắt thì không đơn nào được giảm, dù khách đã đặt nhiều lần. Không áp dụng cho đơn đặt cả ngày.",
+        options: [
+          { value: "false", label: "Tắt" },
+          { value: "true", label: "Bật" },
+        ],
+      },
+      {
+        key: "LOYALTY_DISCOUNT_RATE_2ND_ORDER",
+        label: "% giảm cho đơn thanh toán thứ 2",
+        kind: "text",
+        hint: "Số từ 0 đến 100, vd 5.",
+      },
+      {
+        key: "LOYALTY_DISCOUNT_RATE_3RD_PLUS",
+        label: "% giảm cho đơn thanh toán thứ 3 trở đi",
+        kind: "text",
+        hint: "Số từ 0 đến 100, vd 10.",
       },
     ],
   },

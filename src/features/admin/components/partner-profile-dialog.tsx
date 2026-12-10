@@ -20,7 +20,14 @@ import { ChoiceField, SwitchRow, TextField } from "./form-fields";
 
 type Form = Omit<
   PartnerProfile,
-  "id" | "partnerType" | "phone" | "verifiedAt" | "planName" | "expiresAt"
+  | "id"
+  | "partnerType"
+  | "phone"
+  | "verifiedAt"
+  | "planName"
+  | "expiresAt"
+  | "loyaltyDiscountRate2ndOrder"
+  | "loyaltyDiscountRate3rdPlus"
 >;
 
 const blank = (value: string | null) => value ?? "";
@@ -32,6 +39,11 @@ export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [reset, setReset] = useState<PartnerPasswordReset | null>(null);
+  // Phần trăm nhập dạng chuỗi để gõ được dấu thập phân; trống = theo cài đặt chung
+  const [rates, setRates] = useState({
+    second: partner.loyaltyDiscountRate2ndOrder?.toString() ?? "",
+    third: partner.loyaltyDiscountRate3rdPlus?.toString() ?? "",
+  });
 
   const text = (key: keyof Form, label: string, props: { type?: string; hint?: string } = {}) => (
     <TextField
@@ -47,8 +59,11 @@ export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
     setSaving(true);
     setError("");
     const { isActive, ...rest } = form;
+    const rate = (value: string) => (value.trim() === "" ? "" : Number(value.replace(",", ".")));
     const result = await savePartnerProfile(partner.id, {
       ...Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, value ?? ""])),
+      loyaltyDiscountRate2ndOrder: rate(rates.second),
+      loyaltyDiscountRate3rdPlus: rate(rates.third),
       isActive,
     }).catch(() => null);
     setSaving(false);
@@ -161,6 +176,39 @@ export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
                 { value: "bank_transfer_manual", label: "Chuyển khoản, xác nhận bằng ảnh" },
               ]}
             />
+            <ChoiceField
+              label="Giảm giá khách quen"
+              hint="Giảm cho khách đặt lại (đếm theo số điện thoại đã có đơn thanh toán). Bỏ chọn = theo cài đặt chung ở Cài đặt > Giảm giá khách quen (mặc định tắt). Không áp dụng cho đơn đặt cả ngày."
+              value={
+                form.loyaltyDiscountEnabled === null ? "" : String(form.loyaltyDiscountEnabled)
+              }
+              onChange={(next) =>
+                setForm((current) => ({
+                  ...current,
+                  loyaltyDiscountEnabled: next === "" ? null : next === "true",
+                }))
+              }
+              options={[
+                { value: "true", label: "Bật" },
+                { value: "false", label: "Tắt" },
+              ]}
+            />
+            {form.loyaltyDiscountEnabled !== false && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField
+                  label="% giảm cho đơn thanh toán thứ 2"
+                  hint="Trống = theo cài đặt chung."
+                  value={rates.second}
+                  onChange={(next) => setRates((current) => ({ ...current, second: next }))}
+                />
+                <TextField
+                  label="% giảm cho đơn thứ 3 trở đi"
+                  hint="Trống = theo cài đặt chung."
+                  value={rates.third}
+                  onChange={(next) => setRates((current) => ({ ...current, third: next }))}
+                />
+              </div>
+            )}
             <SwitchRow
               label="Đang hoạt động"
               description="Tắt thì đối tác không đăng nhập và không nhận đặt sân."
