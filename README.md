@@ -260,7 +260,7 @@ pm2 restart 365home-test-api 365home-test-worker 365home-test-web
 ### Triển khai bằng workflow `Deploy` (chạy tay)
 
 Workflow `Deploy` (`.github/workflows/deploy.yml`) **chỉ chạy khi bạn chạy tay**, không tự chạy khi merge vào `dev` hoặc `main`
-(repo riêng tư nên mỗi phút GitHub Actions đều tính vào hạn mức; CI cũng chỉ chạy ở pull request). Chạy bằng tab Actions →
+(repo riêng tư nên mỗi phút GitHub Actions đều tính vào hạn mức; CI cũng chỉ chạy tay). Chạy bằng tab Actions →
 Deploy → Run workflow (chọn nhánh `dev`) hoặc `gh workflow run Deploy --ref dev`, rồi theo dõi bằng `gh run watch`. Gom nhiều PR
 đã merge vào một lần deploy để tiết kiệm phút. Mỗi lần chạy: build trên GitHub, gửi gói lên VPS qua SSH và chạy `scripts/deploy-bundle.sh`. Cả hai nhánh dùng environment `production` (một bộ biến, một thư mục, một cổng); khi cần tách môi trường test và
 production thì tạo environment riêng và đổi `environment:` trong workflow.
@@ -432,10 +432,13 @@ Ràng buộc tự động:
 
 - **Git hooks** (`.githooks/`, tự bật sau `npm install` nhờ script `prepare`; bật tay: `git config core.hooksPath .githooks`):
   `pre-commit` chặn commit lên `main`/`dev`, `commit-msg` kiểm tra Conventional Commits, `pre-push` chặn push lên `main`/`dev` và tên nhánh sai.
-- **CI** (`.github/workflows/`): `ci.yml` chạy lint → typecheck → format:check → build; `pr-policy.yml` kiểm tra tên nhánh, tiêu đề PR, `Closes #<issue>` (PR vào `main` chỉ được từ `dev`).
+- **GitHub Actions không tự chạy** (repo riêng tư nên mỗi phút đều tính vào hạn mức): `ci.yml` (lint → typecheck → format:check → build)
+  và `deploy.yml` chỉ chạy tay. Lint, typecheck, format:check, build chạy ở máy trước khi mở PR và ghi kết quả vào mô tả PR. Tên nhánh
+  và Conventional Commits do Git hooks kiểm ở máy; tiêu đề PR, `Closes #<issue>` và "PR vào `main` chỉ từ `dev`" do người mở PR giữ
+  (trước đây có `pr-policy.yml`, đã bỏ vì cần chạy ở mỗi PR).
 - **CODEOWNERS** (`.github/CODEOWNERS`): tự yêu cầu review.
 
-> Hooks có thể bị bỏ qua bằng `--no-verify`; vì vậy PR chỉ được merge khi CI xanh. Chặn cứng trên GitHub
+> Hooks có thể bị bỏ qua bằng `--no-verify`; vì vậy chỉ merge PR khi mô tả đã ghi đủ kết quả kiểm tra ở máy. Chặn cứng trên GitHub
 > (branch protection / rulesets) cần repo public hoặc gói GitHub Pro/Team.
 
 > Next.js 16 có thay đổi lớn so với các bản trước. Trước khi viết code, đọc tài liệu đi kèm tại

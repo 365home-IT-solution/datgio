@@ -1,9 +1,10 @@
 name: CI
 
-# Chỉ chạy ở pull request, không chạy khi commit đã vào `dev`/`main`: repo riêng tư, mỗi phút Actions đều tính vào hạn mức.
-# PR phát hành `dev` → `main` cũng là pull request nên vẫn được kiểm tra.
+# CHỈ CHẠY TAY, không tự chạy ở pull request hay khi merge (repo riêng tư, mỗi phút Actions đều tính vào hạn mức).
+# Lint, typecheck, format:check, build được chạy ở máy trước khi mở PR và ghi vào mô tả PR.
+# Muốn chạy trên GitHub: tab Actions → CI → Run workflow, hoặc `gh workflow run CI --ref <nhánh>`.
 on:
-  pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
