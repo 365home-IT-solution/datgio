@@ -397,6 +397,25 @@ async function main() {
       stillConfirmed.json?.cancelRequest?.status === "pending",
     show(stillConfirmed),
   );
+  const rejectNoNote = await call(
+    "POST",
+    `/admin/court-bookings/${b2.id}/cancel-request/reject`,
+    admin,
+    {},
+  );
+  check(
+    "từ chối yêu cầu huỷ không có lý do bị từ chối (400)",
+    rejectNoNote.status === 400,
+    show(rejectNoNote),
+  );
+  const earlyNoShow = await call("PATCH", `/admin/court-bookings/${b2.id}`, admin, {
+    status: "no_show",
+  });
+  check(
+    "đánh dấu vắng mặt trước giờ chơi bị từ chối (409 no_show_too_early)",
+    earlyNoShow.status === 409 && earlyNoShow.json?.code === "no_show_too_early",
+    show(earlyNoShow),
+  );
   const approve = await call(
     "POST",
     `/admin/court-bookings/${b2.id}/cancel-request/approve`,

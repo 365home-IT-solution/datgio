@@ -26,6 +26,7 @@ import {
   refundListQuery,
   rescheduleBody,
   weatherRescheduleBody,
+  rejectReviewBody,
   reviewBody,
   slotBody,
 } from "./bookings.schemas.js";
@@ -426,14 +427,16 @@ export class CourtBookingsAdminController {
   }
 
   @Post(":id/cancel-request/reject")
-  @ApiBody(doc(reviewBody))
-  @ApiOperation({ summary: "Từ chối yêu cầu huỷ: đơn giữ nguyên, khách được gửi lại" })
+  @ApiBody(doc(rejectReviewBody))
+  @ApiOperation({
+    summary: "Từ chối yêu cầu huỷ (bắt buộc có lý do): đơn giữ nguyên, khách được gửi lại",
+  })
   rejectCancel(
     @CurrentUser() user: AuthUser,
     @Param("id", new ZodBody(zId)) id: number,
-    @Body(new ZodBody(reviewBody)) body: z.infer<typeof reviewBody>,
+    @Body(new ZodBody(rejectReviewBody)) body: z.infer<typeof rejectReviewBody>,
   ) {
-    return this.bookings.rejectCancelRequest(user, id, body.note ?? null);
+    return this.bookings.rejectCancelRequest(user, id, body.note);
   }
 
   @Post(":id/cancel")

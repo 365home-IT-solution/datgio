@@ -3084,7 +3084,12 @@ export class BookingsService {
    * chỉ ghi nhãn `no_show_at` và cộng `customers.no_show_count`; KHÔNG đổi `status`, không giải phóng khung giờ, không
    * hoàn tiền. Chỉ đánh dấu một lần (cập nhật có điều kiện nên bấm đúp không cộng hai lần).
    */
-  private async markNoShow(row: { id: bigint; status: string; checked_in_at: Date | null }) {
+  private async markNoShow(row: {
+    id: bigint;
+    status: string;
+    checked_in_at: Date | null;
+    court_booking_slots: { status: string; slot_date: Date; start_minute: number }[];
+  }) {
     if (row.checked_in_at || row.status === "completed") {
       throw apiError(409, "already_checked_in", "Đơn đã nhận sân, không đánh dấu vắng mặt được.");
     }
@@ -3093,6 +3098,17 @@ export class BookingsService {
         409,
         "not_payable",
         "Chỉ đơn đã thanh toán (đã xác nhận) mới đánh dấu vắng mặt được.",
+      );
+    }
+    // Như 365sport: chỉ đánh dấu vắng mặt khi giờ chơi sớm nhất đã qua
+    const starts = row.court_booking_slots
+      .filter((slot) => slot.status === "active")
+      .map((slot) => slotInstant(dateText(slot.slot_date), slot.start_minute).getTime());
+    if (starts.length > 0 && Math.min(...starts) > Date.now()) {
+      throw apiError(
+        409,
+        "no_show_too_early",
+        "Chưa tới giờ chơi nên chưa đánh dấu vắng mặt được.",
       );
     }
     const now = new Date();
@@ -3119,7 +3135,10 @@ export class BookingsService {
   }
 
   async adminUpdate(id: number, input: { status?: string; adminNote?: string | null }) {
-    const row = await this.prisma.court_bookings.findUnique({ where: { id: BigInt(id) } });
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { id: BigInt(id) },
+      include: { court_booking_slots: true },
+    });
     if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
     if (input.status && row.status === "cancelled") {
       throw apiError(409, "already_cancelled", "Đơn đã huỷ, không đổi trạng thái được.");
