@@ -204,11 +204,11 @@ Admin & preview: `noindex` (metadata + header `X-Robots-Tag`).
 
 VPS ít RAM nên **không build trên VPS** (`prisma generate`, `next build` bị tắt `Killed`). GitHub Actions
 (workflow `Deploy`, `.github/workflows/deploy.yml`) dựng sẵn Next.js (`output: "standalone"`) và backend
-mỗi lần `dev` hoặc `main` có commit mới, đóng thành một file `365home-bundle.tgz` (có file `VERSION` là mã commit) rồi gửi
+mỗi lần chạy workflow (chạy tay, xem mục "Triển khai bằng workflow `Deploy`"), đóng thành một file `365home-bundle.tgz` (có file `VERSION` là mã commit) rồi gửi
 lên VPS. VPS chỉ giải nén và khởi động lại PM2 bằng `scripts/deploy-bundle.sh`.
 
 `NEXT_PUBLIC_*` được thay vào mã lúc build, nên gói chỉ dùng được cho đúng domain đã build. Domain mỗi môi trường đặt ở
-variable `SITE_URL` của environment tương ứng (xem mục "Tự động triển khai" bên dưới).
+variable `SITE_URL` của environment tương ứng (xem mục "Triển khai bằng workflow `Deploy`" bên dưới).
 
 ### Chuẩn bị VPS (một lần)
 
@@ -257,10 +257,12 @@ ln -sfn ~/apps/365home-test/releases/<mã-commit-cũ> ~/apps/365home-test/curren
 pm2 restart 365home-test-api 365home-test-worker 365home-test-web
 ```
 
-### Tự động triển khai (push vào `dev` hoặc `main`)
+### Triển khai bằng workflow `Deploy` (chạy tay)
 
-Workflow `Deploy` (`.github/workflows/deploy.yml`) chạy khi `dev` hoặc `main` có commit mới (hoặc bấm tay ở tab Actions →
-Run workflow): build trên GitHub, gửi gói lên VPS qua SSH và chạy `scripts/deploy-bundle.sh`. Cả hai nhánh dùng environment `production` (một bộ biến, một thư mục, một cổng); khi cần tách môi trường test và
+Workflow `Deploy` (`.github/workflows/deploy.yml`) **chỉ chạy khi bạn chạy tay**, không tự chạy khi merge vào `dev` hoặc `main`
+(repo riêng tư nên mỗi phút GitHub Actions đều tính vào hạn mức; CI cũng chỉ chạy ở pull request). Chạy bằng tab Actions →
+Deploy → Run workflow (chọn nhánh `dev`) hoặc `gh workflow run Deploy --ref dev`, rồi theo dõi bằng `gh run watch`. Gom nhiều PR
+đã merge vào một lần deploy để tiết kiệm phút. Mỗi lần chạy: build trên GitHub, gửi gói lên VPS qua SSH và chạy `scripts/deploy-bundle.sh`. Cả hai nhánh dùng environment `production` (một bộ biến, một thư mục, một cổng); khi cần tách môi trường test và
 production thì tạo environment riêng và đổi `environment:` trong workflow.
 Secrets đặt ở repo (Settings → Secrets and variables → Actions → Secrets), Variables đặt trong environment `production`
 (Settings → Environments):

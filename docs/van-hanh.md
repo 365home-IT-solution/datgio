@@ -12,7 +12,8 @@ Dành cho người quản trị máy chủ. Môi trường thử hiện tại: *
 | Tiến trình PM2     | `datgio-test-api` (backend), `datgio-test-worker` (tác vụ nền), `datgio-test-web` |
 | Cổng web           | 3003, Nginx chuyển vào                                                            |
 
-Mỗi lần có commit mới vào `dev` hoặc `main`, workflow **Deploy** (GitHub Actions) build, đóng gói, gửi lên VPS, chạy migration
+Workflow **Deploy** (GitHub Actions) **chỉ chạy khi chạy tay** (tab Actions → Deploy → Run workflow, nhánh `dev`; hoặc
+`gh workflow run Deploy --ref dev`), không tự chạy khi merge, để không tốn phút Actions của repo riêng tư. Mỗi lần chạy: build, đóng gói, gửi lên VPS, chạy migration
 database (biến `RUN_MIGRATIONS=true`), chuyển `current` sang bản mới rồi khởi động lại PM2. Migration lỗi thì dừng
 trước khi chuyển bản, bản đang chạy giữ nguyên.
 
@@ -80,7 +81,7 @@ pm2 restart datgio-test-api datgio-test-worker datgio-test-web
 ```
 
 Lưu ý: **migration database không tự quay lại**. Nếu bản mới có migration đổi cấu trúc bảng, bản cũ có thể không chạy
-đúng trên database đã đổi; khi đó sửa lỗi rồi deploy tiếp (commit mới vào `dev`) an toàn hơn là quay lại, hoặc khôi phục
+đúng trên database đã đổi; khi đó sửa lỗi rồi deploy tiếp (merge bản sửa vào `dev`, chạy lại Deploy) an toàn hơn là quay lại, hoặc khôi phục
 database từ bản sao lưu trước deploy.
 
 ## Việc cần làm khi có sự cố

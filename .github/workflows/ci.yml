@@ -1,9 +1,9 @@
 name: CI
 
+# Chỉ chạy ở pull request, không chạy khi commit đã vào `dev`/`main`: repo riêng tư, mỗi phút Actions đều tính vào hạn mức.
+# PR phát hành `dev` → `main` cũng là pull request nên vẫn được kiểm tra.
 on:
   pull_request:
-  push:
-    branches: [main, dev]
 
 concurrency:
   group: ci-${{ github.ref }}

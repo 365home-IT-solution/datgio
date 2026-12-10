@@ -61,6 +61,10 @@ Refs #<issue>"
 
 - Không thêm `Co-authored-by` vào nội dung squash.
 - Sau khi merge, kiểm tra `git log -1 --format=%B origin/dev` có đủ mô tả và `Refs #<issue>`.
+- **Merge không tự deploy và không chạy CI** (repo riêng tư, tiết kiệm phút Actions): CI chỉ chạy ở pull request, `Deploy` chỉ
+  chạy tay. Khi người dùng yêu cầu deploy: `gh workflow run Deploy --ref dev`, lấy mã chạy bằng `gh run list --workflow Deploy --limit 1`,
+  theo dõi `gh run watch <mã>`, rồi kiểm tra server. Phát hành `dev` → `main` cũng không cần deploy lại (cùng mã); chỉ chạy `Deploy`
+  khi `main` cần lên server và `dev` chưa deploy.
 - Không viết lại lịch sử `dev`/`main` để sửa commit; làm đúng ngay lúc merge.
 
 ## Phát hành (`dev` → `main`)
