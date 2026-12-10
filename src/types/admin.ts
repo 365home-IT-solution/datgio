@@ -1745,6 +1745,10 @@ export type PartnerProfile = {
   bankAccountHolder: string | null;
   /** Cách thu tiền đặt sân: payos | bank_transfer_sepay | bank_transfer_manual; null = chưa chọn */
   paymentMethodPreference: string | null;
+  /** Giảm giá khách quen riêng của đối tác; null = theo cài đặt chung */
+  loyaltyDiscountEnabled: boolean | null;
+  loyaltyDiscountRate2ndOrder: number | null;
+  loyaltyDiscountRate3rdPlus: number | null;
   verifiedAt: string | null;
   planName: string | null;
   expiresAt: string | null;

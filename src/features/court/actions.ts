@@ -135,6 +135,8 @@ export async function quoteOrder(
   customerPackageId?: number,
   coachId?: number,
   services?: { serviceId: number; quantity: number }[],
+  /** Số điện thoại khách vãng lai (đủ 10 số): để báo giá có giảm giá khách quen */
+  buyerPhone?: string,
 ): Promise<ActionResult<OrderQuote>> {
   return run(async () => {
     const data = z
@@ -157,6 +159,7 @@ export async function quoteOrder(
         ...(token && packageId ? { customerPackageId: packageId } : {}),
         ...(coach ? { coachId: coach } : {}),
         ...(picked.length > 0 ? { services: picked } : {}),
+        ...(!token && buyerPhone && /^\d{10}$/.test(buyerPhone) ? { phone: buyerPhone } : {}),
       },
       token,
     );

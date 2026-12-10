@@ -148,6 +148,8 @@ export const quoteOrderBody = z.object({
   /** Thuê huấn luyện viên của chi nhánh cho các khung giờ đã chọn */
   coachId: zId.optional(),
   services: serviceLines,
+  /** Số điện thoại người đặt (khách vãng lai): có thì báo giá tính cả giảm giá khách quen */
+  phone: z.string().trim().max(20).optional(),
 });
 
 /** Admin tạo đơn tại quầy: nhập thông tin người đặt, có thể đã thu tiền */

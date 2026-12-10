@@ -73,6 +73,9 @@ export function BookingCheckout({
   const { customer } = useCustomer();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  // Khách vãng lai nhập đủ 10 số thì báo giá tính cả giảm giá khách quen
+  const quotePhone =
+    !customer && /^\d{10}$/.test(phone.replace(/\D/g, "")) ? phone.replace(/\D/g, "") : undefined;
   const [note, setNote] = useState("");
   const [codes, setCodes] = useState<string[]>([]);
   const [couponInput, setCouponInput] = useState("");
@@ -148,6 +151,7 @@ export function BookingCheckout({
       packageId ?? undefined,
       coachId ?? undefined,
       serviceList,
+      quotePhone,
     ).then((result) => {
       if (cancelled) return;
       if (result.ok) {
@@ -165,7 +169,7 @@ export function BookingCheckout({
     return () => {
       cancelled = true;
     };
-  }, [court.id, request, codes, packageId, coachId, serviceList]);
+  }, [court.id, request, codes, packageId, coachId, serviceList, quotePhone]);
 
   const applyCode = async (raw: string) => {
     const code = raw.trim().toUpperCase();
@@ -178,6 +182,7 @@ export function BookingCheckout({
       packageId ?? undefined,
       coachId ?? undefined,
       serviceList,
+      quotePhone,
     );
     if (!result.ok) return setCouponError(result.message);
     setCodes([...codes, code]);

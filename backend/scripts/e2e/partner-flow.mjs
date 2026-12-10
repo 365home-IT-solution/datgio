@@ -517,6 +517,106 @@ async function main() {
     show(manual.created) + " | " + show(manual.info),
   );
 
+  /* ---------- 6c. Giảm giá khách quen ---------- */
+  t.section("6c. Giảm giá khách quen");
+  const loyalDay = vnDate(47);
+  const loyalSlot = guestSlot(480, 540, loyalDay);
+  const regular = "0912345670"; // khách của đơn tại quầy đã hoàn thành ở mục 4: đã có 1 đơn thanh toán
+  const quoteFor = (phone) =>
+    call("POST", "/guest/court-bookings/quote", null, {
+      courtId: idA,
+      slots: [loyalSlot],
+      ...(phone ? { phone } : {}),
+    });
+  const loyaltyOf = (r) => r.json?.system?.find((item) => item.type === "loyalty");
+  const off = await quoteFor(regular);
+  t.check(
+    "mặc định tắt: khách đã có đơn vẫn không được giảm",
+    off.status === 201 && !loyaltyOf(off) && off.json?.total === 220000,
+    show(off),
+  );
+  const putLoyalty = (body) =>
+    call("PUT", `/admin/partner-profiles/${A.partnerId}`, admin.token, {
+      name: "E2E Doi tac A",
+      isActive: true,
+      paymentMethodPreference: "bank_transfer_manual",
+      ...body,
+    });
+  const on = await putLoyalty({
+    loyaltyDiscountEnabled: true,
+    loyaltyDiscountRate2ndOrder: 10,
+    loyaltyDiscountRate3rdPlus: 20,
+  });
+  const saved = (
+    await db.query(
+      "select loyalty_discount_enabled e, loyalty_discount_rate_2nd_order r2, loyalty_discount_rate_3rd_plus r3 from partners where id=$1",
+      [A.partnerId],
+    )
+  ).rows[0];
+  t.check(
+    "admin bật và lưu 10% (đơn thứ 2), 20% (đơn thứ 3 trở đi) cho đối tác",
+    on.status === 200 && saved.e === true && Number(saved.r2) === 10 && Number(saved.r3) === 20,
+    show(on) + JSON.stringify(saved),
+  );
+  const second = await quoteFor(regular);
+  t.check(
+    "khách đã có 1 đơn thanh toán: giảm 10% (22000), tổng 198000",
+    loyaltyOf(second)?.discountAmount === 22000 && second.json?.total === 198000,
+    show(second),
+  );
+  const fresh = await quoteFor("0900000001");
+  t.check(
+    "khách chưa có đơn nào: không giảm",
+    !loyaltyOf(fresh) && fresh.json?.total === 220000,
+    show(fresh),
+  );
+  const anonymous = await quoteFor(null);
+  t.check("báo giá không có số điện thoại: không giảm", !loyaltyOf(anonymous), show(anonymous));
+  await db
+    .query(
+      "insert into court_bookings(code,court_id,status,buyer_name,buyer_phone,total_amount,paid_amount,deposit_amount,source,created_at,updated_at) select 'E2EL'||g, $1, 'confirmed', 'E2E Khach Quen', $2, 1, 1, 1, 'web', now(), now() from generate_series(1,1) g",
+      [idA, regular],
+    )
+    .catch(() => null);
+  const third = await quoteFor(regular);
+  t.check(
+    "khách đã có từ 2 đơn thanh toán: giảm 20% (44000)",
+    loyaltyOf(third)?.discountAmount === 44000,
+    show(third),
+  );
+  // đơn thật: tổng tiền lưu đã trừ giảm giá khách quen
+  await db.query(
+    "update court_bookings set expires_at = now() - interval '1 minute' where buyer_name like 'E2E %' and status='pending'",
+  );
+  await relax(db);
+  const loyalCreated = await call("POST", "/guest/court-bookings", null, {
+    courtId: idA,
+    slots: [loyalSlot],
+    buyer: { name: "E2E Khach Quen", phone: regular },
+  });
+  const total = (
+    await db.query("select total_amount t, system_discount sd from court_bookings where code=$1", [
+      loyalCreated.json?.code,
+    ])
+  ).rows[0];
+  t.check(
+    "tạo đơn thật: tổng 176000, khoản giảm hệ thống 44000",
+    loyalCreated.status === 201 && Number(total?.t) === 176000 && Number(total?.sd) === 44000,
+    show(loyalCreated) + JSON.stringify(total),
+  );
+  const turnedOff = await putLoyalty({ loyaltyDiscountEnabled: false });
+  const disabled = await quoteFor(regular);
+  t.check(
+    "đối tác tắt riêng: không giảm dù có số điện thoại",
+    turnedOff.status === 200 && !loyaltyOf(disabled),
+    show(disabled),
+  );
+  const badRate = await putLoyalty({
+    loyaltyDiscountEnabled: true,
+    loyaltyDiscountRate2ndOrder: 150,
+  });
+  t.check("phần trăm ngoài 0–100 bị từ chối (400)", badRate.status === 400, show(badRate));
+
   /* ---------- 7. Gói dịch vụ hết hạn ---------- */
   t.section("7. Gói dịch vụ hết hạn bị khoá");
   const locked = await call("GET", `${P}/overview`, C.token);

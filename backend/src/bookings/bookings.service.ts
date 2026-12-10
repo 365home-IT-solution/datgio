@@ -723,6 +723,7 @@ export class BookingsService {
     slots: PreparedSlot[],
     couponCodes: string[] | undefined,
     customerId: string | null,
+    buyerPhone: string | null = null,
   ): Promise<OrderPricing> {
     const court = await this.prisma.courts.findUnique({
       where: { id: BigInt(courtId) },
@@ -734,6 +735,7 @@ export class BookingsService {
       slots,
       couponCodes,
       customerId,
+      buyerPhone,
     });
   }
 
@@ -750,6 +752,8 @@ export class BookingsService {
       customerPackageId?: number;
       coachId?: number;
       services?: { serviceId: number; quantity: number }[];
+      /** Số điện thoại người đặt (khách vãng lai), để báo giá có giảm giá khách quen */
+      phone?: string;
     },
   ) {
     const slots = await this.prepare(input.courtId, input.slots, { allowPast: false });
@@ -762,11 +766,19 @@ export class BookingsService {
       input.customerPackageId && user?.kind === "customer"
         ? await this.coverWithPackage(user.id, input.courtId, slots, input.customerPackageId)
         : null;
+    const customer =
+      user?.kind === "customer"
+        ? await this.prisma.customers.findUnique({
+            where: { id: user.id },
+            select: { phone: true },
+          })
+        : null;
     const pricing = await this.price(
       input.courtId,
       slots,
       input.couponCodes,
       user?.kind === "customer" ? user.id : null,
+      customer?.phone ?? input.phone ?? null,
     );
     return {
       packageSessions: packageUse?.covered.size ?? 0,
@@ -950,7 +962,7 @@ export class BookingsService {
     const packageUse = input.customerPackageId
       ? await this.coverWithPackage(customer.id, input.courtId, slots, input.customerPackageId)
       : null;
-    const pricing = await this.price(input.courtId, slots, input.couponCodes, customer.id);
+    const pricing = await this.price(input.courtId, slots, input.couponCodes, customer.id, phone);
     const coach = input.coachId
       ? await this.coach.quote(input.courtId, input.coachId, slots)
       : null;
@@ -2138,7 +2150,7 @@ export class BookingsService {
     const slots = await this.prepare(input.courtId, input.slots, {
       allowPast: false,
     });
-    const pricing = await this.price(input.courtId, slots, input.couponCodes, null);
+    const pricing = await this.price(input.courtId, slots, input.couponCodes, null, phone);
     const coach = input.coachId
       ? await this.coach.quote(input.courtId, input.coachId, slots)
       : null;

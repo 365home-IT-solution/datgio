@@ -27,6 +27,17 @@ export const partnersQuery = zPage.extend({
   active: z.enum(["1", "0"]).optional(),
 });
 
+/** Phần trăm giảm giá khách quen của đối tác: trống = theo cài đặt chung */
+const loyaltyRate = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value) =>
+    value === undefined || value === null || value === "" ? null : Number(value),
+  )
+  .refine((value) => value === null || (Number.isFinite(value) && value >= 0 && value <= 100), {
+    message: "Phần trăm giảm từ 0 đến 100.",
+  });
+
 export const partnerProfileBody = z.object({
   name: z.string().trim().min(2, "Nhập tên cơ sở.").max(255),
   representativeName: text(255),
@@ -50,6 +61,13 @@ export const partnerProfileBody = z.object({
     .enum(["payos", "bank_transfer_sepay", "bank_transfer_manual", ""])
     .nullish()
     .transform((value) => value || null),
+  /** Giảm giá khách quen: bật/tắt riêng; trống = theo cài đặt chung */
+  loyaltyDiscountEnabled: z
+    .union([z.boolean(), z.literal(""), z.null()])
+    .optional()
+    .transform((value) => (typeof value === "boolean" ? value : null)),
+  loyaltyDiscountRate2ndOrder: loyaltyRate,
+  loyaltyDiscountRate3rdPlus: loyaltyRate,
   isActive: z.boolean(),
 });
 
@@ -94,6 +112,13 @@ const toDto = (row: Row) => ({
   bankAccountNumber: row.bank_account_number,
   bankAccountHolder: row.bank_account_holder,
   paymentMethodPreference: row.payment_method_preference,
+  loyaltyDiscountEnabled: row.loyalty_discount_enabled,
+  loyaltyDiscountRate2ndOrder:
+    row.loyalty_discount_rate_2nd_order === null
+      ? null
+      : Number(row.loyalty_discount_rate_2nd_order),
+  loyaltyDiscountRate3rdPlus:
+    row.loyalty_discount_rate_3rd_plus === null ? null : Number(row.loyalty_discount_rate_3rd_plus),
   verifiedAt: row.verified_at?.toISOString() ?? null,
   planName: row.partner_subscriptions?.subscription_plans.name ?? null,
   expiresAt: row.partner_subscriptions?.expires_at?.toISOString() ?? null,
@@ -169,6 +194,9 @@ export class PartnersAdminService {
         bank_account_number: body.bankAccountNumber,
         bank_account_holder: body.bankAccountHolder,
         payment_method_preference: body.paymentMethodPreference,
+        loyalty_discount_enabled: body.loyaltyDiscountEnabled,
+        loyalty_discount_rate_2nd_order: body.loyaltyDiscountRate2ndOrder,
+        loyalty_discount_rate_3rd_plus: body.loyaltyDiscountRate3rdPlus,
         is_active: body.isActive,
         updated_at: new Date(),
       },
