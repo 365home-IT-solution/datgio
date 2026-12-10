@@ -16,6 +16,7 @@
     "e2e:booking": "node scripts/e2e/booking-flow.mjs",
     "e2e:extras": "node scripts/e2e/extras-flow.mjs",
     "e2e:concurrency": "node scripts/e2e/concurrency-flow.mjs",
+    "e2e:partner": "node scripts/e2e/partner-flow.mjs",
     "postinstall": "prisma generate",
     "db:up": "docker compose up -d db redis",
     "db:down": "docker compose down",
