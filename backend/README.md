@@ -293,6 +293,17 @@ thu tiền, xin huỷ và duyệt, hoàn tiền, đổi giờ một lần, nhậ
 - Bước webhook ngân hàng cần backend đang chạy có `PAY2S_WEBHOOK_TOKEN` (≥ 16 ký tự) và script được chạy với **cùng**
   giá trị; không có thì bước này bị bỏ qua.
 
+Hai kịch bản bổ sung dùng chung cách chạy và quy tắc an toàn ở trên (thư viện dùng chung `scripts/e2e/lib.mjs`):
+
+- `npm run e2e:extras` (~30 giây): dịch vụ chọn lúc đặt; mã giảm giá (áp, giới hạn lượt, trả lượt khi đơn quá hạn tự huỷ, mã
+  không tồn tại); gói nhiều buổi (bán gói, dùng gói, phần vượt gói trả tiền, hết buổi, gói của khách khác); huấn luyện viên (giá
+  theo giờ, trùng giờ trả 409, giờ khác thuê được).
+- `npm run e2e:concurrency` (~2 phút): 12 khách đặt MỘT khung giờ cùng lúc chỉ một người thành công và database chỉ có một đơn
+  giữ khung giờ đó; 12 đơn tại quầy cùng lúc; mã giảm giá giới hạn 1 lượt và gói còn 1 buổi bị dùng song song; webhook Pay2S gửi
+  trùng 10 lần song song (cần `PAY2S_WEBHOOK_TOKEN` như trên); đăng nhập sai liên tục bị chặn. Các đường dẫn đặt sân vãng lai
+  và đăng nhập giới hạn 20 lượt mỗi phút mỗi IP nên kịch bản tự chờ tới khi hết giới hạn của lần chạy trước (tối đa 75 giây
+  mỗi lần).
+
 ## Upload ảnh và tài liệu (đang làm)
 
 Bảng `media_files` là nơi lưu metadata của mọi tệp (ảnh, video, tài liệu); gắn tệp vào phòng, bài viết…
