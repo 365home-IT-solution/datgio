@@ -67,12 +67,15 @@ export function CourtBookingStatusActions({
   id,
   status,
   checkedIn,
+  started,
   paidAmount,
   refundPreview,
 }: {
   id: number;
   status: CourtBookingStatus;
   checkedIn: boolean;
+  /** Giờ chơi sớm nhất đã qua: chỉ lúc đó mới đánh dấu vắng mặt được */
+  started: boolean;
   paidAmount: number;
   refundPreview: { percent: number; amount: number } | null;
 }) {
@@ -123,16 +126,18 @@ export function CourtBookingStatusActions({
               {pending ? spinner : <LogIn aria-hidden />}
               Nhận sân
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={pending}
-              onClick={() => move("no_show")}
-              className="h-11 rounded-full px-5 text-sm"
-            >
-              <UserX aria-hidden />
-              Vắng mặt
-            </Button>
+            {started && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                onClick={() => move("no_show")}
+                className="h-11 rounded-full px-5 text-sm"
+              >
+                <UserX aria-hidden />
+                Vắng mặt
+              </Button>
+            )}
           </>
         )}
         {status === "confirmed" && checkedIn && (
@@ -146,9 +151,8 @@ export function CourtBookingStatusActions({
             Trả sân
           </Button>
         )}
-        {(status === "pending" || open) && (
-          <CancelCourtBooking id={id} paidAmount={paidAmount} preview={refundPreview} />
-        )}
+        {/* Như 365sport: chỉ đơn đã thanh toán mới có nút huỷ; đơn chưa thanh toán tự hết hạn */}
+        {open && <CancelCourtBooking id={id} paidAmount={paidAmount} preview={refundPreview} />}
       </div>
       <Alert>{error}</Alert>
       {offerForce && (
@@ -512,10 +516,13 @@ export function CourtCancelRequestPanel({
   preview: { percent: number; amount: number } | null;
 }) {
   const [note, setNote] = useState("");
-  const { pending, error, run } = useAction();
+  const { pending, error, setError, run } = useAction();
   const [acting, setActing] = useState<"approve" | "reject" | null>(null);
 
   const decide = (decision: "approve" | "reject") => {
+    if (decision === "reject" && toText(note) === null) {
+      return setError("Nhập lý do từ chối để gửi cho khách.");
+    }
     setActing(decision);
     void run(() => reviewCancelRequest(id, decision, toText(note))).then(() => setActing(null));
   };
@@ -523,7 +530,7 @@ export function CourtCancelRequestPanel({
   return (
     <div className="flex flex-col gap-4">
       <TextField
-        label="Ghi chú cho khách (không bắt buộc)"
+        label="Ghi chú cho khách (bắt buộc khi từ chối)"
         value={note}
         onChange={setNote}
         maxLength={500}

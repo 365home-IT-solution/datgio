@@ -217,6 +217,15 @@ export const adminCancelBody = cancelBody.extend({
 /** Duyệt hoặc từ chối yêu cầu huỷ, kèm ghi chú gửi khách (tuỳ chọn) */
 export const reviewBody = z.object({ note: zText(500).optional() });
 
+/** Từ chối yêu cầu huỷ bắt buộc có lý do gửi khách (như 365sport) */
+export const rejectReviewBody = z.object({
+  note: z
+    .string()
+    .trim()
+    .min(1, "Nhập lý do từ chối để gửi cho khách.")
+    .max(500, "Tối đa 500 ký tự."),
+});
+
 export const refundListQuery = zPage.extend({
   status: z.enum(["pending", "done", "all"]).default("pending"),
   q: z.string().trim().max(100).optional(),

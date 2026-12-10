@@ -10,6 +10,7 @@ import {
   formatDay,
   formatRange,
   PAYMENT_METHOD,
+  nowMinuteVietnam,
   todayVietnam,
 } from "@/features/admin/court-booking";
 import { CourtBookingExtras } from "@/features/admin/components/court-booking-extras";
@@ -70,6 +71,10 @@ export default async function CourtBookingPage({
     ? await loadAdmin((api, token) => api.courtBookingWeather(token, booking.id))
     : null;
   const today = todayVietnam();
+  const started =
+    first === undefined ||
+    first.date < today ||
+    (first.date === today && first.startMinute <= nowMinuteVietnam());
   // Mã QR thu tiền: đơn chờ thanh toán hoặc có khoản phát sinh còn hạn
   const transfer = canCollect
     ? await loadAdmin((api, token) => api.courtBookingTransfer(token, booking.id))
@@ -136,6 +141,7 @@ export default async function CourtBookingPage({
             id={booking.id}
             status={booking.status}
             checkedIn={booking.checkedInAt !== null}
+            started={started}
             paidAmount={booking.paidAmount}
             refundPreview={booking.refundPreview}
           />

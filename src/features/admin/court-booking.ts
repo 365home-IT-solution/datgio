@@ -51,6 +51,12 @@ export function todayVietnam(now = Date.now()): string {
   return new Date(now + 7 * 3_600_000).toISOString().slice(0, 10);
 }
 
+/** Giờ hiện tại theo giờ Việt Nam, tính bằng phút từ 0 giờ */
+export function nowMinuteVietnam(now = Date.now()): number {
+  const vn = new Date(now + 7 * 3_600_000);
+  return vn.getUTCHours() * 60 + vn.getUTCMinutes();
+}
+
 /** Cộng `days` ngày vào "YYYY-MM-DD" */
 export function addDays(date: string, days: number): string {
   const [year, month, day] = date.split("-").map(Number);
