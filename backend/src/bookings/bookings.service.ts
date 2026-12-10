@@ -2512,6 +2512,34 @@ export class BookingsService {
     return this.payosLinkFor(row, this.customerDue(row));
   }
 
+  /**
+   * Trang kết quả sau PayOS: trạng thái đơn theo mã đơn PayOS (`orderCode` PayOS gắn vào địa chỉ quay về). Chỉ trả mã
+   * đơn và trạng thái; xem chi tiết vẫn cần đăng nhập hoặc mã đơn kèm số điện thoại. Trạng thái do webhook cập nhật.
+   */
+  async payosReturn(orderCode: string) {
+    if (!/^\d{6,20}$/.test(orderCode)) {
+      throw apiError(404, "payment_not_found", "Không tìm thấy giao dịch thanh toán.");
+    }
+    await this.sweepExpired();
+    const link = await this.prisma.court_payos_links.findUnique({
+      where: { order_code: BigInt(orderCode) },
+      select: { booking_id: true },
+    });
+    const row = link
+      ? await this.prisma.court_bookings.findUnique({
+          where: { id: link.booking_id },
+          select: { code: true, status: true, paid_amount: true, total_amount: true },
+        })
+      : null;
+    if (!row) throw apiError(404, "payment_not_found", "Không tìm thấy giao dịch thanh toán.");
+    return {
+      code: row.code,
+      status: row.status,
+      paid: Number(row.paid_amount),
+      total: Number(row.total_amount),
+    };
+  }
+
   /** Link thanh toán PayOS cho đơn của khách vãng lai */
   async guestPayos(code: string, phone: string) {
     const row = await this.guestRow(code, phone);

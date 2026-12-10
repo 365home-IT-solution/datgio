@@ -291,6 +291,12 @@ export const courtBookingApi = {
     accessToken: string,
     body: { unitId: number; date: string; timeSlotId: number },
   ) => backendFetch<{ id: number; message: string }>("/court-waitlist", { body, accessToken }),
+  /** Kết quả thanh toán PayOS theo mã giao dịch (trang quay về sau PayOS) */
+  payosReturn: (orderCode: string) =>
+    backendFetch<{ code: string; status: CourtBooking["status"]; paid: number; total: number }>(
+      `/guest/court-bookings/payos-return/${encodeURIComponent(orderCode)}`,
+      { method: "GET" },
+    ),
   guestPayos: (code: string, phone: string) =>
     backendFetch<PayosLink>(
       `/guest/court-bookings/${encodeURIComponent(code)}/payos?phone=${encodeURIComponent(phone)}`,

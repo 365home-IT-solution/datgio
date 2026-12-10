@@ -38,6 +38,18 @@ export class GuestBookingsController {
 
   @Public()
   @Throttle(GUEST_THROTTLE)
+  @Get("payos-return/:orderCode")
+  @ApiOperation({
+    summary:
+      "Kết quả thanh toán PayOS theo mã giao dịch (trang quay về sau khi thanh toán hoặc huỷ)",
+    description: "Chỉ trả mã đơn và trạng thái. 404 khi mã giao dịch không có.",
+  })
+  payosReturn(@Param("orderCode") orderCode: string) {
+    return this.bookings.payosReturn(orderCode);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
   @Post()
   @ApiBody(doc(guestCreateBody))
   @ApiOperation({

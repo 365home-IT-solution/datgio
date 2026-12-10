@@ -86,6 +86,8 @@ export const routes = {
   accountBooking: (code: string) =>
     `${LEGACY_PATHS.account.url}/bookings/${encodeURIComponent(code)}/`,
   /** Chat hỗ trợ với quản trị (khách đã đăng nhập) */
+  paymentSuccess: "/payment/success/",
+  paymentCancel: "/payment/cancel/",
   accountChat: `${LEGACY_PATHS.account.url}/chat/`,
   /** Mã giảm giá của tôi */
   accountCoupons: `${LEGACY_PATHS.account.url}/coupons/`,

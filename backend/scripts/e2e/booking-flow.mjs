@@ -416,6 +416,13 @@ async function main() {
     earlyNoShow.status === 409 && earlyNoShow.json?.code === "no_show_too_early",
     show(earlyNoShow),
   );
+  const returnUnknown = await call("GET", "/guest/court-bookings/payos-return/123456789012");
+  const returnBad = await call("GET", "/guest/court-bookings/payos-return/abc");
+  check(
+    "trang quay về PayOS: mã giao dịch lạ hoặc sai định dạng trả 404",
+    returnUnknown.status === 404 && returnBad.status === 404,
+    show(returnUnknown) + " | " + show(returnBad),
+  );
   const approve = await call(
     "POST",
     `/admin/court-bookings/${b2.id}/cancel-request/approve`,
