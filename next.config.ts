@@ -82,6 +82,10 @@ const nextConfig: NextConfig = {
       { source: "/quy-nhom/:code", destination: "/funds/:code/", permanent: true },
       { source: "/lam-doi-tac", destination: "/dang-ky-hop-tac/", permanent: true },
       { source: "/dang-ky", destination: "/dang-nhap/", permanent: true },
+      // Trang đặt phòng / tra cứu chỗ ở còn sót từ 365home: tra cứu đơn sân nằm ở trang Tài khoản
+      { source: "/booking/:id", destination: "/account/", permanent: true },
+      { source: "/booking/:id/payment", destination: "/account/", permanent: true },
+      { source: "/ticket-booking", destination: "/account/", permanent: true },
       // Khu quản lý đối tác không có trang gốc → mở "Hôm nay". Đặt ở tầng routing vì layout khu này chỉ
       // render trang con sau khi nạp dữ liệu trình duyệt, redirect() trong page.tsx sẽ không chạy.
       { source: "/partner", destination: "/partner/today/", permanent: false },
