@@ -303,6 +303,10 @@ Hai kịch bản bổ sung dùng chung cách chạy và quy tắc an toàn ở t
   trùng 10 lần song song (cần `PAY2S_WEBHOOK_TOKEN` như trên); đăng nhập sai liên tục bị chặn. Các đường dẫn đặt sân vãng lai
   và đăng nhập giới hạn 20 lượt mỗi phút mỗi IP nên kịch bản tự chờ tới khi hết giới hạn của lần chạy trước (tối đa 75 giây
   mỗi lần).
+- `npm run e2e:partner` (~10 giây): khu đối tác của chủ sân: khách và admin không vào được (403), mỗi đối tác chỉ thấy và sửa
+  sân của mình (sân đối tác khác trả 404), sửa tên, mô tả, giá, ẩn hiện nhưng không tự đổi chủ sở hữu, đơn tại quầy (tính tiền
+  đúng, bỏ qua trường chỉ admin dùng, trùng giờ trả 409), nhận và trả sân, gói hết hạn bị khoá 402. Tự tạo 3 đối tác, 2 sân và
+  tài khoản "E2E ..." rồi xoá ở cuối.
 
 ## Upload ảnh và tài liệu (đang làm)
 
