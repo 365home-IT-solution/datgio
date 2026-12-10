@@ -21,6 +21,7 @@ import { formatMoney } from "@/features/admin/format";
 import { getBackendAccessToken } from "@/features/auth/backend-token";
 import { getAccount } from "@/features/auth/session";
 import { openMatchEnabled } from "@/features/open-match/load";
+import { MarkNoticesRead } from "@/features/account/components/mark-notices-read";
 import { GuestBookingLookup } from "@/features/court/components/guest-booking-lookup";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { formatPhone } from "@/lib/phone";
@@ -351,9 +352,12 @@ async function AccountView({ searchParams }: Pick<PageProps<"/account">, "search
 
       {notices.items.length > 0 && (
         <section aria-labelledby="notices" className="lg:col-start-2">
-          <h2 id="notices" className="text-xl font-semibold">
-            Thông báo{notices.unread > 0 ? ` (${notices.unread} chưa đọc)` : ""}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="notices" className="text-xl font-semibold">
+              Thông báo{notices.unread > 0 ? ` (${notices.unread} chưa đọc)` : ""}
+            </h2>
+            {notices.unread > 0 && <MarkNoticesRead />}
+          </div>
           <ul className="mt-4 divide-y rounded-2xl border">
             {notices.items.slice(0, 8).map((item) => (
               <li key={item.id} className="px-5 py-3 text-sm">

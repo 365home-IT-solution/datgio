@@ -66,6 +66,22 @@ const nextConfig: NextConfig = {
       { source: "/tin-tuc/page/1", destination: "/tin-tuc/", permanent: true },
       // Trang đăng ký đối tác cũ gộp vào trang "Làm đối tác"
       { source: "/partner-signup", destination: "/dang-ky-hop-tac/", permanent: true },
+      // Đường dẫn cũ của 365sport còn nằm trong thông báo, email, tin nhắn đã gửi
+      {
+        source: "/thong-tin-dat-phong/:code",
+        destination: "/account/bookings/:code/",
+        permanent: true,
+      },
+      {
+        source: "/thong-tin-dat-phong/:code/:rest*",
+        destination: "/account/bookings/:code/",
+        permanent: true,
+      },
+      { source: "/bai-viet/:slug", destination: "/tin-tuc/:slug/", permanent: true },
+      { source: "/quy-nhom/tao-moi", destination: "/funds/", permanent: true },
+      { source: "/quy-nhom/:code", destination: "/funds/:code/", permanent: true },
+      { source: "/lam-doi-tac", destination: "/dang-ky-hop-tac/", permanent: true },
+      { source: "/dang-ky", destination: "/dang-nhap/", permanent: true },
       // Khu quản lý đối tác không có trang gốc → mở "Hôm nay". Đặt ở tầng routing vì layout khu này chỉ
       // render trang con sau khi nạp dữ liệu trình duyệt, redirect() trong page.tsx sẽ không chạy.
       { source: "/partner", destination: "/partner/today/", permanent: false },

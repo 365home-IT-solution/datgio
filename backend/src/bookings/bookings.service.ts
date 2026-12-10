@@ -2777,7 +2777,10 @@ export class BookingsService {
     const start = this.firstStart(row);
     let reason: string | null = null;
     if (row.status === "cancelled") reason = "Đơn này đã được huỷ.";
-    else if (row.status === "completed" || row.no_show_at) {
+    else if (row.status === "pending") {
+      // Như 365sport: đơn chưa thanh toán không có nút huỷ, tự hết hạn nếu không trả tiền
+      reason = "Đơn chưa thanh toán nên chưa huỷ được. Đơn sẽ tự hết hạn nếu bạn không thanh toán.";
+    } else if (row.status === "completed" || row.no_show_at) {
       reason = "Đơn đã kết thúc, không thể huỷ.";
     } else if (row.status === "confirmed" && row.cancel_request_status === "pending") {
       reason = "Yêu cầu huỷ của bạn đang chờ duyệt.";
