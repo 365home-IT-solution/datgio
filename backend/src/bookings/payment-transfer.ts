@@ -5,6 +5,9 @@ export type TransferProvider = "pay2s" | "sepay" | "payos";
 export const transferRef = (tx: { provider?: TransferProvider; id: string }) =>
   `${tx.provider ?? "pay2s"}:${tx.id}`;
 
+/** Cách thu tiền của một sân: PayOS (chuyển thẳng sang PayOS) hoặc chuyển khoản (VietQR, Sepay/Pay2S hoặc biên lai) */
+export type PaymentMethod = "payos" | "bank_transfer";
+
 /** Thông tin để khách chuyển khoản trả một đơn đặt sân (mã VietQR, số tiền và nội dung đã điền sẵn) */
 export type TransferInfo = {
   bankName: string | null;
@@ -21,6 +24,15 @@ export type TransferInfo = {
   dueBy: string | null;
   /** Có thể thanh toán qua PayOS (đối tác hoặc nền tảng đã có khoá PayOS) */
   payos?: boolean;
+  /** Cách thu tiền hiệu lực của sân: khách chỉ thấy cách này (như `effectivePaymentMethod` của 365sport) */
+  method?: PaymentMethod;
+  /** Tài khoản ngân hàng dự phòng khi sân thu bằng PayOS mà PayOS lỗi; trống khi sân không có tài khoản */
+  fallback?: {
+    bankName: string | null;
+    accountNumber: string;
+    accountHolder: string;
+    qrUrl: string;
+  } | null;
   /** Biên lai chuyển khoản: null chưa có, pending chờ duyệt, rejected bị từ chối, approved đã duyệt */
   proofStatus: string | null;
 };

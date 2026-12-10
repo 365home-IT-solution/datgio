@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { brandFont } from "@/config/fonts";
 import type { PartnerPasswordReset, PartnerProfile } from "@/types/admin";
-import { SwitchRow, TextField } from "./form-fields";
+import { ChoiceField, SwitchRow, TextField } from "./form-fields";
 
 type Form = Omit<
   PartnerProfile,
@@ -148,6 +148,19 @@ export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
               {text("bankAccountNumber", "Số tài khoản")}
               {text("bankAccountHolder", "Chủ tài khoản")}
             </div>
+            <ChoiceField
+              label="Cách thu tiền khi khách đặt sân"
+              hint="Khách chỉ thấy đúng một cách. PayOS giữ chỗ 15 phút và chuyển khách thẳng sang PayOS; chuyển khoản giữ chỗ 60 phút. Bỏ chọn nếu chưa quyết: dùng chuyển khoản khi sân đã có tài khoản ngân hàng, không thì PayOS."
+              value={form.paymentMethodPreference ?? ""}
+              onChange={(next) =>
+                setForm((current) => ({ ...current, paymentMethodPreference: next || null }))
+              }
+              options={[
+                { value: "payos", label: "PayOS" },
+                { value: "bank_transfer_sepay", label: "Chuyển khoản tự động (Sepay)" },
+                { value: "bank_transfer_manual", label: "Chuyển khoản, xác nhận bằng ảnh" },
+              ]}
+            />
             <SwitchRow
               label="Đang hoạt động"
               description="Tắt thì đối tác không đăng nhập và không nhận đặt sân."

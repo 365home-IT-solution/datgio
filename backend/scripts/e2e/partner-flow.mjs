@@ -14,6 +14,7 @@ import {
   connectDb,
   createAdmin,
   registerCustomer,
+  relax,
   runner,
   show,
   vnDate,
@@ -414,6 +415,108 @@ async function main() {
     show(todayOverview),
   );
 
+  /* ---------- 6b. Cách thu tiền của đối tác ---------- */
+  t.section("6b. Cách thu tiền và hạn giữ chỗ");
+  await db.query("update partners set verification_status='approved' where id=any($1)", [
+    [A.partnerId, B.partnerId],
+  ]);
+  const guestBuyer = { name: "E2E Khach Le", phone: `0919${stamp}` };
+  const guestSlot = (start, end, date = day) => ({
+    unitId: unitA,
+    date,
+    startMinute: start,
+    endMinute: end,
+  });
+  const noMethod = await call("POST", "/guest/court-bookings", null, {
+    courtId: idB,
+    slots: [{ unitId: unitB, date: day, startMinute: 480, endMinute: 540 }],
+    buyer: guestBuyer,
+  });
+  t.check(
+    "sân chưa có tài khoản nhận tiền hay PayOS: không nhận đặt online (422)",
+    noMethod.status === 422,
+    show(noMethod),
+  );
+  await db.query(
+    "insert into partner_sepay_accounts(partner_id,bank_code,bank_bin,account_number,account_holder,is_active,created_at,updated_at) values($1,'MB','970422',$2,'E2E CHU SAN A',true,now(),now())",
+    [A.partnerId, `E2E${stamp}`],
+  );
+  const minutesOf = async (code) =>
+    Number(
+      (
+        await db.query(
+          "select round(extract(epoch from (expires_at - created_at)) / 60) m from court_bookings where code=$1",
+          [code],
+        )
+      ).rows[0].m,
+    );
+  const guestBook = async (start, end, date = day) => {
+    await relax(db);
+    const created = await call("POST", "/guest/court-bookings", null, {
+      courtId: idA,
+      slots: [guestSlot(start, end, date)],
+      buyer: guestBuyer,
+    });
+    const info = await call(
+      "GET",
+      `/guest/court-bookings/${created.json?.code}/transfer?phone=${guestBuyer.phone}`,
+    );
+    return { created, info, minutes: created.json?.code ? await minutesOf(created.json.code) : 0 };
+  };
+  // chưa chọn cách thu: có tài khoản ngân hàng thì chuyển khoản
+  const unset = await guestBook(480, 540);
+  t.check(
+    "chưa chọn cách thu, sân có tài khoản: chỉ chuyển khoản, giữ chỗ 60 phút",
+    unset.created.status === 201 &&
+      unset.info.json?.method === "bank_transfer" &&
+      unset.info.json?.payos === false &&
+      Boolean(unset.info.json?.qrUrl) &&
+      unset.minutes === 60,
+    show(unset.created) + " | " + show(unset.info) + " | phút " + unset.minutes,
+  );
+  // admin lưu lựa chọn qua API hồ sơ đối tác
+  const save = await call("PUT", `/admin/partner-profiles/${A.partnerId}`, admin.token, {
+    name: "E2E Doi tac A",
+    isActive: true,
+    paymentMethodPreference: "payos",
+  });
+  const savedPref = (
+    await db.query("select payment_method_preference p from partners where id=$1", [A.partnerId])
+  ).rows[0].p;
+  t.check(
+    "admin lưu cách thu tiền PayOS vào hồ sơ đối tác",
+    save.status === 200 && savedPref === "payos" && save.json?.paymentMethodPreference === "payos",
+    show(save),
+  );
+  const badPref = await call("PUT", `/admin/partner-profiles/${A.partnerId}`, admin.token, {
+    name: "E2E Doi tac A",
+    isActive: true,
+    paymentMethodPreference: "momo",
+  });
+  t.check("cách thu không hợp lệ bị từ chối (400)", badPref.status === 400, show(badPref));
+  // chọn PayOS nhưng chưa có khoá PayOS: dùng chuyển khoản
+  const noKeys = await guestBook(360, 420);
+  t.check(
+    "chọn PayOS mà chưa có khoá: dùng chuyển khoản, giữ chỗ 60 phút",
+    noKeys.created.status === 201 &&
+      noKeys.info.json?.method === "bank_transfer" &&
+      noKeys.minutes === 60,
+    show(noKeys.created) + " | " + show(noKeys.info) + " | phút " + noKeys.minutes,
+  );
+  await call("PUT", `/admin/partner-profiles/${A.partnerId}`, admin.token, {
+    name: "E2E Doi tac A",
+    isActive: true,
+    paymentMethodPreference: "bank_transfer_manual",
+  });
+  const manual = await guestBook(480, 540, vnDate(46));
+  t.check(
+    "chọn chuyển khoản xác nhận bằng ảnh: chuyển khoản, giữ chỗ 60 phút",
+    manual.created.status === 201 &&
+      manual.info.json?.method === "bank_transfer" &&
+      manual.minutes === 60,
+    show(manual.created) + " | " + show(manual.info),
+  );
+
   /* ---------- 7. Gói dịch vụ hết hạn ---------- */
   t.section("7. Gói dịch vụ hết hạn bị khoá");
   const locked = await call("GET", `${P}/overview`, C.token);
@@ -448,6 +551,11 @@ try {
     "delete from court_booking_slots where unit_id in (select cu.id from court_units cu join courts c on c.id=cu.court_id where c.name like 'E2E %')",
   );
   await step("sân", "delete from courts where name like 'E2E %'");
+  await step(
+    "tài khoản nhận tiền",
+    "delete from partner_sepay_accounts where partner_id = any($1)",
+    [partnerIds],
+  );
   await step("tài khoản đối tác", "delete from users where id = any($1)", [userIds]);
   await step("gói đã đăng ký", "delete from partner_subscriptions where partner_id = any($1)", [
     partnerIds,

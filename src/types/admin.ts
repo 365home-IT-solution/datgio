@@ -1743,6 +1743,8 @@ export type PartnerProfile = {
   bankBranch: string | null;
   bankAccountNumber: string | null;
   bankAccountHolder: string | null;
+  /** Cách thu tiền đặt sân: payos | bank_transfer_sepay | bank_transfer_manual; null = chưa chọn */
+  paymentMethodPreference: string | null;
   verifiedAt: string | null;
   planName: string | null;
   expiresAt: string | null;

@@ -80,6 +80,15 @@ export type TransferInfo = {
   dueBy: string | null;
   /** Sân có bật thanh toán PayOS */
   payos?: boolean;
+  /** Cách thu tiền hiệu lực của sân: khách chỉ thấy đúng cách này */
+  method?: "payos" | "bank_transfer";
+  /** Tài khoản dự phòng khi sân thu bằng PayOS mà PayOS lỗi */
+  fallback?: {
+    bankName: string | null;
+    accountNumber: string;
+    accountHolder: string;
+    qrUrl: string;
+  } | null;
   /** Biên lai chuyển khoản: null chưa có, pending chờ duyệt, rejected bị từ chối, approved đã duyệt */
   proofStatus: "pending" | "rejected" | "approved" | null;
 };
