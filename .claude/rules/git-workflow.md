@@ -61,6 +61,10 @@ Refs #<issue>"
 
 - Không thêm `Co-authored-by` vào nội dung squash.
 - Sau khi merge, kiểm tra `git log -1 --format=%B origin/dev` có đủ mô tả và `Refs #<issue>`.
+- **Merge và mở PR không tự chạy workflow nào, merge không tự deploy** (repo riêng tư, tiết kiệm phút Actions): CI và `Deploy`
+  đều chỉ chạy tay. Khi người dùng yêu cầu deploy: `gh workflow run Deploy --ref dev`, lấy mã chạy bằng `gh run list --workflow Deploy --limit 1`,
+  theo dõi `gh run watch <mã>`, rồi kiểm tra server. Phát hành `dev` → `main` cũng không cần deploy lại (cùng mã); chỉ chạy `Deploy`
+  khi `main` cần lên server và `dev` chưa deploy.
 - Không viết lại lịch sử `dev`/`main` để sửa commit; làm đúng ngay lúc merge.
 
 ## Phát hành (`dev` → `main`)
@@ -93,8 +97,9 @@ lệnh kiểm tra (lint, typecheck, format:check, build). Lệnh nào chưa ch�
 
 - `.githooks/` (bật bằng `npm install`, hoặc `git config core.hooksPath .githooks`):
   chặn commit/push lên `main`/`dev`, sai Conventional Commits, sai tên nhánh.
-- `.github/workflows/pr-policy.yml`: kiểm tra tên nhánh, tiêu đề PR, `Closes #N`; PR vào `main` chỉ được từ `dev`.
-- `.github/workflows/ci.yml`: lint → typecheck → format:check → build.
+- GitHub Actions **không tự chạy** (tiết kiệm phút của repo riêng tư): `ci.yml` (lint → typecheck → format:check → build) và
+  `deploy.yml` chỉ chạy tay. Không còn `pr-policy.yml`, nên người mở PR tự giữ: tiêu đề PR Conventional Commits, mô tả có
+  `Closes #<issue>` (hoặc `Refs`), PR vào `main` chỉ từ `dev`.
 
 Hook báo lỗi thì **sửa nguyên nhân** (đổi tên nhánh, sửa message), không né hook.
 
@@ -119,4 +124,5 @@ Hook báo lỗi thì **sửa nguyên nhân** (đổi tên nhánh, sửa message)
   trong mô tả. Khi A merge, GitHub tự chuyển base của B về `dev`.
 - **Việc phát sinh ngoài phạm vi:** ghi lại và đề xuất tạo issue mới, không làm lẫn vào PR hiện tại.
 - **Hotfix:** vẫn đi đủ issue → nhánh `fix/<issue>-...` → PR vào `dev` → phát hành; không có đường tắt vào `main`.
-- **CI không chạy được** (vd `startup_failure`): báo cho người dùng, không coi là "đã xanh".
+- **Không có CI tự động**: tự chạy lint, typecheck, format:check, build ở máy trước khi mở PR và ghi kết quả thật vào mô tả PR
+  (lệnh nào chưa chạy thì nói rõ). Muốn CI trên GitHub chạy tay: `gh workflow run CI --ref <nhánh>` (tốn phút Actions).

@@ -278,6 +278,21 @@ mốc nào thì hoàn 70%. Tiền hoàn = số đã thu × phần trăm. Khách 
 Mã lỗi hay gặp: `slot_taken` (đã có người đặt), `slot_held` (người khác đang giữ), `slot_in_past`, `outside_open_hours`,
 `cancel_too_late`. Cọc hiện là 100% tổng tiền (`DEPOSIT_PERCENT`), cấu hình theo sân sẽ làm cùng bước thanh toán.
 
+### Kiểm thử đầu cuối luồng đặt sân
+
+`npm run e2e:booking` chạy cả luồng qua API thật của backend đang chạy: báo giá, đặt sân, giới hạn 20 giây theo IP,
+chống đặt trùng, phân quyền (khách khác, khách gọi API admin, chưa đăng nhập), đơn chờ quá hạn tự nhả khung giờ,
+thu tiền, xin huỷ và duyệt, hoàn tiền, đổi giờ một lần, nhận và trả sân, khách vãng lai và webhook Pay2S. Mất khoảng
+2 phút (có một lần chờ 21 giây thật để kiểm tra hết thời gian chờ).
+
+- **Chỉ chạy trên máy này**: script từ chối nếu `DATABASE_URL` không trỏ vào `localhost` hoặc `127.0.0.1`.
+- Tự tạo một admin và hai khách tạm (OTP chế độ dev, `OTP_MODE=dev`), mọi đơn mang tên "E2E ...", rồi **dọn sạch ở
+  cuối kể cả khi lỗi**. Chạy bị ngắt giữa chừng (Ctrl+C, bị dừng) thì có thể còn sót dữ liệu tên "E2E ..."; xoá bằng SQL
+  theo tên đó.
+- Biến tuỳ chọn: `API_URL` (mặc định `http://127.0.0.1:4000`), `E2E_COURT` (mã sân, mặc định 4).
+- Bước webhook ngân hàng cần backend đang chạy có `PAY2S_WEBHOOK_TOKEN` (≥ 16 ký tự) và script được chạy với **cùng**
+  giá trị; không có thì bước này bị bỏ qua.
+
 ## Upload ảnh và tài liệu (đang làm)
 
 Bảng `media_files` là nơi lưu metadata của mọi tệp (ảnh, video, tài liệu); gắn tệp vào phòng, bài viết…

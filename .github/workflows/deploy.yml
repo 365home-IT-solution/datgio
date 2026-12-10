@@ -1,12 +1,12 @@
 name: Deploy
 
-# Mỗi lần có commit mới vào `dev` hoặc `main`, deploy dùng environment `production`. Build Next.js + backend trên GitHub, đóng gói,
-# gửi lên VPS qua SSH rồi chạy scripts/deploy-bundle.sh (giải nén, chuyển `current`, khởi động lại PM2).
-# Cần cấu hình Secrets/Variables trước: xem mục "Tự động triển khai" trong README.
+# CHỈ CHẠY TAY, không tự chạy khi merge vào `dev`/`main` (repo riêng tư, mỗi phút Actions đều tính vào hạn mức).
+# Chạy: tab Actions → Deploy → Run workflow (chọn nhánh, thường `dev`) hoặc `gh workflow run Deploy --ref dev`.
+# Deploy dùng environment `production`. Build Next.js + backend trên GitHub, đóng gói, gửi lên VPS qua SSH rồi chạy
+# scripts/deploy-bundle.sh (giải nén, chuyển `current`, khởi động lại PM2).
+# Cần cấu hình Secrets/Variables trước: xem mục "Triển khai bằng workflow Deploy" trong README.
 
 on:
-  push:
-    branches: [dev, main]
   workflow_dispatch:
 
 # Không chạy hai lần deploy song song; lần mới đợi lần đang chạy xong.
@@ -33,7 +33,7 @@ jobs:
           KEY: ${{ secrets.VPS_SSH_KEY }}
         run: |
           for v in HOST USER_ KEY; do
-            [ -n "${!v}" ] || { echo "::error::Thiếu secret cho $v (xem README, mục Tự động triển khai)"; exit 1; }
+            [ -n "${!v}" ] || { echo "::error::Thiếu secret cho $v (xem README, mục Triển khai bằng workflow Deploy)"; exit 1; }
           done
           [ -n "$NEXT_PUBLIC_SITE_URL" ] || { echo "::error::Thiếu variable SITE_URL"; exit 1; }
 
@@ -97,7 +97,7 @@ jobs:
           set -euo pipefail
           SSH="ssh -i ~/.ssh/id_deploy -p ${PORT:-22}"
           REMOTE="$USER_@$HOST"
-          # Chạy migration chỉ khi variable RUN_MIGRATIONS = true (xem README, mục Tự động triển khai)
+          # Chạy migration chỉ khi variable RUN_MIGRATIONS = true (xem README, mục Triển khai bằng workflow Deploy)
           MIGRATE=0
           [ "${RUN_MIGRATIONS:-}" = "true" ] && MIGRATE=1
           STAGE="/tmp/365home-deploy-${GITHUB_SHA}"

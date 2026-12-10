@@ -13,6 +13,7 @@
     "lint": "eslint src scripts",
     "typecheck": "tsc --noEmit",
     "check:modules": "node scripts/check-modules.mjs",
+    "e2e:booking": "node scripts/e2e/booking-flow.mjs",
     "postinstall": "prisma generate",
     "db:up": "docker compose up -d db redis",
     "db:down": "docker compose down",
