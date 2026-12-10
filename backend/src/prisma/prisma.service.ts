@@ -17,8 +17,11 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
         {
           connectionString: config.get("DATABASE_URL", { infer: true }),
           // Adapter chỉ ghi schema vào truy vấn do Prisma sinh; SQL thô ($queryRaw) tên bảng không kèm schema nên
-          // phải theo search_path của kết nối, nếu không báo `relation ... does not exist` khi schema khác `public`
-          options: `-c search_path="${schema}"`,
+          // phải theo search_path của kết nối, nếu không báo `relation ... does not exist` khi schema khác `public`.
+          // TimeZone=UTC: adapter đọc cột timestamptz bỏ qua phần lệch múi giờ, nên database có múi giờ mặc định khác UTC
+          // (vd Asia/Bangkok) làm mọi thời điểm đọc ra lệch (+7 giờ) và các mốc như giới hạn "20 giây giữa hai đơn" sai.
+          // Mọi cột thời gian là timestamptz nên đổi múi giờ phiên không đổi dữ liệu đã lưu.
+          options: `-c search_path="${schema}" -c TimeZone=UTC`,
         },
         { schema },
       ),
