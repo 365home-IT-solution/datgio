@@ -7,6 +7,7 @@
  * AN TOÀN: chỉ chạy khi DATABASE_URL trỏ vào máy này; dữ liệu thử tên "E2E ..." được dọn sạch ở cuối kể cả khi lỗi.
  * Bước webhook cần backend chạy với `PAY2S_WEBHOOK_TOKEN` (≥ 16 ký tự) và kịch bản chạy với cùng giá trị.
  */
+import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   COURT,
@@ -300,8 +301,49 @@ async function main() {
     }
   }
 
-  /* ---------- 6. Đăng nhập sai liên tục ---------- */
-  t.section("6. Đăng nhập sai liên tục bị chặn");
+  /* ---------- 6. Tải nhẹ các API đọc ---------- */
+  t.section("6. Tải nhẹ: 100 lượt xem lưới giờ và 50 báo giá (khách đăng nhập) cùng lúc");
+  const timed = async (fn) => {
+    const start = performance.now();
+    const result = await fn();
+    return { status: result.status, ms: performance.now() - start };
+  };
+  const percentile = (values, q) =>
+    [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * q))];
+  const reads = await Promise.all(
+    Array.from({ length: 100 }, () =>
+      timed(() => call("GET", `/courts/${COURT}/availability?date=${day}`)),
+    ),
+  );
+  const quotes = await Promise.all(
+    Array.from({ length: 50 }, () =>
+      timed(() =>
+        call("POST", "/court-bookings/quote", C.token, { courtId: COURT, slots: [slot(0)] }),
+      ),
+    ),
+  );
+  for (const [label, rows] of [
+    ["xem lưới giờ", reads],
+    ["báo giá", quotes],
+  ]) {
+    const ms = rows.map((r) => r.ms);
+    console.log(
+      `  ${label}: p50 ${Math.round(percentile(ms, 0.5))} ms, p95 ${Math.round(percentile(ms, 0.95))} ms, lớn nhất ${Math.round(Math.max(...ms))} ms`,
+    );
+    t.check(
+      `${label}: mọi lệnh trả 200/201, không bị 429 hay 5xx`,
+      rows.every((r) => r.status === 200 || r.status === 201),
+      JSON.stringify(rows.map((r) => r.status)),
+    );
+    t.check(
+      `${label}: p95 dưới 3 giây`,
+      percentile(ms, 0.95) < 3000,
+      `p95 ${Math.round(percentile(ms, 0.95))} ms`,
+    );
+  }
+
+  /* ---------- 7. Đăng nhập sai liên tục ---------- */
+  t.section("7. Đăng nhập sai liên tục bị chặn");
   await waitForThrottle("đăng nhập", "POST", "/auth/customers/login", {
     phone: "0900000000",
     password: "x",
