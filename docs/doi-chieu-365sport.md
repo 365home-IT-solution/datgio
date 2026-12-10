@@ -1,0 +1,96 @@
+# Đối chiếu datgio với 365sport-cms
+
+Kết quả rà soát ngày 10/12/2026 giữa luồng khách và luồng admin của datgio với dự án gốc 365sport-cms. Quy tắc: mọi luồng
+phải giống 365sport 100%; tính năng datgio có thêm mà 365sport không có ở web thì giữ nguyên. Kết luận dựa trên đọc mã hai
+phía, chưa chạy giao diện thật. Cột "Trạng thái" cập nhật khi sửa xong (PR đã merge vào `dev`).
+
+## Khớp (đã đối chiếu)
+
+Giới hạn đặt theo IP (3 đơn chờ, 20 giây); tính giá (khuyến mãi, giảm cả ngày, giảm theo số khung, mã giảm giá %, trước tiền
+sau); mã riêng theo khách; trả lượt mã khi đơn hết hạn; gói nhiều buổi cho khách đăng nhập; huấn luyện viên; biên lai chuyển
+khoản; bản đồ; huỷ đơn (mốc hoàn, 70% mặc định, chỉ gửi yêu cầu); đổi giờ (1 lần, 6 giờ); nhận sân (30 phút, mã); OTP và mật
+khẩu; duyệt huỷ, hoàn tiền, thu tiền, QR, thời tiết; đối soát (sau khi hết tháng); hoá đơn; báo cáo; mã giảm giá, gói buổi,
+huấn luyện viên, doanh nghiệp, kho, banner, popup, form, cài đặt, sao lưu, gói đối tác (kỳ, nhắc hạn, khoá 402).
+
+## Nhóm A: lỗi chức năng và link cũ (khách)
+
+| #   | Điểm lệch                                                                                                                   | Trạng thái |
+| --- | --------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| A1  | Đơn chưa thanh toán: giao diện hiện nút Huỷ nhưng backend báo 409 (365sport không có nút)                                   | chưa       |
+| A2  | Thông báo "chưa đọc" không giảm (hàm đánh dấu đã đọc không được gọi), chỉ hiện 8 thông báo, không có "đọc tất cả"           | chưa       |
+| A3  | Link cũ của 365sport 404: `/thong-tin-dat-phong/{code}`, `/bai-viet/{slug}`, `/quy-nhom/{code}`, `/lam-doi-tac`, `/dang-ky` | chưa       |
+| A4  | Comment "15 phút" trong code đặt sân không khớp hằng số 60 phút                                                             | chưa       |
+
+## Nhóm B: đặt sân và thanh toán (khách)
+
+| #   | Điểm lệch                                                                                                                                                       | Trạng thái |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| B1  | Hạn giữ chỗ và cách thanh toán: PayOS 15 phút và chuyển thẳng sang PayOS; chuyển khoản 60 phút; PayOS lỗi tự chuyển khoản; mỗi đối tác một phương thức hiệu lực | chưa       |
+| B2  | Không có trang kết quả PayOS (thành công, huỷ, đối chiếu trạng thái khi quay lại)                                                                               | chưa       |
+| B3  | `/s/` còn là trang tìm chỗ ở homestay; route homestay cũ (`/booking/[id]`, `/ticket-booking`, ...) vẫn mở                                                       | chưa       |
+| B4  | Giảm giá khách quen (đơn thứ 2, thứ 3 trở đi, đối tác ghi đè %); dòng "Giảm giá khách quen" ở xác nhận đặt lịch                                                 | chưa       |
+| B5  | Mua gói nhiều buổi ngay trên trang sân; khách vãng lai mua và dùng gói theo số điện thoại                                                                       | chưa       |
+| B6  | Tách "Thuê vật tư" (gắn kho, hiện "Còn N", khoá khi hết) khỏi "Thêm dịch vụ"                                                                                    | chưa       |
+| B7  | Một đơn chỉ gồm một sân chơi (bấm ô sân khác bị bỏ qua)                                                                                                         | chưa       |
+| B8  | Lưới giờ: cửa sổ 15 ngày, hôm qua còn đặt được đến 07:30, nút Sau dừng ở ngày cuối                                                                              | chưa       |
+| B9  | Thông báo trùng khung giờ nêu tên, SĐT che, trạng thái; lỗi mã giảm giá tách theo lý do                                                                         | chưa       |
+| B10 | Xác nhận đặt lịch: popup chi tiết huấn luyện viên, khối chuyển khoản, lưu ý, nhãn "Xác nhận dùng gói"                                                           | chưa       |
+| B11 | Lưới giờ: chú thích đủ (đang tư vấn, khuyến mãi, chờ thanh toán), thu phóng cột; lịch trang chủ lọc theo tỉnh                                                   | chưa       |
+| B12 | Chi tiết đơn công khai theo mã (`/thong-tin-dat-phong/{code}`) cho khách vãng lai, không bắt SĐT                                                                | chưa       |
+| B13 | Đánh giá tính theo từng sân (datgio theo chi nhánh)                                                                                                             | chưa       |
+
+## Nhóm C: tài khoản và nội dung (khách)
+
+| #   | Điểm lệch                                                                                  | Trạng thái |
+| --- | ------------------------------------------------------------------------------------------ | ---------- |
+| C1  | Đăng nhập Google và email, liên kết email                                                  | chưa       |
+| C2  | Hồ sơ: CCCD (quét QR) và người đi cùng; thẻ hạng thành viên và tiến độ                     | chưa       |
+| C3  | Mã giảm giá của tôi: liệt kê cả mã hết hạn, đã tắt, hết lượt kèm nhãn trạng thái           | chưa       |
+| C4  | Form đăng ký đối tác: email bắt buộc, chọn tỉnh/phường, token tra trạng thái               | chưa       |
+| C5  | Form liên hệ nhận tệp đính kèm (pdf, ảnh, xlsx, doc ≤ 10MB), giới hạn 10 lần/phút          | chưa       |
+| C6  | Bình luận bài viết                                                                         | chưa       |
+| C7  | Popup cấu hình (tiêu đề, nút, chế độ hiển thị, tần suất)                                   | chưa       |
+| C8  | Xoá tài khoản: 365sport chặn đăng ký lại số đã xoá                                         | cần quyết  |
+| C9  | OTP: giới hạn ngày, hiệu lực mã đăng ký 30 phút, đầu số, thông báo lỗi, một phiên duy nhất | chưa       |
+
+## Nhóm D: admin vận hành đặt sân
+
+| #   | Điểm lệch                                                                                                      | Trạng thái |
+| --- | -------------------------------------------------------------------------------------------------------------- | ---------- |
+| D1  | Xuất Excel: 13 cột kế toán, định dạng xlsx, xuất theo dòng đã chọn                                             | chưa       |
+| D2  | Sửa đơn (tên, SĐT, đội, mô tả, phương thức thanh toán, trạng thái, khung giờ, dịch vụ), tạo lại link PayOS     | chưa       |
+| D3  | Nút "Vắng mặt" chỉ hiện khi giờ nhận sân sớm nhất đã qua (UI và backend)                                       | chưa       |
+| D4  | Từ chối yêu cầu huỷ bắt buộc lý do; nút Huỷ chỉ hiện với đơn đã thanh toán                                     | chưa       |
+| D5  | Nhận sân: ô nhập mã nhận sân; đổi giờ mặc định cho phép chênh giá                                              | chưa       |
+| D6  | Danh sách đơn: cột Phát sinh, Phương thức; lọc theo phương thức, có dịch vụ, ngày tạo, số khung giờ, chi nhánh | chưa       |
+| D7  | Đơn định kỳ: huỷ chuỗi xoá hẳn các buổi chưa diễn ra; form tạo thêm nhiều khung giờ, thanh toán, dịch vụ       | chưa       |
+| D8  | Hoá đơn: tải tệp lên (pdf, xml, ảnh ≤ 10MB); rating bắt buộc nội dung trả lời                                  | chưa       |
+| D9  | Mô hình trạng thái hai trục (thanh toán và nhận/trả sân), lọc theo failed, hoàn tiền, đang ở                   | cần quyết  |
+| D10 | Đối soát: cách tính doanh thu (đơn gói có cộng hay không)                                                      | cần quyết  |
+
+## Nhóm E: admin quản lý
+
+| #   | Điểm lệch                                                                                                                             | Trạng thái |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| E1  | Duyệt/từ chối đối tác chỉ khi đang chờ; dùng thử một lần; gửi email tài khoản; gửi lại tài khoản; từ chối tắt hoạt động               | chưa       |
+| E2  | Gói dịch vụ có hiệu lực: kiểm tra đủ các khoá tính năng (mã giảm giá, gói buổi, kho, bảng giá, doanh nghiệp, báo cáo, nhân viên, ...) | chưa       |
+| E3  | Hồ sơ đối tác chỉ vai trò toàn quyền xem và sửa                                                                                       | chưa       |
+| E4  | Sân: phụ thu khách vượt ngưỡng, wifi, hotline, map_url, tags, video                                                                   | chưa       |
+| E5  | Khuyến mãi có ảnh; mã giảm giá khoá ô "giảm tối đa" khi loại là số tiền                                                               | chưa       |
+| E6  | Khách hàng: sửa SĐT, xác thực SĐT, hồ sơ người chơi, cột no-show, gán hàng loạt mã giảm giá                                           | chưa       |
+| E7  | Nhân viên: mã, chi nhánh, ngày vào làm, phòng ban, chức danh, giới tính, địa chỉ                                                      | chưa       |
+| E8  | Phạm vi dữ liệu nhân viên áp cho mã giảm giá, khuyến mãi, gói buổi, kho, bảng giá, huấn luyện viên                                    | chưa       |
+| E9  | Nhật ký: lọc ngày, chi tiết cũ/mới, tên module tiếng Việt                                                                             | chưa       |
+| E10 | Kho: in QR, cột dự phòng, xuất Excel phiếu nhập/xuất/kiểm kê, ngày kiểm kê chỉnh được                                                 | chưa       |
+| E11 | Cài đặt: gửi thử email; thông báo hàng loạt theo đơn hàng                                                                             | chưa       |
+| E12 | Form hồ sơ đối tác: giảm giá khách quen, thanh toán riêng (PayOS, `payment_method_preference`), chu kỳ thanh toán, ảnh CCCD, tạo/xoá  | chưa       |
+| E13 | Trang đối tác tự xem gói dịch vụ (`MySubscription`)                                                                                   | chưa       |
+| E14 | Gói đối tác thiếu slug, giá landing, nổi bật, tính năng quảng cáo                                                                     | cần quyết  |
+| E15 | Khu quản lý cho đối tác và nhân viên của họ: mã giảm giá, khuyến mãi, kho, bảng giá, camera, nhân viên, vai trò, nhật ký              | lớn        |
+| E16 | Module Nhân sự (phòng ban, chức danh, lương, chấm công, bảng lương)                                                                   | lớn        |
+| E17 | Phân quyền theo từng màn (365sport: view, view_any, create, update, delete, delete_any cho mỗi resource)                              | lớn        |
+
+## Chưa rà
+
+Dashboard, nhắc lịch (nội dung và thời điểm), camera, bảng giá chi tiết, tìm kiếm và bản đồ, FAQ, SEO, webhook Pay2S/Sepay,
+PayOS và Sepay với khoá thật, Zalo ZNS (OTP thật), CCCD khai báo lưu trú (có thể chỉ cho lưu trú).
