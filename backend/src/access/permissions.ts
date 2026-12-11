@@ -130,7 +130,7 @@ export const MODULES: PermissionModule[] = [
   {
     key: "partner",
     label: "Đối tác",
-    segments: ["partners", "partner-profiles", "partner-escrow", "partner-refund-claims"],
+    segments: ["partners", "partner-escrow", "partner-refund-claims"],
   },
   {
     key: "cms",
