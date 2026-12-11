@@ -1789,6 +1789,10 @@ const staffInput = z.object({
   email: z.string().trim().email().max(255),
   phone: z.string().max(30),
   password: z.string().max(100),
+  employeeCode: z.string().max(50).optional(),
+  hireDate: z.union([z.iso.date(), z.literal("")]).optional(),
+  gender: z.enum(["male", "female", "other", ""]).optional(),
+  address: z.string().max(255).optional(),
   roles: z.array(z.string().max(255)).max(20).optional(),
 });
 
