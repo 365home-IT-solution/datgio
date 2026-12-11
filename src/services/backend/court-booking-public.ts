@@ -57,6 +57,12 @@ export type GuestOrder = {
   };
 };
 
+/** Đơn xem công khai theo mã (API `GET /guest/court-bookings/by-code/:code`) */
+export type PublicOrder = GuestOrder & {
+  buyer: { name: string; phone: string };
+  bankTransferStatus: "pending" | "rejected" | "approved" | null;
+};
+
 /** Link thanh toán PayOS của đơn (API `POST .../payos`) */
 export type PayosLink = {
   orderCode: number;
@@ -270,15 +276,17 @@ export const courtBookingApi = {
   uploadProof: async (
     code: string,
     file: File,
-    auth: { accessToken: string } | { phone: string },
+    auth: { accessToken: string } | { phone: string } | { byCode: true },
   ): Promise<{ bankTransferStatus: string }> => {
     const body = new FormData();
     if ("phone" in auth) body.append("phone", auth.phone);
     body.append("file", file, file.name);
     const path =
-      "phone" in auth
-        ? `/guest/court-bookings/${encodeURIComponent(code)}/payment-proof`
-        : `/court-bookings/${encodeURIComponent(code)}/payment-proof`;
+      "byCode" in auth
+        ? `/guest/court-bookings/by-code/${encodeURIComponent(code)}/payment-proof`
+        : "phone" in auth
+          ? `/guest/court-bookings/${encodeURIComponent(code)}/payment-proof`
+          : `/court-bookings/${encodeURIComponent(code)}/payment-proof`;
     let response: Response;
     try {
       response = await fetch(`${env.backendUrl}${path}`, {
@@ -353,6 +361,18 @@ export const courtBookingApi = {
     }
     return data as PackageOrder;
   },
+  /** Trang xem đơn công khai theo mã đơn (không cần số điện thoại; tên và số điện thoại người đặt đã bị che) */
+  byCode: (code: string) =>
+    backendFetch<PublicOrder>(`/guest/court-bookings/by-code/${encodeURIComponent(code)}`, {
+      method: "GET",
+    }),
+  transferByCode: (code: string) =>
+    backendFetch<TransferInfo | null>(
+      `/guest/court-bookings/by-code/${encodeURIComponent(code)}/transfer`,
+      { method: "GET" },
+    ),
+  payosByCode: (code: string) =>
+    backendFetch<PayosLink>(`/guest/court-bookings/by-code/${encodeURIComponent(code)}/payos`),
   guestTransfer: (code: string, phone: string) =>
     backendFetch<TransferInfo | null>(
       `/guest/court-bookings/${encodeURIComponent(code)}/transfer?phone=${encodeURIComponent(phone)}`,

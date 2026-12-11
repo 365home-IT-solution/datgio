@@ -86,6 +86,8 @@ export const routes = {
   accountBooking: (code: string) =>
     `${LEGACY_PATHS.account.url}/bookings/${encodeURIComponent(code)}/`,
   /** Chat hỗ trợ với quản trị (khách đã đăng nhập) */
+  /** Xem đơn công khai theo mã đơn (như `/thong-tin-dat-phong/{code}` của 365sport) */
+  bookingInfo: (code: string) => `${LEGACY_PATHS.bookingInfo.url}/${encodeURIComponent(code)}/`,
   paymentSuccess: "/payment/success/",
   paymentCancel: "/payment/cancel/",
   accountChat: `${LEGACY_PATHS.account.url}/chat/`,

@@ -85,7 +85,7 @@ export function PaymentResult({
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         {result && !expired ? (
           <Button asChild className="rounded-xl">
-            <Link href={routes.accountBooking(result.code)}>Xem đơn của tôi</Link>
+            <Link href={routes.bookingInfo(result.code)}>Xem đơn của tôi</Link>
           </Button>
         ) : null}
         <Button asChild variant="outline" className="rounded-xl">

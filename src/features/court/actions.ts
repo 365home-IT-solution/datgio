@@ -359,6 +359,8 @@ export async function loadTransfer(
 ): Promise<ActionResult<TransferInfo | null>> {
   return run(async () => {
     const orderCode = z.string().min(1).max(40).parse(code);
+    // Không có số điện thoại: trang xem đơn công khai theo mã đơn
+    if (!phone) return courtBookingApi.transferByCode(orderCode);
     const account = await getAccount();
     if (account?.kind === "customer") {
       const token = await getBackendAccessToken();
@@ -375,6 +377,7 @@ export async function createPayosLink(
 ): Promise<ActionResult<PayosLink>> {
   return run(async () => {
     const orderCode = z.string().min(1).max(40).parse(code);
+    if (!phone) return courtBookingApi.payosByCode(orderCode);
     const account = await getAccount();
     if (account?.kind === "customer") {
       const token = await getBackendAccessToken();
@@ -424,6 +427,10 @@ export async function uploadPaymentProof(
     }
     if (file.size > 8 * 1024 * 1024) {
       throw new BackendError(413, "file_too_large", "Ảnh quá lớn, tối đa 8 MB.");
+    }
+    if (formData.get("phone") === "") {
+      const result = await courtBookingApi.uploadProof(code, file, { byCode: true });
+      return { status: result.bankTransferStatus };
     }
     const account = await getAccount();
     if (account?.kind === "customer") {

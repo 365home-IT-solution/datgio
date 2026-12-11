@@ -2238,6 +2238,49 @@ export class BookingsService {
     return this.toGuestDto(await this.guestRow(code, phone));
   }
 
+  /**
+   * Trang xem đơn công khai theo mã (như `/thong-tin-dat-phong/{code}` của 365sport): ai có mã đơn cũng xem được, kể cả
+   * đơn của khách đã đăng ký. Chỉ trả thông tin cần thiết để thanh toán và xem lịch; tên và số điện thoại người đặt bị che.
+   */
+  async publicRow(code: string) {
+    await this.sweepExpired();
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { code: code.trim().toUpperCase() },
+      include: BOOKING_INCLUDE,
+    });
+    if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    return row;
+  }
+
+  async publicByCode(code: string) {
+    const row = await this.publicRow(code);
+    const dto = this.toGuestDto(row);
+    const phone = row.buyer_phone;
+    const maskedName = row.buyer_name
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) => `${word.slice(0, 1)}***`)
+      .join(" ");
+    return {
+      ...dto,
+      buyer: {
+        name: maskedName,
+        phone: phone.length >= 6 ? `${phone.slice(0, 3)}****${phone.slice(-2)}` : "***",
+        email: null,
+      },
+      note: null,
+    };
+  }
+
+  async publicTransfer(code: string) {
+    return this.transferFor(await this.publicRow(code));
+  }
+
+  async publicPayos(code: string) {
+    const row = await this.publicRow(code);
+    return this.payosLinkFor(row, this.customerDue(row));
+  }
+
   /** Cập nhật thông tin liên hệ của đơn đang chờ thanh toán */
   async guestUpdate(code: string, input: GuestUpdateInput) {
     const row = await this.guestRow(code, input.phone);
