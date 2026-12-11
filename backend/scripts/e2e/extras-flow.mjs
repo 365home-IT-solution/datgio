@@ -126,6 +126,35 @@ async function main() {
     isActive: true,
   });
   t.check("admin tạo mã giảm 10%, giới hạn 1 lượt", coupon.status === 201, show(coupon));
+  const fixedCoupon = await call("POST", "/admin/court-coupons", admin.token, {
+    code: `${code}F`,
+    name: "E2E ma tien",
+    type: "fixed",
+    value: 5000,
+    maxDiscount: 1000,
+    applyType: "all_courts",
+    startAt: new Date(Date.now() - 86_400_000).toISOString(),
+    isActive: true,
+  });
+  t.check(
+    "mã giảm theo số tiền không giữ mức giảm tối đa",
+    fixedCoupon.status === 201 && fixedCoupon.json?.maxDiscount === null,
+    show(fixedCoupon),
+  );
+  const badImage = await call("POST", "/admin/court-promotions", admin.token, {
+    name: "E2E khuyen mai",
+    type: "percentage",
+    value: 10,
+    startAt: new Date().toISOString(),
+    endAt: new Date(Date.now() + 86_400_000).toISOString(),
+    courtId: COURT,
+    imageId: 999999999,
+  });
+  t.check(
+    "khuyến mãi có ảnh không tồn tại bị từ chối 400",
+    badImage.status === 400,
+    show(badImage),
+  );
   const qc = await call("POST", "/court-bookings/quote", A.token, {
     courtId: COURT,
     slots: [slot(2)],

@@ -5413,6 +5413,7 @@ model court_promotions {
   excluded_dates          Json                    @default("[]")
   applicable_time_slots   Json                    @default("[]")
   is_active               Boolean                 @default(true)
+  image_id                BigInt?
   created_by              String?                 @db.Uuid
   created_at              DateTime?               @db.Timestamptz(6)
   updated_at              DateTime?               @db.Timestamptz(6)
