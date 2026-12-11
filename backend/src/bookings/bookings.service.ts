@@ -65,7 +65,7 @@ import { PayosService } from "./payos.service.js";
 
 /** Múi giờ nghiệp vụ: giờ Việt Nam (UTC+7, không có giờ mùa hè) */
 const VN_OFFSET_MS = 7 * 3600_000;
-/** Giữ chỗ tạm và hạn thanh toán của đơn chờ: 15 phút */
+/** Giữ chỗ tạm khi đang chọn khung giờ: 15 phút (hạn thanh toán của đơn: PayOS 15 phút, chuyển khoản 60 phút, xem `payMinutesFor`) */
 export const HOLD_MINUTES = 15;
 /** Admin đang chọn ô khi tạo đơn: giữ ngắn như `TimeslotHold` của 365sport, trang tạo đơn tự làm mới khi còn mở */
 export const ADMIN_HOLD_MINUTES = 5;
@@ -949,7 +949,7 @@ export class BookingsService {
     };
   }
 
-  /** Khách đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc */
+  /** Khách đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút (PayOS) hoặc 60 phút (chuyển khoản) nếu chưa trả cọc */
   async createForCustomer(user: AuthUser, input: CreateBookingInput, ip: string | null = null) {
     if (user.kind !== "customer") {
       throw apiError(403, "forbidden", "Chỉ khách hàng mới đặt sân trên website.");
@@ -2149,7 +2149,7 @@ export class BookingsService {
   }
 
   /**
-   * Khách vãng lai đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc, không gắn tài khoản. Mỗi số điện thoại giữ tối đa 3 đơn chờ cùng lúc.
+   * Khách vãng lai đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút (PayOS) hoặc 60 phút (chuyển khoản) nếu chưa trả cọc, không gắn tài khoản. Mỗi số điện thoại giữ tối đa 3 đơn chờ cùng lúc.
    */
   async createForGuest(input: GuestCreateInput, ip: string | null = null) {
     await this.sweepExpired();

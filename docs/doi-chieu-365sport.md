@@ -16,28 +16,34 @@ huấn luyện viên, doanh nghiệp, kho, banner, popup, form, cài đặt, sao
 
 | #   | Điểm lệch                                                                                                                   | Trạng thái |
 | --- | --------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| A1  | Đơn chưa thanh toán: giao diện hiện nút Huỷ nhưng backend báo 409 (365sport không có nút)                                   | chưa       |
-| A2  | Thông báo "chưa đọc" không giảm (hàm đánh dấu đã đọc không được gọi), chỉ hiện 8 thông báo, không có "đọc tất cả"           | chưa       |
-| A3  | Link cũ của 365sport 404: `/thong-tin-dat-phong/{code}`, `/bai-viet/{slug}`, `/quy-nhom/{code}`, `/lam-doi-tac`, `/dang-ky` | chưa       |
-| A4  | Comment "15 phút" trong code đặt sân không khớp hằng số 60 phút                                                             | chưa       |
+| A1  | Đơn chưa thanh toán: giao diện hiện nút Huỷ nhưng backend báo 409 (365sport không có nút)                                   | xong       |
+| A2  | Thông báo "chưa đọc" không giảm (hàm đánh dấu đã đọc không được gọi), chỉ hiện 8 thông báo, không có "đọc tất cả"           | xong       |
+| A3  | Link cũ của 365sport 404: `/thong-tin-dat-phong/{code}`, `/bai-viet/{slug}`, `/quy-nhom/{code}`, `/lam-doi-tac`, `/dang-ky` | xong       |
+| A4  | Comment "15 phút" trong code đặt sân không khớp hằng số 60 phút                                                             | xong       |
 
 ## Nhóm B: đặt sân và thanh toán (khách)
 
-| #   | Điểm lệch                                                                                                                                                       | Trạng thái |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| B1  | Hạn giữ chỗ và cách thanh toán: PayOS 15 phút và chuyển thẳng sang PayOS; chuyển khoản 60 phút; PayOS lỗi tự chuyển khoản; mỗi đối tác một phương thức hiệu lực | chưa       |
-| B2  | Không có trang kết quả PayOS (thành công, huỷ, đối chiếu trạng thái khi quay lại)                                                                               | chưa       |
-| B3  | `/s/` còn là trang tìm chỗ ở homestay; route homestay cũ (`/booking/[id]`, `/ticket-booking`, ...) vẫn mở                                                       | chưa       |
-| B4  | Giảm giá khách quen (đơn thứ 2, thứ 3 trở đi, đối tác ghi đè %); dòng "Giảm giá khách quen" ở xác nhận đặt lịch                                                 | chưa       |
-| B5  | Mua gói nhiều buổi ngay trên trang sân; khách vãng lai mua và dùng gói theo số điện thoại                                                                       | chưa       |
-| B6  | Tách "Thuê vật tư" (gắn kho, hiện "Còn N", khoá khi hết) khỏi "Thêm dịch vụ"                                                                                    | chưa       |
-| B7  | Một đơn chỉ gồm một sân chơi (bấm ô sân khác bị bỏ qua)                                                                                                         | chưa       |
-| B8  | Lưới giờ: cửa sổ 15 ngày, hôm qua còn đặt được đến 07:30, nút Sau dừng ở ngày cuối                                                                              | chưa       |
-| B9  | Thông báo trùng khung giờ nêu tên, SĐT che, trạng thái; lỗi mã giảm giá tách theo lý do                                                                         | chưa       |
-| B10 | Xác nhận đặt lịch: popup chi tiết huấn luyện viên, khối chuyển khoản, lưu ý, nhãn "Xác nhận dùng gói"                                                           | chưa       |
-| B11 | Lưới giờ: chú thích đủ (đang tư vấn, khuyến mãi, chờ thanh toán), thu phóng cột; lịch trang chủ lọc theo tỉnh                                                   | chưa       |
-| B12 | Chi tiết đơn công khai theo mã (`/thong-tin-dat-phong/{code}`) cho khách vãng lai, không bắt SĐT                                                                | chưa       |
-| B13 | Đánh giá tính theo từng sân (datgio theo chi nhánh)                                                                                                             | chưa       |
+| #                            | Điểm lệch                                                                                                                                                       | Trạng thái                                        |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| B1                           | Hạn giữ chỗ và cách thanh toán: PayOS 15 phút và chuyển thẳng sang PayOS; chuyển khoản 60 phút; PayOS lỗi tự chuyển khoản; mỗi đối tác một phương thức hiệu lực | xong                                              |
+| B2                           | Không có trang kết quả PayOS (thành công, huỷ, đối chiếu trạng thái khi quay lại)                                                                               | xong                                              |
+| B3                           | `/s/` còn là trang tìm chỗ ở homestay; route homestay cũ (`/booking/[id]`, `/ticket-booking`, ...) vẫn mở                                                       | xong (còn dọn mã homestay)                        |
+| B4                           | Giảm giá khách quen (đơn thứ 2, thứ 3 trở đi, đối tác ghi đè %); dòng "Giảm giá khách quen" ở xác nhận đặt lịch                                                 | xong                                              |
+| B5                           | Mua gói nhiều buổi ngay trên trang sân; khách vãng lai mua và dùng gói theo số điện thoại                                                                       | xong                                              |
+| B6                           | Tách "Thuê vật tư" (gắn kho, hiện "Còn N", khoá khi hết) khỏi "Thêm dịch vụ"                                                                                    | xong                                              |
+| B7                           | Một đơn chỉ gồm một sân chơi (bấm ô sân khác bị bỏ qua)                                                                                                         | chưa                                              |
+| B8                           | Lưới giờ: cửa sổ 15 ngày, hôm qua còn đặt được đến 07:30, nút Sau dừng ở ngày cuối                                                                              | chưa (không sao chép quy tắc 07:30, xem ghi chú)  |
+| B9                           | Thông báo trùng khung giờ nêu tên, SĐT che, trạng thái; lỗi mã giảm giá tách theo lý do                                                                         | cố ý khác: không lộ tên, số điện thoại khách khác |
+| B10                          | Xác nhận đặt lịch: popup chi tiết huấn luyện viên, khối chuyển khoản, lưu ý, nhãn "Xác nhận dùng gói"                                                           | chưa                                              |
+| B11                          | Lưới giờ: chú thích đủ (đang tư vấn, khuyến mãi, chờ thanh toán), thu phóng cột; lịch trang chủ lọc theo tỉnh                                                   | chưa                                              |
+| B12                          | Chi tiết đơn công khai theo mã (`/thong-tin-dat-phong/{code}`) cho khách vãng lai, không bắt SĐT                                                                | xong                                              |
+| B13                          | Đánh giá tính theo từng sân (datgio theo chi nhánh)                                                                                                             | giữ theo chi nhánh (chủ ý)                        |
+| Ghi chú quyết định (nhóm B): |
+
+- B8: quy tắc "hôm qua vẫn đặt được đến 07:30" của 365sport cho đặt cả khung đã qua; datgio tính theo giờ kết thúc thật của từng khung (đúng cả khung qua đêm) nên không sao chép. Giới hạn 31 ngày của lưới chưa làm.
+- B9: không nêu tên và số điện thoại của khách đã đặt trong thông báo trùng giờ (quyền riêng tư).
+- B12: trang xem đơn công khai che tên và số điện thoại người đặt.
+- B13: đánh giá giữ theo chi nhánh (khách chọn chi nhánh khi đặt); 365sport đánh giá theo từng sân nhưng chỉ ở API app.
 
 ## Nhóm C: tài khoản và nội dung (khách)
 
@@ -55,18 +61,18 @@ huấn luyện viên, doanh nghiệp, kho, banner, popup, form, cài đặt, sao
 
 ## Nhóm D: admin vận hành đặt sân
 
-| #   | Điểm lệch                                                                                                      | Trạng thái |
-| --- | -------------------------------------------------------------------------------------------------------------- | ---------- |
-| D1  | Xuất Excel: 13 cột kế toán, định dạng xlsx, xuất theo dòng đã chọn                                             | chưa       |
-| D2  | Sửa đơn (tên, SĐT, đội, mô tả, phương thức thanh toán, trạng thái, khung giờ, dịch vụ), tạo lại link PayOS     | chưa       |
-| D3  | Nút "Vắng mặt" chỉ hiện khi giờ nhận sân sớm nhất đã qua (UI và backend)                                       | chưa       |
-| D4  | Từ chối yêu cầu huỷ bắt buộc lý do; nút Huỷ chỉ hiện với đơn đã thanh toán                                     | chưa       |
-| D5  | Nhận sân: ô nhập mã nhận sân; đổi giờ mặc định cho phép chênh giá                                              | chưa       |
-| D6  | Danh sách đơn: cột Phát sinh, Phương thức; lọc theo phương thức, có dịch vụ, ngày tạo, số khung giờ, chi nhánh | chưa       |
-| D7  | Đơn định kỳ: huỷ chuỗi xoá hẳn các buổi chưa diễn ra; form tạo thêm nhiều khung giờ, thanh toán, dịch vụ       | chưa       |
-| D8  | Hoá đơn: tải tệp lên (pdf, xml, ảnh ≤ 10MB); rating bắt buộc nội dung trả lời                                  | chưa       |
-| D9  | Mô hình trạng thái hai trục (thanh toán và nhận/trả sân), lọc theo failed, hoàn tiền, đang ở                   | cần quyết  |
-| D10 | Đối soát: cách tính doanh thu (đơn gói có cộng hay không)                                                      | cần quyết  |
+| #   | Điểm lệch                                                                                                      | Trạng thái                                           |
+| --- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| D1  | Xuất Excel: 13 cột kế toán, định dạng xlsx, xuất theo dòng đã chọn                                             | chưa                                                 |
+| D2  | Sửa đơn (tên, SĐT, đội, mô tả, phương thức thanh toán, trạng thái, khung giờ, dịch vụ), tạo lại link PayOS     | chưa                                                 |
+| D3  | Nút "Vắng mặt" chỉ hiện khi giờ nhận sân sớm nhất đã qua (UI và backend)                                       | xong                                                 |
+| D4  | Từ chối yêu cầu huỷ bắt buộc lý do; nút Huỷ chỉ hiện với đơn đã thanh toán                                     | xong                                                 |
+| D5  | Nhận sân: ô nhập mã nhận sân; đổi giờ mặc định cho phép chênh giá                                              | một phần (đổi giờ mặc định xong; ô mã nhận sân chưa) |
+| D6  | Danh sách đơn: cột Phát sinh, Phương thức; lọc theo phương thức, có dịch vụ, ngày tạo, số khung giờ, chi nhánh | chưa                                                 |
+| D7  | Đơn định kỳ: huỷ chuỗi xoá hẳn các buổi chưa diễn ra; form tạo thêm nhiều khung giờ, thanh toán, dịch vụ       | chưa                                                 |
+| D8  | Hoá đơn: tải tệp lên (pdf, xml, ảnh ≤ 10MB); rating bắt buộc nội dung trả lời                                  | chưa                                                 |
+| D9  | Mô hình trạng thái hai trục (thanh toán và nhận/trả sân), lọc theo failed, hoàn tiền, đang ở                   | cần quyết                                            |
+| D10 | Đối soát: cách tính doanh thu (đơn gói có cộng hay không)                                                      | cần quyết                                            |
 
 ## Nhóm E: admin quản lý
 
