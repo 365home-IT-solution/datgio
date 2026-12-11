@@ -92,9 +92,28 @@ export class PublicCourtsService {
           is_active: true,
         },
         orderBy: [{ sort_order: "asc" }, { name: "asc" }],
-        select: { id: true, name: true, price: true, unit: true },
+        select: { id: true, name: true, price: true, unit: true, warehouse_item_id: true },
       }),
     ]);
+    // Dịch vụ cho thuê vật tư (gắn kho): trả số còn cho thuê để khách không chọn vượt tồn
+    const itemIds = services.flatMap((item) =>
+      item.warehouse_item_id ? [item.warehouse_item_id] : [],
+    );
+    const items =
+      itemIds.length > 0
+        ? await this.prisma.warehouse_items.findMany({
+            where: { id: { in: itemIds } },
+            select: { id: true, quantity: true, quantity_in_use: true, is_active: true },
+          })
+        : [];
+    const stock = new Map(
+      items.map((item) => [
+        item.id,
+        item.is_active
+          ? Math.max(0, Math.floor(Number(item.quantity) - Number(item.quantity_in_use)))
+          : 0,
+      ]),
+    );
     const override = new Map(court.services.map((item) => [item.serviceId, item.priceOverride]));
     return {
       id: court.id,
@@ -132,6 +151,9 @@ export class PublicCourtsService {
         name: item.name,
         unit: item.unit,
         price: override.get(Number(item.id)) ?? num(item.price) ?? 0,
+        /** Cho thuê vật tư trong kho (thuê vợt, giày...): hiện ở mục "Thuê vật tư" kèm số còn */
+        rental: item.warehouse_item_id !== null,
+        stock: item.warehouse_item_id !== null ? (stock.get(item.warehouse_item_id) ?? 0) : null,
       })),
       updatedAt: court.updatedAt,
     };

@@ -235,7 +235,16 @@ export const courtBookingApi = {
   /** Dịch vụ của sân (từ trang chi tiết công khai) để khách chọn đặt thêm */
   courtServices: async (slug: string) => {
     const court = await backendFetch<{
-      services: { id: number; name: string; unit: string | null; price: number }[];
+      services: {
+        id: number;
+        name: string;
+        unit: string | null;
+        price: number;
+        /** Dịch vụ cho thuê vật tư trong kho */
+        rental?: boolean;
+        /** Số còn cho thuê (chỉ khi `rental`) */
+        stock?: number | null;
+      }[];
     }>(`/courts/${encodeURIComponent(slug)}`, { method: "GET" });
     return court.services;
   },

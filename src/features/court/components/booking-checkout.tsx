@@ -67,7 +67,16 @@ export function BookingCheckout({
   /** Số khung giờ đã chọn nhưng không còn trống nên bị bỏ */
   skipped: number;
   /** Dịch vụ của sân khách có thể thêm vào đơn */
-  services: { id: number; name: string; unit: string | null; price: number }[];
+  services: {
+    id: number;
+    name: string;
+    unit: string | null;
+    price: number;
+    /** Dịch vụ cho thuê vật tư trong kho */
+    rental?: boolean;
+    /** Số còn cho thuê (chỉ khi `rental`) */
+    stock?: number | null;
+  }[];
   paymentReady: boolean;
 }) {
   const router = useRouter();
@@ -96,6 +105,10 @@ export function BookingCheckout({
   const [coachId, setCoachId] = useState<number | null>(null);
   const [showCoaches, setShowCoaches] = useState(false);
   const [showServices, setShowServices] = useState(false);
+  const [showRentals, setShowRentals] = useState(false);
+  // Dịch vụ thường và dịch vụ cho thuê vật tư (gắn kho, có tồn riêng) tách thành hai mục như 365sport
+  const plainServices = services.filter((item) => !item.rental);
+  const rentals = services.filter((item) => item.rental);
   const [picked, setPicked] = useState<Record<number, number>>({});
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -333,14 +346,14 @@ export function BookingCheckout({
         </p>
       </div>
 
-      {services.length > 0 && (
+      {plainServices.length > 0 && (
         <div className="mb-3">
           <button type="button" onClick={() => setShowServices((open) => !open)} className={GHOST}>
             {showServices ? "− Ẩn danh sách dịch vụ" : "+ Thêm dịch vụ"}
           </button>
           {showServices && (
             <ul className="mt-2 divide-y rounded-2xl bg-card p-3 text-card-foreground">
-              {services.map((item) => (
+              {plainServices.map((item) => (
                 <li
                   key={item.id}
                   className="flex items-center justify-between gap-3 py-2.5 text-sm"
@@ -360,6 +373,44 @@ export function BookingCheckout({
                   />
                 </li>
               ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {rentals.length > 0 && (
+        <div className="mb-3">
+          <button type="button" onClick={() => setShowRentals((open) => !open)} className={GHOST}>
+            {showRentals ? "− Ẩn danh sách vật tư" : "+ Thuê vật tư"}
+          </button>
+          {showRentals && (
+            <ul className="mt-2 divide-y rounded-2xl bg-card p-3 text-card-foreground">
+              {rentals.map((item) => {
+                const left = item.stock ?? 0;
+                return (
+                  <li
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{item.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {item.price > 0 ? money(item.price) : "Miễn phí"}
+                        {item.unit && item.price > 0 ? ` / ${item.unit}` : ""}
+                        {left > 0 ? ` · Còn ${left}` : " · Hết"}
+                      </p>
+                    </div>
+                    <QuantityStepper
+                      value={Math.min(picked[item.id] ?? 0, left)}
+                      max={Math.min(100, left)}
+                      label={item.name}
+                      onChange={(value) =>
+                        setPicked((current) => ({ ...current, [item.id]: value }))
+                      }
+                    />
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

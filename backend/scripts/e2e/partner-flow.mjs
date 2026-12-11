@@ -758,6 +758,90 @@ async function main() {
     show(pkgAfter),
   );
 
+  /* ---------- 6e. Thuê vật tư có giới hạn tồn kho ---------- */
+  t.section("6e. Thuê vật tư theo tồn kho");
+  await sleep(61_000);
+  const unitRes = await call("POST", "/admin/warehouse-units", admin.token, {
+    name: `E2E cai ${stamp}`,
+  });
+  const itemRes = await call("POST", "/admin/warehouse-items", admin.token, {
+    name: "E2E Vot cho thue",
+    unitId: unitRes.json?.id,
+    quantity: 3,
+    quantityInUse: 0,
+    unitPrice: 30000,
+  });
+  const rentalService = await call("POST", "/admin/court-services", admin.token, {
+    name: "E2E Thue vot",
+    description: "",
+    price: 30000,
+    unit: "cai",
+    isActive: true,
+    sortOrder: 0,
+    warehouseItemId: itemRes.json?.id,
+  });
+  const plainService = await call("POST", "/admin/court-services", admin.token, {
+    name: "E2E Nuoc suoi",
+    description: "",
+    price: 10000,
+    unit: "chai",
+    isActive: true,
+    sortOrder: 1,
+  });
+  t.check(
+    "admin tạo vật tư (3 cái), dịch vụ cho thuê gắn vật tư và một dịch vụ thường",
+    itemRes.status === 201 && rentalService.status === 201 && plainService.status === 201,
+    show(unitRes) + show(itemRes) + show(rentalService),
+  );
+  const assign = await call("PATCH", `/admin/courts/${idA}`, admin.token, {
+    services: [
+      { serviceId: rentalService.json?.id, priceOverride: null },
+      { serviceId: plainService.json?.id, priceOverride: null },
+    ],
+  });
+  t.check("gắn hai dịch vụ vào sân A", assign.status === 200, show(assign));
+  const publicCourt = await call("GET", `/public/courts/${courtA.json.slug}`);
+  const rentalPublic = publicCourt.json?.services?.find(
+    (item) => item.id === rentalService.json?.id,
+  );
+  const plainPublic = publicCourt.json?.services?.find((item) => item.id === plainService.json?.id);
+  t.check(
+    "trang sân báo vật tư cho thuê còn 3, dịch vụ thường không có tồn kho",
+    rentalPublic?.rental === true &&
+      rentalPublic?.stock === 3 &&
+      plainPublic?.rental === false &&
+      plainPublic?.stock === null,
+    JSON.stringify(publicCourt.json?.services),
+  );
+  const rentDay = vnDate(49);
+  const rentSlot = (start, end) => guestSlot(start, end, rentDay);
+  await relax(db);
+  const tooMany = await call("POST", "/guest/court-bookings", null, {
+    courtId: idA,
+    slots: [rentSlot(360, 420)],
+    buyer: guestBuyer,
+    services: [{ serviceId: rentalService.json?.id, quantity: 4 }],
+  });
+  t.check(
+    "thuê 4 khi chỉ còn 3: bị từ chối 409 rental_stock",
+    tooMany.status === 409 && tooMany.json?.code === "rental_stock",
+    show(tooMany),
+  );
+  await relax(db);
+  const enough = await call("POST", "/guest/court-bookings", null, {
+    courtId: idA,
+    slots: [rentSlot(360, 420)],
+    buyer: guestBuyer,
+    services: [
+      { serviceId: rentalService.json?.id, quantity: 3 },
+      { serviceId: plainService.json?.id, quantity: 2 },
+    ],
+  });
+  t.check("thuê đủ 3 và 2 chai nước: đặt được", enough.status === 201, show(enough));
+  const afterRent = await call("GET", `/public/courts/${courtA.json.slug}`);
+  const stockLeft = afterRent.json?.services?.find((item) => item.id === rentalService.json?.id);
+  t.check("sau khi thuê: vật tư hết, báo còn 0", stockLeft?.stock === 0, JSON.stringify(stockLeft));
+
   /* ---------- 7. Gói dịch vụ hết hạn ---------- */
   t.section("7. Gói dịch vụ hết hạn bị khoá");
   const locked = await call("GET", `${P}/overview`, C.token);
@@ -785,6 +869,10 @@ try {
       console.log(`  (${label}: ${error.message.slice(0, 90)})`);
     }
   };
+  await step(
+    "lượt thuê vật tư",
+    "delete from warehouse_item_rentals where warehouse_item_id in (select id from warehouse_items where name like 'E2E %')",
+  );
   await cleanup(db, { phones: [phoneCustomer], adminIds });
   console.log("Dọn riêng khu đối tác");
   await step(
@@ -799,6 +887,13 @@ try {
     "gói đã bán (khách vãng lai)",
     "delete from court_customer_packages where court_id in (select id from courts where name like 'E2E %')",
   );
+  await step(
+    "dịch vụ sân",
+    "delete from court_service_assigns where service_id in (select id from court_services where name like 'E2E %')",
+  );
+  await step("dịch vụ", "delete from court_services where name like 'E2E %'");
+  await step("vật tư", "delete from warehouse_items where name like 'E2E %'");
+  await step("đơn vị tính", "delete from warehouse_units where name like 'E2E %'");
   await step("sân", "delete from courts where name like 'E2E %'");
   await step(
     "tài khoản nhận tiền",
