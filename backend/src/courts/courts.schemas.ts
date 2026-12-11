@@ -61,6 +61,21 @@ export const courtBody = z.object({
   wardCode: z.number().int().positive().nullable().optional(),
   wardName: zText(100).optional(),
   address: zText(255),
+  /** Liên hệ và giới thiệu: wifi, hotline, link bản đồ, video (YouTube...) */
+  wifi: zText(100).optional(),
+  hotline: zText(255).optional(),
+  mapUrl: zText(255).optional(),
+  videoUrl: z
+    .string()
+    .trim()
+    .max(1000)
+    .url("Đường dẫn video không hợp lệ.")
+    .nullish()
+    .or(z.literal(""))
+    .transform((v) => v || null)
+    .optional(),
+  videoRatio: z.enum(["16:9", "9:16", "4:3"]).nullable().optional(),
+  videoTitle: zText(200).optional(),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),
   isActive: z.boolean(),

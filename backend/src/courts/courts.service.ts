@@ -60,6 +60,12 @@ export type CourtDto = CourtSummaryDto & {
   description: string | null;
   provinceCode: number | null;
   wardCode: number | null;
+  wifi: string | null;
+  hotline: string | null;
+  mapUrl: string | null;
+  videoUrl: string | null;
+  videoRatio: string | null;
+  videoTitle: string | null;
   latitude: number | null;
   longitude: number | null;
   sortOrder: number;
@@ -102,6 +108,12 @@ const toData = (input: Partial<CourtInput>) => ({
   ward_code: input.wardCode,
   ward_name: input.wardName,
   address: input.address,
+  wifi: input.wifi,
+  hotline: input.hotline,
+  map_url: input.mapUrl,
+  video_url: input.videoUrl,
+  video_ratio: input.videoRatio,
+  video_title: input.videoTitle,
   latitude: input.latitude,
   longitude: input.longitude,
   is_active: input.isActive,
@@ -316,6 +328,12 @@ export class CourtsService {
       description: row.description,
       provinceCode: row.province_code,
       wardCode: row.ward_code,
+      wifi: row.wifi,
+      hotline: row.hotline,
+      mapUrl: row.map_url,
+      videoUrl: row.video_url,
+      videoRatio: row.video_ratio,
+      videoTitle: row.video_title,
       latitude: num(row.latitude),
       longitude: num(row.longitude),
       sortOrder: row.sort_order,

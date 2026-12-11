@@ -125,6 +125,12 @@ export class PublicCourtsService {
       provinceName: court.provinceName,
       wardName: court.wardName,
       address: court.address,
+      wifi: court.wifi,
+      hotline: court.hotline,
+      mapUrl: court.mapUrl,
+      video: court.videoUrl
+        ? { url: court.videoUrl, ratio: court.videoRatio, title: court.videoTitle }
+        : null,
       latitude: court.latitude,
       longitude: court.longitude,
       priceFrom: court.priceFrom,
