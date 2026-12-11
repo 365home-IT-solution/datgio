@@ -104,6 +104,10 @@ export type PublicCourtDetail = {
   provinceName: string | null;
   wardName: string | null;
   address: string | null;
+  wifi: string | null;
+  hotline: string | null;
+  mapUrl: string | null;
+  video: { url: string; ratio: string | null; title: string | null } | null;
   latitude: number | null;
   longitude: number | null;
   priceFrom: number | null;

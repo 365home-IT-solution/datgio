@@ -565,6 +565,12 @@ export type Court = CourtSummary & {
   description: string | null;
   provinceCode: number | null;
   wardCode: number | null;
+  wifi: string | null;
+  hotline: string | null;
+  mapUrl: string | null;
+  videoUrl: string | null;
+  videoRatio: string | null;
+  videoTitle: string | null;
   latitude: number | null;
   longitude: number | null;
   sortOrder: number;
@@ -588,6 +594,12 @@ export type CourtInput = {
   wardCode: number | null;
   wardName: string | null;
   address: string | null;
+  wifi: string | null;
+  hotline: string | null;
+  mapUrl: string | null;
+  videoUrl: string | null;
+  videoRatio: string | null;
+  videoTitle: string | null;
   latitude: number | null;
   longitude: number | null;
   isActive: boolean;

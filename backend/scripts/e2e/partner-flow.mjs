@@ -800,7 +800,28 @@ async function main() {
     ],
   });
   t.check("gắn hai dịch vụ vào sân A", assign.status === 200, show(assign));
+  const contact = await call("PATCH", `/admin/courts/${idA}`, admin.token, {
+    wifi: "e2e-wifi",
+    hotline: "0900000000",
+    mapUrl: "https://maps.example.com/e2e",
+    videoUrl: "https://video.example.com/e2e",
+    videoRatio: "9:16",
+    videoTitle: "E2E video",
+  });
+  t.check("sửa thông tin liên hệ và video của sân", contact.status === 200, show(contact));
+  const badVideo = await call("PATCH", `/admin/courts/${idA}`, admin.token, {
+    videoUrl: "khong-phai-link",
+  });
+  t.check("link video sai bị từ chối 400", badVideo.status === 400, show(badVideo));
   const publicCourt = await call("GET", `/public/courts/${courtA.json.slug}`);
+  t.check(
+    "trang sân hiện wifi, hotline, bản đồ và video",
+    publicCourt.json?.wifi === "e2e-wifi" &&
+      publicCourt.json?.hotline === "0900000000" &&
+      publicCourt.json?.mapUrl === "https://maps.example.com/e2e" &&
+      publicCourt.json?.video?.ratio === "9:16",
+    show(publicCourt),
+  );
   const rentalPublic = publicCourt.json?.services?.find(
     (item) => item.id === rentalService.json?.id,
   );
