@@ -116,7 +116,16 @@ export type PublicCourtDetail = {
     altText: string | null;
   }[];
   amenities: { id: number; name: string }[];
-  services: { id: number; name: string; unit: string | null; price: number }[];
+  services: {
+    id: number;
+    name: string;
+    unit: string | null;
+    price: number;
+    /** Dịch vụ cho thuê vật tư trong kho */
+    rental?: boolean;
+    /** Số còn cho thuê (chỉ khi `rental`) */
+    stock?: number | null;
+  }[];
   updatedAt: string | null;
 };
 
