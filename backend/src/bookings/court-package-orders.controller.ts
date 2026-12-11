@@ -14,12 +14,14 @@ import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from "@nestjs/swagg
 import { Throttle } from "@nestjs/throttler";
 import { memoryStorage } from "multer";
 import { z } from "zod";
-import { type AuthUser, CurrentUser, Kinds } from "../common/access.js";
+import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { zId } from "../rooms/values.js";
 import {
   CourtPackageOrdersService,
   createOrderBody,
+  guestCreateOrderBody,
+  guestPhoneQuery,
   orderQuery,
   rejectProofBody,
 } from "./court-package-orders.service.js";
@@ -69,6 +71,52 @@ export class CourtPackageOrdersController {
     @UploadedFile() file: Express.Multer.File | undefined,
   ) {
     return this.orders.upload(user, code, file);
+  }
+}
+
+/** Khách vãng lai mua gói nhiều buổi bằng QR: không cần đăng nhập, đơn tra bằng mã kèm số điện thoại */
+@ApiTags("guest")
+@Controller("guest/court-package-orders")
+export class GuestPackageOrdersController {
+  constructor(private readonly orders: CourtPackageOrdersService) {}
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post()
+  @ApiOperation({
+    summary:
+      "Khách vãng lai tạo đơn mua gói: trả mã đơn và thông tin chuyển khoản VietQR (hạn 60 phút)",
+  })
+  create(
+    @Body(new ZodBody(guestCreateOrderBody)) body: z.infer<typeof guestCreateOrderBody>,
+    @Ip() ip: string,
+  ) {
+    return this.orders.createForGuest(body.planId, body.buyer, ip || null);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get(":code")
+  @ApiOperation({ summary: "Đơn mua gói của khách vãng lai (mã đơn kèm số điện thoại)" })
+  get(
+    @Param("code") code: string,
+    @Query(new ZodBody(guestPhoneQuery)) query: z.infer<typeof guestPhoneQuery>,
+  ) {
+    return this.orders.getForGuest(code, query.phone);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post(":code/payment-proof")
+  @ApiConsumes("multipart/form-data")
+  @UseInterceptors(upload)
+  @ApiOperation({ summary: "Khách vãng lai tải ảnh biên lai chuyển khoản cho đơn mua gói" })
+  proof(
+    @Param("code") code: string,
+    @Body(new ZodBody(guestPhoneQuery)) body: z.infer<typeof guestPhoneQuery>,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    return this.orders.uploadForGuest(code, body.phone, file);
   }
 }
 

@@ -5,7 +5,13 @@ import { z } from "zod";
 import { getBackendAccessToken } from "@/features/auth/backend-token";
 import { getAccount } from "@/features/auth/session";
 import { normalizePhone } from "@/lib/phone";
-import { accountApi, type MyCoupon, type MyPackage } from "@/services/backend/account";
+import {
+  accountApi,
+  type MyCoupon,
+  type MyPackage,
+  type PackageOrder,
+  type PlanOnSale,
+} from "@/services/backend/account";
 import { BackendError } from "@/services/backend/client";
 import {
   courtBookingApi,
@@ -121,6 +127,7 @@ export async function createCourtBooking(input: unknown): Promise<ActionResult<C
         couponCodes: data.couponCodes,
         coachId: data.coachId,
         services: data.services,
+        customerPackageId: data.customerPackageId,
       },
       forwardedFor,
     );
@@ -156,13 +163,95 @@ export async function quoteOrder(
         courtId: data.court,
         slots: data.slots,
         couponCodes: data.codes,
-        ...(token && packageId ? { customerPackageId: packageId } : {}),
+        ...(packageId && (token || (buyerPhone && /^\d{10}$/.test(buyerPhone)))
+          ? { customerPackageId: packageId }
+          : {}),
         ...(coach ? { coachId: coach } : {}),
         ...(picked.length > 0 ? { services: picked } : {}),
         ...(!token && buyerPhone && /^\d{10}$/.test(buyerPhone) ? { phone: buyerPhone } : {}),
       },
       token,
     );
+  });
+}
+
+/** Gói đang bán của một sân (khách xem và mua ngay trên trang sân) */
+export async function loadPackagePlans(court: number): Promise<ActionResult<PlanOnSale[]>> {
+  return run(async () => (await courtBookingApi.packagePlans(courtId.parse(court))).items);
+}
+
+/** Gói còn dùng được của một số điện thoại ở sân này (khách vãng lai, như 365sport nhận gói theo số điện thoại) */
+export async function loadGuestPackages(
+  court: number,
+  phone: string,
+): Promise<ActionResult<MyPackage[]>> {
+  return run(async () => {
+    const normalized = normalizePhone(phone);
+    if (!normalized) return [];
+    return (await courtBookingApi.guestPackages(courtId.parse(court), normalized)).items;
+  });
+}
+
+/** Mua gói nhiều buổi bằng QR: khách đăng nhập dùng tài khoản, khách vãng lai nhập họ tên và số điện thoại */
+export async function buyPackageOrder(input: unknown): Promise<ActionResult<PackageOrder>> {
+  return run(async () => {
+    const data = z
+      .object({
+        planId: z.number().int().positive(),
+        name: z.string().trim().max(255).optional(),
+        phone: z.string().trim().max(20).optional(),
+      })
+      .parse(input);
+    const forwardedFor = (await headers()).get("x-forwarded-for");
+    const account = await getAccount();
+    const token = account?.kind === "customer" ? await getBackendAccessToken() : null;
+    if (token) return accountApi.buyPackage(token, data.planId, forwardedFor);
+    const phone = normalizePhone(data.phone ?? "");
+    if (!data.name || data.name.length < 2) {
+      throw new BackendError(400, "buyer_required", "Nhập họ tên.");
+    }
+    if (!phone) {
+      throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng. Ví dụ: 0912 345 678");
+    }
+    return courtBookingApi.guestBuyPackage(data.planId, { name: data.name, phone }, forwardedFor);
+  });
+}
+
+/** Trạng thái đơn mua gói (khách vãng lai kèm số điện thoại), để hộp mua gói tự cập nhật khi tiền về */
+export async function loadPackageOrderStatus(
+  orderCode: string,
+  phone: string,
+): Promise<ActionResult<PackageOrder>> {
+  return run(async () => {
+    const code = z.string().min(1).max(20).parse(orderCode);
+    const account = await getAccount();
+    const token = account?.kind === "customer" ? await getBackendAccessToken() : null;
+    if (token) return accountApi.packageOrder(token, code);
+    const normalized = normalizePhone(phone);
+    if (!normalized) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
+    return courtBookingApi.guestPackageOrder(code, normalized);
+  });
+}
+
+/** Tải ảnh biên lai cho đơn mua gói */
+export async function uploadPackageOrderProof(
+  formData: FormData,
+): Promise<ActionResult<PackageOrder>> {
+  return run(async () => {
+    const code = z.string().min(1).max(20).parse(formData.get("code"));
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) {
+      throw new BackendError(400, "file_required", "Vui lòng chọn ảnh biên lai.");
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      throw new BackendError(413, "file_too_large", "Ảnh quá lớn, tối đa 8 MB.");
+    }
+    const account = await getAccount();
+    const token = account?.kind === "customer" ? await getBackendAccessToken() : null;
+    if (token) return accountApi.uploadPackageProof(token, code, file);
+    const phone = normalizePhone(String(formData.get("phone") ?? ""));
+    if (!phone) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
+    return courtBookingApi.guestUploadPackageProof(code, phone, file);
   });
 }
 

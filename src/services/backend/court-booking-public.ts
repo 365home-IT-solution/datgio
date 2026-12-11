@@ -2,6 +2,7 @@ import "server-only";
 import type { CourtBooking } from "@/types/admin";
 import { env } from "@/config/env";
 import { BackendError, backendFetch } from "./client";
+import type { MyPackage, PackageOrder, PlanOnSale } from "./account";
 
 /** Một ô 30 phút của lưới giờ (API công khai `GET /courts/:id/availability`) */
 export type AvailabilityCell = {
@@ -156,6 +157,7 @@ export const courtBookingApi = {
       couponCodes?: string[];
       coachId?: number;
       services?: ServiceLine[];
+      customerPackageId?: number;
     },
     forwardedFor: string | null,
   ) => fromGuest(await backendFetch<GuestBooking>("/guest/court-bookings", { body, forwardedFor })),
@@ -290,6 +292,57 @@ export const courtBookingApi = {
       );
     }
     return data as { bankTransferStatus: string };
+  },
+  /** Gói còn dùng được của một số điện thoại ở một sân (khách vãng lai chọn khi đặt) */
+  guestPackages: (courtId: number, phone: string) =>
+    backendFetch<{ items: MyPackage[] }>(
+      `/guest/court-bookings/packages?courtId=${courtId}&phone=${encodeURIComponent(phone)}`,
+      { method: "GET" },
+    ),
+  /** Gói đang bán của một sân (API công khai `GET /court-packages`) */
+  packagePlans: (courtId: number) =>
+    backendFetch<{ items: PlanOnSale[] }>(`/court-packages?courtId=${courtId}`, {
+      method: "GET",
+    }),
+  /** Khách vãng lai tạo đơn mua gói bằng QR (tên và số điện thoại) */
+  guestBuyPackage: (
+    planId: number,
+    buyer: { name: string; phone: string },
+    forwardedFor: string | null,
+  ) =>
+    backendFetch<PackageOrder>("/guest/court-package-orders", {
+      body: { planId, buyer },
+      forwardedFor,
+    }),
+  guestPackageOrder: (code: string, phone: string) =>
+    backendFetch<PackageOrder>(
+      `/guest/court-package-orders/${encodeURIComponent(code)}?phone=${encodeURIComponent(phone)}`,
+      { method: "GET" },
+    ),
+  /** Tải ảnh biên lai cho đơn mua gói của khách vãng lai (multipart, kèm số điện thoại) */
+  guestUploadPackageProof: async (code: string, phone: string, file: File) => {
+    const body = new FormData();
+    body.append("phone", phone);
+    body.append("file", file, file.name);
+    let response: Response;
+    try {
+      response = await fetch(
+        `${env.backendUrl}/guest/court-package-orders/${encodeURIComponent(code)}/payment-proof`,
+        { method: "POST", body, cache: "no-store", signal: AbortSignal.timeout(60_000) },
+      );
+    } catch {
+      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ datgio.vn.");
+    }
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = (data ?? {}) as { code?: unknown; message?: unknown };
+      throw new BackendError(
+        response.status,
+        typeof error.code === "string" ? error.code : "upload_failed",
+        typeof error.message === "string" ? error.message : "Không tải được ảnh lên.",
+      );
+    }
+    return data as PackageOrder;
   },
   guestTransfer: (code: string, phone: string) =>
     backendFetch<TransferInfo | null>(
