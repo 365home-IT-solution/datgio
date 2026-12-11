@@ -128,8 +128,8 @@ export class PartnerSignupsService {
   async approve(id: string, adminId: string, body: z.infer<typeof approveBody>) {
     const partner = await this.prisma.partners.findFirst({ where: { id, deleted_at: null } });
     if (!partner) throw apiError(404, "not_found", "Không tìm thấy đăng ký.");
-    if (partner.verification_status === "approved") {
-      throw apiError(409, "already_approved", "Đăng ký này đã được duyệt.");
+    if (partner.verification_status !== "pending") {
+      throw apiError(409, "not_pending", "Đăng ký này không ở trạng thái chờ duyệt.");
     }
     const phone = partner.phone ? normalizePhone(partner.phone) : null;
     if (!phone) throw apiError(422, "invalid_phone", "Đăng ký thiếu số điện thoại hợp lệ.");
@@ -140,7 +140,8 @@ export class PartnerSignupsService {
       ? await this.prisma.subscription_plans.findUnique({ where: { id: BigInt(body.planId) } })
       : await this.plans.defaultPlan();
     if (!plan) throw apiError(422, "no_plan", "Chưa có gói dịch vụ nào đang bán để gán dùng thử.");
-    const months = body.trialMonths ?? (plan.trial_months || DEFAULT_TRIAL_MONTHS);
+    const eligible = await this.trialEligible(partner);
+    const months = eligible ? (body.trialMonths ?? (plan.trial_months || DEFAULT_TRIAL_MONTHS)) : 0;
     const password = Array.from(
       { length: 10 },
       () => PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)],
@@ -183,9 +184,33 @@ export class PartnerSignupsService {
           updated_at: now,
         },
       });
-      await this.subscriptions.assignPlan(tx, id, plan.id, addMonths(now, months), true);
+      // Đã từng dùng thử: vẫn tạo tài khoản nhưng gói hết hạn ngay, đối tác phải chọn gói và thanh toán
+      await this.subscriptions.assignPlan(
+        tx,
+        id,
+        plan.id,
+        months > 0 ? addMonths(now, months) : now,
+        months > 0,
+      );
     });
     return { ok: true, phone, password, trialMonths: months, planName: plan.name };
+  }
+
+  /** Tặng dùng thử một lần: chưa có đối tác khác (kể cả đã xoá) cùng SĐT hoặc email từng có gói */
+  private async trialEligible(partner: { id: string; phone: string | null; email: string | null }) {
+    const same = [
+      ...(partner.phone ? [{ phone: partner.phone }] : []),
+      ...(partner.email ? [{ email: partner.email }] : []),
+    ];
+    if (same.length === 0) return true;
+    const used = await this.prisma.partners.count({
+      where: {
+        id: { not: partner.id },
+        OR: same,
+        AND: { OR: [{ deleted_at: { not: null } }, { partner_subscriptions: { isNot: null } }] },
+      },
+    });
+    return used === 0;
   }
 
   async reject(id: string, adminId: string, body: z.infer<typeof rejectBody>) {
@@ -198,7 +223,12 @@ export class PartnerSignupsService {
     await this.prisma.$transaction([
       this.prisma.partners.update({
         where: { id },
-        data: { verification_status: "rejected", verification_note: body.reason, updated_at: now },
+        data: {
+          verification_status: "rejected",
+          verification_note: body.reason,
+          is_active: false,
+          updated_at: now,
+        },
       }),
       this.prisma.partner_status_logs.create({
         data: {
