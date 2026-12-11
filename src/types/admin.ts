@@ -1229,6 +1229,7 @@ export type CourtPromotion = {
   name: string;
   description: string | null;
   labelClient: string | null;
+  image: { id: number; url: string | null } | null;
   type: "percentage" | "fixed" | "increase_percentage" | "increase_fixed";
   value: number;
   startAt: string;
@@ -1248,6 +1249,7 @@ export type CourtPromotionInput = {
   name: string;
   description: string | null;
   labelClient: string | null;
+  imageId: number | null;
   type: CourtPromotion["type"];
   value: number;
   startAt: string;

@@ -378,7 +378,8 @@ export class CourtCouponsService {
       apply_type: input.applyType,
       court_id: scoped ? BigInt(input.courtId ?? 0) : null,
       min_order_value: input.minOrderValue ?? null,
-      max_discount: input.maxDiscount ?? null,
+      // Mã giảm theo số tiền không có mức giảm tối đa (khoá ô này như 365sport)
+      max_discount: input.type === "percentage" ? (input.maxDiscount ?? null) : null,
       usage_limit: input.usageLimit ?? null,
       start_at: new Date(input.startAt),
       end_at: input.endAt ? new Date(input.endAt) : null,
