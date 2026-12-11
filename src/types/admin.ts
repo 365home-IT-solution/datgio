@@ -966,6 +966,7 @@ export type AdminCustomer = {
   phone: string;
   status: string;
   totalSpending: number;
+  noShowCount: number;
   bookingCount: number;
   createdAt: string | null;
 };
@@ -990,6 +991,10 @@ export type AdminCustomerDetail = {
   membershipTier: string | null;
   membershipTierId: number | null;
   loyaltyPoints: number;
+  noShowCount: number;
+  /** Trình độ chung (beginner, intermediate, advanced, pro) và theo từng môn */
+  skillLevel: string | null;
+  sportLevels: Record<string, string>;
   totalSpending: number;
   hasCccd: boolean;
   createdAt: string | null;

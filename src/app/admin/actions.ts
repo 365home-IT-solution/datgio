@@ -1058,13 +1058,34 @@ export async function createCustomer(input: unknown): Promise<ActionResult<Admin
   );
 }
 
-/** Sửa họ tên và ngày sinh của khách */
+/** Gán một mã giảm giá cho nhiều khách đã chọn */
+export async function assignCouponToCustomers(
+  couponId: number,
+  customerIds: string[],
+): Promise<ActionResult<{ assigned: number; skipped: number }>> {
+  await requireAdmin();
+  const parsed = z
+    .object({
+      couponId: z.number().int().positive(),
+      customerIds: z.array(z.string().uuid()).min(1).max(500),
+    })
+    .safeParse({ couponId, customerIds });
+  if (!parsed.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.assignCouponToCustomers(token, parsed.data));
+}
+
+/** Sửa họ tên, ngày sinh, số điện thoại và xác thực số của khách */
 export async function updateCustomer(
   id: string,
   input: unknown,
 ): Promise<ActionResult<AdminCustomerDetail>> {
   await requireAdmin();
-  const parsed = customerFields.safeParse(input);
+  const parsed = customerFields
+    .extend({
+      phone: z.string().trim().min(1).max(20).optional(),
+      phoneVerified: z.boolean().optional(),
+    })
+    .safeParse(input);
   if (!parsed.success || !customerId.safeParse(id).success) return { ok: false, message: INVALID };
   const { dateOfBirth, ...rest } = parsed.data;
   return run((token) =>

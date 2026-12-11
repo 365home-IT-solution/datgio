@@ -113,6 +113,74 @@ async function main() {
     t.check("dịch vụ không thuộc sân bị 404", bad.status === 404, show(bad));
   }
 
+  /* ---------- 1b. Quản lý khách của admin ---------- */
+  t.section("1b. Admin sửa SĐT, xác thực SĐT, gán mã hàng loạt");
+  const newPhone = `09172${stamp.slice(-5)}`;
+  const clash = await call("PATCH", `/admin/customer-accounts/${A.id}`, admin.token, {
+    fullName: "E2E Khach A",
+    phone: phoneB,
+  });
+  t.check("đổi sang SĐT của khách khác bị từ chối 409", clash.status === 409, show(clash));
+  const changed = await call("PATCH", `/admin/customer-accounts/${A.id}`, admin.token, {
+    fullName: "E2E Khach A",
+    phone: newPhone,
+  });
+  t.check(
+    "đổi SĐT thành công, số mới chưa xác thực",
+    changed.status === 200 &&
+      changed.json?.phone === newPhone &&
+      changed.json?.phoneVerified === false,
+    show(changed),
+  );
+  const verified = await call("PATCH", `/admin/customer-accounts/${A.id}`, admin.token, {
+    fullName: "E2E Khach A",
+    phoneVerified: true,
+  });
+  t.check("admin đánh dấu đã xác thực", verified.json?.phoneVerified === true, show(verified));
+  const listed = await call(
+    "GET",
+    `/admin/customer-accounts?q=${encodeURIComponent(newPhone)}`,
+    admin.token,
+  );
+  t.check(
+    "danh sách có cột số lần không đến sân",
+    typeof listed.json?.items?.[0]?.noShowCount === "number",
+    show(listed),
+  );
+  const bulkCoupon = await call("POST", "/admin/court-coupons", admin.token, {
+    code: `${code}B`,
+    name: "E2E ma hang loat",
+    type: "percentage",
+    value: 5,
+    applyType: "all_courts",
+    startAt: new Date(Date.now() - 86_400_000).toISOString(),
+    isActive: true,
+  });
+  const assigned = await call("POST", "/admin/customer-accounts/assign-coupon", admin.token, {
+    couponId: bulkCoupon.json?.id,
+    customerIds: [A.id, B.id],
+  });
+  t.check(
+    "gán mã cho 2 khách",
+    assigned.status === 201 && assigned.json?.assigned === 2,
+    show(assigned),
+  );
+  const assignedAgain = await call("POST", "/admin/customer-accounts/assign-coupon", admin.token, {
+    couponId: bulkCoupon.json?.id,
+    customerIds: [A.id, B.id],
+  });
+  t.check(
+    "gán lại: bỏ qua cả 2",
+    assignedAgain.json?.assigned === 0 && assignedAgain.json?.skipped === 2,
+    show(assignedAgain),
+  );
+
+  // Trả SĐT về như cũ để bước dọn dẹp (theo SĐT) xoá đúng khách tạm
+  await call("PATCH", `/admin/customer-accounts/${A.id}`, admin.token, {
+    fullName: "E2E Khach A",
+    phone: phoneA,
+  });
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {
