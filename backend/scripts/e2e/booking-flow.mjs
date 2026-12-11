@@ -558,6 +558,18 @@ async function main() {
       right.status === 200 && right.json?.code === g.code,
       show(right),
     );
+    const byCode = await call("GET", `/guest/court-bookings/by-code/${g.code}`);
+    const masked = `${phoneG.slice(0, 3)}****${phoneG.slice(-2)}`;
+    check(
+      "xem đơn công khai theo mã (không cần số điện thoại): thấy đơn, tên và số điện thoại bị che",
+      byCode.status === 200 &&
+        byCode.json?.code === g.code &&
+        byCode.json?.buyer?.phone === masked &&
+        !JSON.stringify(byCode.json).includes(phoneG),
+      show(byCode),
+    );
+    const byCodeMissing = await call("GET", "/guest/court-bookings/by-code/S000000XXXXXX");
+    check("mã đơn không có: 404", byCodeMissing.status === 404, show(byCodeMissing));
     const guestCancel = await call("POST", `/guest/court-bookings/${g.code}/cancel`, null, {
       phone: phoneG,
     });

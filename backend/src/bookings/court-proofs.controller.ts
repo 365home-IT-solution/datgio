@@ -59,6 +59,23 @@ export class GuestProofsController {
 
   @Public()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post("by-code/:code/payment-proof")
+  @ApiConsumes("multipart/form-data")
+  @UseInterceptors(upload)
+  @ApiOperation({
+    summary:
+      "Tải ảnh biên lai chuyển khoản theo mã đơn (trang xem đơn công khai, không cần số điện thoại)",
+  })
+  async uploadByCode(
+    @Param("code") code: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    const row = await this.bookings.publicRow(code);
+    return this.proofs.upload(row, file);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post(":code/payment-proof")
   @ApiConsumes("multipart/form-data")
   @UseInterceptors(upload)

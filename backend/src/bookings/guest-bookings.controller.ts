@@ -38,6 +38,33 @@ export class GuestBookingsController {
 
   @Public()
   @Throttle(GUEST_THROTTLE)
+  @Get("by-code/:code")
+  @ApiOperation({
+    summary: "Xem đơn công khai theo mã đơn (không cần số điện thoại)",
+    description: "Tên và số điện thoại người đặt bị che; ghi chú không trả.",
+  })
+  byCode(@Param("code") code: string) {
+    return this.bookings.publicByCode(code);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Get("by-code/:code/transfer")
+  @ApiOperation({ summary: "Thông tin chuyển khoản của đơn chờ thanh toán, theo mã đơn" })
+  transferByCode(@Param("code") code: string) {
+    return this.bookings.publicTransfer(code);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Post("by-code/:code/payos")
+  @ApiOperation({ summary: "Tạo link thanh toán PayOS cho đơn chờ thanh toán, theo mã đơn" })
+  payosByCode(@Param("code") code: string) {
+    return this.bookings.publicPayos(code);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
   @Get("packages")
   @ApiOperation({
     summary: "Gói nhiều buổi còn dùng được của một số điện thoại ở một sân",

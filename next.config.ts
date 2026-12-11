@@ -67,16 +67,6 @@ const nextConfig: NextConfig = {
       // Trang đăng ký đối tác cũ gộp vào trang "Làm đối tác"
       { source: "/partner-signup", destination: "/dang-ky-hop-tac/", permanent: true },
       // Đường dẫn cũ của 365sport còn nằm trong thông báo, email, tin nhắn đã gửi
-      {
-        source: "/thong-tin-dat-phong/:code",
-        destination: "/account/bookings/:code/",
-        permanent: true,
-      },
-      {
-        source: "/thong-tin-dat-phong/:code/:rest*",
-        destination: "/account/bookings/:code/",
-        permanent: true,
-      },
       { source: "/bai-viet/:slug", destination: "/tin-tuc/:slug/", permanent: true },
       { source: "/quy-nhom/tao-moi", destination: "/funds/", permanent: true },
       { source: "/quy-nhom/:code", destination: "/funds/:code/", permanent: true },
