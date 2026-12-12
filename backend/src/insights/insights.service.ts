@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { allowedCourtIds } from "../access/court-scope.js";
 import { apiError } from "../common/errors.js";
@@ -41,6 +42,34 @@ const page = <T>(items: T[], total: number, query: ListQuery) => ({
   limit: query.limit,
 });
 
+/** Mã đối tượng bình luận của bài viết: bài nằm ở WordPress theo slug (dài tuỳ ý) nên lưu băm 36 ký tự đầu của sha1 */
+const POST_TYPE = "post";
+const postKey = (slug: string) => createHash("sha1").update(slug).digest("hex").slice(0, 36);
+
+/** Bỏ thẻ HTML khỏi chữ khách nhập (như `strip_tags` của 365sport) */
+const stripTags = (value: string) => value.replace(/<[^>]*>/g, "").trim();
+
+export const publicCommentBody = z.object({
+  /** Khách vãng lai bắt buộc nhập tên (2 đến 50 ký tự); khách đã đăng nhập thì Next.js gửi tên trong hồ sơ */
+  name: z
+    .string()
+    .trim()
+    .min(2, "Nhập tên của bạn (2 đến 50 ký tự).")
+    .max(50, "Tên tối đa 50 ký tự."),
+  text: z.string().trim().min(2, "Bình luận quá ngắn.").max(2000, "Bình luận tối đa 2000 ký tự."),
+});
+export const publicCommentQuery = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+});
+
+export const postSlug = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^[A-Za-z0-9._~%-]+$/, "Đường dẫn bài viết không hợp lệ.");
+
+@Injectable()
 /**
  * Các màn hình xem dữ liệu khách quan tâm và dữ liệu phụ cho admin: danh sách chờ khung giờ, sân yêu thích, khách vãng
  * lai, thông báo đặt sân, bình luận, tỉnh thành. Sân của người dùng bị giới hạn chi nhánh thì chỉ thấy phần của sân mình.
@@ -284,6 +313,72 @@ export class InsightsService {
       total,
       query,
     );
+  }
+
+  /** Bình luận đang hiện của một bài viết (ghim lên đầu, mới nhất trước) kèm phản hồi đang hiện */
+  async publicComments(slug: string, query: z.infer<typeof publicCommentQuery>) {
+    const where = {
+      commentable_type: POST_TYPE,
+      commentable_id: postKey(slug),
+      is_visible: true,
+    };
+    const [total, rows] = await Promise.all([
+      this.prisma.comments.count({ where }),
+      this.prisma.comments.findMany({
+        where,
+        orderBy: [{ is_pinned: "desc" }, { created_at: "desc" }],
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+        include: {
+          comment_replies: { where: { is_visible: true }, orderBy: { created_at: "asc" } },
+        },
+      }),
+    ]);
+    return {
+      items: rows.map((row) => ({
+        id: Number(row.id),
+        name: row.name,
+        text: row.text,
+        pinned: row.is_pinned,
+        createdAt: row.created_at?.toISOString() ?? null,
+        replies: row.comment_replies.map((reply) => ({
+          id: Number(reply.id),
+          name: reply.name,
+          text: reply.text,
+          createdAt: reply.created_at?.toISOString() ?? null,
+        })),
+      })),
+      total,
+      page: query.page,
+      limit: query.limit,
+    };
+  }
+
+  /** Khách gửi bình luận bài viết: hiện ngay như 365sport, nội dung đã bỏ thẻ HTML */
+  async publicComment(slug: string, input: z.infer<typeof publicCommentBody>) {
+    const name = stripTags(input.name);
+    const text = stripTags(input.text);
+    if (name.length < 2 || text.length < 2) {
+      throw apiError(422, "comment_invalid", "Tên và bình luận không được để trống.");
+    }
+    const now = new Date();
+    const row = await this.prisma.comments.create({
+      data: {
+        name,
+        text,
+        commentable_type: POST_TYPE,
+        commentable_id: postKey(slug),
+        is_visible: true,
+        created_at: now,
+        updated_at: now,
+      },
+    });
+    return {
+      id: Number(row.id),
+      name: row.name,
+      text: row.text,
+      createdAt: row.created_at?.toISOString() ?? null,
+    };
   }
 
   async patchComment(id: number, body: z.infer<typeof commentPatch>) {

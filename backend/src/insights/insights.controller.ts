@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { type AuthUser, CurrentUser, Kinds } from "../common/access.js";
+import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { zId } from "../rooms/values.js";
 import { z } from "zod";
@@ -8,7 +9,10 @@ import {
   commentPatch,
   InsightsService,
   listQuery,
+  postSlug,
   provincePatch,
+  publicCommentBody,
+  publicCommentQuery,
   replyBody,
 } from "./insights.service.js";
 
@@ -137,5 +141,32 @@ export class ProvincesController {
     @Body(new ZodBody(provincePatch)) body: z.infer<typeof provincePatch>,
   ) {
     return this.insights.saveProvince(id, body);
+  }
+}
+
+/** Bình luận bài viết của khách (không cần đăng nhập): đọc và gửi theo slug bài viết */
+@ApiTags("public")
+@Public()
+@Controller("public/comments/post")
+export class PublicPostCommentsController {
+  constructor(private readonly insights: InsightsService) {}
+
+  @Get(":slug")
+  @ApiOperation({ summary: "Bình luận đang hiện của một bài viết, ghim trước, phân trang" })
+  list(
+    @Param("slug", new ZodBody(postSlug)) slug: string,
+    @Query(new ZodBody(publicCommentQuery)) query: z.infer<typeof publicCommentQuery>,
+  ) {
+    return this.insights.publicComments(slug, query);
+  }
+
+  @Post(":slug")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: "Gửi bình luận bài viết (tối đa 10 lần mỗi phút mỗi IP)" })
+  create(
+    @Param("slug", new ZodBody(postSlug)) slug: string,
+    @Body(new ZodBody(publicCommentBody)) body: z.infer<typeof publicCommentBody>,
+  ) {
+    return this.insights.publicComment(slug, body);
   }
 }
