@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { MediaModule } from "../media/media.module.js";
 import {
   CmsCompaniesController,
   CmsFaqsController,
@@ -16,6 +17,7 @@ import { CmsMenusService } from "./cms-menus.service.js";
 
 /** Nội dung website (như các module Menu, Form, QA, Page của 365sport): menu, biểu mẫu, hỏi đáp, trang tĩnh */
 @Module({
+  imports: [MediaModule],
   controllers: [
     CmsPublicController,
     CmsMenusController,

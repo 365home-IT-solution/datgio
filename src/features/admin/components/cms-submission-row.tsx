@@ -47,7 +47,20 @@ export function CmsSubmissionCard({ item }: { item: CmsSubmission }) {
         {item.values.map((value) => (
           <div key={value.label} className="min-w-0">
             <dt className="text-xs text-muted-foreground">{value.label}</dt>
-            <dd className="break-words whitespace-pre-line">{value.value || "—"}</dd>
+            <dd className="break-words whitespace-pre-line">
+              {value.value && /^form\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.\w+\|/.test(value.value) ? (
+                <a
+                  href={`/api/admin/cccd?path=${encodeURIComponent(value.value.split("|")[0])}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium underline"
+                >
+                  {value.value.split("|").slice(1).join("|") || "Tệp đính kèm"}
+                </a>
+              ) : (
+                value.value || "—"
+              )}
+            </dd>
           </div>
         ))}
       </dl>

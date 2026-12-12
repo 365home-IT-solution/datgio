@@ -20,7 +20,7 @@ const TYPES = {
 
 /** `cccd/2026/11/<uuid>.jpg`: đường dẫn tương đối dưới thư mục `private/` */
 export const CCCD_PATH =
-  /^((cccd|proof)\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)|invoice\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf|xml))$/;
+  /^((cccd|proof)\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)|invoice\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf|xml)|form\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf|xlsx|xls|docx|doc))$/;
 
 /** Nhận dạng định dạng bằng chữ ký đầu file (không tin mime / đuôi file do trình duyệt gửi) */
 function sniff(buffer: Buffer): keyof typeof TYPES | null {
@@ -62,6 +62,48 @@ export class PrivateFilesService {
   /** Ảnh biên lai chuyển khoản của khách (riêng tư như CCCD) */
   async saveProof(file: { buffer: Buffer; size: number } | undefined): Promise<{ path: string }> {
     return this.save("proof", file, "Vui lòng chọn ảnh biên lai.");
+  }
+
+  /**
+   * Tệp đính kèm biểu mẫu liên hệ của khách: PDF, ảnh, Excel (xlsx, xls), Word (docx, doc), tối đa 10 MB. Nhận dạng bằng
+   * chữ ký đầu tệp; xlsx và docx đều là gói zip nên đuôi tên tệp (đã giới hạn) quyết định loại.
+   */
+  async saveAttachment(
+    file: { buffer: Buffer; size: number; originalname?: string } | undefined,
+  ): Promise<{ path: string; name: string }> {
+    if (!file?.buffer?.length) throw apiError(400, "file_required", "Vui lòng chọn tệp đính kèm.");
+    if (file.size > MAX_INVOICE_BYTES) {
+      throw apiError(413, "file_too_large", "Tệp quá lớn, tối đa 10 MB.");
+    }
+    const name = (file.originalname ?? "tep").replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(0, 120);
+    const wanted = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+    const image = sniff(file.buffer);
+    const head = file.buffer.subarray(0, 8);
+    const isPdf = file.buffer.subarray(0, 5).toString("latin1") === "%PDF-";
+    const isZip = head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
+    const isOle = head.equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
+    const ext = image
+      ? TYPES[image].ext
+      : isPdf
+        ? "pdf"
+        : isZip && (wanted === "xlsx" || wanted === "docx")
+          ? wanted
+          : isOle && (wanted === "xls" || wanted === "doc")
+            ? wanted
+            : null;
+    if (!ext) {
+      throw apiError(
+        415,
+        "unsupported_file",
+        "Chỉ nhận tệp PDF, ảnh (JPG, PNG, WebP), Excel (xlsx, xls) hoặc Word (docx, doc).",
+      );
+    }
+    const now = new Date();
+    const path = `form/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, "0")}/${randomUUID()}.${ext}`;
+    const full = this.resolvePath(path);
+    await mkdir(dirname(full), { recursive: true });
+    await writeFile(full, file.buffer, { mode: 0o600 });
+    return { path, name };
   }
 
   /** Tệp hoá đơn VAT đã xuất: PDF, XML hoặc ảnh JPG, PNG, WebP, tối đa 10 MB */
@@ -133,8 +175,16 @@ export class PrivateFilesService {
         ? "application/pdf"
         : ext === "xml"
           ? "application/xml"
-          : (Object.values(TYPES).find((type) => type.ext === ext)?.mime ??
-            "application/octet-stream");
+          : ext === "xlsx"
+            ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            : ext === "xls"
+              ? "application/vnd.ms-excel"
+              : ext === "docx"
+                ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                : ext === "doc"
+                  ? "application/msword"
+                  : (Object.values(TYPES).find((type) => type.ext === ext)?.mime ??
+                    "application/octet-stream");
     return { buffer, mime };
   }
 }

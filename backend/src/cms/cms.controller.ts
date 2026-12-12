@@ -1,4 +1,18 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Ip,
+  Param,
+  Post,
+  Put,
+  Query,
+  UploadedFiles,
+  UseInterceptors,
+} from "@nestjs/common";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { memoryStorage } from "multer";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
@@ -57,12 +71,25 @@ export class CmsPublicController {
   }
 
   @Post("forms/:id/submit")
-  @ApiOperation({ summary: "Gửi biểu mẫu: { tên_trường: giá_trị }" })
+  @UseInterceptors(
+    AnyFilesInterceptor({
+      storage: memoryStorage(),
+      // +1 byte để dịch vụ báo lỗi tiếng Việt khi tệp vượt 10 MB
+      limits: { fileSize: 10 * 1024 * 1024 + 1, files: 5, fields: 50 },
+    }),
+  )
+  @ApiOperation({
+    summary: "Gửi biểu mẫu: { tên_trường: giá_trị }, hoặc multipart khi có trường tệp đính kèm",
+    description:
+      "Tệp: PDF, ảnh, Excel, Word, tối đa 10 MB (lưu riêng tư). Mỗi IP tối đa 10 lần mỗi phút cho một biểu mẫu.",
+  })
   submit(
     @Param("id", idPipe()) formId: number,
     @Body(new ZodBody(submitBody)) body: z.infer<typeof submitBody>,
+    @UploadedFiles() files: Express.Multer.File[] | undefined,
+    @Ip() ip: string,
   ) {
-    return this.forms.submit(formId, body);
+    return this.forms.submit(formId, body, files ?? [], ip);
   }
 
   @Get("faqs/:slug")

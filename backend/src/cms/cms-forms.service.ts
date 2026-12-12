@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import { RateLimiter } from "../common/rate-limiter.js";
+import { PrivateFilesService } from "../media/private-files.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import type { formBody, searchQuery, submissionsQuery } from "./cms.schemas.js";
 
@@ -14,8 +15,13 @@ const OPTION_TYPES = ["select", "radio"];
 export class CmsFormsService {
   /** Mọi request tới từ server Next.js nên giới hạn theo biểu mẫu, không theo IP */
   private readonly submitLimit = new RateLimiter(60, 60_000);
+  /** Mỗi IP gửi tối đa 10 lần mỗi phút cho một biểu mẫu (như 365sport) */
+  private readonly ipLimit = new RateLimiter(10, 60_000);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly files: PrivateFilesService,
+  ) {}
 
   async list(query: z.infer<typeof searchQuery>) {
     const where = query.search
@@ -327,23 +333,29 @@ export class CmsFormsService {
       submitButtonText: form.submitButtonText,
       successMessage: form.successMessage,
       errorMessage: form.errorMessage,
-      fields: form.fields
-        .filter((field) => field.type !== "file")
-        .map((field) => ({
-          type: field.type,
-          label: field.label,
-          name: field.name,
-          options: field.options,
-          isRequired: field.isRequired,
-          minLength: field.minLength,
-          maxLength: field.maxLength,
-        })),
+      fields: form.fields.map((field) => ({
+        type: field.type,
+        label: field.label,
+        name: field.name,
+        options: field.options,
+        isRequired: field.isRequired,
+        minLength: field.minLength,
+        maxLength: field.maxLength,
+      })),
     };
   }
 
   /** Khách gửi biểu mẫu: kiểm tra từng trường như 365sport, lưu giá trị đã bỏ thẻ HTML */
-  async submit(id: number, raw: Record<string, string | string[] | null | undefined>) {
+  async submit(
+    id: number,
+    raw: Record<string, string | string[] | null | undefined>,
+    files: Express.Multer.File[] = [],
+    ip: string | null = null,
+  ) {
     this.submitLimit.consume(String(id), "Có quá nhiều lượt gửi. Vui lòng thử lại sau ít phút.");
+    if (ip) {
+      this.ipLimit.consume(`${id}:${ip}`, "Bạn gửi quá nhanh. Vui lòng đợi một phút rồi thử lại.");
+    }
     const form = await this.prisma.forms.findUnique({
       where: { id: BigInt(id) },
       include: {
@@ -356,7 +368,22 @@ export class CmsFormsService {
     const errors: Record<string, string> = {};
     const values: { fieldId: bigint; value: string | null }[] = [];
     for (const field of form.form_fields) {
-      if (field.type === "file") continue;
+      if (field.type === "file") {
+        const upload = files.find((file) => file.fieldname === field.name);
+        if (!upload) {
+          if (field.is_required) errors[field.name] = `Vui lòng chọn tệp cho ${field.label}.`;
+          values.push({ fieldId: field.id, value: null });
+          continue;
+        }
+        try {
+          const saved = await this.files.saveAttachment(upload);
+          values.push({ fieldId: field.id, value: `${saved.path}|${saved.name}` });
+        } catch (error) {
+          errors[field.name] =
+            error instanceof Error ? error.message : `Tệp ${field.label} không hợp lệ.`;
+        }
+        continue;
+      }
       const input = raw[field.name];
       const value = stripTags(Array.isArray(input) ? input.join(", ") : (input ?? ""));
       if (!value) {

@@ -689,6 +689,128 @@ async function main() {
     await rm(`storage/private/${uploaded.path}`, { force: true });
   }
 
+  /* ---------- 1k. Biểu mẫu liên hệ có tệp đính kèm ---------- */
+  t.section("1k. Biểu mẫu có tệp đính kèm: định dạng, 10 MB, giới hạn 10 lần/phút");
+  const apiBase = process.env.API_URL ?? "http://127.0.0.1:4000";
+  const madeForm = await call("POST", "/admin/cms-forms", admin.token, {
+    name: `E2E Lien he ${stamp}`,
+    submitButtonText: "Gui",
+    fields: [
+      { type: "text", label: "Ho ten", name: "ten", isRequired: true },
+      { type: "file", label: "Tep dinh kem", name: "tep", isRequired: true },
+    ],
+    emailSettings: [],
+  });
+  const formId = madeForm.json?.id;
+  t.check(
+    "admin tạo biểu mẫu có trường tệp",
+    madeForm.status === 201 && Boolean(formId),
+    show(madeForm).slice(0, 200),
+  );
+  const publicForm = await call("GET", `/public/forms/${formId}`, null);
+  t.check(
+    "biểu mẫu công khai trả cả trường tệp",
+    publicForm.json?.fields?.some((field) => field.type === "file" && field.name === "tep"),
+    show(publicForm).slice(0, 200),
+  );
+  const sendForm = async (fields, file) => {
+    const body = new FormData();
+    for (const [key, value] of Object.entries(fields)) body.append(key, value);
+    if (file)
+      body.append("tep", new Blob([file.bytes], { type: "application/octet-stream" }), file.name);
+    const res = await globalThis.fetch(`${apiBase}/public/forms/${formId}/submit`, {
+      method: "POST",
+      body,
+    });
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
+  const xlsxBytes = Buffer.concat([
+    Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+    Buffer.from("e2e-xlsx-body"),
+  ]);
+  const okForm = await sendForm({ ten: "E2E Khach" }, { bytes: xlsxBytes, name: "bao-gia.xlsx" });
+  t.check(
+    "gửi kèm tệp Excel: thành công",
+    okForm.status === 201 || okForm.status === 200,
+    show(okForm),
+  );
+  const stored = (
+    await db.query(
+      "select v.value from form_field_values v join form_fields f on f.id=v.form_field_id join form_submissions s on s.id=v.form_submission_id where s.form_id=$1 and f.type='file'",
+      [formId],
+    )
+  ).rows[0]?.value;
+  const storedPath = String(stored ?? "").split("|")[0];
+  t.check(
+    "DB lưu đường dẫn riêng tư và tên tệp gốc",
+    /^form\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.xlsx$/.test(storedPath) &&
+      String(stored).endsWith("|bao-gia.xlsx"),
+    String(stored),
+  );
+  const viewFile = await globalThis.fetch(
+    `${apiBase}/media/private?path=${encodeURIComponent(storedPath)}`,
+    {
+      headers: { Authorization: `Bearer ${admin.token}` },
+    },
+  );
+  t.check(
+    "admin xem được tệp, khách không đăng nhập thì không",
+    viewFile.status === 200 &&
+      Buffer.from(await viewFile.arrayBuffer()).equals(xlsxBytes) &&
+      (await globalThis.fetch(`${apiBase}/media/private?path=${encodeURIComponent(storedPath)}`))
+        .status === 401,
+  );
+  const noFile = await sendForm({ ten: "E2E Khach" }, null);
+  t.check("thiếu tệp bắt buộc: 422", noFile.status === 422, show(noFile));
+  const exe = await sendForm(
+    { ten: "E2E Khach" },
+    { bytes: Buffer.from("MZ\x90\x00e2e-exe"), name: "virus.exe" },
+  );
+  t.check("tệp .exe bị từ chối", exe.status === 422, show(exe));
+  const fakeXlsx = await sendForm(
+    { ten: "E2E Khach" },
+    { bytes: Buffer.from("khong phai zip"), name: "gia.xlsx" },
+  );
+  t.check("tệp .xlsx giả (không phải zip) bị từ chối", fakeXlsx.status === 422, show(fakeXlsx));
+  let limited = null;
+  for (let i = 0; i < 12 && !limited; i++) {
+    const res = await sendForm({ ten: "E2E Nhanh" }, null);
+    if (res.status === 429) limited = res;
+  }
+  t.check(
+    "quá 10 lần mỗi phút: 429",
+    limited?.status === 429,
+    limited ? show(limited) : "không bị chặn",
+  );
+  const setForm = await call("PUT", "/admin/integration-settings", admin.token, {
+    values: { CONTACT_FORM_ID: String(formId) },
+  });
+  const contactInfo = await call("GET", "/public/contact", null);
+  t.check(
+    "đặt biểu mẫu liên hệ ở Cài đặt: trang liên hệ nhận mã",
+    setForm.status === 200 && contactInfo.json?.formId === formId,
+    show(contactInfo),
+  );
+  await call("PUT", "/admin/integration-settings", admin.token, {
+    values: { CONTACT_FORM_ID: "" },
+  });
+  const badSetting = await call("PUT", "/admin/integration-settings", admin.token, {
+    values: { CONTACT_FORM_ID: "abc" },
+  });
+  t.check("mã biểu mẫu không phải số bị từ chối 422", badSetting.status === 422, show(badSetting));
+  if (formId) {
+    await db.query(
+      "delete from form_field_values where form_submission_id in (select id from form_submissions where form_id=$1)",
+      [formId],
+    );
+    await db.query("delete from form_submissions where form_id=$1", [formId]);
+    await call("DELETE", `/admin/cms-forms/${formId}`, admin.token);
+  }
+  if (storedPath) {
+    const { rm } = await import("node:fs/promises");
+    await rm(`storage/private/${storedPath}`, { force: true });
+  }
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {
