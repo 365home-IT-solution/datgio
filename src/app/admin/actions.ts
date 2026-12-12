@@ -791,6 +791,16 @@ const seriesInput = z.object({
   note: text(1000),
   skipUnavailable: z.boolean(),
   dryRun: z.boolean(),
+  services: z
+    .array(
+      z.object({
+        serviceId: z.number().int().positive(),
+        quantity: z.number().int().min(1).max(100),
+      }),
+    )
+    .max(20),
+  paidNow: z.boolean(),
+  paymentMethod: z.enum(["cash", "bank_transfer"]),
 });
 
 /**

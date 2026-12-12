@@ -882,6 +882,69 @@ async function main() {
     show(keepEdit).slice(0, 200),
   );
   if (editId) await db.query("delete from court_bookings where id=$1", [editId]);
+  /* ---------- 1h. Đặt định kỳ có dịch vụ và thu đủ tiền ---------- */
+  t.section("1h. Đặt định kỳ: dịch vụ thêm và thu đủ tiền ngay");
+  const svcOfCourt = (
+    await call("GET", "/public/courts/pickleball-sai-gon-cs1")
+  ).json?.services?.find((item) => !item.rental);
+  const seriesBody = {
+    courtId: COURT,
+    unitId: main.id,
+    startDate: day,
+    weeks: 2,
+    startMinute: cells[7].start,
+    endMinute: cells[7].end,
+    buyer: { name: "E2E Khach dinh ky", phone: `09175${stamp.slice(-5)}` },
+    skipUnavailable: true,
+    services: svcOfCourt ? [{ serviceId: svcOfCourt.id, quantity: 1 }] : [],
+    paidNow: true,
+    paymentMethod: "bank_transfer",
+  };
+  const preview = await call("POST", "/admin/court-series", admin.token, {
+    ...seriesBody,
+    dryRun: true,
+  });
+  t.check(
+    "xem trước chuỗi: tổng gồm dịch vụ của mỗi buổi",
+    preview.status === 201 &&
+      preview.json?.servicesPerSession === (svcOfCourt?.price ?? 0) &&
+      preview.json?.total === preview.json?.available * (cells[7].price + (svcOfCourt?.price ?? 0)),
+    show(preview).slice(0, 250),
+  );
+  const madeSeries = await call("POST", "/admin/court-series", admin.token, seriesBody);
+  const seriesId = madeSeries.json?.series?.id;
+  t.check(
+    "tạo chuỗi định kỳ",
+    madeSeries.status === 201 && Boolean(seriesId),
+    show(madeSeries).slice(0, 250),
+  );
+  if (seriesId) {
+    const rows = await db.query(
+      "select b.total_amount, b.paid_amount, b.extra_amount, (select count(*) from court_booking_payments p where p.booking_id=b.id and p.method='bank_transfer' and p.status='paid') pay, (select count(*) from court_booking_extras x where x.booking_id=b.id) ex from court_bookings b where b.series_id=$1",
+      [seriesId],
+    );
+    const per = cells[7].price + (svcOfCourt?.price ?? 0);
+    t.check(
+      "mỗi buổi: tổng gồm dịch vụ, đã thu đủ bằng chuyển khoản, có dòng dịch vụ",
+      rows.rows.length >= 1 &&
+        rows.rows.every(
+          (r) =>
+            Number(r.total_amount) === per &&
+            Number(r.paid_amount) === per &&
+            Number(r.pay) === 1 &&
+            Number(r.ex) === (svcOfCourt ? 1 : 0),
+        ),
+      JSON.stringify(rows.rows),
+    );
+    await db.query("delete from court_bookings where series_id=$1", [seriesId]);
+    await db.query("delete from court_booking_series where id=$1", [seriesId]);
+  }
+  const badSvc = await call("POST", "/admin/court-series", admin.token, {
+    ...seriesBody,
+    services: [{ serviceId: 999999999, quantity: 1 }],
+    dryRun: true,
+  });
+  t.check("dịch vụ không có ở sân bị từ chối 404", badSvc.status === 404, show(badSvc));
 
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");

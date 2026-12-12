@@ -336,6 +336,11 @@ export const seriesCreateBody = z
     note: zText(1000).optional(),
     skipUnavailable: z.boolean().default(true),
     dryRun: z.boolean().default(false),
+    /** Dịch vụ thêm cho mỗi buổi (giá theo bảng dịch vụ của sân) */
+    services: serviceLines,
+    /** Thu đủ tiền ngay cho mọi buổi (kể cả dịch vụ) bằng phương thức này; không bật thì thu từng đơn sau */
+    paidNow: z.boolean().default(false),
+    paymentMethod: z.enum(["cash", "bank_transfer"]).default("cash"),
   })
   .refine((series) => series.startMinute < series.endMinute, {
     message: "Giờ kết thúc phải sau giờ bắt đầu.",
