@@ -22,8 +22,23 @@ export const customerCreateBody = z.object({
   dateOfBirth,
 });
 
-/** Admin sửa thông tin khách; số điện thoại không đổi được (khách dùng nó để đăng nhập) */
-export const customerUpdateBody = z.object({ fullName, dateOfBirth });
+/**
+ * Admin sửa thông tin khách. Đổi số điện thoại thì khách đăng nhập bằng số mới (số cũ hết hiệu lực); số mới chưa xác thực
+ * trừ khi admin đánh dấu đã xác thực.
+ */
+export const customerUpdateBody = z.object({
+  fullName,
+  dateOfBirth,
+  phone: z.string().trim().min(1, "Vui lòng nhập số điện thoại.").max(20).optional(),
+  phoneVerified: z.boolean().optional(),
+});
+
+/** Gán một mã giảm giá cho nhiều khách cùng lúc (chỉ những khách này dùng được mã) */
+export const assignCouponBody = z.object({
+  couponId: z.number().int().positive(),
+  customerIds: z.array(z.string().uuid()).min(1, "Chọn ít nhất một khách.").max(500),
+});
+export type AssignCouponBody = z.infer<typeof assignCouponBody>;
 
 export type CustomerCreateBody = z.infer<typeof customerCreateBody>;
 export type CustomerUpdateBody = z.infer<typeof customerUpdateBody>;

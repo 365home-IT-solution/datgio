@@ -8,6 +8,7 @@ import {
   customerListQuery,
   customerStatusBody,
   customerUpdateBody,
+  assignCouponBody,
 } from "./customers.schemas.js";
 import { CustomersService } from "./customers.service.js";
 
@@ -40,6 +41,13 @@ export class CustomersAdminController {
     return this.customers.create(body);
   }
 
+  @Post("assign-coupon")
+  @ApiBody(doc(assignCouponBody))
+  @ApiOperation({ summary: "Gán một mã giảm giá cho nhiều khách" })
+  assignCoupon(@Body(new ZodBody(assignCouponBody)) body: z.infer<typeof assignCouponBody>) {
+    return this.customers.assignCoupon(body);
+  }
+
   @Get(":id")
   @ApiOperation({
     summary: "Hồ sơ khách: thông tin, người đi cùng, đơn đặt sân gần đây, sân đang chặn",
@@ -60,7 +68,7 @@ export class CustomersAdminController {
 
   @Patch(":id")
   @ApiBody(doc(customerUpdateBody))
-  @ApiOperation({ summary: "Sửa họ tên và ngày sinh của khách" })
+  @ApiOperation({ summary: "Sửa họ tên, ngày sinh, số điện thoại và xác thực số của khách" })
   update(
     @Param("id", new ZodBody(zCustomerId)) id: string,
     @Body(new ZodBody(customerUpdateBody)) body: z.infer<typeof customerUpdateBody>,

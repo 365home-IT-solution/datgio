@@ -583,10 +583,20 @@ export const adminApi = {
   updateCustomer: (
     token: string,
     id: string,
-    body: { fullName: string; dateOfBirth?: string | null },
+    body: {
+      fullName: string;
+      dateOfBirth?: string | null;
+      phone?: string;
+      phoneVerified?: boolean;
+    },
   ) =>
     backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}`, {
       method: "PATCH",
+      accessToken: token,
+      body,
+    }),
+  assignCouponToCustomers: (token: string, body: { couponId: number; customerIds: string[] }) =>
+    backendFetch<{ assigned: number; skipped: number }>("/admin/customer-accounts/assign-coupon", {
       accessToken: token,
       body,
     }),

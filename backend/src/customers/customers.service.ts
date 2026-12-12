@@ -10,6 +10,7 @@ import type {
   CustomerListQuery,
   CustomerStatusBody,
   CustomerUpdateBody,
+  AssignCouponBody,
 } from "./customers.schemas.js";
 
 /** Số đơn đặt sân gần đây hiện trong hồ sơ khách */
@@ -45,6 +46,7 @@ export class CustomersService {
           phone: true,
           status: true,
           total_spending: true,
+          no_show_count: true,
           created_at: true,
           _count: { select: { court_bookings: true } },
         },
@@ -63,6 +65,7 @@ export class CustomersService {
         phone: row.phone,
         status: row.status,
         totalSpending: Number(row.total_spending),
+        noShowCount: row.no_show_count,
         bookingCount: row._count.court_bookings,
         createdAt: row.created_at?.toISOString() ?? null,
       })),
@@ -116,6 +119,12 @@ export class CustomersService {
       membershipTier: customer.membership_tiers?.name ?? null,
       membershipTierId: customer.membership_tiers ? Number(customer.membership_tiers.id) : null,
       loyaltyPoints: customer.loyalty_points,
+      noShowCount: customer.no_show_count,
+      skillLevel: customer.skill_level,
+      sportLevels:
+        customer.sport_levels && typeof customer.sport_levels === "object"
+          ? (customer.sport_levels as Record<string, string>)
+          : {},
       totalSpending: Number(customer.total_spending),
       hasCccd: Boolean(customer.cccd_front || customer.cccd_qr_image),
       createdAt: customer.created_at?.toISOString() ?? null,
@@ -179,16 +188,65 @@ export class CustomersService {
   }
 
   async update(id: string, body: CustomerUpdateBody) {
-    await this.mustExist(id);
+    const current = await this.mustExist(id);
+    const now = new Date();
+    let phoneData: { phone?: string; phone_verified_at?: Date | null } = {};
+    if (body.phone !== undefined) {
+      const phone = normalizePhone(body.phone);
+      if (!phone) {
+        throw apiError(400, "invalid_phone", "Số điện thoại chưa đúng. Ví dụ: 0912 345 678");
+      }
+      if (phone !== current.phone) {
+        const taken = await this.prisma.customers.findFirst({
+          where: { phone, deleted_at: null, id: { not: id } },
+          select: { id: true },
+        });
+        if (taken) throw apiError(409, "phone_taken", "Số điện thoại này đã có tài khoản.");
+        // Số mới chưa được xác thực; các đơn của khách vãng lai cùng số mới được nối vào tài khoản
+        phoneData = { phone, phone_verified_at: null };
+      }
+    }
+    if (body.phoneVerified !== undefined) {
+      phoneData.phone_verified_at = body.phoneVerified
+        ? (phoneData.phone_verified_at ?? current.phone_verified_at ?? now)
+        : null;
+    }
     await this.prisma.customers.update({
       where: { id },
       data: {
         full_name: body.fullName,
         date_of_birth: body.dateOfBirth ? new Date(`${body.dateOfBirth}T00:00:00Z`) : null,
-        updated_at: new Date(),
+        ...phoneData,
+        updated_at: now,
       },
     });
+    if (phoneData.phone && phoneData.phone !== current.phone) {
+      await this.membership.claimGuestData(id, phoneData.phone);
+    }
     return this.detail(id);
+  }
+
+  /** Gán mã giảm giá cho nhiều khách; khách đã có mã hoặc đã xoá bị bỏ qua */
+  async assignCoupon(body: AssignCouponBody) {
+    const coupon = await this.prisma.court_coupons.findUnique({
+      where: { id: BigInt(body.couponId) },
+      select: { id: true },
+    });
+    if (!coupon) throw apiError(404, "coupon_not_found", "Không tìm thấy mã giảm giá.");
+    const customers = await this.prisma.customers.findMany({
+      where: { id: { in: body.customerIds }, deleted_at: null },
+      select: { id: true },
+    });
+    const now = new Date();
+    const result = await this.prisma.court_coupon_customers.createMany({
+      data: customers.map((customer) => ({
+        coupon_id: coupon.id,
+        customer_id: customer.id,
+        assigned_at: now,
+      })),
+      skipDuplicates: true,
+    });
+    return { assigned: result.count, skipped: body.customerIds.length - result.count };
   }
 
   /**
@@ -212,8 +270,9 @@ export class CustomersService {
   private async mustExist(id: string) {
     const found = await this.prisma.customers.findFirst({
       where: { id, deleted_at: null },
-      select: { id: true },
+      select: { id: true, phone: true, phone_verified_at: true },
     });
     if (!found) throw apiError(404, "not_found", "Không tìm thấy khách hàng.");
+    return found;
   }
 }
