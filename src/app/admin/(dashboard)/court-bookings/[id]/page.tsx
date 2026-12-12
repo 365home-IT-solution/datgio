@@ -28,6 +28,7 @@ import {
   CourtBookingStatusActions,
   CourtCancelRequestPanel,
 } from "@/features/admin/components/court-booking-actions";
+import { CourtBookingEdit } from "@/features/admin/components/court-booking-edit";
 import { StatusPill } from "@/features/admin/components/list-ui";
 import { formatDateTime, formatMoney } from "@/features/admin/format";
 
@@ -137,6 +138,17 @@ export default async function CourtBookingPage({
               today={today}
             />
           )}
+          <CourtBookingEdit
+            id={booking.id}
+            initial={{
+              buyerName: booking.buyer.name,
+              buyerPhone: booking.buyer.phone,
+              buyerEmail: booking.buyer.email,
+              teamName: booking.teamName,
+              description: booking.description,
+              note: booking.note,
+            }}
+          />
           <CourtBookingStatusActions
             id={booking.id}
             status={booking.status}

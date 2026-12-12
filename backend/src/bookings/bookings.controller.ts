@@ -395,7 +395,8 @@ export class CourtBookingsAdminController {
   @Patch(":id")
   @ApiBody(doc(adminUpdateBody))
   @ApiOperation({
-    summary: "Đổi trạng thái (confirmed, no_show) và ghi chú nội bộ; hoàn thành qua Trả sân",
+    summary:
+      "Đổi trạng thái (confirmed, no_show), ghi chú nội bộ và thông tin người đặt (tên, SĐT, email, đội, mô tả, ghi chú); hoàn thành qua Trả sân",
   })
   update(
     @Param("id", new ZodBody(zId)) id: number,

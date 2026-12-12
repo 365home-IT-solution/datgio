@@ -615,6 +615,12 @@ export async function saveCourtBooking(input: unknown): Promise<ActionResult<Cou
 const courtBookingPatch = z.object({
   status: z.enum(["confirmed", "no_show"]).optional(),
   adminNote: text(1000).optional(),
+  buyerName: z.string().trim().min(2).max(255).optional(),
+  buyerPhone: z.string().trim().min(9).max(20).optional(),
+  buyerEmail: z.string().trim().email().max(255).nullable().optional(),
+  teamName: text(255).optional(),
+  description: text(2000).optional(),
+  note: text(1000).optional(),
 });
 
 /** Đổi trạng thái đơn đặt sân (xác nhận, hoàn thành, vắng mặt) hoặc sửa ghi chú nội bộ */
