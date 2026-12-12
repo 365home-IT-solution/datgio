@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
+import { allowedCourtIds } from "../access/court-scope.js";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
@@ -302,9 +303,30 @@ export class CourtCouponsService {
 
   /* ---------- Admin ---------- */
 
+  /**
+   * Nhân viên bị giới hạn cơ sở chỉ thấy và sửa mã gắn với sân của mình; mã áp mọi sân là của nền tảng nên không thấy
+   * (như DataScope của 365sport).
+   */
+  private scopeWhere(): Prisma.court_couponsWhereInput {
+    const ids = allowedCourtIds();
+    return ids ? { court_id: { in: ids } } : {};
+  }
+
+  private assertCourtInScope(courtId: bigint | number | null | undefined) {
+    const ids = allowedCourtIds();
+    if (ids && (courtId === null || courtId === undefined || !ids.includes(BigInt(courtId)))) {
+      throw apiError(
+        403,
+        "court_scope",
+        "Bạn chỉ quản lý được mã giảm giá của cơ sở được phân quyền.",
+      );
+    }
+  }
+
   async list(query: z.infer<typeof couponListQuery>) {
     const rows = await this.prisma.court_coupons.findMany({
       where: {
+        ...this.scopeWhere(),
         ...(query.status === "active" && { is_active: true }),
         ...(query.status === "inactive" && { is_active: false }),
         ...(query.search && {
@@ -336,6 +358,7 @@ export class CourtCouponsService {
       include: this.include,
     });
     if (!row) throw apiError(404, "coupon_not_found", "Không tìm thấy mã giảm giá.");
+    this.assertCourtInScope(row.court_id);
     return row;
   }
 
@@ -395,6 +418,7 @@ export class CourtCouponsService {
   }
 
   async create(user: AuthUser, input: CouponInput) {
+    this.assertCourtInScope(input.applyType === "all_courts" ? null : input.courtId);
     await this.assertRefs(input);
     const now = new Date();
     const created = await this.prisma.court_coupons.create({
@@ -411,6 +435,7 @@ export class CourtCouponsService {
 
   async update(id: number, input: CouponInput) {
     await this.row(id);
+    this.assertCourtInScope(input.applyType === "all_courts" ? null : input.courtId);
     await this.assertRefs(input, id);
     await this.prisma.$transaction([
       this.prisma.court_coupon_slots.deleteMany({ where: { coupon_id: BigInt(id) } }),
