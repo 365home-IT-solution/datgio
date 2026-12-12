@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import QRCode from "qrcode";
 import { toXlsx } from "../common/excel.js";
 import type { ItemBody } from "./warehouse.schemas.js";
 
@@ -112,6 +113,16 @@ export class WarehouseItemsService {
       truncated: items.length >= 1000,
       xlsx: buffer.toString("base64"),
     };
+  }
+
+  /** Mã QR (PNG base64) chứa đúng SKU của vật tư để dán nhãn; quét để tra cứu vật tư (như `qr` của 365sport) */
+  async qr(id: number) {
+    const item = await this.get(id);
+    if (!item.sku) {
+      throw apiError(422, "no_sku", "Vật tư chưa có mã SKU để tạo mã QR.");
+    }
+    const png = await QRCode.toBuffer(item.sku, { type: "png", width: 480, margin: 2 });
+    return { id: item.id, sku: item.sku, name: item.name, png: png.toString("base64") };
   }
 
   async get(id: number) {

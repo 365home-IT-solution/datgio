@@ -167,6 +167,7 @@ export const routes = {
   adminWarehouseItems: "/admin/warehouse-items/",
   adminWarehouseItemNew: "/admin/warehouse-items/new/",
   adminWarehouseItem: (id: number) => `/admin/warehouse-items/${id}/`,
+  adminWarehouseItemQr: (id: number) => `/admin/warehouse-items/${id}/qr/`,
   adminWarehouseRentals: "/admin/warehouse-rentals/",
   adminWarehouseCatalog: "/admin/warehouse-catalog/",
   adminWarehouseStockIns: "/admin/warehouse-stock-ins/",
