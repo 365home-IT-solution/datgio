@@ -27,7 +27,8 @@ export type TokenPair = {
   refreshToken: string;
 };
 
-const REGISTRATION_TTL = 15 * 60;
+/** Phiên đăng ký sau khi xác minh số điện thoại hiệu lực 30 phút (như 365sport) */
+const REGISTRATION_TTL = 30 * 60;
 
 /**
  * Cấp / kiểm tra JWT (HS256):
@@ -113,7 +114,7 @@ export class TokensService {
     throw apiError(
       400,
       "registration_expired",
-      "Phiên đăng ký đã hết hạn. Vui lòng xác minh lại số điện thoại.",
+      "Phiên đăng ký đã hết hạn (30 phút). Vui lòng xác minh lại số điện thoại và thực hiện lại từ đầu.",
     );
   }
 }

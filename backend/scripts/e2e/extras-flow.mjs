@@ -1170,6 +1170,29 @@ async function main() {
       values: Object.fromEntries(popupKeys.map((key) => [key, ""])),
     });
   }
+  /* ---------- 1n. OTP: phiên đăng ký 30 phút, giới hạn gửi lại ---------- */
+  t.section("1n. OTP: phiên đăng ký hiệu lực 30 phút, chờ 60 giây giữa hai lần gửi");
+  const otpPhone = `09180${stamp.slice(-5)}`;
+  const otp1 = await call("POST", "/auth/customers/otp", null, { phone: otpPhone });
+  const otpAgain = await call("POST", "/auth/customers/otp", null, { phone: otpPhone });
+  t.check(
+    "gửi mã lần đầu được, gửi lại ngay bị 429",
+    otp1.status < 300 && otpAgain.status === 429,
+    `${otp1.status}/${otpAgain.status} ${show(otpAgain).slice(0, 120)}`,
+  );
+  const otpVerify = await call("POST", "/auth/customers/otp/verify", null, {
+    phone: otpPhone,
+    code: "123456",
+  });
+  const regToken = otpVerify.json?.registrationToken;
+  const regPayload = regToken
+    ? JSON.parse(Buffer.from(regToken.split(".")[1], "base64url").toString())
+    : null;
+  t.check(
+    "mã đăng ký có hiệu lực 30 phút",
+    regPayload !== null && regPayload.exp - regPayload.iat === 30 * 60,
+    JSON.stringify(regPayload),
+  );
 
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
