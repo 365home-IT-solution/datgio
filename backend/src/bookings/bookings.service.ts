@@ -7,7 +7,7 @@ import { ConfigService } from "@nestjs/config";
 import type { AuthUser } from "../common/access.js";
 import { normalizePhone } from "../auth/credentials.js";
 import { apiError } from "../common/errors.js";
-import type { Prisma } from "../generated/prisma/client.js";
+import { Prisma } from "../generated/prisma/client.js";
 import type { Env } from "../config/env.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import {
@@ -3135,8 +3135,34 @@ export class BookingsService {
   /* ---------- Admin ---------- */
 
   /** Bộ lọc dùng chung cho danh sách và xuất file: sân, yêu cầu huỷ, ngày chơi (một ngày hoặc khoảng), từ khoá */
+  /** Các đơn có đúng 1, đúng 2 hoặc từ 3 khung giờ (đang giữ) trở lên */
+  private async slotCountIds(slots: "1" | "2" | "3"): Promise<bigint[]> {
+    const having =
+      slots === "1"
+        ? Prisma.sql`count(*) = 1`
+        : slots === "2"
+          ? Prisma.sql`count(*) = 2`
+          : Prisma.sql`count(*) >= 3`;
+    const rows = await this.prisma.$queryRaw<{ booking_id: bigint }[]>(
+      Prisma.sql`select booking_id from court_booking_slots where status = 'active' group by booking_id having ${having}`,
+    );
+    return rows.map((row) => row.booking_id);
+  }
+
   private adminBase(
-    query: Pick<AdminListQuery, "courtId" | "cancelRequest" | "date" | "from" | "to" | "q">,
+    query: Pick<
+      AdminListQuery,
+      | "courtId"
+      | "cancelRequest"
+      | "date"
+      | "from"
+      | "to"
+      | "q"
+      | "method"
+      | "hasServices"
+      | "createdFrom"
+      | "createdTo"
+    > & { slotIds?: bigint[] },
   ): Prisma.court_bookingsWhereInput {
     const slotDate = query.date
       ? dateValue(query.date)
@@ -3151,6 +3177,23 @@ export class BookingsService {
       AND: [bookingScope()],
       ...(query.courtId && { court_id: BigInt(query.courtId) }),
       ...(query.cancelRequest && { cancel_request_status: "pending" }),
+      ...(query.method && {
+        court_booking_payments: {
+          some: { kind: "payment", status: "paid", method: query.method },
+        },
+      }),
+      ...(query.hasServices && {
+        court_booking_extras: { some: { voided_at: null, kind: { in: ["service", "rental"] } } },
+      }),
+      ...((query.createdFrom || query.createdTo) && {
+        created_at: {
+          ...(query.createdFrom && { gte: new Date(`${query.createdFrom}T00:00:00+07:00`) }),
+          ...(query.createdTo && {
+            lt: new Date(new Date(`${query.createdTo}T00:00:00+07:00`).getTime() + 86_400_000),
+          }),
+        },
+      }),
+      ...(query.slotIds && { id: { in: query.slotIds } }),
       ...(slotDate && { court_booking_slots: { some: { slot_date: slotDate, status: "active" } } }),
       ...(query.q && {
         OR: [
@@ -3175,7 +3218,8 @@ export class BookingsService {
 
   async adminList(query: AdminListQuery) {
     await this.sweepExpired();
-    const base = this.adminBase(query);
+    const slotIds = query.slots ? await this.slotCountIds(query.slots) : undefined;
+    const base = this.adminBase({ ...query, slotIds });
     const where = { ...base, ...this.statusWhere(query.status) };
     const [rows, total, groups, noShows, cancelRequestsPending] = await Promise.all([
       this.prisma.court_bookings.findMany({
@@ -3215,10 +3259,13 @@ export class BookingsService {
   /** Đổi trạng thái (xác nhận, hoàn thành, vắng mặt) và ghi chú nội bộ */
   /** Xuất đơn theo bộ lọc ra CSV (tối đa 5.000 đơn mới nhất); `truncated` báo còn đơn chưa xuất */
   async adminExport(query: AdminExportQuery) {
-    const where = {
-      ...this.adminBase(query),
-      ...this.statusWhere(query.status),
-      ...(query.ids && { id: { in: query.ids.split(",").map(BigInt) } }),
+    const slotIds = query.slots ? await this.slotCountIds(query.slots) : undefined;
+    const where: Prisma.court_bookingsWhereInput = {
+      AND: [
+        this.adminBase({ ...query, slotIds }),
+        this.statusWhere(query.status),
+        ...(query.ids ? [{ id: { in: query.ids.split(",").map(BigInt) } }] : []),
+      ],
     };
     const rows = await this.prisma.court_bookings.findMany({
       where,
