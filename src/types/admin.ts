@@ -661,6 +661,8 @@ export type CourtBooking = {
   extraAmount: number;
   teamName: string | null;
   description: string | null;
+  /** Trục thanh toán: chưa thu, thu một phần, đã thu đủ, hoàn tiền chờ xử lý, đã hoàn, không thu (đơn đã huỷ) */
+  paymentStatus?: "unpaid" | "partial" | "paid" | "refund_pending" | "refunded" | "none";
   /** Hoa hồng cho người giới thiệu theo tổng tiền hiện tại; null = không có */
   /** Số lần đơn đã được đổi giờ hoặc đổi sân */
   rescheduleCount: number;

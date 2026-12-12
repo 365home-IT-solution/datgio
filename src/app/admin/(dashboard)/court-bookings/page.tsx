@@ -55,6 +55,21 @@ const METHOD_LABEL: Record<string, string> = {
   bank_transfer: "Chuyển khoản",
   payos: "PayOS",
 };
+const PAYMENTS = [
+  { value: "", label: "Tất cả" },
+  { value: "unpaid", label: "Chưa thu" },
+  { value: "partial", label: "Thu một phần" },
+  { value: "paid", label: "Đã thu đủ" },
+  { value: "refund", label: "Có hoàn tiền" },
+] as const;
+const PAYMENT_STATUS: Record<string, { label: string; tone: "neutral" | "warn" | "good" | "bad" }> =
+  {
+    unpaid: { label: "Chưa thu", tone: "warn" },
+    partial: { label: "Thu một phần", tone: "warn" },
+    paid: { label: "Đã thu đủ", tone: "good" },
+    refund_pending: { label: "Chờ hoàn tiền", tone: "bad" },
+    refunded: { label: "Đã hoàn tiền", tone: "neutral" },
+  };
 const SLOT_COUNTS = [
   { value: "", label: "Tất cả" },
   { value: "1", label: "1 khung giờ" },
@@ -81,6 +96,7 @@ export default async function CourtBookingsPage({
   const q = one(params.q)?.trim() || undefined;
   const cancelRequest = one(params.cancelRequest) === "pending";
   const method = METHODS.find((item) => item.value === one(params.method))?.value ?? "";
+  const payment = PAYMENTS.find((item) => item.value === one(params.payment))?.value ?? "";
   const hasServices = one(params.hasServices) === "1";
   const slots = SLOT_COUNTS.find((item) => item.value === one(params.slots))?.value ?? "";
   const rawCreatedFrom = one(params.createdFrom);
@@ -100,6 +116,7 @@ export default async function CourtBookingsPage({
         q,
         cancelRequest: cancelRequest ? "pending" : undefined,
         method: method || undefined,
+        payment: payment || undefined,
         hasServices: hasServices ? "1" : undefined,
         slots: slots || undefined,
         createdFrom,
@@ -121,6 +138,7 @@ export default async function CourtBookingsPage({
     from?: string;
     to?: string;
     method?: string;
+    payment?: string;
     hasServices?: string;
     slots?: string;
     page?: number;
@@ -132,6 +150,7 @@ export default async function CourtBookingsPage({
       from: from ?? "",
       to: to ?? "",
       method,
+      payment,
       hasServices: hasServices ? "1" : "",
       slots,
       ...changes,
@@ -143,6 +162,7 @@ export default async function CourtBookingsPage({
     if (next.from) search.set("from", next.from);
     if (next.to) search.set("to", next.to);
     if (next.method) search.set("method", next.method);
+    if (next.payment) search.set("payment", next.payment);
     if (next.hasServices) search.set("hasServices", next.hasServices);
     if (next.slots) search.set("slots", next.slots);
     if (createdFrom) search.set("createdFrom", createdFrom);
@@ -163,6 +183,7 @@ export default async function CourtBookingsPage({
   if (q) exportParams.set("q", q);
   if (cancelRequest) exportParams.set("cancelRequest", "pending");
   if (method) exportParams.set("method", method);
+  if (payment) exportParams.set("payment", payment);
   if (hasServices) exportParams.set("hasServices", "1");
   if (slots) exportParams.set("slots", slots);
   if (createdFrom) exportParams.set("createdFrom", createdFrom);
@@ -210,6 +231,7 @@ export default async function CourtBookingsPage({
                 {to && <input type="hidden" name="to" value={to} />}
                 {cancelRequest && <input type="hidden" name="cancelRequest" value="pending" />}
                 {method && <input type="hidden" name="method" value={method} />}
+                {payment && <input type="hidden" name="payment" value={payment} />}
                 {hasServices && <input type="hidden" name="hasServices" value="1" />}
                 {slots && <input type="hidden" name="slots" value={slots} />}
                 {createdFrom && <input type="hidden" name="createdFrom" value={createdFrom} />}
@@ -266,6 +288,7 @@ export default async function CourtBookingsPage({
                 {q && <input type="hidden" name="q" value={q} />}
                 {cancelRequest && <input type="hidden" name="cancelRequest" value="pending" />}
                 {method && <input type="hidden" name="method" value={method} />}
+                {payment && <input type="hidden" name="payment" value={payment} />}
                 {hasServices && <input type="hidden" name="hasServices" value="1" />}
                 {slots && <input type="hidden" name="slots" value={slots} />}
                 {createdFrom && <input type="hidden" name="createdFrom" value={createdFrom} />}
@@ -291,6 +314,14 @@ export default async function CourtBookingsPage({
                   Lọc
                 </Button>
               </form>
+              <FilterPill
+                label="Thanh toán"
+                options={PAYMENTS.map((item) => ({
+                  label: item.label,
+                  href: href({ payment: item.value, page: 1 }),
+                  active: item.value === payment,
+                }))}
+              />
               <FilterPill
                 label="Phương thức"
                 options={METHODS.map((item) => ({
@@ -335,6 +366,7 @@ export default async function CourtBookingsPage({
                 {to && <input type="hidden" name="to" value={to} />}
                 {cancelRequest && <input type="hidden" name="cancelRequest" value="pending" />}
                 {method && <input type="hidden" name="method" value={method} />}
+                {payment && <input type="hidden" name="payment" value={payment} />}
                 {hasServices && <input type="hidden" name="hasServices" value="1" />}
                 {slots && <input type="hidden" name="slots" value={slots} />}
                 <span className="text-sm text-muted-foreground">Tạo từ</span>
@@ -504,6 +536,13 @@ function BookingRow({ booking }: { booking: CourtBooking }) {
       </span>
       <span className="hidden truncate text-sm tabular-nums md:block">
         {formatMoney(booking.paidAmount)}
+        {booking.paymentStatus && PAYMENT_STATUS[booking.paymentStatus] && (
+          <span className="mt-1 block">
+            <StatusPill tone={PAYMENT_STATUS[booking.paymentStatus].tone}>
+              {PAYMENT_STATUS[booking.paymentStatus].label}
+            </StatusPill>
+          </span>
+        )}
         {unpaid && booking.status !== "cancelled" && (
           <span className="block text-xs text-muted-foreground">
             còn {formatMoney(booking.totalAmount - booking.paidAmount)}
