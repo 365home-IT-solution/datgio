@@ -681,6 +681,40 @@ async function main() {
   });
   t.check("đơn không tồn tại: 404", noBooking.status === 404, show(noBooking));
   await db.query("delete from court_broadcasts where title like 'E2E%'");
+  const acct = await call(
+    "GET",
+    `/admin/court-bookings/export?format=accounting&ids=${withCoupon.json?.id}`,
+    admin.token,
+  );
+  const ExcelJS = (await import("exceljs")).default;
+  const book = new ExcelJS.Workbook();
+  if (acct.json?.xlsx) await book.xlsx.load(Buffer.from(acct.json.xlsx, "base64"));
+  const sheet = book.worksheets[0];
+  const headerRow = sheet?.getRow(1).values?.slice(1) ?? [];
+  const dataRow = sheet?.getRow(2).values?.slice(1) ?? [];
+  t.check(
+    "xuất kế toán: 13 cột đúng tiêu đề như 365sport",
+    acct.status === 200 &&
+      headerRow.length === 13 &&
+      headerRow[0] === "STT" &&
+      headerRow[11] === "Khách thực trả (Sau giảm giá)" &&
+      headerRow[12] === "Tình trạng xuất hóa đơn",
+    show(acct).slice(0, 200),
+  );
+  t.check(
+    "xuất kế toán: chỉ đơn đã chọn, có tiền, hóa đơn Chưa xuất",
+    acct.json?.count === 1 &&
+      dataRow[0] === 1 &&
+      Number(dataRow[11]) === Number(withCoupon.json?.totalAmount) &&
+      dataRow[12] === "Chưa xuất",
+    JSON.stringify(dataRow).slice(0, 300),
+  );
+  const badIds = await call(
+    "GET",
+    "/admin/court-bookings/export?format=accounting&ids=abc",
+    admin.token,
+  );
+  t.check("danh sách đơn chọn sai dạng bị từ chối 400", badIds.status === 400, show(badIds));
   const qsecond = await call("POST", "/court-bookings/quote", B.token, {
     courtId: COURT,
     slots: [slot(3)],

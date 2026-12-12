@@ -1,6 +1,6 @@
 "use client";
 
-import { BellRing, LoaderCircle, Trash2 } from "lucide-react";
+import { BellRing, Download, LoaderCircle, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState } from "react";
 import { deleteCourtBookings } from "@/app/admin/actions";
@@ -204,5 +204,20 @@ export function NotifySelectedBookings() {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** Tải bảng kê kế toán (Excel) chỉ gồm các đơn đã chọn (tối đa 200 đơn) */
+export function ExportSelectedBookings() {
+  const selection = useContext(SelectionContext);
+  if (!selection || selection.picked.length === 0) return null;
+  const ids = selection.picked.slice(0, 200).join(",");
+  return (
+    <Button asChild variant="outline" className="h-11 rounded-full px-4">
+      <a href={`/api/admin/court-bookings/export?format=accounting&ids=${ids}`} download>
+        <Download aria-hidden />
+        Xuất kế toán ({Math.min(selection.picked.length, 200)} đơn)
+      </a>
+    </Button>
   );
 }

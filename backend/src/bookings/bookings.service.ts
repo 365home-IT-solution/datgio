@@ -31,7 +31,7 @@ import {
   CUSTOMER_MIN_LEAD_MINUTES,
   shiftSlots,
 } from "./booking-reschedule.js";
-import { bookingsToCsv, bookingsToXlsx } from "./booking-export.js";
+import { accountingToXlsx, bookingsToCsv, bookingsToXlsx } from "./booking-export.js";
 import { isBlocked } from "./court-blocks.js";
 import { type OrderPricing, BookingDiscountService } from "./booking-discount.service.js";
 import { type AppliedCoupon, CourtCouponsService } from "./court-coupons.service.js";
@@ -3218,6 +3218,7 @@ export class BookingsService {
     const where = {
       ...this.adminBase(query),
       ...this.statusWhere(query.status),
+      ...(query.ids && { id: { in: query.ids.split(",").map(BigInt) } }),
     };
     const rows = await this.prisma.court_bookings.findMany({
       where,
@@ -3228,6 +3229,53 @@ export class BookingsService {
     const truncated = rows.length > EXPORT_LIMIT;
     const items = rows.slice(0, EXPORT_LIMIT).map((row) => this.toDto(row));
     const today = vietnamNow().date;
+    if (query.format === "accounting") {
+      const ids = items.map((item) => BigInt(item.id));
+      const [extras, invoices] = await Promise.all([
+        this.prisma.court_booking_extras.findMany({
+          where: { booking_id: { in: ids }, voided_at: null },
+          orderBy: { id: "asc" },
+        }),
+        this.prisma.court_invoice_requests.findMany({
+          where: { booking_id: { in: ids }, status: "issued" },
+          select: { booking_id: true },
+        }),
+      ]);
+      const issued = new Set(invoices.map((invoice) => Number(invoice.booking_id)));
+      const accounting = items
+        .filter((item) => item.status !== "cancelled")
+        .map((item) => ({
+          courtName: item.court.name,
+          createdAt: item.createdAt,
+          buyerName: item.buyer.name,
+          adminNote: item.adminNote,
+          slots: item.slots
+            .filter((slot) => slot.status === "active")
+            .map((slot) => ({
+              date: slot.date,
+              unitName: slot.unitName,
+              startMinute: slot.startMinute,
+              endMinute: slot.endMinute,
+              price: slot.price,
+            })),
+          extras: extras
+            .filter((extra) => Number(extra.booking_id) === item.id)
+            .map((extra) => ({
+              label: extra.label,
+              quantity: extra.quantity,
+              unitPrice: Number(extra.unit_price),
+              amount: Number(extra.amount),
+            })),
+          totalAmount: item.totalAmount,
+          invoiceIssued: issued.has(item.id),
+        }));
+      return {
+        filename: `ke-toan-${today}.xlsx`,
+        count: accounting.length,
+        truncated,
+        xlsx: (await accountingToXlsx(accounting)).toString("base64"),
+      };
+    }
     const exported = items.map((item) => ({
       code: item.code,
       status: item.status,

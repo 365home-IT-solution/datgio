@@ -7,6 +7,7 @@ import {
   BookingCheck,
   BookingSelectionProvider,
   DeleteSelectedBookings,
+  ExportSelectedBookings,
   NotifySelectedBookings,
 } from "@/features/admin/components/booking-selection";
 import { loadAdmin } from "@/features/admin/admin-api";
@@ -256,6 +257,15 @@ export default async function CourtBookingsPage({
                   Xuất Excel
                 </a>
               </Button>
+              <Button asChild variant="outline" className="h-10 rounded-full px-5 text-sm">
+                <a
+                  href={`${exportHref}${exportParams.size > 0 ? "&" : "?"}format=accounting`}
+                  download
+                >
+                  <Download aria-hidden />
+                  Xuất kế toán
+                </a>
+              </Button>
               <CourtCheckInScan />
               <Button asChild variant="outline" className="h-10 rounded-full px-5 text-sm">
                 <Link prefetch={false} href={routes.adminCourtBookingCalendar}>
@@ -272,6 +282,7 @@ export default async function CourtBookingsPage({
                   Tạo đơn
                 </Link>
               </Button>
+              <ExportSelectedBookings />
               <NotifySelectedBookings />
               <DeleteSelectedBookings />
             </>

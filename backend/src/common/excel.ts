@@ -20,9 +20,41 @@ export async function toXlsx(
   columns: ExcelColumn[],
   rows: (string | number | boolean | Date | null | undefined)[][],
 ): Promise<Buffer> {
+  return toXlsxSheets([{ name: sheetName, columns, rows }]);
+}
+
+export type ExcelSheet = {
+  name: string;
+  columns: ExcelColumn[];
+  rows: (string | number | boolean | Date | null | undefined)[][];
+  /** Các cột có nhiều dòng trong một ô (xuống dòng), tự bọc chữ */
+  wrapColumns?: number[];
+};
+
+/** Dựng tệp Excel nhiều trang (tên trang tối đa 31 ký tự, không trùng nhau) */
+export async function toXlsxSheets(sheets: ExcelSheet[]): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   workbook.created = new Date();
-  const sheet = workbook.addWorksheet(sheetName.slice(0, 31), {
+  const used = new Set<string>();
+  for (const { name, columns, rows, wrapColumns } of sheets) {
+    let title = name.replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || "Trang";
+    for (let i = 2; used.has(title.toLowerCase()); i++) {
+      title = `${title.slice(0, 28)} ${i}`;
+    }
+    used.add(title.toLowerCase());
+    addSheet(workbook, title, columns, rows, wrapColumns ?? []);
+  }
+  return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
+function addSheet(
+  workbook: ExcelJS.Workbook,
+  sheetName: string,
+  columns: ExcelColumn[],
+  rows: (string | number | boolean | Date | null | undefined)[][],
+  wrapColumns: number[],
+) {
+  const sheet = workbook.addWorksheet(sheetName, {
     views: [{ state: "frozen", ySplit: 1 }],
   });
   sheet.columns = columns.map((column) => ({
@@ -33,11 +65,13 @@ export async function toXlsx(
   sheet.getRow(1).font = { bold: true };
   sheet.getRow(1).alignment = { vertical: "middle" };
   for (const row of rows) sheet.addRow(row.map(safe));
+  for (const index of wrapColumns) {
+    sheet.getColumn(index + 1).alignment = { wrapText: true, vertical: "top" };
+  }
   if (columns.length > 0) {
     sheet.autoFilter = {
       from: { row: 1, column: 1 },
       to: { row: 1, column: columns.length },
     };
   }
-  return Buffer.from(await workbook.xlsx.writeBuffer());
 }
