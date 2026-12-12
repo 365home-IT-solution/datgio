@@ -289,6 +289,8 @@ export const adminListQuery = zPage.extend({
   createdTo: zDate.optional(),
   /** Số khung giờ của đơn: 1, 2 hoặc từ 3 trở lên (`3`) */
   slots: z.enum(["1", "2", "3"]).optional(),
+  /** Trạng thái thanh toán: chưa thu, thu một phần, đã thu đủ, có hoàn tiền (chờ xử lý hoặc đã hoàn) */
+  payment: z.enum(["unpaid", "partial", "paid", "refund"]).optional(),
 });
 
 /** Xuất danh sách: cùng bộ lọc với danh sách, không phân trang */

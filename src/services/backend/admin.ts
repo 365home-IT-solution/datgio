@@ -174,6 +174,8 @@ export type CourtBookingQuery = {
   hasServices?: "1";
   /** Số khung giờ: 1, 2, hoặc `3` là từ 3 trở lên */
   slots?: "1" | "2" | "3";
+  /** Trạng thái thanh toán */
+  payment?: "unpaid" | "partial" | "paid" | "refund";
   /** Khoảng ngày tạo đơn, YYYY-MM-DD */
   createdFrom?: string;
   createdTo?: string;

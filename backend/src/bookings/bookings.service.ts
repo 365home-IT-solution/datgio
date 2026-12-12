@@ -152,6 +152,8 @@ export type BookingDto = {
   weatherResolution: string | null;
   /** Chuỗi đặt định kỳ mà đơn thuộc về, nếu có */
   seriesId: number | null;
+  /** Trạng thái thanh toán: chưa thu, thu một phần, đã thu đủ, hoàn tiền chờ xử lý, đã hoàn tiền, không thu (đơn đã huỷ) */
+  paymentStatus: "unpaid" | "partial" | "paid" | "refund_pending" | "refunded" | "none";
   /** Yêu cầu huỷ của khách (admin duyệt hoặc từ chối); null = chưa từng gửi */
   cancelRequest: {
     status: "pending" | "approved" | "rejected";
@@ -2334,6 +2336,22 @@ export class BookingsService {
 
   /* ---------- Đọc, huỷ ---------- */
 
+  /**
+   * Trục thanh toán của đơn (tách khỏi trạng thái đơn như 365sport): chưa thu, thu một phần, đã thu đủ, hoàn tiền chờ xử lý,
+   * đã hoàn tiền. Đơn đã huỷ chỉ có "hoàn tiền" khi có khoản hoàn; còn lại là "không thu".
+   */
+  private paymentStatusOf(row: BookingRow): BookingDto["paymentStatus"] {
+    const refunds = row.court_booking_payments.filter((payment) => payment.kind === "refund");
+    if (refunds.some((payment) => payment.status !== "paid")) return "refund_pending";
+    if (refunds.length > 0) return "refunded";
+    if (row.status === "cancelled") return "none";
+    const paid = Number(row.paid_amount);
+    const total = Number(row.total_amount);
+    if (total > 0 && paid <= 0) return "unpaid";
+    if (paid < total) return "partial";
+    return "paid";
+  }
+
   private toDto(row: BookingRow): BookingDto {
     return {
       id: Number(row.id),
@@ -2385,6 +2403,7 @@ export class BookingsService {
           }
         : null,
       refundPreview: row.status === "confirmed" ? this.refundOf(row) : null,
+      paymentStatus: this.paymentStatusOf(row),
       payments: row.court_booking_payments.map((payment) => ({
         id: Number(payment.id),
         kind: payment.kind,
@@ -3180,6 +3199,35 @@ export class BookingsService {
     return rows.map((row) => row.booking_id);
   }
 
+  /** Các đơn theo trạng thái thanh toán (không tính đơn đã huỷ, trừ lọc hoàn tiền) */
+  private async paymentIds(payment: "unpaid" | "partial" | "paid" | "refund"): Promise<bigint[]> {
+    const where =
+      payment === "unpaid"
+        ? Prisma.sql`status <> 'cancelled' and total_amount > 0 and paid_amount = 0`
+        : payment === "partial"
+          ? Prisma.sql`status <> 'cancelled' and paid_amount > 0 and paid_amount < total_amount`
+          : payment === "paid"
+            ? Prisma.sql`status <> 'cancelled' and paid_amount >= total_amount`
+            : Prisma.sql`exists (select 1 from court_booking_payments p where p.booking_id = court_bookings.id and p.kind = 'refund')`;
+    const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(
+      Prisma.sql`select id from court_bookings where ${where}`,
+    );
+    return rows.map((row) => row.id);
+  }
+
+  /** Giao của các bộ lọc theo danh sách mã (số khung giờ, trạng thái thanh toán); undefined là không lọc */
+  private async idFilters(query: Pick<AdminListQuery, "slots" | "payment">) {
+    let ids: bigint[] | undefined;
+    for (const part of [
+      query.slots ? await this.slotCountIds(query.slots) : undefined,
+      query.payment ? await this.paymentIds(query.payment) : undefined,
+    ]) {
+      if (!part) continue;
+      ids = ids ? ids.filter((id) => part.includes(id)) : part;
+    }
+    return ids;
+  }
+
   private adminBase(
     query: Pick<
       AdminListQuery,
@@ -3249,7 +3297,7 @@ export class BookingsService {
 
   async adminList(query: AdminListQuery) {
     await this.sweepExpired();
-    const slotIds = query.slots ? await this.slotCountIds(query.slots) : undefined;
+    const slotIds = await this.idFilters(query);
     const base = this.adminBase({ ...query, slotIds });
     const where = { ...base, ...this.statusWhere(query.status) };
     const [rows, total, groups, noShows, cancelRequestsPending] = await Promise.all([
@@ -3290,7 +3338,7 @@ export class BookingsService {
   /** Đổi trạng thái (xác nhận, hoàn thành, vắng mặt) và ghi chú nội bộ */
   /** Xuất đơn theo bộ lọc ra CSV (tối đa 5.000 đơn mới nhất); `truncated` báo còn đơn chưa xuất */
   async adminExport(query: AdminExportQuery) {
-    const slotIds = query.slots ? await this.slotCountIds(query.slots) : undefined;
+    const slotIds = await this.idFilters(query);
     const where: Prisma.court_bookingsWhereInput = {
       AND: [
         this.adminBase({ ...query, slotIds }),

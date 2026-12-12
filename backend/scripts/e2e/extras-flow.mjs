@@ -884,6 +884,61 @@ async function main() {
     keepEdit.json?.buyer?.name === "E2E Khach da sua" && keepEdit.json?.teamName === "E2E Doi A",
     show(keepEdit).slice(0, 200),
   );
+  // --- Trục thanh toán: chưa thu -> thu một phần -> thu đủ -> hoàn tiền ---
+  const payList = async (payment) =>
+    (
+      await call(
+        "GET",
+        `/admin/court-bookings?q=${toEdit.json?.code}&payment=${payment}`,
+        admin.token,
+      )
+    ).json?.items ?? [];
+  const payOf = async () =>
+    (await call("GET", `/admin/court-bookings/${editId}`, admin.token)).json;
+  const payS1 = await payOf();
+  t.check(
+    "chưa thu: paymentStatus unpaid, có ở bộ lọc Chưa thu",
+    payS1?.paymentStatus === "unpaid" &&
+      (await payList("unpaid")).length === 1 &&
+      (await payList("paid")).length === 0,
+    JSON.stringify({ s: payS1?.paymentStatus, total: payS1?.totalAmount, paid: payS1?.paidAmount }),
+  );
+  const half = Math.max(1, Math.floor((payS1?.totalAmount ?? 2) / 2));
+  await call("POST", `/admin/court-bookings/${editId}/collect`, admin.token, {
+    amount: half,
+    method: "cash",
+  });
+  const payS2 = await payOf();
+  t.check(
+    "thu một phần: partial, có ở bộ lọc Thu một phần, không còn ở Chưa thu",
+    payS2?.paymentStatus === "partial" &&
+      (await payList("partial")).length === 1 &&
+      (await payList("unpaid")).length === 0,
+    JSON.stringify({
+      s: payS2?.paymentStatus,
+      paid: payS2?.paidAmount,
+      total: payS2?.totalAmount,
+    }),
+  );
+  await call("POST", `/admin/court-bookings/${editId}/collect`, admin.token, {
+    amount: (payS2?.totalAmount ?? 0) - (payS2?.paidAmount ?? 0),
+    method: "bank_transfer",
+  });
+  const payS3 = await payOf();
+  t.check(
+    "thu đủ: paid, có ở bộ lọc Đã thu đủ",
+    payS3?.paymentStatus === "paid" && (await payList("paid")).length === 1,
+    JSON.stringify({ s: payS3?.paymentStatus, paid: payS3?.paidAmount }),
+  );
+  await call("POST", `/admin/court-bookings/${editId}/cancel`, admin.token, { reason: "E2E huy" });
+  const payS4 = await payOf();
+  t.check(
+    "huỷ đơn đã thu: có khoản hoàn, paymentStatus refund_pending, có ở bộ lọc Có hoàn tiền",
+    payS4?.paymentStatus === "refund_pending" && (await payList("refund")).length === 1,
+    JSON.stringify({ s: payS4?.paymentStatus, status: payS4?.status }),
+  );
+  const badPay = await call("GET", "/admin/court-bookings?payment=khong-co", admin.token);
+  t.check("bộ lọc thanh toán ngoài danh sách bị từ chối 400", badPay.status === 400, show(badPay));
   if (editId) await db.query("delete from court_bookings where id=$1", [editId]);
   /* ---------- 1h. Đặt định kỳ có dịch vụ và thu đủ tiền ---------- */
   t.section("1h. Đặt định kỳ: dịch vụ thêm và thu đủ tiền ngay");
