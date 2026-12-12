@@ -103,6 +103,12 @@ export class CourtRatingsAdminController {
     return this.ratings.adminList(query);
   }
 
+  @Delete(":id/reply")
+  @ApiOperation({ summary: "Gỡ phản hồi đã đăng" })
+  removeReply(@Param("id", new ZodBody(zId)) id: number) {
+    return this.ratings.removeReply(id);
+  }
+
   @Post(":id/reply")
   @ApiBody(doc(replyBody))
   @ApiOperation({ summary: "Trả lời công khai; gửi rỗng để gỡ phản hồi cũ" })

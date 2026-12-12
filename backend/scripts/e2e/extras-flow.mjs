@@ -129,6 +129,77 @@ async function main() {
       cashList.json?.items?.length === 1 && cardList.json?.items?.length === 0,
       `${show(cashList).slice(0, 120)} | ${show(cardList).slice(0, 120)}`,
     );
+    // --- Hoá đơn có tệp đính kèm ---
+    const api = process.env.API_URL ?? "http://127.0.0.1:4000";
+    const sendInvoice = async (buffer, type, name) => {
+      const form = new FormData();
+      form.append("file", new Blob([buffer], { type }), name);
+      const res = await globalThis.fetch(`${api}/media/invoice`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${admin.token}` },
+        body: form,
+      });
+      return { status: res.status, json: await res.json().catch(() => null) };
+    };
+    const pdfBytes = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.from("e2e hoa don")]);
+    const upPdf = await sendInvoice(pdfBytes, "application/pdf", "hd.pdf");
+    t.check(
+      "tải tệp hoá đơn PDF lên",
+      upPdf.status === 201 && /^invoice\/.*\.pdf$/.test(upPdf.json?.path ?? ""),
+      show(upPdf),
+    );
+    const upHtml = await sendInvoice(
+      Buffer.from("<html><script>1</script></html>"),
+      "text/html",
+      "x.xml",
+    );
+    t.check("tệp HTML đội lốt bị từ chối 415", upHtml.status === 415, show(upHtml));
+    const upBig = await sendInvoice(
+      Buffer.concat([Buffer.from("%PDF-"), Buffer.alloc(10 * 1024 * 1024)]),
+      "application/pdf",
+      "big.pdf",
+    );
+    t.check("tệp quá 10 MB bị từ chối", upBig.status === 413, show(upBig));
+    const inv = await db.query(
+      "insert into court_invoice_requests(booking_id,customer_id,company_name,tax_code,address,email,status) values($1,$2,'E2E Cong ty','0123456789','E2E dia chi','e2e@example.com','pending') returning id",
+      [created.json?.id, A.id],
+    );
+    const invoiceId = Number(inv.rows[0].id);
+    const issued = await call("POST", `/admin/court-invoices/${invoiceId}/issue`, admin.token, {
+      number: "E2E-001",
+      filePath: upPdf.json?.path,
+    });
+    t.check("xuất hoá đơn kèm tệp", issued.status === 201 || issued.status === 200, show(issued));
+    const mineInv = await call("GET", "/court-invoices", A.token);
+    t.check(
+      "khách thấy hoá đơn có tệp",
+      mineInv.json?.items?.some((item) => item.id === invoiceId && item.hasInvoiceFile === true),
+      show(mineInv).slice(0, 200),
+    );
+    const dl = await globalThis.fetch(`${api}/court-invoices/${invoiceId}/file`, {
+      headers: { Authorization: `Bearer ${A.token}` },
+    });
+    const dlBody = Buffer.from(await dl.arrayBuffer());
+    t.check(
+      "khách tải đúng tệp PDF của mình",
+      dl.status === 200 &&
+        dl.headers.get("content-type") === "application/pdf" &&
+        dlBody.equals(pdfBytes),
+      `HTTP ${dl.status}`,
+    );
+    const dlOther = await globalThis.fetch(`${api}/court-invoices/${invoiceId}/file`, {
+      headers: { Authorization: `Bearer ${B.token}` },
+    });
+    t.check("khách khác không tải được (404)", dlOther.status === 404, `HTTP ${dlOther.status}`);
+    const reply0 = await call("POST", "/admin/court-ratings/999999999/reply", admin.token, {
+      reply: "   ",
+    });
+    t.check("trả lời đánh giá bắt buộc có nội dung (400)", reply0.status === 400, show(reply0));
+    const unreply = await call("DELETE", "/admin/court-ratings/999999999/reply", admin.token);
+    t.check("gỡ phản hồi của đánh giá không tồn tại: 404", unreply.status === 404, show(unreply));
+    await db.query("delete from court_invoice_requests where id=$1", [invoiceId]);
+    const { rm } = await import("node:fs/promises");
+    await rm(`storage/private/${upPdf.json?.path}`, { force: true });
     t.check(
       "đơn lưu đúng 2 dòng dịch vụ",
       rows.rows.length === 2 && rows.rows.every((r) => r.kind === "service"),

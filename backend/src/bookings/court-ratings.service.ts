@@ -22,12 +22,13 @@ export const ratingAdminQuery = zPage.extend({
   replied: z.enum(["0", "1"]).optional(),
   q: z.string().trim().max(100).optional(),
 });
+/** Trả lời công khai bắt buộc có nội dung (như 365sport); gỡ phản hồi dùng `DELETE :id/reply` */
 export const replyBody = z.object({
   reply: z
     .string()
     .trim()
-    .max(1000, "Phản hồi tối đa 1000 ký tự.")
-    .transform((value) => value || null),
+    .min(1, "Nhập nội dung phản hồi.")
+    .max(1000, "Phản hồi tối đa 1000 ký tự."),
 });
 export const moderateBody = z.object({ hidden: z.boolean() });
 
@@ -239,15 +240,23 @@ export class CourtRatingsService {
     return row;
   }
 
-  /** Trả lời công khai; gửi rỗng thì gỡ phản hồi cũ */
+  /** Trả lời công khai (bắt buộc có nội dung) */
   async reply(id: number, adminId: string, input: z.infer<typeof replyBody>) {
     const row = await this.adminRow(id);
     const now = new Date();
     await this.prisma.court_ratings.update({
       where: { id: row.id },
-      data: input.reply
-        ? { reply: input.reply, replied_at: now, replied_by: adminId, updated_at: now }
-        : { reply: null, replied_at: null, replied_by: null, updated_at: now },
+      data: { reply: input.reply, replied_at: now, replied_by: adminId, updated_at: now },
+    });
+    return this.adminDto(await this.adminRow(id));
+  }
+
+  /** Gỡ phản hồi đã đăng */
+  async removeReply(id: number) {
+    const row = await this.adminRow(id);
+    await this.prisma.court_ratings.update({
+      where: { id: row.id },
+      data: { reply: null, replied_at: null, replied_by: null, updated_at: new Date() },
     });
     return this.adminDto(await this.adminRow(id));
   }

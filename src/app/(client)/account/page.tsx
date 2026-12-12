@@ -299,6 +299,18 @@ async function AccountView({ searchParams }: Pick<PageProps<"/account">, "search
                             {invoice.status === "issued"
                               ? `Hoá đơn số ${invoice.invoiceNumber ?? ""} đã xuất`
                               : "Đang chờ xuất hoá đơn"}
+                            {invoice.status === "issued" && invoice.hasInvoiceFile && (
+                              <>
+                                {" · "}
+                                <a
+                                  href={`/api/account/court-invoices/${invoice.id}/file`}
+                                  download
+                                  className="font-medium text-foreground underline"
+                                >
+                                  Tải hoá đơn
+                                </a>
+                              </>
+                            )}
                           </p>
                         );
                       })()}

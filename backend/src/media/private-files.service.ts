@@ -9,6 +9,8 @@ import { storageDirsOf } from "./media.constants.js";
 
 /** Giấy tờ khách (CCCD): giữ nguyên ảnh, tối đa 8 MB */
 const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
+/** Tệp hoá đơn (pdf, xml, ảnh): tối đa 10 MB như 365sport */
+const MAX_INVOICE_BYTES = 10 * 1024 * 1024;
 
 const TYPES = {
   jpeg: { ext: "jpg", mime: "image/jpeg" },
@@ -17,7 +19,8 @@ const TYPES = {
 } as const;
 
 /** `cccd/2026/11/<uuid>.jpg`: đường dẫn tương đối dưới thư mục `private/` */
-export const CCCD_PATH = /^(cccd|proof)\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
+export const CCCD_PATH =
+  /^((cccd|proof)\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp)|invoice\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf|xml))$/;
 
 /** Nhận dạng định dạng bằng chữ ký đầu file (không tin mime / đuôi file do trình duyệt gửi) */
 function sniff(buffer: Buffer): keyof typeof TYPES | null {
@@ -61,6 +64,36 @@ export class PrivateFilesService {
     return this.save("proof", file, "Vui lòng chọn ảnh biên lai.");
   }
 
+  /** Tệp hoá đơn VAT đã xuất: PDF, XML hoặc ảnh JPG, PNG, WebP, tối đa 10 MB */
+  async saveInvoice(file: { buffer: Buffer; size: number } | undefined): Promise<{ path: string }> {
+    if (!file?.buffer?.length) throw apiError(400, "file_required", "Vui lòng chọn tệp hoá đơn.");
+    if (file.size > MAX_INVOICE_BYTES) {
+      throw apiError(413, "file_too_large", "Tệp quá lớn, tối đa 10 MB.");
+    }
+    const head = file.buffer
+      .subarray(0, 512)
+      .toString("latin1")
+      .replace(/^\ufeff/, "")
+      .trimStart();
+    const format =
+      sniff(file.buffer) ??
+      (file.buffer.subarray(0, 5).toString("latin1") === "%PDF-"
+        ? "pdf"
+        : /^<\?xml[\s>]|^<[A-Za-z]/.test(head) && !/^<(!doctype\s+html|html|script|svg)/i.test(head)
+          ? "xml"
+          : null);
+    if (!format) {
+      throw apiError(415, "unsupported_file", "Chỉ nhận tệp PDF, XML hoặc ảnh JPG, PNG, WebP.");
+    }
+    const ext = format === "pdf" || format === "xml" ? format : TYPES[format].ext;
+    const now = new Date();
+    const path = `invoice/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, "0")}/${randomUUID()}.${ext}`;
+    const full = this.resolvePath(path);
+    await mkdir(dirname(full), { recursive: true });
+    await writeFile(full, file.buffer, { mode: 0o600 });
+    return { path };
+  }
+
   private async save(
     kind: "cccd" | "proof",
     file: { buffer: Buffer; size: number } | undefined,
@@ -96,7 +129,12 @@ export class PrivateFilesService {
     });
     const ext = path.slice(path.lastIndexOf(".") + 1);
     const mime =
-      Object.values(TYPES).find((type) => type.ext === ext)?.mime ?? "application/octet-stream";
+      ext === "pdf"
+        ? "application/pdf"
+        : ext === "xml"
+          ? "application/xml"
+          : (Object.values(TYPES).find((type) => type.ext === ext)?.mime ??
+            "application/octet-stream");
     return { buffer, mime };
   }
 }

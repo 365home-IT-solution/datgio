@@ -1587,14 +1587,24 @@ export async function deleteCourtBookings(
   return result;
 }
 
-/** Trả lời công khai một đánh giá; để trống thì gỡ phản hồi cũ */
+/** Gỡ phản hồi công khai đã đăng cho một đánh giá */
+export async function removeCourtRatingReply(id: number): Promise<ActionResult<CourtRating>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.removeCourtRatingReply(token, id));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Trả lời công khai một đánh giá (bắt buộc có nội dung) */
 export async function replyCourtRating(
   id: number,
   reply: string,
 ): Promise<ActionResult<CourtRating>> {
   await requireAdmin();
-  const body = z.string().trim().max(1000).safeParse(reply);
-  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const body = z.string().trim().min(1).max(1000).safeParse(reply);
+  if (!body.success) return { ok: false, message: "Nhập nội dung phản hồi." };
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   const result = await run((token) => adminApi.replyCourtRating(token, id, body.data));
   if (result.ok) refresh();
   return result;
@@ -1632,6 +1642,7 @@ export async function issueCourtInvoice(
     .object({
       number: z.string().trim().min(1).max(50),
       fileUrl: z.string().trim().url().max(500).nullable(),
+      filePath: z.string().max(100).nullable().optional(),
     })
     .safeParse(input);
   if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };

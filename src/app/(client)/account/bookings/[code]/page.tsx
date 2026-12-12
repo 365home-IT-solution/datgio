@@ -170,6 +170,18 @@ async function Detail({ params }: Pick<Props, "params">) {
                     {invoice.status === "issued"
                       ? `Hoá đơn số ${invoice.invoiceNumber ?? ""} đã xuất`
                       : "Đang chờ xuất hoá đơn"}
+                    {invoice.status === "issued" && invoice.hasInvoiceFile && (
+                      <>
+                        {" · "}
+                        <a
+                          href={`/api/account/court-invoices/${invoice.id}/file`}
+                          download
+                          className="font-medium text-foreground underline"
+                        >
+                          Tải hoá đơn
+                        </a>
+                      </>
+                    )}
                   </p>
                 )}
               </div>

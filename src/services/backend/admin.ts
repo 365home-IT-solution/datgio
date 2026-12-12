@@ -1123,6 +1123,11 @@ export const adminApi = {
       body: { reply },
       accessToken: token,
     }),
+  removeCourtRatingReply: (token: string, id: number) =>
+    backendFetch<CourtRating>(`/admin/court-ratings/${id}/reply`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
   moderateCourtRating: (token: string, id: number, hidden: boolean) =>
     backendFetch<CourtRating>(`/admin/court-ratings/${id}/moderate`, {
       body: { hidden },
@@ -1136,7 +1141,7 @@ export const adminApi = {
   issueCourtInvoice: (
     token: string,
     id: number,
-    body: { number: string; fileUrl: string | null },
+    body: { number: string; fileUrl: string | null; filePath?: string | null },
   ) =>
     backendFetch<CourtInvoiceRequest>(`/admin/court-invoices/${id}/issue`, {
       body,
