@@ -25,9 +25,38 @@ export function CourtInvoiceReview({ request }: { request: CourtInvoiceRequest }
   const [open, setOpen] = useState(false);
   const [number, setNumber] = useState("");
   const [fileUrl, setFileUrl] = useState("");
+  const [filePath, setFilePath] = useState<string | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [uploading, setUploading] = useState(false);
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState<"" | "issue" | "reject">("");
   const [error, setError] = useState("");
+
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) return setError("Tệp quá lớn, tối đa 10 MB.");
+    setUploading(true);
+    setError("");
+    const body = new FormData();
+    body.append("file", file);
+    try {
+      const response = await fetch("/api/admin/invoice", { method: "POST", body });
+      const data = (await response.json().catch(() => null)) as {
+        path?: string;
+        message?: string;
+      } | null;
+      if (!response.ok || !data?.path) {
+        setError(data?.message ?? "Không tải được tệp. Vui lòng thử lại.");
+      } else {
+        setFilePath(data.path);
+        setFileName(file.name);
+      }
+    } catch {
+      setError("Không tải được tệp. Vui lòng thử lại.");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const run = async (kind: "issue" | "reject") => {
     if (kind === "issue" && !number.trim()) return setError("Nhập số hoá đơn.");
@@ -36,7 +65,11 @@ export function CourtInvoiceReview({ request }: { request: CourtInvoiceRequest }
     setError("");
     const result = await (
       kind === "issue"
-        ? issueCourtInvoice(request.id, { number: number.trim(), fileUrl: fileUrl.trim() || null })
+        ? issueCourtInvoice(request.id, {
+            number: number.trim(),
+            fileUrl: filePath ? null : fileUrl.trim() || null,
+            filePath,
+          })
         : rejectCourtInvoice(request.id, reason.trim())
     ).catch(() => null);
     setPending("");
@@ -84,8 +117,25 @@ export function CourtInvoiceReview({ request }: { request: CourtInvoiceRequest }
           {request.status === "pending" ? (
             <div className="flex flex-col gap-3">
               <TextField label="Số hoá đơn" value={number} onChange={setNumber} maxLength={50} />
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-medium">Tệp hoá đơn (không bắt buộc)</span>
+                <input
+                  type="file"
+                  accept=".pdf,.xml,application/pdf,text/xml,application/xml,image/jpeg,image/png,image/webp"
+                  disabled={uploading}
+                  onChange={(event) => void upload(event.target.files?.[0])}
+                  className="text-sm file:mr-3 file:rounded-full file:border file:bg-background file:px-4 file:py-2 file:text-sm"
+                />
+                <span className="text-xs text-muted-foreground">
+                  {uploading
+                    ? "Đang tải lên..."
+                    : filePath
+                      ? `Đã tải: ${fileName}`
+                      : "PDF, XML hoặc ảnh, tối đa 10 MB. Khách tải được ở trang đơn của mình."}
+                </span>
+              </div>
               <TextField
-                label="Đường dẫn tệp hoá đơn (không bắt buộc)"
+                label="Hoặc đường dẫn tệp hoá đơn (không bắt buộc)"
                 value={fileUrl}
                 onChange={setFileUrl}
                 placeholder="https://..."
@@ -100,7 +150,7 @@ export function CourtInvoiceReview({ request }: { request: CourtInvoiceRequest }
           ) : (
             <p className="text-sm">
               {request.status === "issued"
-                ? `Đã xuất hoá đơn số ${request.invoiceNumber ?? ""}.`
+                ? `Đã xuất hoá đơn số ${request.invoiceNumber ?? ""}.${request.invoiceFile?.startsWith("invoice/") ? " Có tệp đính kèm." : ""}`
                 : `Đã từ chối: ${request.rejectReason ?? ""}`}
             </p>
           )}

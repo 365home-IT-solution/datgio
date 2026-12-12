@@ -52,12 +52,15 @@ export type PackageOrder = {
 
 /** Yêu cầu hoá đơn VAT của tôi (API `GET /court-invoices`) */
 export type MyInvoice = {
+  id: number;
   bookingCode: string;
   companyName: string;
   taxCode: string;
   status: "pending" | "issued" | "rejected";
   invoiceNumber: string | null;
   invoiceFile: string | null;
+  /** Admin đã tải tệp hoá đơn lên: khách tải qua `/api/account/court-invoices/{id}/file` */
+  hasInvoiceFile?: boolean;
   rejectReason: string | null;
 };
 

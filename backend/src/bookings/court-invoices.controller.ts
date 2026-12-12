@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Query, Res, StreamableFile } from "@nestjs/common";
+import type { Response } from "express";
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { z } from "zod";
@@ -31,6 +32,23 @@ export class CourtInvoicesController {
   @ApiOperation({ summary: "Các yêu cầu hoá đơn của tôi" })
   mine(@CurrentUser() user: AuthUser) {
     return this.invoices.mine(user);
+  }
+
+  @Get("court-invoices/:id/file")
+  @ApiOperation({ summary: "Tải tệp hoá đơn đã xuất của tôi (PDF, XML hoặc ảnh)" })
+  async file(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ZodBody(zId)) id: number,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { buffer, mime, filename } = await this.invoices.fileOf(user, id);
+    res.set({
+      "Content-Type": mime,
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    return new StreamableFile(buffer);
   }
 
   @Get("court-bookings/:code/invoice")

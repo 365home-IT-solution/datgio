@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
+import { CCCD_PATH, PrivateFilesService } from "../media/private-files.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { zPage } from "../rooms/values.js";
 
@@ -25,6 +26,13 @@ export const invoiceIssueBody = z.object({
   number: z.string().trim().min(1, "Nhập số hoá đơn.").max(50),
   /** Đường dẫn tệp hoá đơn đã xuất (tuỳ chọn) */
   fileUrl: z.string().trim().url("Đường dẫn tệp không hợp lệ.").max(500).nullable().optional(),
+  /** Tệp hoá đơn đã tải lên (`POST /media/invoice`): ưu tiên hơn đường dẫn ngoài */
+  filePath: z
+    .string()
+    .regex(CCCD_PATH, "Tệp hoá đơn không hợp lệ.")
+    .refine((value) => value.startsWith("invoice/"), "Tệp hoá đơn không hợp lệ.")
+    .nullable()
+    .optional(),
 });
 
 export const invoiceRejectBody = z.object({
@@ -50,7 +58,10 @@ const include = {
  */
 @Injectable()
 export class CourtInvoicesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly files: PrivateFilesService,
+  ) {}
 
   private dto(row: Row) {
     return {
@@ -67,6 +78,8 @@ export class CourtInvoicesService {
       status: row.status,
       invoiceNumber: row.invoice_number,
       invoiceFile: row.invoice_file,
+      /** Tệp do admin tải lên (khách tải qua `GET /court-invoices/:id/file`) */
+      hasInvoiceFile: Boolean(row.invoice_file?.startsWith("invoice/")),
       issuedAt: row.issued_at?.toISOString() ?? null,
       rejectReason: row.reject_reason,
       createdAt: row.created_at.toISOString(),
@@ -211,14 +224,29 @@ export class CourtInvoicesService {
     }
   }
 
+  /** Tệp hoá đơn đã xuất của khách (chỉ chủ yêu cầu), kèm tên tệp tải về */
+  async fileOf(user: AuthUser, id: number) {
+    const row = await this.prisma.court_invoice_requests.findFirst({
+      where: { id: BigInt(id), customer_id: user.id, status: "issued" },
+      include,
+    });
+    if (!row?.invoice_file?.startsWith("invoice/")) {
+      throw apiError(404, "invoice_file_not_found", "Hoá đơn này chưa có tệp để tải.");
+    }
+    const file = await this.files.read(row.invoice_file);
+    const ext = row.invoice_file.slice(row.invoice_file.lastIndexOf(".") + 1);
+    return { ...file, filename: `hoa-don-${row.court_bookings.code}.${ext}` };
+  }
+
   async issue(user: AuthUser, id: number, input: z.infer<typeof invoiceIssueBody>) {
     const row = await this.pendingRow(id);
+    if (input.filePath) await this.files.assertExists(input.filePath);
     const updated = await this.prisma.court_invoice_requests.update({
       where: { id: row.id },
       data: {
         status: "issued",
         invoice_number: input.number,
-        invoice_file: input.fileUrl ?? null,
+        invoice_file: input.filePath ?? input.fileUrl ?? null,
         issued_at: new Date(),
         reject_reason: null,
         handled_by: user.id,
