@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
+import { allowedCourtIds } from "../access/court-scope.js";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import { MediaService } from "../media/media.service.js";
@@ -122,6 +123,11 @@ export class CourtPromotionsService {
   async list(query: z.infer<typeof promotionListQuery>) {
     const rows = await this.prisma.court_promotions.findMany({
       where: {
+        ...(allowedCourtIds() && {
+          court_promotion_slots: {
+            some: { court_units: { court_id: { in: allowedCourtIds() ?? [] } } },
+          },
+        }),
         ...(query.status === "active" && { is_active: true }),
         ...(query.status === "inactive" && { is_active: false }),
       },
@@ -131,13 +137,27 @@ export class CourtPromotionsService {
     return { items: await Promise.all(rows.map((row) => this.dto(row.id))) };
   }
 
+  /** Nhân viên bị giới hạn cơ sở chỉ quản lý được khuyến mãi của sân mình */
+  private assertCourtInScope(courtId: number | null | undefined) {
+    const ids = allowedCourtIds();
+    if (ids && (!courtId || !ids.includes(BigInt(courtId)))) {
+      throw apiError(
+        403,
+        "court_scope",
+        "Bạn chỉ quản lý được khuyến mãi của cơ sở được phân quyền.",
+      );
+    }
+  }
+
   async get(id: number) {
     const found = await this.prisma.court_promotions.findUnique({
       where: { id: BigInt(id) },
       select: { id: true },
     });
     if (!found) throw apiError(404, "promotion_not_found", "Không tìm thấy khuyến mãi.");
-    return this.dto(found.id);
+    const dto = await this.dto(found.id);
+    this.assertCourtInScope(dto.courtId);
+    return dto;
   }
 
   /** Các cặp (sân chơi, khung giờ) có thật trong phạm vi đã chọn */
@@ -180,6 +200,7 @@ export class CourtPromotionsService {
   }
 
   async create(user: AuthUser, input: PromotionInput) {
+    this.assertCourtInScope(input.courtId);
     const pairs = await this.targets(input);
     const court = await this.prisma.courts.findUnique({
       where: { id: BigInt(input.courtId) },
@@ -209,6 +230,7 @@ export class CourtPromotionsService {
 
   async update(id: number, input: PromotionInput) {
     await this.get(id);
+    this.assertCourtInScope(input.courtId);
     const pairs = await this.targets(input);
     await this.assertImage(input.imageId);
     await this.prisma.$transaction(async (tx) => {
