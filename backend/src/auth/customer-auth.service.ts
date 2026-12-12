@@ -65,6 +65,23 @@ export class CustomerAuthService {
     return this.prisma.customers.findFirst({ where: { phone, deleted_at: null } });
   }
 
+  /**
+   * Số đã gắn với tài khoản bị xoá thì không đăng ký lại được (như 365sport): giữ nguyên số điện thoại ở dòng đã xoá để
+   * cột duy nhất chặn, và báo khách liên hệ hỗ trợ.
+   */
+  private async assertNotDeleted(phone: string) {
+    const deleted = await this.prisma.customers.count({
+      where: { phone, deleted_at: { not: null } },
+    });
+    if (deleted > 0) {
+      throw apiError(
+        403,
+        "account_deleted",
+        "Tài khoản gắn với số điện thoại này đã bị xoá. Vui lòng liên hệ datgio.vn để được hỗ trợ.",
+      );
+    }
+  }
+
   private assertActive(row: customers) {
     if (row.status !== "active") {
       throw apiError(403, "account_locked", "Tài khoản đang bị khoá. Vui lòng liên hệ datgio.vn.");
@@ -85,6 +102,7 @@ export class CustomerAuthService {
     this.otp.verify(phone, code);
     const row = await this.findByPhone(phone);
     if (!row) {
+      await this.assertNotDeleted(phone);
       return {
         status: "new" as const,
         registrationToken: await this.tokens.createRegistration(phone),
@@ -109,6 +127,7 @@ export class CustomerAuthService {
     if (await this.findByPhone(phone)) {
       throw apiError(409, "phone_taken", "Số điện thoại này đã có tài khoản. Vui lòng đăng nhập.");
     }
+    await this.assertNotDeleted(phone);
     const now = new Date();
     const password = input.password ? await hashPassword(input.password) : null;
     const row = await this.prisma.customers.create({
@@ -217,8 +236,8 @@ export class CustomerAuthService {
   }
 
   /**
-   * Khách tự xoá tài khoản (xoá mềm). Số điện thoại được đổi sang mã không dùng được để khách đăng ký lại bằng số đó
-   * (cột `phone` là duy nhất); các đơn đã đặt vẫn giữ `buyer_phone` gốc.
+   * Khách tự xoá tài khoản (xoá mềm). Số điện thoại được giữ nguyên ở dòng đã xoá nên số đó không đăng ký lại được (như
+   * 365sport, khách phải liên hệ hỗ trợ); các đơn đã đặt vẫn giữ `buyer_phone`.
    */
   async deleteAccount(id: string) {
     await this.active(id);
@@ -227,7 +246,6 @@ export class CustomerAuthService {
       where: { id },
       data: {
         deleted_at: now,
-        phone: `DEL${id.replaceAll("-", "").slice(0, 16)}`,
         updated_at: now,
       },
     });

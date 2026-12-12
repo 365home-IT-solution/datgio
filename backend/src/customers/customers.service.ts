@@ -166,9 +166,16 @@ export class CustomersService {
       throw apiError(400, "invalid_phone", "Số điện thoại chưa đúng. Ví dụ: 0912 345 678");
     }
     const taken = await this.prisma.customers.findFirst({
-      where: { phone, deleted_at: null },
-      select: { id: true },
+      where: { phone },
+      select: { id: true, deleted_at: true },
     });
+    if (taken?.deleted_at) {
+      throw apiError(
+        409,
+        "phone_deleted",
+        "Số điện thoại này thuộc tài khoản đã bị xoá nên không tạo lại được.",
+      );
+    }
     if (taken) throw apiError(409, "phone_taken", "Số điện thoại này đã có tài khoản.");
     const now = new Date();
     const row = await this.prisma.customers.create({
@@ -198,9 +205,16 @@ export class CustomersService {
       }
       if (phone !== current.phone) {
         const taken = await this.prisma.customers.findFirst({
-          where: { phone, deleted_at: null, id: { not: id } },
-          select: { id: true },
+          where: { phone, id: { not: id } },
+          select: { id: true, deleted_at: true },
         });
+        if (taken?.deleted_at) {
+          throw apiError(
+            409,
+            "phone_deleted",
+            "Số điện thoại này thuộc tài khoản đã bị xoá nên không dùng lại được.",
+          );
+        }
         if (taken) throw apiError(409, "phone_taken", "Số điện thoại này đã có tài khoản.");
         // Số mới chưa được xác thực; các đơn của khách vãng lai cùng số mới được nối vào tài khoản
         phoneData = { phone, phone_verified_at: null };
@@ -250,8 +264,8 @@ export class CustomersService {
   }
 
   /**
-   * Xoá mềm như lúc khách tự xoá tài khoản: SĐT đổi sang mã không dùng được để số đó đăng ký lại (cột `phone` là
-   * duy nhất); các đơn đã đặt vẫn giữ `buyer_phone` gốc.
+   * Xoá mềm như lúc khách tự xoá tài khoản: giữ nguyên SĐT ở dòng đã xoá nên số đó không đăng ký lại được (như 365sport);
+   * các đơn đã đặt vẫn giữ `buyer_phone`.
    */
   async remove(id: string) {
     await this.mustExist(id);
@@ -260,7 +274,6 @@ export class CustomersService {
       where: { id },
       data: {
         deleted_at: now,
-        phone: `DEL${id.replaceAll("-", "").slice(0, 16)}`,
         updated_at: now,
       },
     });

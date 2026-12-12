@@ -1249,6 +1249,45 @@ async function main() {
     );
   }
 
+  /* ---------- 1p. Số điện thoại của tài khoản đã xoá không đăng ký lại được ---------- */
+  t.section("1p. Tài khoản đã xoá: số điện thoại bị chặn đăng ký lại");
+  const delPhone = `09181${stamp.slice(-5)}`;
+  const delCustomer = await registerCustomer(delPhone, "E2E Khach xoa");
+  t.check("tạo khách để xoá", Boolean(delCustomer.token), delCustomer.error);
+  if (delCustomer.token) {
+    const removed = await call("DELETE", "/auth/customers/account", delCustomer.token);
+    t.check("khách tự xoá tài khoản", removed.status < 300, show(removed));
+    const phoneKept = (
+      await db.query("select phone, deleted_at from customers where id=$1", [delCustomer.id])
+    ).rows[0];
+    t.check(
+      "dòng đã xoá giữ nguyên số điện thoại",
+      phoneKept?.phone === delPhone && phoneKept?.deleted_at !== null,
+      JSON.stringify(phoneKept),
+    );
+    const again = await call("POST", "/auth/customers/otp/verify", null, {
+      phone: delPhone,
+      code: "123456",
+    });
+    t.check(
+      "xác minh lại số đã xoá: 403 account_deleted, không cấp phiên đăng ký",
+      again.status === 403 &&
+        again.json?.code === "account_deleted" &&
+        !again.json?.registrationToken,
+      show(again),
+    );
+    const adminRecreate = await call("POST", "/admin/customer-accounts", admin.token, {
+      phone: delPhone,
+      fullName: "E2E Tao lai",
+    });
+    t.check(
+      "admin tạo lại khách với số đã xoá: 409 phone_deleted",
+      adminRecreate.status === 409 && adminRecreate.json?.code === "phone_deleted",
+      show(adminRecreate),
+    );
+    await db.query("delete from customers where phone=$1", [delPhone]).catch(() => undefined);
+  }
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {
