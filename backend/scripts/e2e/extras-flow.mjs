@@ -1287,6 +1287,39 @@ async function main() {
     );
     await db.query("delete from customers where phone=$1", [delPhone]).catch(() => undefined);
   }
+  /* ---------- 1q. Doanh thu gồm gói nhiều buổi đã bán ---------- */
+  t.section("1q. Báo cáo doanh thu: gói nhiều buổi đã bán được cộng vào");
+  const revBefore = await call("GET", "/admin/court-reports/revenue?range=7d", admin.token);
+  const rowBefore = revBefore.json?.courts?.find((c) => c.courtId === COURT);
+  const packageCode = `E2EPK${stamp}`;
+  await db.query(
+    "insert into court_package_orders(code, court_id, buyer_name, buyer_phone, name, sessions_count, amount, status, expires_at, paid_at) values($1,$2,'E2E Mua goi',$3,'E2E Goi 5 buoi',5,500000,'paid', now() + interval '30 day', now())",
+    [packageCode, COURT, phoneA],
+  );
+  const revAfter = await call("GET", "/admin/court-reports/revenue?range=7d", admin.token);
+  const rowAfter = revAfter.json?.courts?.find((c) => c.courtId === COURT);
+  t.check(
+    "doanh thu của sân tăng đúng số tiền gói đã bán, đếm thêm 1 lượt bán",
+    rowAfter?.revenue === (rowBefore?.revenue ?? 0) + 500000 &&
+      rowAfter?.salesCount === (rowBefore?.salesCount ?? 0) + 1 &&
+      rowAfter?.packageRevenue === (rowBefore?.packageRevenue ?? 0) + 500000,
+    `${JSON.stringify(rowBefore)} -> ${JSON.stringify(rowAfter)}`,
+  );
+  t.check(
+    "tổng doanh thu và phần bán gói khớp từng sân",
+    revAfter.json?.total?.revenue === (revBefore.json?.total?.revenue ?? 0) + 500000 &&
+      revAfter.json?.total?.packageRevenue ===
+        (revBefore.json?.total?.packageRevenue ?? 0) + 500000,
+    JSON.stringify(revAfter.json?.total),
+  );
+  await db.query("update court_package_orders set status='pending' where code=$1", [packageCode]);
+  const revPending = await call("GET", "/admin/court-reports/revenue?range=7d", admin.token);
+  t.check(
+    "gói chưa thanh toán không được tính",
+    revPending.json?.total?.revenue === revBefore.json?.total?.revenue,
+    JSON.stringify(revPending.json?.total),
+  );
+  await db.query("delete from court_package_orders where code=$1", [packageCode]);
 
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");

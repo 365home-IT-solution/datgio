@@ -1275,9 +1275,24 @@ export type ReportPeriod = { start: string; end: string };
 
 export type CourtRevenueReport = {
   period: ReportPeriod;
-  courts: { courtId: number; courtName: string; salesCount: number; revenue: number }[];
+  courts: {
+    courtId: number;
+    courtName: string;
+    salesCount: number;
+    /** Doanh thu gồm tiền đơn đặt sân đã thu và gói nhiều buổi đã bán trong kỳ */
+    revenue: number;
+    bookingRevenue?: number;
+    packageRevenue?: number;
+  }[];
   /** Chi phí vật tư là số lượng xuất kho nhân đơn giá vật tư; lợi nhuận là doanh thu trừ chi phí vật tư */
-  total: { salesCount: number; revenue: number; expense: number; profit: number };
+  total: {
+    salesCount: number;
+    revenue: number;
+    /** Phần doanh thu từ gói nhiều buổi đã bán (đã nằm trong `revenue`) */
+    packageRevenue?: number;
+    expense: number;
+    profit: number;
+  };
 };
 
 export type CourtBookingReport = {
