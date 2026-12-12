@@ -5,6 +5,7 @@
  * AN TOÀN: chỉ chạy khi DATABASE_URL trỏ vào máy này. Tự tạo admin, khách, mã giảm giá, gói và huấn luyện viên tên
  * "E2E ..." rồi dọn sạch ở cuối kể cả khi lỗi. Cần OTP_MODE=dev. Biến tuỳ chọn: API_URL, E2E_COURT.
  */
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   COURT,
   call,
@@ -615,6 +616,7 @@ async function main() {
       name: `E2E Doi tac ${stamp}`,
       representativeName: "E2E Chu so huu",
       phone: newPartnerPhone,
+      email: `e2e.partner.${stamp}@example.com`,
       partnerType: "court",
     });
   const madePartner = await mkPartner();
@@ -945,6 +947,77 @@ async function main() {
     dryRun: true,
   });
   t.check("dịch vụ không có ở sân bị từ chối 404", badSvc.status === 404, show(badSvc));
+  /* ---------- 1j. Đăng ký đối tác công khai: email bắt buộc, mã tra cứu ---------- */
+  t.section("1j. Đăng ký đối tác: email bắt buộc, tra cứu trạng thái bằng mã");
+  const signPhone = `09178${stamp.slice(-5)}`;
+  const signEmail = `e2e.dangky.${stamp}@example.com`;
+  const signBody = {
+    name: `E2E Dang ky ${stamp}`,
+    partnerType: "court",
+    representativeName: "E2E Nguoi dang ky",
+    phone: signPhone,
+    email: signEmail,
+    address: "E2E dia chi, Phuong 1, TP HCM",
+  };
+  // Đăng ký công khai giới hạn 5 lần/phút/IP: gặp 429 (vừa chạy kịch bản trước đó) thì chờ hết phút rồi thử lại
+  const signupCall = async (body) => {
+    let res = await call("POST", "/partner-signups", null, body);
+    if (res.status === 429) {
+      await sleep(61_000);
+      res = await call("POST", "/partner-signups", null, body);
+    }
+    return res;
+  };
+  const noEmail = await signupCall({ ...signBody, email: undefined });
+  t.check("thiếu email bị từ chối 400", noEmail.status === 400, show(noEmail));
+  const signedUp = await signupCall(signBody);
+  const signToken = signedUp.json?.token;
+  t.check(
+    "đăng ký thành công, trả mã tra cứu",
+    signedUp.status === 201 && /^[0-9a-f]{48}$/.test(signToken ?? ""),
+    show(signedUp),
+  );
+  const storedToken = (
+    await db.query("select onboarding_token from partners where email=$1", [signEmail])
+  ).rows[0]?.onboarding_token;
+  t.check(
+    "DB chỉ lưu bản băm của mã, không lưu mã gốc",
+    typeof storedToken === "string" && storedToken !== signToken && storedToken.length === 64,
+    String(storedToken).slice(0, 20),
+  );
+  const dupEmail = await signupCall({ ...signBody, phone: `09179${stamp.slice(-5)}` });
+  t.check("trùng email bị từ chối 409", dupEmail.status === 409, show(dupEmail));
+  const pendingStatus = await call("GET", `/partner-signups/status/${signToken}`, null);
+  t.check(
+    "tra cứu: đang chờ duyệt, không lộ lý do",
+    pendingStatus.status === 200 &&
+      pendingStatus.json?.status === "pending" &&
+      pendingStatus.json?.rejectReason === null,
+    show(pendingStatus),
+  );
+  const signId = (await db.query("select id from partners where email=$1", [signEmail])).rows[0]
+    ?.id;
+  const rejected = await call("POST", `/admin/partner-signups/${signId}/reject`, admin.token, {
+    reason: "E2E thiếu giấy tờ",
+  });
+  const rejectedStatus = await call("GET", `/partner-signups/status/${signToken}`, null);
+  t.check(
+    "sau khi từ chối: tra cứu thấy lý do",
+    rejected.status < 300 &&
+      rejectedStatus.json?.status === "rejected" &&
+      rejectedStatus.json?.rejectReason === "E2E thiếu giấy tờ",
+    show(rejectedStatus),
+  );
+  const badToken = await call("GET", `/partner-signups/status/${"0".repeat(48)}`, null);
+  t.check("mã không tồn tại: 404", badToken.status === 404, show(badToken));
+  const badFormat = await call("GET", "/partner-signups/status/abc", null);
+  t.check("mã sai dạng: 400", badFormat.status === 400, show(badFormat));
+  if (signId) {
+    await db
+      .query("delete from partner_status_logs where partner_id=$1", [signId])
+      .catch(() => undefined);
+    await db.query("delete from partners where id=$1", [signId]).catch(() => undefined);
+  }
 
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");

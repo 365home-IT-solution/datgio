@@ -5,6 +5,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LocationFields } from "@/features/admin/components/location-fields";
+import type { SearchOption } from "@/features/admin/components/search-select";
+import { routes } from "@/constants/routes";
 import { submitPartnerSignup } from "@/features/partner/subscription-actions";
 
 function Field({
@@ -37,13 +40,23 @@ export function CourtSignupForm() {
   const [representativeName, setRepresentativeName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [address, setAddress] = useState("");
+  const [street, setStreet] = useState("");
+  const [location, setLocation] = useState<{
+    province: SearchOption | null;
+    ward: SearchOption | null;
+  }>({ province: null, ward: null });
+  const [token, setToken] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
 
   const submit = async () => {
+    if (!email.trim()) return setError("Vui lòng nhập email để nhận tài khoản đăng nhập.");
+    // Ghép địa chỉ đầy đủ: số nhà đường, phường/xã, tỉnh/thành phố (như `composeAddress` của 365sport)
+    const address = [street.trim(), location.ward?.name, location.province?.name]
+      .filter(Boolean)
+      .join(", ");
     setPending(true);
     setError("");
     const result = await submitPartnerSignup({
@@ -51,20 +64,26 @@ export function CourtSignupForm() {
       partnerType: "court",
       representativeName,
       phone,
-      email: email.trim() || null,
-      address: address.trim() || null,
+      email: email.trim(),
+      address: address || null,
       note: note.trim() || null,
     }).catch(() => null);
     setPending(false);
     if (!result) return setError("Không gửi được đăng ký. Vui lòng thử lại.");
     if (!result.ok) return setError(result.message);
+    setToken(result.data.token);
     setDone(true);
   };
 
   if (done) {
     return (
       <p role="status" className="mt-8 rounded-2xl bg-muted p-5">
-        Đã nhận đăng ký của bạn. Chúng tôi sẽ duyệt và liên hệ qua số điện thoại {phone}.
+        Đã nhận đăng ký của bạn. Chúng tôi sẽ duyệt, gửi tài khoản đăng nhập về email {email} và
+        liên hệ qua số điện thoại {phone}.{" "}
+        <a href={routes.partnerSignupStatus(token)} className="font-medium underline">
+          Theo dõi trạng thái đăng ký
+        </a>
+        . Hãy lưu đường dẫn này để xem lại sau.
       </p>
     );
   }
@@ -93,8 +112,21 @@ export function CourtSignupForm() {
         autoComplete="tel"
         required
       />
-      <Field label="Email (không bắt buộc)" value={email} onChange={setEmail} type="email" />
-      <Field label="Địa chỉ" value={address} onChange={setAddress} maxLength={255} />
+      <Field
+        label="Email"
+        value={email}
+        onChange={setEmail}
+        type="email"
+        autoComplete="email"
+        required
+      />
+      <LocationFields
+        apiBase="/api/locations"
+        province={location.province}
+        ward={location.ward}
+        onChange={setLocation}
+      />
+      <Field label="Số nhà, tên đường" value={street} onChange={setStreet} maxLength={150} />
       <Field label="Ghi chú" value={note} onChange={setNote} maxLength={1000} />
       {error && (
         <p role="alert" className="text-sm text-destructive">

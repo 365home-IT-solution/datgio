@@ -11,7 +11,7 @@
  */
 export const LEGACY_PATHS: Record<string, { url: string; folder: string; nested?: boolean }> = {
   login: { url: "/dang-nhap", folder: "/login" },
-  partner: { url: "/dang-ky-hop-tac", folder: "/become-a-partner" },
+  partner: { url: "/dang-ky-hop-tac", folder: "/become-a-partner", nested: true },
   sports: { url: "/san-the-thao", folder: "/sports", nested: true },
   courts: { url: "/san", folder: "/courts", nested: true },
   areas: { url: "/khu-vuc", folder: "/areas", nested: true },
