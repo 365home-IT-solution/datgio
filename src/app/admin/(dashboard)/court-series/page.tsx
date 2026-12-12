@@ -43,10 +43,11 @@ export default async function CourtSeriesPage({ searchParams }: PageProps<"/admi
   const q = one(params.q)?.trim() || undefined;
   const page = Math.max(1, Number(one(params.page)) || 1);
 
-  const [list, courts] = await loadAdmin((api, token) =>
+  const [list, courts, services] = await loadAdmin((api, token) =>
     Promise.all([
       api.courtSeriesList(token, { status, q, page, limit: PAGE_SIZE }),
       api.courts(token, { status: "active", limit: 100 }),
+      api.courtServices(token),
     ]),
   );
   const pages = Math.max(1, Math.ceil(list.total / PAGE_SIZE));
@@ -73,6 +74,9 @@ export default async function CourtSeriesPage({ searchParams }: PageProps<"/admi
         </div>
         <CourtSeriesForm
           courts={courts.items.map((court) => ({ id: court.id, name: court.name }))}
+          services={services
+            .filter((service) => service.isActive)
+            .map((service) => ({ id: service.id, name: service.name, price: service.price }))}
           today={today}
         />
       </section>

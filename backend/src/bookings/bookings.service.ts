@@ -1820,11 +1820,14 @@ export class BookingsService {
     const plan = await this.planSeries(input);
     const ok = plan.filter((item) => item.slot !== null);
     const bad = plan.filter((item) => item.slot === null);
+    const serviceRows = await this.serviceExtras(input.courtId, input.services ?? []);
+    const servicesPerSession = serviceRows.reduce((sum, row) => sum + row.amount, 0);
     const summary = {
       weeks: input.weeks,
       available: ok.length,
       unavailable: bad.length,
-      total: ok.reduce((sum, item) => sum + (item.slot?.price ?? 0), 0),
+      servicesPerSession,
+      total: ok.reduce((sum, item) => sum + (item.slot?.price ?? 0) + servicesPerSession, 0),
       dates: plan.map((item) => ({
         date: item.date,
         price: item.slot?.price ?? null,
@@ -1895,12 +1898,40 @@ export class BookingsService {
               buyer_email: input.buyer.email ?? null,
               source: "admin",
               status: "confirmed",
-              total_amount: slot.price,
+              total_amount: slot.price + servicesPerSession,
+              extra_amount: servicesPerSession,
               deposit_amount: 0,
-              paid_amount: 0,
+              paid_amount: input.paidNow ? slot.price + servicesPerSession : 0,
               note: input.note ?? null,
               created_at: now,
               updated_at: now,
+              ...(serviceRows.length > 0
+                ? {
+                    court_booking_extras: {
+                      create: serviceRows.map((row) => ({
+                        ...row,
+                        created_by: user.id,
+                        created_at: now,
+                      })),
+                    },
+                  }
+                : {}),
+              ...(input.paidNow && slot.price + servicesPerSession > 0
+                ? {
+                    court_booking_payments: {
+                      create: {
+                        kind: "payment",
+                        method: input.paymentMethod,
+                        amount: slot.price + servicesPerSession,
+                        status: "paid",
+                        paid_at: now,
+                        created_by: user.id,
+                        created_at: now,
+                        updated_at: now,
+                      },
+                    },
+                  }
+                : {}),
               court_booking_slots: {
                 create: {
                   unit_id: slot.unitId,

@@ -19,6 +19,7 @@ import { brandFont } from "@/config/fonts";
 import { routes } from "@/constants/routes";
 import { formatDay, formatMinute } from "@/features/admin/court-booking";
 import { formatMoney, toText } from "@/features/admin/format";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { CourtSeriesPlan } from "@/types/admin";
 import { SelectField, SwitchRow, TextField } from "./form-fields";
 
@@ -41,9 +42,11 @@ const Alert = ({ children }: { children: string }) =>
  */
 export function CourtSeriesForm({
   courts,
+  services,
   today,
 }: {
   courts: { id: number; name: string }[];
+  services: { id: number; name: string; price: number }[];
   today: string;
 }) {
   const router = useRouter();
@@ -59,6 +62,9 @@ export function CourtSeriesForm({
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [skip, setSkip] = useState(true);
+  const [picked, setPicked] = useState<number[]>([]);
+  const [paidNow, setPaidNow] = useState(false);
+  const [method, setMethod] = useState("cash");
   const [plan, setPlan] = useState<CourtSeriesPlan | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -111,6 +117,9 @@ export function CourtSeriesForm({
       note: toText(note),
       skipUnavailable: skip,
       dryRun,
+      services: picked.map((serviceId) => ({ serviceId, quantity: 1 })),
+      paidNow,
+      paymentMethod: method === "bank_transfer" ? "bank_transfer" : "cash",
     }).catch(() => null);
     setPending(false);
     if (!result) return setError("Không thực hiện được. Vui lòng thử lại.");
@@ -132,7 +141,7 @@ export function CourtSeriesForm({
           <DialogTitle>Tạo đặt định kỳ</DialogTitle>
           <DialogDescription>
             Đặt lặp mỗi tuần (cùng thứ với ngày bắt đầu) cho một sân chơi và khung giờ. Mỗi buổi là
-            một đơn đã xác nhận, chưa thu tiền.
+            một đơn đã xác nhận; chọn thu đủ tiền ngay hoặc thu từng đơn sau.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -202,6 +211,51 @@ export function CourtSeriesForm({
           onChange={setNote}
           maxLength={1000}
         />
+        {services.length > 0 && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm font-medium">Dịch vụ thêm cho mỗi buổi</legend>
+            {services.map((service) => (
+              <label key={service.id} className="flex items-center gap-3 text-sm">
+                <Checkbox
+                  checked={picked.includes(service.id)}
+                  onCheckedChange={(on) =>
+                    change(() =>
+                      setPicked((current) =>
+                        on === true
+                          ? [...current, service.id]
+                          : current.filter((id) => id !== service.id),
+                      ),
+                    )
+                  }
+                />
+                <span className="flex-1">{service.name}</span>
+                <span className="text-muted-foreground tabular-nums">
+                  {formatMoney(service.price)}
+                </span>
+              </label>
+            ))}
+            <p className="text-xs text-muted-foreground">
+              Dịch vụ phải có ở sân đã chọn; giá theo bảng dịch vụ của sân.
+            </p>
+          </fieldset>
+        )}
+        <SwitchRow
+          label="Thu đủ tiền ngay cho mọi buổi"
+          description="Ghi nhận khoản thu đủ cho từng buổi (kể cả dịch vụ). Tắt thì thu từng đơn như thường."
+          checked={paidNow}
+          onCheckedChange={(value) => change(() => setPaidNow(value))}
+        />
+        {paidNow && (
+          <SelectField
+            label="Phương thức thu"
+            value={method}
+            onChange={(value) => change(() => setMethod(value))}
+            options={[
+              { value: "cash", label: "Tiền mặt" },
+              { value: "bank_transfer", label: "Chuyển khoản" },
+            ]}
+          />
+        )}
         <SwitchRow
           label="Bỏ qua ngày không đặt được"
           description="Ngày đã có đơn, đang giữ chỗ hoặc bị khoá sẽ được bỏ qua thay vì từ chối cả chuỗi."

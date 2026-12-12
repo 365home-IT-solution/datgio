@@ -931,6 +931,8 @@ export type CourtSeriesPlan = {
   weeks: number;
   available: number;
   unavailable: number;
+  /** Tiền dịch vụ thêm của mỗi buổi (đã nằm trong `total`) */
+  servicesPerSession?: number;
   total: number;
   dates: { date: string; price: number | null; issue: { code: string; message: string } | null }[];
   series: CourtSeries | null;
