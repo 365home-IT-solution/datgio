@@ -1105,6 +1105,71 @@ async function main() {
     [postKey],
   );
   await db.query("delete from comments where commentable_id=$1", [postKey]);
+  /* ---------- 1m. Popup cấu hình ---------- */
+  t.section("1m. Popup: tiêu đề, nút, chế độ hiển thị, tần suất");
+  const popupKeys = [
+    "POPUP_ENABLED",
+    "POPUP_TITLE",
+    "POPUP_BUTTON_TEXT",
+    "POPUP_BUTTON_URL",
+    "POPUP_BUTTON_TARGET",
+    "POPUP_DISPLAY_MODE",
+    "POPUP_DELAY_SECONDS",
+    "POPUP_SCROLL_PERCENT",
+    "POPUP_FREQUENCY",
+  ];
+  try {
+    const savedPopup = await call("PUT", "/admin/integration-settings", admin.token, {
+      values: {
+        POPUP_TITLE: "E2E Uu dai",
+        POPUP_BUTTON_TEXT: "Xem ngay",
+        POPUP_BUTTON_URL: "/khuyen-mai/",
+        POPUP_BUTTON_TARGET: "_blank",
+        POPUP_DISPLAY_MODE: "delay",
+        POPUP_DELAY_SECONDS: "8",
+        POPUP_FREQUENCY: "day",
+      },
+    });
+    const cfg = await call("GET", "/public/site-config", null);
+    t.check(
+      "lưu và công khai cài đặt popup",
+      savedPopup.status === 200 &&
+        cfg.json?.POPUP_TITLE === "E2E Uu dai" &&
+        cfg.json?.POPUP_BUTTON_URL === "/khuyen-mai/" &&
+        cfg.json?.POPUP_DISPLAY_MODE === "delay" &&
+        cfg.json?.POPUP_DELAY_SECONDS === "8" &&
+        cfg.json?.POPUP_FREQUENCY === "day",
+      show(cfg).slice(0, 250),
+    );
+    const badMode = await call("PUT", "/admin/integration-settings", admin.token, {
+      values: { POPUP_DISPLAY_MODE: "bat-ky" },
+    });
+    t.check(
+      "chế độ hiển thị ngoài danh sách bị từ chối 422",
+      badMode.status === 422,
+      show(badMode),
+    );
+    const badDelay = await call("PUT", "/admin/integration-settings", admin.token, {
+      values: { POPUP_DELAY_SECONDS: "999" },
+    });
+    t.check("thời gian trễ quá 300 giây bị từ chối 422", badDelay.status === 422, show(badDelay));
+    const badPct = await call("PUT", "/admin/integration-settings", admin.token, {
+      values: { POPUP_SCROLL_PERCENT: "0" },
+    });
+    t.check("phần trăm cuộn 0 bị từ chối 422", badPct.status === 422, show(badPct));
+    const badUrl = await call("PUT", "/admin/integration-settings", admin.token, {
+      values: { POPUP_BUTTON_URL: "javascript:alert(1)" },
+    });
+    t.check("đường dẫn nút javascript: bị từ chối 422", badUrl.status === 422, show(badUrl));
+    const badFreq = await call("PUT", "/admin/integration-settings", admin.token, {
+      values: { POPUP_FREQUENCY: "moi-giay" },
+    });
+    t.check("tần suất ngoài danh sách bị từ chối 422", badFreq.status === 422, show(badFreq));
+  } finally {
+    await call("PUT", "/admin/integration-settings", admin.token, {
+      values: Object.fromEntries(popupKeys.map((key) => [key, ""])),
+    });
+  }
 
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
