@@ -86,6 +86,7 @@ const stockOutInput = z.object({
 
 const stockCheckInput = z.object({
   branchId: branch,
+  checkedAt: z.string().datetime({ offset: true }).nullable().optional(),
   note: longNote,
   items: z
     .array(z.object({ itemId: id, actualQuantity: qty, note }))

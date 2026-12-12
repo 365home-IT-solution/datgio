@@ -77,6 +77,8 @@ export const stockOutBody = z.object({
 /** Phiếu kiểm kê: số hệ thống lấy lúc lưu, tồn kho được chỉnh về đúng số đếm thực tế */
 export const stockCheckBody = z.object({
   branchId: z.number().int().positive().nullish(),
+  /** Ngày giờ kiểm kê (ISO); bỏ trống là lúc lưu. Không được ở tương lai */
+  checkedAt: z.iso.datetime({ offset: true }).nullish(),
   note: z.string().trim().max(2000).nullish(),
   items: z
     .array(z.object({ itemId: z.number().int().positive(), actualQuantity: qty, note }))
