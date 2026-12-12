@@ -71,19 +71,40 @@ export class CourtReportsService {
       _count: { _all: true },
       _sum: { paid_amount: true },
     });
+    // Gói nhiều buổi đã thanh toán trong kỳ cũng là doanh thu (cùng cách tính với đối soát hoa hồng): tính theo ngày thanh
+    // toán, chưa có thì theo ngày tạo; đơn dùng gói để đặt sân thì phần tiền đã nằm ở gói, không tính hai lần vì đơn đó
+    // có `paid_amount` bằng 0
+    const packageSales = await this.prisma.court_package_orders.groupBy({
+      by: ["court_id"],
+      where: {
+        status: "paid",
+        OR: [
+          { paid_at: { gte: since, lt: until } },
+          { paid_at: null, created_at: { gte: since, lt: until } },
+        ],
+      },
+      _count: { _all: true },
+      _sum: { amount: true },
+    });
     const courts = await this.prisma.courts.findMany({
       where: { deleted_at: null },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     });
     const byCourt = new Map(grouped.map((row) => [row.court_id, row]));
+    const packagesByCourt = new Map(packageSales.map((row) => [row.court_id, row]));
     const rows = courts.map((court) => {
       const row = byCourt.get(court.id);
+      const pack = packagesByCourt.get(court.id);
+      const bookingRevenue = Number(row?._sum.paid_amount ?? 0);
+      const packageRevenue = Number(pack?._sum.amount ?? 0);
       return {
         courtId: Number(court.id),
         courtName: court.name,
-        salesCount: row?._count._all ?? 0,
-        revenue: Number(row?._sum.paid_amount ?? 0),
+        salesCount: (row?._count._all ?? 0) + (pack?._count._all ?? 0),
+        bookingRevenue,
+        packageRevenue,
+        revenue: bookingRevenue + packageRevenue,
       };
     });
     const revenue = rows.reduce((sum, row) => sum + row.revenue, 0);
@@ -94,6 +115,7 @@ export class CourtReportsService {
       total: {
         salesCount: rows.reduce((sum, row) => sum + row.salesCount, 0),
         revenue,
+        packageRevenue: rows.reduce((sum, row) => sum + row.packageRevenue, 0),
         expense,
         profit: revenue - expense,
       },

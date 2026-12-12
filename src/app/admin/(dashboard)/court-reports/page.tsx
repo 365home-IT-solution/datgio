@@ -115,6 +115,10 @@ export default async function CourtReportsPage({
         </table>
         <dl className="mt-4 grid grid-cols-2 gap-4">
           {[
+            [
+              "Trong đó doanh thu bán gói nhiều buổi",
+              formatMoney(revenue.total.packageRevenue ?? 0),
+            ],
             ["Chi phí vật tư (xuất kho)", formatMoney(revenue.total.expense)],
             ["Lợi nhuận (doanh thu trừ chi phí vật tư)", formatMoney(revenue.total.profit)],
           ].map(([label, value]) => (
