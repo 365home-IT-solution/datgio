@@ -221,6 +221,143 @@ async function main() {
     await db.query("delete from users where id=$1", [staff.json.id]);
   }
 
+  /* ---------- 1d. Nhân viên giới hạn cơ sở ---------- */
+  t.section("1d. Nhân viên giới hạn cơ sở chỉ thấy mã giảm giá và khuyến mãi của sân mình");
+  const roleName = `e2e-scope-${stamp}`;
+  const roleRes = await call("POST", "/admin/roles", admin.token, {
+    name: roleName,
+    permissions: [
+      "view_any_court_marketing",
+      "create_court_marketing",
+      "update_court_marketing",
+      "delete_court_marketing",
+    ],
+  });
+  const scopeEmail = `e2e.scope.${stamp}@example.com`;
+  const scopePass = "E2e-pass-12345";
+  const scoped = await call("POST", "/admin/staff-users", admin.token, {
+    fullName: "E2E Nhan vien scope",
+    email: scopeEmail,
+    password: scopePass,
+    roles: [roleName],
+  });
+  const scopeSet = await call("PUT", `/admin/staff-users/${scoped.json?.id}/scope`, admin.token, {
+    courtIds: [COURT],
+    onlyOwnBookings: false,
+  });
+  const staffLogin = await call("POST", "/auth/staff/login", null, {
+    login: scopeEmail,
+    password: scopePass,
+  });
+  const staffToken = staffLogin.json?.accessToken ?? staffLogin.json?.tokens?.accessToken;
+  t.check(
+    "chuẩn bị vai trò, nhân viên, phạm vi và đăng nhập",
+    roleRes.status === 201 &&
+      scoped.status === 201 &&
+      scopeSet.status === 200 &&
+      Boolean(staffToken),
+    `${show(roleRes)} | ${show(scoped)} | ${show(scopeSet)} | ${show(staffLogin)}`,
+  );
+  const otherCourt = (
+    await db.query("select id from courts where id <> $1 and deleted_at is null limit 1", [COURT])
+  ).rows[0]?.id;
+  const inScope = await call("POST", "/admin/court-coupons", admin.token, {
+    code: `${code}S`,
+    name: "E2E ma trong pham vi",
+    type: "percentage",
+    value: 5,
+    applyType: "specific_court",
+    courtId: COURT,
+    startAt: new Date(Date.now() - 86_400_000).toISOString(),
+    isActive: true,
+  });
+  const allCoupon = await call("POST", "/admin/court-coupons", admin.token, {
+    code: `${code}A`,
+    name: "E2E ma moi san",
+    type: "percentage",
+    value: 5,
+    applyType: "all_courts",
+    startAt: new Date(Date.now() - 86_400_000).toISOString(),
+    isActive: true,
+  });
+  const staffList = await call("GET", "/admin/court-coupons", staffToken);
+  const codes = (staffList.json?.items ?? []).map((item) => item.code);
+  t.check(
+    "nhân viên thấy mã gắn sân mình, không thấy mã áp mọi sân",
+    staffList.status === 200 && codes.includes(`${code}S`) && !codes.includes(`${code}A`),
+    show(staffList),
+  );
+  const staffAll = await call("POST", "/admin/court-coupons", staffToken, {
+    code: `${code}T`,
+    name: "E2E mo moi san",
+    type: "percentage",
+    value: 5,
+    applyType: "all_courts",
+    startAt: new Date().toISOString(),
+    isActive: true,
+  });
+  t.check("nhân viên không tạo được mã áp mọi sân (403)", staffAll.status === 403, show(staffAll));
+  if (otherCourt) {
+    const staffOther = await call("POST", "/admin/court-coupons", staffToken, {
+      code: `${code}U`,
+      name: "E2E san khac",
+      type: "percentage",
+      value: 5,
+      applyType: "specific_court",
+      courtId: Number(otherCourt),
+      startAt: new Date().toISOString(),
+      isActive: true,
+    });
+    t.check(
+      "không tạo được mã cho sân ngoài phạm vi (403)",
+      staffOther.status === 403,
+      show(staffOther),
+    );
+    const promoOther = await call("POST", "/admin/court-promotions", staffToken, {
+      name: "E2E khuyen mai san khac",
+      type: "percentage",
+      value: 10,
+      startAt: new Date().toISOString(),
+      endAt: new Date(Date.now() + 86_400_000).toISOString(),
+      courtId: Number(otherCourt),
+    });
+    t.check(
+      "không tạo được khuyến mãi cho sân ngoài phạm vi (403)",
+      promoOther.status === 403,
+      show(promoOther),
+    );
+  }
+  const staffOwn = await call("POST", "/admin/court-coupons", staffToken, {
+    code: `${code}V`,
+    name: "E2E san minh",
+    type: "percentage",
+    value: 5,
+    applyType: "specific_court",
+    courtId: COURT,
+    startAt: new Date().toISOString(),
+    isActive: true,
+  });
+  t.check("tạo được mã cho sân của mình", staffOwn.status === 201, show(staffOwn));
+  const staffReadAll = await call("GET", `/admin/court-coupons/${allCoupon.json?.id}`, staffToken);
+  t.check(
+    "không xem được mã áp mọi sân theo mã số (403)",
+    staffReadAll.status === 403,
+    show(staffReadAll),
+  );
+  if (scoped.json?.id) {
+    const sid = scoped.json.id;
+    await db.query("delete from staff_court_access where user_id=$1", [sid]);
+    await db.query("delete from staff_data_scopes where user_id=$1", [sid]);
+    await db.query("delete from model_has_roles where model_id=$1", [sid]);
+    await db.query("delete from audit_logs where user_id=$1", [sid]);
+    await db.query("delete from users where id=$1", [sid]);
+  }
+  await db.query(
+    "delete from role_has_permissions where role_id in (select id from roles where name=$1)",
+    [roleName],
+  );
+  await db.query("delete from roles where name=$1", [roleName]);
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {
