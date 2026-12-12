@@ -272,32 +272,49 @@ export class CourtCouponsService {
     };
   }
 
-  /** `GET /court-coupons/mine`: mã còn dùng được của khách (gán riêng hoặc qua danh sách gán), hết hạn gần nhất trước */
-  async mine(user: AuthUser) {
+  /**
+   * `GET /court-coupons/mine`: mã của khách (gán riêng hoặc qua danh sách gán). Mặc định chỉ các mã còn dùng được (cho
+   * bước đặt sân); `all` trả cả mã hết hạn, đã tắt, hết lượt, chưa đến ngày kèm `state` để hiện nhãn trạng thái như ví mã
+   * của 365sport. Hết hạn gần nhất trước.
+   */
+  async mine(user: AuthUser, all = false) {
     if (user.kind !== "customer") return { items: [] };
     const now = new Date();
     const rows = await this.prisma.court_coupons.findMany({
       where: {
-        is_active: true,
         OR: [
           { customer_id: user.id },
           { court_coupon_customers: { some: { customer_id: user.id } } },
         ],
-        AND: [
-          { OR: [{ start_at: null }, { start_at: { lte: now } }] },
-          { OR: [{ end_at: null }, { end_at: { gte: now } }] },
-        ],
+        ...(!all && {
+          is_active: true,
+          AND: [
+            { OR: [{ start_at: null }, { start_at: { lte: now } }] },
+            { OR: [{ end_at: null }, { end_at: { gte: now } }] },
+          ],
+        }),
       },
       include: this.include,
       orderBy: { end_at: { sort: "asc", nulls: "last" } },
     });
+    const stateOf = (row: (typeof rows)[number]) =>
+      !row.is_active
+        ? "disabled"
+        : row.end_at && row.end_at < now
+          ? "expired"
+          : row.usage_limit && row.used_count >= row.usage_limit
+            ? "exhausted"
+            : row.start_at && row.start_at > now
+              ? "upcoming"
+              : "usable";
     return {
       items: rows
-        .filter((row) => !row.usage_limit || row.used_count < row.usage_limit)
         .map((row) => ({
           ...this.toDto(row),
-          usageRemaining: row.usage_limit ? row.usage_limit - row.used_count : null,
-        })),
+          usageRemaining: row.usage_limit ? Math.max(0, row.usage_limit - row.used_count) : null,
+          state: stateOf(row) as "usable" | "upcoming" | "expired" | "disabled" | "exhausted",
+        }))
+        .filter((item) => all || item.state === "usable"),
     };
   }
 

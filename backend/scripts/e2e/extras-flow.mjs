@@ -275,6 +275,36 @@ async function main() {
     show(assignedAgain),
   );
 
+  const mineOf = async (all) =>
+    (await call("GET", `/court-coupons/mine${all ? "?all=1" : ""}`, A.token)).json?.items ?? [];
+  const bulkCode = `${code}B`;
+  const stateNow = async () => (await mineOf(true)).find((item) => item.code === bulkCode)?.state;
+  t.check(
+    "mã của tôi: còn dùng được thì có ở danh sách mặc định, state usable",
+    (await mineOf(false)).some((item) => item.code === bulkCode) && (await stateNow()) === "usable",
+  );
+  await db.query("update court_coupons set is_active=false where code=$1", [bulkCode]);
+  t.check(
+    "mã đã tắt: mất khỏi danh sách mặc định, còn ở '?all=1' với state disabled",
+    !(await mineOf(false)).some((item) => item.code === bulkCode) &&
+      (await stateNow()) === "disabled",
+  );
+  await db.query(
+    "update court_coupons set is_active=true, end_at=now() - interval '1 day' where code=$1",
+    [bulkCode],
+  );
+  t.check("mã hết hạn: state expired", (await stateNow()) === "expired");
+  await db.query(
+    "update court_coupons set end_at=null, usage_limit=1, used_count=1 where code=$1",
+    [bulkCode],
+  );
+  t.check("mã hết lượt: state exhausted", (await stateNow()) === "exhausted");
+  await db.query(
+    "update court_coupons set usage_limit=null, used_count=0, start_at=now() + interval '2 day' where code=$1",
+    [bulkCode],
+  );
+  t.check("mã chưa đến ngày: state upcoming", (await stateNow()) === "upcoming");
+
   // Trả SĐT về như cũ để bước dọn dẹp (theo SĐT) xoá đúng khách tạm
   await call("PATCH", `/admin/customer-accounts/${A.id}`, admin.token, {
     fullName: "E2E Khach A",
