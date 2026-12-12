@@ -840,6 +840,48 @@ async function main() {
     const { rm } = await import("node:fs/promises");
     await rm(`storage/private/${storedPath}`, { force: true });
   }
+  /* ---------- 1i. Sửa thông tin đơn ---------- */
+  t.section("1i. Admin sửa thông tin đơn");
+  const toEdit = await call("POST", "/admin/court-bookings", admin.token, {
+    courtId: COURT,
+    slots: [slotOf(main.id, day, cells[7])],
+    buyer: { name: "E2E Khach sua don", phone: `09176${stamp.slice(-5)}` },
+    paymentMethod: "cash",
+  });
+  const editId = toEdit.json?.id;
+  const edited = await call("PATCH", `/admin/court-bookings/${editId}`, admin.token, {
+    buyerName: "E2E Khach da sua",
+    buyerPhone: `09177${stamp.slice(-5)}`,
+    buyerEmail: "e2e.sua@example.com",
+    teamName: "E2E Doi A",
+    description: "E2E mo ta",
+    note: "E2E ghi chu",
+  });
+  t.check(
+    "sửa thông tin đơn: tên, SĐT, email, đội, mô tả, ghi chú",
+    toEdit.status === 201 &&
+      edited.status === 200 &&
+      edited.json?.buyer?.name === "E2E Khach da sua" &&
+      edited.json?.buyer?.phone === `09177${stamp.slice(-5)}` &&
+      edited.json?.buyer?.email === "e2e.sua@example.com" &&
+      edited.json?.teamName === "E2E Doi A" &&
+      edited.json?.description === "E2E mo ta" &&
+      edited.json?.note === "E2E ghi chu",
+    `${show(toEdit).slice(0, 120)} | ${show(edited).slice(0, 200)}`,
+  );
+  const badEdit = await call("PATCH", `/admin/court-bookings/${editId}`, admin.token, {
+    buyerPhone: "123",
+  });
+  t.check("số điện thoại sai bị từ chối 400", badEdit.status === 400, show(badEdit));
+  const keepEdit = await call("PATCH", `/admin/court-bookings/${editId}`, admin.token, {
+    adminNote: "E2E ghi chu noi bo",
+  });
+  t.check(
+    "chỉ gửi ghi chú nội bộ thì giữ nguyên thông tin còn lại",
+    keepEdit.json?.buyer?.name === "E2E Khach da sua" && keepEdit.json?.teamName === "E2E Doi A",
+    show(keepEdit).slice(0, 200),
+  );
+  if (editId) await db.query("delete from court_bookings where id=$1", [editId]);
 
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");

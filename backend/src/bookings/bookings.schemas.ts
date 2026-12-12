@@ -245,6 +245,13 @@ export const adminUpdateBody = z
   .object({
     status: z.enum(["confirmed", "no_show"]),
     adminNote: zText(1000),
+    /** Thông tin người đặt, đội, mô tả và ghi chú của khách (sửa như form sửa đơn của 365sport) */
+    buyerName: z.string().trim().min(2, "Nhập họ tên người đặt.").max(255),
+    buyerPhone: z.string().trim().min(9, "Số điện thoại chưa đúng.").max(20),
+    buyerEmail: z.string().trim().email("Email không hợp lệ.").max(255).nullable(),
+    teamName: zText(255),
+    description: zText(2000),
+    note: zText(1000),
   })
   .partial();
 

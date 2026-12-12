@@ -3417,7 +3417,19 @@ export class BookingsService {
     return this.byId(row.id);
   }
 
-  async adminUpdate(id: number, input: { status?: string; adminNote?: string | null }) {
+  async adminUpdate(
+    id: number,
+    input: {
+      status?: string;
+      adminNote?: string | null;
+      buyerName?: string;
+      buyerPhone?: string;
+      buyerEmail?: string | null;
+      teamName?: string | null;
+      description?: string | null;
+      note?: string | null;
+    },
+  ) {
     const row = await this.prisma.court_bookings.findUnique({
       where: { id: BigInt(id) },
       include: { court_booking_slots: true },
@@ -3434,11 +3446,30 @@ export class BookingsService {
       throw apiError(409, "not_pending", "Chỉ đơn chờ thanh toán mới xác nhận được.");
     }
     const now = new Date();
+    // Đổi số điện thoại: chuẩn hoá, và nối lại với tài khoản khách có số mới (nếu có)
+    let phoneData: { buyer_phone: string; customer_id: string | null } | null = null;
+    if (input.buyerPhone !== undefined) {
+      const phone = normalizePhone(input.buyerPhone);
+      if (!phone) {
+        throw apiError(400, "invalid_phone", "Số điện thoại chưa đúng. Ví dụ: 0912 345 678");
+      }
+      const customer = await this.prisma.customers.findFirst({
+        where: { phone, deleted_at: null },
+        select: { id: true },
+      });
+      phoneData = { buyer_phone: phone, customer_id: customer?.id ?? null };
+    }
     await this.prisma.court_bookings.update({
       where: { id: row.id },
       data: {
         ...(input.status && { status: input.status, expires_at: null }),
         ...(input.adminNote !== undefined && { admin_note: input.adminNote }),
+        ...(input.buyerName !== undefined && { buyer_name: input.buyerName }),
+        ...(input.buyerEmail !== undefined && { buyer_email: input.buyerEmail }),
+        ...(input.teamName !== undefined && { team_name: input.teamName }),
+        ...(input.description !== undefined && { description: input.description }),
+        ...(input.note !== undefined && { note: input.note }),
+        ...phoneData,
         updated_at: now,
       },
     });
