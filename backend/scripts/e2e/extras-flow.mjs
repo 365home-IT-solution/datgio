@@ -1193,6 +1193,61 @@ async function main() {
     regPayload !== null && regPayload.exp - regPayload.iat === 30 * 60,
     JSON.stringify(regPayload),
   );
+  /* ---------- 1o. Thẻ hạng thành viên và tiến độ ---------- */
+  t.section("1o. Thẻ hạng thành viên: hạng hiện tại và còn bao nhiêu để lên hạng kế tiếp");
+  const tiers = (
+    await db.query(
+      "select id, name, min_spending from membership_tiers order by min_spending asc, id asc",
+    )
+  ).rows.map((row) => ({ id: row.id, name: row.name, min: Number(row.min_spending) }));
+  if (tiers.length >= 2) {
+    const spendNow = Math.max(
+      1,
+      Math.floor((tiers[1].min + (tiers[2]?.min ?? tiers[1].min + 2_000_000)) / 2),
+    );
+    const current = [...tiers].reverse().find((tier) => tier.min <= spendNow) ?? null;
+    const nextTier = tiers.find((tier) => tier.min > Math.max(spendNow, current?.min ?? 0)) ?? null;
+    await db.query("update customers set total_spending=$1, membership_tier_id=$2 where id=$3", [
+      spendNow,
+      current?.id ?? null,
+      A.id,
+    ]);
+    const wallet = await call("GET", "/court-my-points", A.token);
+    const mem = wallet.json?.membership;
+    t.check(
+      "ví điểm trả hạng hiện tại và tổng chi tiêu",
+      wallet.status === 200 &&
+        mem?.tier?.name === (current?.name ?? undefined) &&
+        mem?.totalSpending === spendNow,
+      show(wallet).slice(0, 300),
+    );
+    t.check(
+      "tiến độ: hạng kế tiếp và số tiền còn thiếu đúng",
+      nextTier
+        ? mem?.next?.name === nextTier.name && mem?.next?.remaining === nextTier.min - spendNow
+        : mem?.next === null,
+      JSON.stringify(mem?.next),
+    );
+    const top = tiers[tiers.length - 1];
+    await db.query("update customers set total_spending=$1, membership_tier_id=$2 where id=$3", [
+      top.min + 1,
+      top.id,
+      A.id,
+    ]);
+    const topWallet = await call("GET", "/court-my-points", A.token);
+    t.check(
+      "hạng cao nhất: không còn hạng kế tiếp",
+      topWallet.json?.membership?.tier?.name === top.name &&
+        topWallet.json?.membership?.next === null,
+      JSON.stringify(topWallet.json?.membership),
+    );
+  } else {
+    t.check(
+      "cần ít nhất 2 hạng thành viên để thử tiến độ",
+      false,
+      "chưa có hạng nào trong database",
+    );
+  }
 
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
