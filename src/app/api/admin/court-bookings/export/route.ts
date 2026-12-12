@@ -17,6 +17,11 @@ const filters = z.object({
   to: date.optional(),
   q: z.string().trim().max(100).optional(),
   cancelRequest: z.literal("pending").optional(),
+  method: z.enum(["cash", "bank_transfer", "payos"]).optional(),
+  hasServices: z.literal("1").optional(),
+  slots: z.enum(["1", "2", "3"]).optional(),
+  createdFrom: date.optional(),
+  createdTo: date.optional(),
   format: z.enum(["csv", "xlsx", "accounting"]).default("xlsx"),
   ids: z
     .string()

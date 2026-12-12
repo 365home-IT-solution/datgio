@@ -100,6 +100,35 @@ async function main() {
       "select kind, quantity, amount from court_booking_extras where booking_id=$1 order by id",
       [created.json?.id],
     );
+    const svcList = await call(
+      "GET",
+      `/admin/court-bookings?q=${created.json?.code}&hasServices=1`,
+      admin.token,
+    );
+    t.check(
+      "lọc có dịch vụ kèm: đơn có dịch vụ xuất hiện",
+      svcList.json?.items?.length === 1 && svcList.json.items[0].id === created.json?.id,
+      show(svcList).slice(0, 200),
+    );
+    await db.query(
+      "insert into court_booking_payments(booking_id,kind,method,amount,status,paid_at,created_at,updated_at) values($1,'payment','cash',1000,'paid',now(),now(),now())",
+      [created.json?.id],
+    );
+    const cashList = await call(
+      "GET",
+      `/admin/court-bookings?q=${created.json?.code}&method=cash`,
+      admin.token,
+    );
+    const cardList = await call(
+      "GET",
+      `/admin/court-bookings?q=${created.json?.code}&method=bank_transfer`,
+      admin.token,
+    );
+    t.check(
+      "lọc theo phương thức: đơn đã thu tiền mặt có ở 'cash', không có ở 'bank_transfer'",
+      cashList.json?.items?.length === 1 && cardList.json?.items?.length === 0,
+      `${show(cashList).slice(0, 120)} | ${show(cardList).slice(0, 120)}`,
+    );
     t.check(
       "đơn lưu đúng 2 dòng dịch vụ",
       rows.rows.length === 2 && rows.rows.every((r) => r.kind === "service"),
@@ -708,6 +737,33 @@ async function main() {
       Number(dataRow[11]) === Number(withCoupon.json?.totalAmount) &&
       dataRow[12] === "Chưa xuất",
     JSON.stringify(dataRow).slice(0, 300),
+  );
+  const bookingCode = withCoupon.json?.code;
+  const listWith = async (filter) =>
+    (await call("GET", `/admin/court-bookings?q=${bookingCode}&${filter}`, admin.token)).json
+      ?.items ?? [];
+  const todayVn = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(
+    new Date(),
+  );
+  const yesterdayVn = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(
+    new Date(Date.now() - 86_400_000),
+  );
+  t.check(
+    "lọc theo số khung giờ: đơn 1 khung có ở '1', không có ở '2' và '3+'",
+    (await listWith("slots=1")).length === 1 &&
+      (await listWith("slots=2")).length === 0 &&
+      (await listWith("slots=3")).length === 0,
+  );
+  t.check(
+    "lọc theo ngày tạo: có trong hôm nay, không có khi chỉ đến hôm qua",
+    (await listWith(`createdFrom=${todayVn}&createdTo=${todayVn}`)).length === 1 &&
+      (await listWith(`createdTo=${yesterdayVn}`)).length === 0,
+  );
+  t.check(
+    "lọc theo phương thức và dịch vụ: đơn chưa thu, chưa có dịch vụ thì không khớp",
+    (await listWith("method=cash")).length === 0 &&
+      (await listWith("method=bank_transfer")).length === 0 &&
+      (await listWith("hasServices=1")).length === 0,
   );
   const badIds = await call(
     "GET",
