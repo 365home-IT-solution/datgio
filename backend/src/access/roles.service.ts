@@ -41,14 +41,39 @@ const staffFields = {
     .optional()
     .transform((value) => value || null),
 };
+/** Hồ sơ nhân viên (bảng `employees`, như form nhân viên của 365sport): mã, ngày vào làm, giới tính, địa chỉ */
+const profileFields = {
+  employeeCode: z
+    .string()
+    .trim()
+    .max(50)
+    .optional()
+    .transform((value) => value || null),
+  hireDate: z
+    .union([z.iso.date("Ngày vào làm chưa đúng."), z.literal("")])
+    .optional()
+    .transform((value) => value || null),
+  gender: z
+    .enum(["male", "female", "other", ""])
+    .optional()
+    .transform((value) => value || null),
+  address: z
+    .string()
+    .trim()
+    .max(255)
+    .optional()
+    .transform((value) => value || null),
+};
 const password = z.string().min(8, "Mật khẩu từ 8 ký tự.").max(100);
 export const staffCreateBody = z.object({
   ...staffFields,
+  ...profileFields,
   password,
   roles: z.array(z.string().trim().min(1).max(255)).max(20).default([]),
 });
 export const staffUpdateBody = z.object({
   ...staffFields,
+  ...profileFields,
   password: password.optional().or(z.literal("").transform(() => undefined)),
 });
 
@@ -195,8 +220,21 @@ export class RolesService {
       select: { model_id: true, roles: { select: { name: true } } },
     });
     const scoped = await this.scopes.summaries(rows.map((row) => row.id));
+    const profiles = await this.prisma.employees.findMany({
+      where: { user_id: { in: rows.map((row) => row.id) } },
+      select: { user_id: true, employee_code: true, hire_date: true, gender: true, address: true },
+    });
     return rows.map((row) => ({
       id: row.id,
+      profile: (() => {
+        const found = profiles.find((profile) => profile.user_id === row.id);
+        return {
+          employeeCode: found?.employee_code ?? null,
+          hireDate: found?.hire_date?.toISOString().slice(0, 10) ?? null,
+          gender: found?.gender ?? null,
+          address: found?.address ?? null,
+        };
+      })(),
       courtCount: scoped.get(row.id)?.courtCount ?? 0,
       onlyOwnBookings: scoped.get(row.id)?.onlyOwnBookings ?? false,
       fullName: row.full_name,
@@ -280,6 +318,56 @@ export class RolesService {
     return phone;
   }
 
+  /** Ghi hồ sơ nhân viên (`employees`, nối bằng `user_id`); tên, SĐT, email lấy từ tài khoản */
+  private async saveProfile(
+    actorId: string | null,
+    userId: string,
+    input: {
+      fullName: string;
+      email: string;
+      phone: string | null;
+      employeeCode: string | null;
+      hireDate: string | null;
+      gender: string | null;
+      address: string | null;
+    },
+  ) {
+    const phone = input.phone ? normalizePhone(input.phone) : null;
+    const hasProfile = Boolean(
+      input.employeeCode || input.hireDate || input.gender || input.address,
+    );
+    const existing = await this.prisma.employees.findFirst({
+      where: { user_id: userId },
+      select: { id: true },
+    });
+    if (!existing && !hasProfile) return;
+    const data = {
+      name: input.fullName,
+      email: input.email,
+      phone,
+      employee_code: input.employeeCode,
+      hire_date: input.hireDate ? new Date(`${input.hireDate}T00:00:00Z`) : null,
+      gender: input.gender,
+      address: input.address,
+      updated_at: new Date(),
+    };
+    try {
+      if (existing) {
+        await this.prisma.employees.update({ where: { id: existing.id }, data });
+      } else {
+        await this.prisma.employees.create({
+          data: { ...data, user_id: userId, created_by: actorId, created_at: new Date() },
+        });
+      }
+    } catch {
+      throw apiError(
+        409,
+        "employee_conflict",
+        "Email hoặc số điện thoại này đã có ở một hồ sơ nhân sự khác.",
+      );
+    }
+  }
+
   /** Tạo tài khoản nhân viên (không thuộc đối tác) kèm vai trò ban đầu */
   async createStaff(actor: AuthUser, input: z.infer<typeof staffCreateBody>) {
     const phone = await this.checkContact(input.email, input.phone);
@@ -297,6 +385,7 @@ export class RolesService {
         updated_at: now,
       },
     });
+    await this.saveProfile(actor.id, id, input);
     if (input.roles.length > 0) return this.setUserRoles(actor, id, input.roles);
     return (await this.staff()).find((item) => item.id === id);
   }
@@ -319,6 +408,7 @@ export class RolesService {
         updated_at: new Date(),
       },
     });
+    await this.saveProfile(null, userId, input);
     return (await this.staff()).find((item) => item.id === userId);
   }
 

@@ -181,6 +181,46 @@ async function main() {
     phone: phoneA,
   });
 
+  /* ---------- 1c. Hồ sơ nhân viên ---------- */
+  t.section("1c. Nhân viên có mã, ngày vào làm, giới tính, địa chỉ");
+  const staffPhone = `09173${stamp.slice(-5)}`;
+  const staff = await call("POST", "/admin/staff-users", admin.token, {
+    fullName: "E2E Nhan vien",
+    email: `e2e.staff.${stamp}@example.com`,
+    phone: staffPhone,
+    password: "E2e-pass-12345",
+    employeeCode: `NV${stamp}`,
+    hireDate: "2026-01-15",
+    gender: "female",
+    address: "E2E dia chi",
+  });
+  t.check(
+    "tạo nhân viên kèm hồ sơ",
+    staff.status === 201 &&
+      staff.json?.profile?.employeeCode === `NV${stamp}` &&
+      staff.json?.profile?.hireDate === "2026-01-15" &&
+      staff.json?.profile?.gender === "female",
+    show(staff),
+  );
+  const staffEdit = await call("PUT", `/admin/staff-users/${staff.json?.id}`, admin.token, {
+    fullName: "E2E Nhan vien",
+    email: `e2e.staff.${stamp}@example.com`,
+    phone: staffPhone,
+    employeeCode: `NV${stamp}X`,
+    address: "",
+  });
+  t.check(
+    "sửa hồ sơ: đổi mã, xoá địa chỉ",
+    staffEdit.status === 200 &&
+      staffEdit.json?.profile?.employeeCode === `NV${stamp}X` &&
+      staffEdit.json?.profile?.address === null,
+    show(staffEdit),
+  );
+  if (staff.json?.id) {
+    await db.query("delete from employees where user_id=$1", [staff.json.id]);
+    await db.query("delete from users where id=$1", [staff.json.id]);
+  }
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {

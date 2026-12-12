@@ -1361,7 +1361,17 @@ export const adminApi = {
   saveStaff: (
     token: string,
     id: string | null,
-    body: { fullName: string; email: string; phone: string; password: string; roles?: string[] },
+    body: {
+      fullName: string;
+      email: string;
+      phone: string;
+      password: string;
+      employeeCode?: string;
+      hireDate?: string;
+      gender?: string;
+      address?: string;
+      roles?: string[];
+    },
   ) =>
     backendFetch<StaffUser>(id ? `/admin/staff-users/${id}` : "/admin/staff-users", {
       method: id ? "PUT" : "POST",

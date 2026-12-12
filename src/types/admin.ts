@@ -1554,6 +1554,12 @@ export type StaffUser = {
   courtCount: number;
   onlyOwnBookings: boolean;
   roles: string[];
+  profile: {
+    employeeCode: string | null;
+    hireDate: string | null;
+    gender: "male" | "female" | "other" | null;
+    address: string | null;
+  };
 };
 /** Quyền của tài khoản admin đang đăng nhập; `full` là toàn quyền */
 export type MyPermissions = { full: boolean; permissions: string[] };
