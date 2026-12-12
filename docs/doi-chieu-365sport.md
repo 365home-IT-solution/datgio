@@ -76,25 +76,25 @@ huấn luyện viên, doanh nghiệp, kho, banner, popup, form, cài đặt, sao
 
 ## Nhóm E: admin quản lý
 
-| #   | Điểm lệch                                                                                                                             | Trạng thái |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| E1  | Duyệt/từ chối đối tác chỉ khi đang chờ; dùng thử một lần; gửi email tài khoản; gửi lại tài khoản; từ chối tắt hoạt động               | chưa       |
-| E2  | Gói dịch vụ có hiệu lực: kiểm tra đủ các khoá tính năng (mã giảm giá, gói buổi, kho, bảng giá, doanh nghiệp, báo cáo, nhân viên, ...) | chưa       |
-| E3  | Hồ sơ đối tác chỉ vai trò toàn quyền xem và sửa                                                                                       | chưa       |
-| E4  | Sân: phụ thu khách vượt ngưỡng, wifi, hotline, map_url, tags, video                                                                   | chưa       |
-| E5  | Khuyến mãi có ảnh; mã giảm giá khoá ô "giảm tối đa" khi loại là số tiền                                                               | chưa       |
-| E6  | Khách hàng: sửa SĐT, xác thực SĐT, hồ sơ người chơi, cột no-show, gán hàng loạt mã giảm giá                                           | chưa       |
-| E7  | Nhân viên: mã, chi nhánh, ngày vào làm, phòng ban, chức danh, giới tính, địa chỉ                                                      | chưa       |
-| E8  | Phạm vi dữ liệu nhân viên áp cho mã giảm giá, khuyến mãi, gói buổi, kho, bảng giá, huấn luyện viên                                    | chưa       |
-| E9  | Nhật ký: lọc ngày, chi tiết cũ/mới, tên module tiếng Việt                                                                             | chưa       |
-| E10 | Kho: in QR, cột dự phòng, xuất Excel phiếu nhập/xuất/kiểm kê, ngày kiểm kê chỉnh được                                                 | chưa       |
-| E11 | Cài đặt: gửi thử email; thông báo hàng loạt theo đơn hàng                                                                             | chưa       |
-| E12 | Form hồ sơ đối tác: giảm giá khách quen, thanh toán riêng (PayOS, `payment_method_preference`), chu kỳ thanh toán, ảnh CCCD, tạo/xoá  | chưa       |
-| E13 | Trang đối tác tự xem gói dịch vụ (`MySubscription`)                                                                                   | chưa       |
-| E14 | Gói đối tác thiếu slug, giá landing, nổi bật, tính năng quảng cáo                                                                     | cần quyết  |
-| E15 | Khu quản lý cho đối tác và nhân viên của họ: mã giảm giá, khuyến mãi, kho, bảng giá, camera, nhân viên, vai trò, nhật ký              | lớn        |
-| E16 | Module Nhân sự (phòng ban, chức danh, lương, chấm công, bảng lương)                                                                   | lớn        |
-| E17 | Phân quyền theo từng màn (365sport: view, view_any, create, update, delete, delete_any cho mỗi resource)                              | lớn        |
+| #   | Điểm lệch                                                                                                                             | Trạng thái                                                                                                              |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| E1  | Duyệt/từ chối đối tác chỉ khi đang chờ; dùng thử một lần; gửi email tài khoản; gửi lại tài khoản; từ chối tắt hoạt động               | một phần (quy tắc duyệt, dùng thử một lần, từ chối tắt hoạt động xong; email tài khoản chưa dùng MailService)           |
+| E2  | Gói dịch vụ có hiệu lực: kiểm tra đủ các khoá tính năng (mã giảm giá, gói buổi, kho, bảng giá, doanh nghiệp, báo cáo, nhân viên, ...) | xong (chặn API theo tính năng gói trong SubscriptionGuard)                                                              |
+| E3  | Hồ sơ đối tác chỉ vai trò toàn quyền xem và sửa                                                                                       | xong                                                                                                                    |
+| E4  | Sân: phụ thu khách vượt ngưỡng, wifi, hotline, map_url, tags, video                                                                   | một phần (wifi, hotline, bản đồ, video xong; phụ thu khách không áp dụng vì đặt sân không có số khách; tags = tiện ích) |
+| E5  | Khuyến mãi có ảnh; mã giảm giá khoá ô "giảm tối đa" khi loại là số tiền                                                               | xong                                                                                                                    |
+| E6  | Khách hàng: sửa SĐT, xác thực SĐT, hồ sơ người chơi, cột no-show, gán hàng loạt mã giảm giá                                           | xong                                                                                                                    |
+| E7  | Nhân viên: mã, chi nhánh, ngày vào làm, phòng ban, chức danh, giới tính, địa chỉ                                                      | một phần (mã, ngày vào làm, giới tính, địa chỉ xong; phòng ban, chức danh chờ E16)                                      |
+| E8  | Phạm vi dữ liệu nhân viên áp cho mã giảm giá, khuyến mãi, gói buổi, kho, bảng giá, huấn luyện viên                                    | một phần (mã giảm giá, khuyến mãi xong; gói buổi, kho, bảng giá, huấn luyện viên chưa)                                  |
+| E9  | Nhật ký: lọc ngày, chi tiết cũ/mới, tên module tiếng Việt                                                                             | một phần (lọc ngày, chi tiết, tên tiếng Việt xong; giá trị cũ chưa)                                                     |
+| E10 | Kho: in QR, cột dự phòng, xuất Excel phiếu nhập/xuất/kiểm kê, ngày kiểm kê chỉnh được                                                 | xong                                                                                                                    |
+| E11 | Cài đặt: gửi thử email; thông báo hàng loạt theo đơn hàng                                                                             | xong (gửi thử email, thông báo theo đơn; chưa thử với SMTP thật)                                                        |
+| E12 | Form hồ sơ đối tác: giảm giá khách quen, thanh toán riêng (PayOS, `payment_method_preference`), chu kỳ thanh toán, ảnh CCCD, tạo/xoá  | xong                                                                                                                    |
+| E13 | Trang đối tác tự xem gói dịch vụ (`MySubscription`)                                                                                   | xong (đã có ở trang Tài khoản của khu đối tác)                                                                          |
+| E14 | Gói đối tác thiếu slug, giá landing, nổi bật, tính năng quảng cáo                                                                     | cần quyết                                                                                                               |
+| E15 | Khu quản lý cho đối tác và nhân viên của họ: mã giảm giá, khuyến mãi, kho, bảng giá, camera, nhân viên, vai trò, nhật ký              | lớn                                                                                                                     |
+| E16 | Module Nhân sự (phòng ban, chức danh, lương, chấm công, bảng lương)                                                                   | lớn                                                                                                                     |
+| E17 | Phân quyền theo từng màn (365sport: view, view_any, create, update, delete, delete_any cho mỗi resource)                              | lớn                                                                                                                     |
 
 ## Chưa rà
 
