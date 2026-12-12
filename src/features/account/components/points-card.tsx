@@ -9,6 +9,48 @@ import type { MyPoints } from "@/services/backend/account";
 
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} ₫`;
 
+/** Thẻ hạng thành viên: tên hạng, tổng chi tiêu và thanh tiến độ lên hạng kế tiếp */
+function MembershipCard({ membership }: { membership: NonNullable<MyPoints["membership"]> }) {
+  const { tier, next, totalSpending } = membership;
+  if (!tier && !next) return null;
+  const percent = next
+    ? Math.min(100, Math.round((totalSpending / Math.max(1, next.minSpending)) * 100))
+    : 100;
+  return (
+    <div
+      className="mb-5 rounded-2xl border p-4"
+      style={tier ? { borderColor: tier.color } : undefined}
+    >
+      <p className="text-xs text-muted-foreground">Hạng thành viên</p>
+      <p className="text-lg font-semibold" style={tier ? { color: tier.color } : undefined}>
+        {tier?.name ?? "Chưa có hạng"}
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+        Đã chi tiêu {money(totalSpending)}
+      </p>
+      {next ? (
+        <>
+          <div
+            role="progressbar"
+            aria-label={`Tiến độ lên hạng ${next.name}`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+            className="mt-3 h-2 overflow-hidden rounded-full bg-muted"
+          >
+            <div className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Còn {money(next.remaining)} nữa để lên hạng {next.name}.
+          </p>
+        </>
+      ) : (
+        <p className="mt-2 text-xs text-muted-foreground">Bạn đang ở hạng cao nhất.</p>
+      )}
+    </div>
+  );
+}
+
 /**
  * Điểm thưởng của khách (như ví điểm của 365sport): số dư, cách tích điểm và đổi điểm lấy mã giảm giá riêng dùng một lần.
  * Mã vừa đổi hiện ngay để sao chép; mã cũng nằm trong danh sách mã của khách khi đặt sân.
@@ -33,6 +75,7 @@ export function PointsCard({ points }: { points: MyPoints }) {
 
   return (
     <div className="mt-5 border-t pt-4">
+      {points.membership && <MembershipCard membership={points.membership} />}
       <h3 className="font-semibold">Điểm thưởng</h3>
       <p className="mt-1 text-2xl font-semibold tabular-nums">{points.balance} điểm</p>
       <p className="mt-1 text-xs text-muted-foreground">

@@ -145,6 +145,12 @@ export type MyReferral = {
 /** Điểm thưởng của tôi (API `GET /court-my-points`) và mã giảm giá sinh ra khi đổi điểm */
 export type MyPoints = {
   balance: number;
+  /** Hạng thành viên hiện tại và tiến độ lên hạng kế tiếp (tính theo tổng chi tiêu) */
+  membership?: {
+    tier: { name: string; color: string } | null;
+    totalSpending: number;
+    next: { name: string; color: string; minSpending: number; remaining: number } | null;
+  };
   rules: {
     earnVndPerPoint: number;
     pointValueVnd: number;
