@@ -5,6 +5,7 @@ import { IntegrationSettingsService } from "../integrations/integration-settings
 
 export const OTP_TTL_SECONDS = 300;
 export const OTP_RESEND_SECONDS = 60;
+export const OTP_DAILY_LIMIT = 5;
 
 /**
  * Mã OTP đăng nhập gửi qua Zalo ZNS.
@@ -17,6 +18,8 @@ export class OtpService {
   /** Gửi lại sau 60 giây, tối đa 5 lần / giờ cho mỗi số */
   private readonly resendLimit = new RateLimiter(1, OTP_RESEND_SECONDS * 1000);
   private readonly hourlyLimit = new RateLimiter(5, 60 * 60_000);
+  /** Tối đa 5 mã mỗi ngày cho mỗi số (như `otp_daily_limit` của 365sport) */
+  private readonly dailyLimit = new RateLimiter(OTP_DAILY_LIMIT, 24 * 60 * 60_000);
   /** Tối đa 5 lần nhập mã / 15 phút cho mỗi số */
   private readonly verifyLimit = new RateLimiter(5, 15 * 60_000);
 
@@ -39,6 +42,10 @@ export class OtpService {
       `Vui lòng chờ ${OTP_RESEND_SECONDS} giây trước khi gửi lại mã.`,
     );
     this.hourlyLimit.consume(phone, "Bạn đã yêu cầu quá nhiều mã. Vui lòng thử lại sau.");
+    this.dailyLimit.consume(
+      phone,
+      "Bạn đã gửi quá nhiều mã OTP hôm nay. Vui lòng thử lại vào ngày mai.",
+    );
     this.logger.log(
       `OTP_MODE=dev: không gửi tin Zalo, số ${phone.slice(0, 4)}*** nhập mã 6 số bất kỳ`,
     );
