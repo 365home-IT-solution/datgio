@@ -75,6 +75,8 @@ export const routes = {
   bookingPayment: (id: string) => `/booking/${encodeURIComponent(id)}/payment/`,
   /** Trang đối tác tự đăng chỗ ở: URL cũ của 365home.vn, thư mục `(partner)/become-a-partner/` */
   partner: `${LEGACY_PATHS.partner.url}/`,
+  /** Tra cứu trạng thái đăng ký đối tác bằng mã nhận lúc đăng ký, thư mục `become-a-partner/status/[token]/` */
+  partnerSignupStatus: (token: string) => `${LEGACY_PATHS.partner.url}/status/${token}/`,
   /** Khu quản lý của đối tác (không index; đường dẫn mới nên viết tiếng Anh) */
   /** Đăng nhập khu đối tác */
   partnerLogin: "/partner-login/",

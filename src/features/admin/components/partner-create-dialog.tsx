@@ -113,7 +113,13 @@ export function PartnerCreateDialog() {
               onChange={set("phone")}
               required
             />
-            <TextField label="Email" type="email" value={form.email} onChange={set("email")} />
+            <TextField
+              label="Email"
+              type="email"
+              value={form.email}
+              onChange={set("email")}
+              required
+            />
             <TextField label="Địa chỉ" value={form.address} onChange={set("address")} />
             {error && (
               <p role="alert" className="text-sm text-destructive">

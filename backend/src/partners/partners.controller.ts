@@ -53,6 +53,14 @@ export class PartnerSignupsPublicController {
   }
 
   @Public()
+  @Get("status/:token")
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: "Tra cứu trạng thái đăng ký bằng mã đã nhận lúc đăng ký" })
+  status(@Param("token", new ZodBody(z.string().regex(/^[0-9a-f]{48}$/))) token: string) {
+    return this.signups.statusByToken(token);
+  }
+
+  @Public()
   @Get("plans")
   @ApiOperation({ summary: "Các gói dịch vụ đang bán" })
   list() {
