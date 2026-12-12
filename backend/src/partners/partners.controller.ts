@@ -21,6 +21,7 @@ import {
 } from "./partner-subscriptions.service.js";
 import {
   PartnersAdminService,
+  partnerCreateBody,
   partnerProfileBody,
   partnerUserBody,
   partnersQuery,
@@ -240,6 +241,24 @@ export class PartnersAdminController {
   @ApiOperation({ summary: "Danh sách đối tác đã duyệt" })
   list(@Query(new ZodBody(partnersQuery)) query: z.infer<typeof partnersQuery>) {
     return this.partners.list(query);
+  }
+
+  @Post()
+  @ApiOperation({
+    summary:
+      "Tạo đối tác (duyệt ngay, tạo tài khoản chủ và gói dùng thử); trả mật khẩu tạm một lần",
+  })
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(partnerCreateBody)) body: z.infer<typeof partnerCreateBody>,
+  ) {
+    return this.partners.create(user.id, body);
+  }
+
+  @Delete(":id")
+  @ApiOperation({ summary: "Xoá đối tác (xoá mềm, chỉ khi chưa còn sân)" })
+  remove(@Param("id", new ZodBody(z.string().uuid())) id: string) {
+    return this.partners.remove(id);
   }
 
   @Put(":id")

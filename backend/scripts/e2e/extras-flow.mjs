@@ -476,6 +476,119 @@ async function main() {
     });
   }
 
+  /* ---------- 1g. Hồ sơ đối tác: tạo, ảnh CCCD, xoá ---------- */
+  t.section("1g. Admin tạo đối tác, tải ảnh CCCD, xoá đối tác");
+  const newPartnerPhone = `09174${stamp.slice(-5)}`;
+  const createdIds = [];
+  const mkPartner = () =>
+    call("POST", "/admin/partner-profiles", admin.token, {
+      name: `E2E Doi tac ${stamp}`,
+      representativeName: "E2E Chu so huu",
+      phone: newPartnerPhone,
+      partnerType: "court",
+    });
+  const madePartner = await mkPartner();
+  if (madePartner.json?.id) createdIds.push(madePartner.json.id);
+  t.check(
+    "tạo đối tác: duyệt ngay, có mật khẩu tạm",
+    madePartner.status === 201 && typeof madePartner.json?.password === "string",
+    show(madePartner),
+  );
+  const dupPartner = await mkPartner();
+  t.check("tạo trùng số điện thoại bị từ chối 409", dupPartner.status === 409, show(dupPartner));
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.from("e2e-fake-png-body"),
+  ]);
+  const form = new FormData();
+  form.append("file", new Blob([png], { type: "image/png" }), "cccd.png");
+  const uploadRes = await globalThis.fetch(
+    `${process.env.API_URL ?? "http://127.0.0.1:4000"}/media/cccd`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${admin.token}` },
+      body: form,
+    },
+  );
+  const uploaded = await uploadRes.json().catch(() => null);
+  t.check(
+    "tải ảnh CCCD lên (riêng tư)",
+    uploadRes.status === 201 && Boolean(uploaded?.path),
+    JSON.stringify(uploaded),
+  );
+  const profileBody = (extra) => ({
+    name: `E2E Doi tac ${stamp}`,
+    isActive: true,
+    ...extra,
+  });
+  const setFront = await call(
+    "PUT",
+    `/admin/partner-profiles/${madePartner.json?.id}`,
+    admin.token,
+    profileBody({ representativeIdFront: uploaded?.path }),
+  );
+  t.check(
+    "gắn ảnh CCCD mặt trước vào hồ sơ",
+    setFront.status === 200 && setFront.json?.representativeIdFront === uploaded?.path,
+    show(setFront),
+  );
+  const keepFront = await call(
+    "PUT",
+    `/admin/partner-profiles/${madePartner.json?.id}`,
+    admin.token,
+    profileBody({}),
+  );
+  t.check(
+    "không gửi trường ảnh thì giữ nguyên",
+    keepFront.json?.representativeIdFront === uploaded?.path,
+    show(keepFront),
+  );
+  const fakePath = "cccd/2026/01/00000000-0000-0000-0000-000000000000.png";
+  const missingFile = await call(
+    "PUT",
+    `/admin/partner-profiles/${madePartner.json?.id}`,
+    admin.token,
+    profileBody({ representativeIdBack: fakePath }),
+  );
+  t.check("ảnh chưa tải lên bị từ chối 400", missingFile.status === 400, show(missingFile));
+  const badPath = await call(
+    "PUT",
+    `/admin/partner-profiles/${madePartner.json?.id}`,
+    admin.token,
+    profileBody({ representativeIdBack: "../etc/passwd" }),
+  );
+  t.check("đường dẫn sai dạng bị từ chối 400", badPath.status === 400, show(badPath));
+  const clearFront = await call(
+    "PUT",
+    `/admin/partner-profiles/${madePartner.json?.id}`,
+    admin.token,
+    profileBody({ representativeIdFront: null }),
+  );
+  t.check("gỡ ảnh CCCD", clearFront.json?.representativeIdFront === null, show(clearFront));
+  const delPartner = await call(
+    "DELETE",
+    `/admin/partner-profiles/${madePartner.json?.id}`,
+    admin.token,
+  );
+  t.check("xoá đối tác chưa có sân", delPartner.status === 200, show(delPartner));
+  const again2 = await mkPartner();
+  if (again2.json?.id) createdIds.push(again2.json.id);
+  t.check("sau khi xoá, số điện thoại tạo lại được", again2.status === 201, show(again2));
+  for (const pid of createdIds) {
+    for (const sql of [
+      "delete from users where partner_id=$1",
+      "delete from partner_subscriptions where partner_id=$1",
+      "delete from partner_status_logs where partner_id=$1",
+      "delete from partners where id=$1",
+    ]) {
+      await db.query(sql, [pid]).catch(() => undefined);
+    }
+  }
+  if (uploaded?.path) {
+    const { rm } = await import("node:fs/promises");
+    await rm(`storage/private/${uploaded.path}`, { force: true });
+  }
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {

@@ -1759,6 +1759,9 @@ export type PartnerProfile = {
   representativeIdNumber: string | null;
   representativeIdIssuedAt: string | null;
   representativeIdIssuedPlace: string | null;
+  /** Đường dẫn ảnh CCCD hai mặt (riêng tư, xem qua `/api/admin/cccd?path=`) */
+  representativeIdFront: string | null;
+  representativeIdBack: string | null;
   legalName: string | null;
   taxCode: string | null;
   businessLicenseDate: string | null;
@@ -1992,6 +1995,15 @@ export type AppPageList = { items: AppPage[]; total: number; page: number; limit
 export type AppPageOptions = {
   banners: { id: number; title: string; isActive: boolean }[];
   courts: { id: number; name: string }[];
+};
+/** Kết quả tạo đối tác: mật khẩu tạm của tài khoản chủ chỉ hiện một lần */
+export type PartnerCreated = {
+  ok: true;
+  id: string;
+  phone: string;
+  password: string;
+  trialMonths: number;
+  planName: string;
 };
 export type PartnerPasswordReset = { ok: true; phone: string | null; password: string };
 /** Gói của đối tác đang đăng nhập (`partner/subscription`) */

@@ -31,6 +31,7 @@ import type {
   PartnerContract,
   RefundClaim,
   PartnerPasswordReset,
+  PartnerCreated,
   PartnerProfile,
   PartnerUser,
   PartnerSignupApproved,
@@ -2468,6 +2469,8 @@ const partnerProfileInput = z.object({
   representativeIdNumber: optionalText(255),
   representativeIdIssuedAt: optionalDate,
   representativeIdIssuedPlace: optionalText(255),
+  representativeIdFront: z.string().max(255).nullable(),
+  representativeIdBack: z.string().max(255).nullable(),
   email: z.string().trim().max(255),
   legalName: optionalText(255),
   taxCode: optionalText(255),
@@ -2484,6 +2487,36 @@ const partnerProfileInput = z.object({
   loyaltyDiscountRate3rdPlus: z.union([z.number().min(0).max(100), z.literal("")]),
   isActive: z.boolean(),
 });
+
+const partnerCreateInput = z.object({
+  name: z.string().trim().min(2).max(255),
+  representativeName: z.string().trim().min(2).max(255),
+  phone: z.string().trim().min(1).max(30),
+  email: z.string().trim().max(255),
+  address: z.string().trim().max(255),
+});
+
+/** Admin tạo thẳng một đối tác: duyệt luôn, trả mật khẩu tạm của tài khoản chủ một lần */
+export async function createPartner(input: unknown): Promise<ActionResult<PartnerCreated>> {
+  await requireAdmin();
+  const body = partnerCreateInput.safeParse(input);
+  if (!body.success) return { ok: false, message: INVALID };
+  return run((token) =>
+    adminApi.createPartner(token, {
+      ...body.data,
+      partnerType: "court",
+      email: body.data.email || undefined,
+      address: body.data.address || undefined,
+    }),
+  );
+}
+
+/** Xoá đối tác (xoá mềm, chỉ khi chưa còn sân) */
+export async function deletePartner(id: string): Promise<ActionResult<{ id: string }>> {
+  await requireAdmin();
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deletePartner(token, id));
+}
 
 /** Sửa hồ sơ đối tác đã duyệt (đại diện, pháp lý, ngân hàng, hoạt động) */
 export async function savePartnerProfile(
