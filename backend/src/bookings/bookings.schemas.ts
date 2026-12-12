@@ -273,6 +273,15 @@ export const adminListQuery = zPage.extend({
   to: zDate.optional(),
   /** Chỉ đơn có yêu cầu huỷ đang chờ duyệt */
   cancelRequest: z.literal("pending").optional(),
+  /** Phương thức của khoản đã thu (như lọc "Phương thức" ở danh sách đơn của 365sport) */
+  method: z.enum(["cash", "bank_transfer", "payos"]).optional(),
+  /** Chỉ đơn có dịch vụ hoặc vật tư thuê kèm theo */
+  hasServices: z.literal("1").optional(),
+  /** Khoảng ngày tạo đơn (giờ Việt Nam) */
+  createdFrom: zDate.optional(),
+  createdTo: zDate.optional(),
+  /** Số khung giờ của đơn: 1, 2 hoặc từ 3 trở lên (`3`) */
+  slots: z.enum(["1", "2", "3"]).optional(),
 });
 
 /** Xuất danh sách: cùng bộ lọc với danh sách, không phân trang */

@@ -169,6 +169,14 @@ export type CourtBookingQuery = {
   to?: string;
   /** Chỉ đơn có yêu cầu huỷ đang chờ duyệt */
   cancelRequest?: "pending";
+  /** Phương thức của khoản đã thu */
+  method?: "cash" | "bank_transfer" | "payos";
+  hasServices?: "1";
+  /** Số khung giờ: 1, 2, hoặc `3` là từ 3 trở lên */
+  slots?: "1" | "2" | "3";
+  /** Khoảng ngày tạo đơn, YYYY-MM-DD */
+  createdFrom?: string;
+  createdTo?: string;
   page?: number;
   limit?: number;
 };
