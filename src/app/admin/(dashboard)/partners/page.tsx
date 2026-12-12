@@ -10,6 +10,8 @@ import {
   TableHead,
   TableRow,
 } from "@/features/admin/components/list-ui";
+import { PartnerCreateDialog } from "@/features/admin/components/partner-create-dialog";
+import { PartnerDeleteButton } from "@/features/admin/components/partner-delete-button";
 import { PartnerContractDialog } from "@/features/admin/components/partner-contract-dialog";
 import { PartnerUsersDialog } from "@/features/admin/components/partner-users-dialog";
 import { PartnerProfileDialog } from "@/features/admin/components/partner-profile-dialog";
@@ -47,6 +49,7 @@ export default async function PartnersPage({ searchParams }: PageProps<"/admin/p
             Đối tác đã duyệt: {list.total}. Sửa thông tin pháp lý, ngân hàng và cấp lại mật khẩu.
           </p>
         </div>
+        <PartnerCreateDialog />
       </section>
 
       <ListCard
@@ -102,6 +105,7 @@ export default async function PartnersPage({ searchParams }: PageProps<"/admin/p
                   <PartnerProfileDialog key={`${item.id}-${item.isActive}`} partner={item} />
                   <PartnerUsersDialog partner={item} />
                   <PartnerContractDialog partner={item} />
+                  <PartnerDeleteButton id={item.id} name={item.name} />
                 </span>
               </span>
             </TableRow>

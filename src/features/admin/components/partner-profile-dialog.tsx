@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { brandFont } from "@/config/fonts";
 import type { PartnerPasswordReset, PartnerProfile } from "@/types/admin";
+import { CccdUpload } from "./cccd-upload";
 import { ChoiceField, SwitchRow, TextField } from "./form-fields";
 
 type Form = Omit<
@@ -28,6 +29,8 @@ type Form = Omit<
   | "expiresAt"
   | "loyaltyDiscountRate2ndOrder"
   | "loyaltyDiscountRate3rdPlus"
+  | "representativeIdFront"
+  | "representativeIdBack"
 >;
 
 const blank = (value: string | null) => value ?? "";
@@ -40,6 +43,10 @@ export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
   const [saving, setSaving] = useState(false);
   const [reset, setReset] = useState<PartnerPasswordReset | null>(null);
   // Phần trăm nhập dạng chuỗi để gõ được dấu thập phân; trống = theo cài đặt chung
+  const [idImages, setIdImages] = useState({
+    front: partner.representativeIdFront,
+    back: partner.representativeIdBack,
+  });
   const [rates, setRates] = useState({
     second: partner.loyaltyDiscountRate2ndOrder?.toString() ?? "",
     third: partner.loyaltyDiscountRate3rdPlus?.toString() ?? "",
@@ -62,6 +69,8 @@ export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
     const rate = (value: string) => (value.trim() === "" ? "" : Number(value.replace(",", ".")));
     const result = await savePartnerProfile(partner.id, {
       ...Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, value ?? ""])),
+      representativeIdFront: idImages.front,
+      representativeIdBack: idImages.back,
       loyaltyDiscountRate2ndOrder: rate(rates.second),
       loyaltyDiscountRate3rdPlus: rate(rates.third),
       isActive,
@@ -150,6 +159,34 @@ export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
               {text("representativeIdIssuedAt", "Ngày cấp CCCD", { type: "date" })}
             </div>
             {text("representativeIdIssuedPlace", "Nơi cấp CCCD")}
+            <div className="grid gap-4 sm:grid-cols-2">
+              {(
+                [
+                  ["front", "Mặt trước CCCD"],
+                  ["back", "Mặt sau CCCD"],
+                ] as const
+              ).map(([side, label]) => (
+                <div key={side} className="flex flex-col gap-1">
+                  <CccdUpload
+                    label={label}
+                    value={idImages[side]}
+                    onChange={(path) => setIdImages((current) => ({ ...current, [side]: path }))}
+                  />
+                  {idImages[side] &&
+                    partner[side === "front" ? "representativeIdFront" : "representativeIdBack"] ===
+                      idImages[side] && (
+                      <a
+                        href={`/api/admin/cccd?path=${encodeURIComponent(idImages[side])}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm underline"
+                      >
+                        Xem ảnh đã lưu
+                      </a>
+                    )}
+                </div>
+              ))}
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               {text("legalName", "Tên pháp lý")}
               {text("taxCode", "Mã số thuế")}

@@ -2848,6 +2848,8 @@ model partners {
   representative_position           String?                         @db.VarChar(100)
   representative_date_of_birth      DateTime?                       @db.Date
   representative_id_number          String?                         @db.VarChar(255)
+  representative_id_front           String?                         @db.VarChar(255)
+  representative_id_back            String?                         @db.VarChar(255)
   representative_id_issued_at       DateTime?                       @db.Date
   representative_id_issued_place    String?                         @db.VarChar(255)
   legal_name                        String?                         @db.VarChar(255)
