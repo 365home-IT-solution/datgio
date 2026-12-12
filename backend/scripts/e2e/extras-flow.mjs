@@ -5,6 +5,7 @@
  * AN TOÀN: chỉ chạy khi DATABASE_URL trỏ vào máy này. Tự tạo admin, khách, mã giảm giá, gói và huấn luyện viên tên
  * "E2E ..." rồi dọn sạch ở cuối kể cả khi lỗi. Cần OTP_MODE=dev. Biến tuỳ chọn: API_URL, E2E_COURT.
  */
+import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   COURT,
@@ -1018,6 +1019,92 @@ async function main() {
       .catch(() => undefined);
     await db.query("delete from partners where id=$1", [signId]).catch(() => undefined);
   }
+  /* ---------- 1l. Bình luận bài viết ---------- */
+  t.section("1l. Bình luận bài viết: gửi, xem, ghim, ẩn, phản hồi, giới hạn");
+  const postSlug = `e2e-bai-viet-${stamp}`;
+  const postKey = createHash("sha1").update(postSlug).digest("hex").slice(0, 36);
+  const cBase = `/public/comments/post/${postSlug}`;
+  // Gửi bình luận giới hạn 10 lần/phút/IP: gặp 429 (vừa chạy kịch bản trước đó) thì chờ hết phút rồi thử lại
+  const cPost = async (body) => {
+    let res = await call("POST", cBase, null, body);
+    if (res.status === 429) {
+      await sleep(61_000);
+      res = await call("POST", cBase, null, body);
+    }
+    return res;
+  };
+  const c1 = await cPost({ name: "E2E Nguoi doc", text: "<b>Bai hay</b> lam" });
+  t.check(
+    "gửi bình luận: hiện ngay, đã bỏ thẻ HTML",
+    c1.status === 201 && c1.json?.text === "Bai hay lam" && c1.json?.name === "E2E Nguoi doc",
+    show(c1),
+  );
+  const shortName = await call("POST", cBase, null, { name: "A", text: "noi dung hop le" });
+  const shortText = await call("POST", cBase, null, { name: "E2E Ten", text: "a" });
+  t.check(
+    "tên quá ngắn hoặc bình luận quá ngắn: 400",
+    shortName.status === 400 && shortText.status === 400,
+    `${shortName.status}/${shortText.status}`,
+  );
+  const badSlug = await call("POST", "/public/comments/post/bad%20slug%3Cscript", null, {
+    name: "E2E Ten",
+    text: "noi dung hop le",
+  });
+  t.check("slug sai dạng bị từ chối 400", badSlug.status === 400, show(badSlug));
+  const c2 = await cPost({ name: "E2E Nguoi hai", text: "Binh luan thu hai" });
+  const cList = await call("GET", cBase, null);
+  t.check(
+    "danh sách: 2 bình luận, mới nhất trước",
+    cList.status === 200 && cList.json?.total === 2 && cList.json?.items?.[0]?.id === c2.json?.id,
+    show(cList).slice(0, 200),
+  );
+  const otherPost = await call("GET", "/public/comments/post/e2e-bai-khac", null);
+  t.check("bình luận của bài khác không lẫn sang", otherPost.json?.total === 0, show(otherPost));
+  const pinned = await call("PUT", `/admin/comments/${c1.json?.id}`, admin.token, {
+    isPinned: true,
+  });
+  const afterPin = await call("GET", cBase, null);
+  t.check(
+    "bình luận được ghim lên đầu",
+    pinned.status === 200 &&
+      afterPin.json?.items?.[0]?.id === c1.json?.id &&
+      afterPin.json?.items?.[0]?.pinned === true,
+    show(afterPin).slice(0, 200),
+  );
+  const replied = await call("POST", `/admin/comments/${c1.json?.id}/replies`, admin.token, {
+    text: "Cam on ban",
+  });
+  const withReply = await call("GET", cBase, null);
+  t.check(
+    "phản hồi của quản trị hiện dưới bình luận",
+    replied.status < 300 && withReply.json?.items?.[0]?.replies?.[0]?.text === "Cam on ban",
+    show(withReply).slice(0, 250),
+  );
+  await call("PUT", `/admin/comments/${c2.json?.id}`, admin.token, { isVisible: false });
+  const afterHide = await call("GET", cBase, null);
+  t.check(
+    "bình luận bị ẩn không còn ở danh sách công khai",
+    afterHide.json?.total === 1,
+    show(afterHide).slice(0, 200),
+  );
+  let throttled = null;
+  for (let i = 0; i < 12 && !throttled; i++) {
+    const res = await call("POST", cBase, null, {
+      name: "E2E Nhanh",
+      text: `Binh luan nhanh ${i}`,
+    });
+    if (res.status === 429) throttled = res;
+  }
+  t.check(
+    "quá 10 bình luận mỗi phút: 429",
+    throttled?.status === 429,
+    throttled ? show(throttled) : "không bị chặn",
+  );
+  await db.query(
+    "delete from comment_replies where comment_id in (select id from comments where commentable_id=$1)",
+    [postKey],
+  );
+  await db.query("delete from comments where commentable_id=$1", [postKey]);
 
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
