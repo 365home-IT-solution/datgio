@@ -47,32 +47,32 @@ huấn luyện viên, doanh nghiệp, kho, banner, popup, form, cài đặt, sao
 
 ## Nhóm C: tài khoản và nội dung (khách)
 
-| #   | Điểm lệch                                                                                  | Trạng thái |
-| --- | ------------------------------------------------------------------------------------------ | ---------- |
-| C1  | Đăng nhập Google và email, liên kết email                                                  | chưa       |
-| C2  | Hồ sơ: CCCD (quét QR) và người đi cùng; thẻ hạng thành viên và tiến độ                     | chưa       |
-| C3  | Mã giảm giá của tôi: liệt kê cả mã hết hạn, đã tắt, hết lượt kèm nhãn trạng thái           | chưa       |
-| C4  | Form đăng ký đối tác: email bắt buộc, chọn tỉnh/phường, token tra trạng thái               | chưa       |
-| C5  | Form liên hệ nhận tệp đính kèm (pdf, ảnh, xlsx, doc ≤ 10MB), giới hạn 10 lần/phút          | chưa       |
-| C6  | Bình luận bài viết                                                                         | chưa       |
-| C7  | Popup cấu hình (tiêu đề, nút, chế độ hiển thị, tần suất)                                   | chưa       |
-| C8  | Xoá tài khoản: 365sport chặn đăng ký lại số đã xoá                                         | cần quyết  |
-| C9  | OTP: giới hạn ngày, hiệu lực mã đăng ký 30 phút, đầu số, thông báo lỗi, một phiên duy nhất | chưa       |
+| #   | Điểm lệch                                                                                  | Trạng thái                                                                                                              |
+| --- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| C1  | Đăng nhập Google và email, liên kết email                                                  | chưa (cần khoá Google và dịch vụ email của bạn)                                                                         |
+| C2  | Hồ sơ: CCCD (quét QR) và người đi cùng; thẻ hạng thành viên và tiến độ                     | một phần (thẻ hạng và tiến độ xong; CCCD, người đi cùng là kê khai lưu trú của chỗ ở, đặt sân không dùng nên không làm) |
+| C3  | Mã giảm giá của tôi: liệt kê cả mã hết hạn, đã tắt, hết lượt kèm nhãn trạng thái           | xong                                                                                                                    |
+| C4  | Form đăng ký đối tác: email bắt buộc, chọn tỉnh/phường, token tra trạng thái               | xong                                                                                                                    |
+| C5  | Form liên hệ nhận tệp đính kèm (pdf, ảnh, xlsx, doc ≤ 10MB), giới hạn 10 lần/phút          | xong (cần nhập mã biểu mẫu ở Cài đặt)                                                                                   |
+| C6  | Bình luận bài viết                                                                         | xong                                                                                                                    |
+| C7  | Popup cấu hình (tiêu đề, nút, chế độ hiển thị, tần suất)                                   | một phần (tiêu đề, nút, chế độ hiển thị, tần suất xong; màu, kích thước, gradient, icon không làm)                      |
+| C8  | Xoá tài khoản: 365sport chặn đăng ký lại số đã xoá                                         | cần quyết                                                                                                               |
+| C9  | OTP: giới hạn ngày, hiệu lực mã đăng ký 30 phút, đầu số, thông báo lỗi, một phiên duy nhất | một phần (giới hạn ngày, phiên đăng ký 30 phút xong; một phiên duy nhất không áp dụng vì token không trạng thái)        |
 
 ## Nhóm D: admin vận hành đặt sân
 
-| #   | Điểm lệch                                                                                                      | Trạng thái                                           |
-| --- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| D1  | Xuất Excel: 13 cột kế toán, định dạng xlsx, xuất theo dòng đã chọn                                             | chưa                                                 |
-| D2  | Sửa đơn (tên, SĐT, đội, mô tả, phương thức thanh toán, trạng thái, khung giờ, dịch vụ), tạo lại link PayOS     | chưa                                                 |
-| D3  | Nút "Vắng mặt" chỉ hiện khi giờ nhận sân sớm nhất đã qua (UI và backend)                                       | xong                                                 |
-| D4  | Từ chối yêu cầu huỷ bắt buộc lý do; nút Huỷ chỉ hiện với đơn đã thanh toán                                     | xong                                                 |
-| D5  | Nhận sân: ô nhập mã nhận sân; đổi giờ mặc định cho phép chênh giá                                              | một phần (đổi giờ mặc định xong; ô mã nhận sân chưa) |
-| D6  | Danh sách đơn: cột Phát sinh, Phương thức; lọc theo phương thức, có dịch vụ, ngày tạo, số khung giờ, chi nhánh | chưa                                                 |
-| D7  | Đơn định kỳ: huỷ chuỗi xoá hẳn các buổi chưa diễn ra; form tạo thêm nhiều khung giờ, thanh toán, dịch vụ       | chưa                                                 |
-| D8  | Hoá đơn: tải tệp lên (pdf, xml, ảnh ≤ 10MB); rating bắt buộc nội dung trả lời                                  | chưa                                                 |
-| D9  | Mô hình trạng thái hai trục (thanh toán và nhận/trả sân), lọc theo failed, hoàn tiền, đang ở                   | cần quyết                                            |
-| D10 | Đối soát: cách tính doanh thu (đơn gói có cộng hay không)                                                      | cần quyết                                            |
+| #   | Điểm lệch                                                                                                      | Trạng thái                                                                                                                                           |
+| --- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Xuất Excel: 13 cột kế toán, định dạng xlsx, xuất theo dòng đã chọn                                             | xong                                                                                                                                                 |
+| D2  | Sửa đơn (tên, SĐT, đội, mô tả, phương thức thanh toán, trạng thái, khung giờ, dịch vụ), tạo lại link PayOS     | xong (sửa thông tin đơn; khung giờ, dịch vụ, thu tiền, PayOS đã có thao tác riêng)                                                                   |
+| D3  | Nút "Vắng mặt" chỉ hiện khi giờ nhận sân sớm nhất đã qua (UI và backend)                                       | xong                                                                                                                                                 |
+| D4  | Từ chối yêu cầu huỷ bắt buộc lý do; nút Huỷ chỉ hiện với đơn đã thanh toán                                     | xong                                                                                                                                                 |
+| D5  | Nhận sân: ô nhập mã nhận sân; đổi giờ mặc định cho phép chênh giá                                              | xong (đã có nút Nhận sân bằng mã)                                                                                                                    |
+| D6  | Danh sách đơn: cột Phát sinh, Phương thức; lọc theo phương thức, có dịch vụ, ngày tạo, số khung giờ, chi nhánh | xong                                                                                                                                                 |
+| D7  | Đơn định kỳ: huỷ chuỗi xoá hẳn các buổi chưa diễn ra; form tạo thêm nhiều khung giờ, thanh toán, dịch vụ       | một phần (dịch vụ và thu tiền xong; huỷ chuỗi giữ cách huỷ theo chính sách hoàn tiền, không xoá hẳn, chủ ý; nhiều khung giờ trong một buổi chưa làm) |
+| D8  | Hoá đơn: tải tệp lên (pdf, xml, ảnh ≤ 10MB); rating bắt buộc nội dung trả lời                                  | xong                                                                                                                                                 |
+| D9  | Mô hình trạng thái hai trục (thanh toán và nhận/trả sân), lọc theo failed, hoàn tiền, đang ở                   | cần quyết                                                                                                                                            |
+| D10 | Đối soát: cách tính doanh thu (đơn gói có cộng hay không)                                                      | cần quyết                                                                                                                                            |
 
 ## Nhóm E: admin quản lý
 
