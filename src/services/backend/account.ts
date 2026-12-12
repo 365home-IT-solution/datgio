@@ -112,6 +112,9 @@ export type MyCoupon = {
   maxDiscount: number | null;
   usageRemaining: number | null;
   endAt: string | null;
+  /** Trạng thái khi lấy với `all=1`: dùng được, chưa đến ngày, hết hạn, đã tắt, hết lượt */
+  state?: "usable" | "upcoming" | "expired" | "disabled" | "exhausted";
+  startAt?: string | null;
 };
 
 /** Hồ sơ của tôi (API `GET /auth/me`, `PATCH /auth/customers/me`) */
@@ -298,4 +301,7 @@ export const accountApi = {
     backendFetch<ChatMessage>("/chat/messages", { body: { body }, accessToken }),
   readChat: (accessToken: string) => backendFetch<{ ok: true }>("/chat/read", { accessToken }),
   coupons: (accessToken: string) => get<{ items: MyCoupon[] }>("/court-coupons/mine", accessToken),
+  /** Cả mã hết hạn, đã tắt, hết lượt, chưa đến ngày (kèm `state`) cho trang Mã giảm giá của tôi */
+  allCoupons: (accessToken: string) =>
+    get<{ items: MyCoupon[] }>("/court-coupons/mine?all=1", accessToken),
 };
