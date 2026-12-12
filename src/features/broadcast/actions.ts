@@ -45,3 +45,17 @@ export async function cancelBroadcast(id: number) {
   }
   return run((token) => broadcastApi.cancel(token, id));
 }
+
+const bookingInput = z.object({
+  bookingIds: z.array(z.number().int().positive()).min(1).max(200),
+  title: z.string().trim().min(1).max(255),
+  body: z.string().trim().min(1).max(1000),
+});
+
+/** Gửi thông báo cho khách của các đơn đặt sân đã chọn */
+export async function sendBookingBroadcast(raw: unknown) {
+  await requireAdmin();
+  const body = bookingInput.safeParse(raw);
+  if (!body.success) return { ok: false, message: INVALID } as const;
+  return run((token) => broadcastApi.createForBookings(token, body.data));
+}

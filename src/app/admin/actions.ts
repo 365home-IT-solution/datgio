@@ -2520,6 +2520,14 @@ export async function saveIntegrationSettings(
   return result;
 }
 
+/** Gửi thư thử bằng cấu hình SMTP đang lưu để kiểm tra */
+export async function sendTestEmail(to: string): Promise<ActionResult<{ ok: true; to: string }>> {
+  await requireAdmin();
+  const body = z.string().trim().email().max(255).safeParse(to);
+  if (!body.success) return { ok: false, message: "Email chưa đúng." };
+  return run((token) => adminApi.testEmail(token, body.data));
+}
+
 const bannerInput = z.object({
   title: z.string().trim().max(255),
   description: z.string().trim().max(2000),

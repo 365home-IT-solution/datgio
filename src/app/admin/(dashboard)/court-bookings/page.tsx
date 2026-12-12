@@ -7,6 +7,7 @@ import {
   BookingCheck,
   BookingSelectionProvider,
   DeleteSelectedBookings,
+  NotifySelectedBookings,
 } from "@/features/admin/components/booking-selection";
 import { loadAdmin } from "@/features/admin/admin-api";
 import {
@@ -271,6 +272,7 @@ export default async function CourtBookingsPage({
                   Tạo đơn
                 </Link>
               </Button>
+              <NotifySelectedBookings />
               <DeleteSelectedBookings />
             </>
           }

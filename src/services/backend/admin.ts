@@ -721,6 +721,11 @@ export const adminApi = {
     backendFetch<{
       quota: { limit: number; remaining: number; resetAt: string | null; checkedAt: string } | null;
     }>("/admin/integration-settings/directions-quota", { method: "GET", accessToken: token }),
+  testEmail: (token: string, to: string) =>
+    backendFetch<{ ok: true; to: string }>("/admin/integration-settings/test-email", {
+      accessToken: token,
+      body: { to },
+    }),
   saveIntegrationSettings: (token: string, values: Record<string, string>) =>
     backendFetch<IntegrationGroup[]>("/admin/integration-settings", {
       method: "PUT",

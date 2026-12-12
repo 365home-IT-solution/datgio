@@ -1,9 +1,10 @@
 "use client";
 
-import { LoaderCircle, Trash2 } from "lucide-react";
+import { BellRing, LoaderCircle, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState } from "react";
 import { deleteCourtBookings } from "@/app/admin/actions";
+import { sendBookingBroadcast } from "@/features/broadcast/actions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -16,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { brandFont } from "@/config/fonts";
+import { TextAreaField, TextField } from "./form-fields";
 
 type Selection = { picked: number[]; toggle: (id: number) => void; clear: () => void };
 
@@ -105,6 +107,98 @@ export function DeleteSelectedBookings() {
             <Button type="button" className="rounded-full" disabled={pending} onClick={remove}>
               {pending && <LoaderCircle aria-hidden className="animate-spin" />}
               Xoá {count} đơn
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/**
+ * Gửi thông báo trong ứng dụng cho khách của các đơn đã chọn (theo số điện thoại người đặt, bỏ trùng): như gửi thông báo
+ * hàng loạt theo đơn của 365sport.
+ */
+export function NotifySelectedBookings() {
+  const selection = useContext(SelectionContext);
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  if (!selection) return null;
+  const count = selection.picked.length;
+
+  const send = async () => {
+    setPending(true);
+    setError("");
+    const result = await sendBookingBroadcast({
+      bookingIds: selection.picked,
+      title,
+      body,
+    }).catch(() => null);
+    setPending(false);
+    if (!result) return setError("Không gửi được. Vui lòng thử lại.");
+    if (!result.ok) return setError(result.message);
+    setDone(`Đã gửi cho ${result.data.sentCount} khách.`);
+    setTitle("");
+    setBody("");
+    setOpen(false);
+    selection.clear();
+  };
+
+  return (
+    <>
+      {count > 0 && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 rounded-full px-4"
+          onClick={() => {
+            setDone("");
+            setOpen(true);
+          }}
+        >
+          <BellRing aria-hidden />
+          Gửi thông báo ({count} đơn)
+        </Button>
+      )}
+      {done && (
+        <span role="status" className="text-sm text-muted-foreground">
+          {done}
+        </span>
+      )}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className={`${brandFont.className} rounded-3xl`}>
+          <DialogHeader>
+            <DialogTitle>Gửi thông báo cho khách của {count} đơn</DialogTitle>
+            <DialogDescription>
+              Thông báo hiện trong ứng dụng của khách theo số điện thoại người đặt (bỏ trùng số).
+            </DialogDescription>
+          </DialogHeader>
+          <TextField label="Tiêu đề" value={title} onChange={setTitle} maxLength={255} />
+          <TextAreaField
+            label="Nội dung"
+            value={body}
+            onChange={setBody}
+            rows={4}
+            maxLength={1000}
+          />
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" className="rounded-full">
+                Huỷ
+              </Button>
+            </DialogClose>
+            <Button type="button" className="rounded-full" disabled={pending} onClick={send}>
+              {pending && <LoaderCircle aria-hidden className="animate-spin" />}
+              Gửi
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -438,6 +438,44 @@ async function main() {
   if (unitRes.json?.id)
     await db.query("delete from warehouse_units where id=$1", [unitRes.json.id]);
 
+  /* ---------- 1f. Gửi thử email ---------- */
+  t.section("1f. Gửi thử email theo cấu hình SMTP");
+  const noSmtp = await call("POST", "/admin/integration-settings/test-email", admin.token, {
+    to: "e2e@example.com",
+  });
+  t.check(
+    "chưa cấu hình SMTP: báo 422 smtp_not_configured",
+    noSmtp.status === 422 && noSmtp.json?.code === "smtp_not_configured",
+    show(noSmtp),
+  );
+  const badTo = await call("POST", "/admin/integration-settings/test-email", admin.token, {
+    to: "khong-phai-email",
+  });
+  t.check("email nhận sai bị từ chối 400", badTo.status === 400, show(badTo));
+  const smtpKeys = ["SMTP_HOST", "SMTP_PORT", "SMTP_FROM", "SMTP_TIMEOUT"];
+  try {
+    await call("PUT", "/admin/integration-settings", admin.token, {
+      values: {
+        SMTP_HOST: "127.0.0.1",
+        SMTP_PORT: "19",
+        SMTP_FROM: "e2e@example.com",
+        SMTP_TIMEOUT: "3",
+      },
+    });
+    const unreachable = await call("POST", "/admin/integration-settings/test-email", admin.token, {
+      to: "e2e@example.com",
+    });
+    t.check(
+      "máy chủ SMTP không kết nối được: báo 502 smtp_failed",
+      unreachable.status === 502 && unreachable.json?.code === "smtp_failed",
+      show(unreachable),
+    );
+  } finally {
+    await call("PUT", "/admin/integration-settings", admin.token, {
+      values: Object.fromEntries(smtpKeys.map((key) => [key, ""])),
+    });
+  }
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {
@@ -513,6 +551,23 @@ async function main() {
         ?.used_count,
     );
   t.check("lượt dùng của mã tăng lên 1", (await used()) === 1, String(await used()));
+  const bookingNotice = await call("POST", "/admin/broadcasts/from-bookings", admin.token, {
+    bookingIds: [withCoupon.json?.id],
+    title: "E2E thong bao theo don",
+    body: "E2E noi dung",
+  });
+  t.check(
+    "gửi thông báo theo đơn: đến đúng 1 khách",
+    bookingNotice.status === 201 && bookingNotice.json?.sentCount === 1,
+    show(bookingNotice),
+  );
+  const noBooking = await call("POST", "/admin/broadcasts/from-bookings", admin.token, {
+    bookingIds: [999999999],
+    title: "E2E",
+    body: "E2E",
+  });
+  t.check("đơn không tồn tại: 404", noBooking.status === 404, show(noBooking));
+  await db.query("delete from court_broadcasts where title like 'E2E%'");
   const qsecond = await call("POST", "/court-bookings/quote", B.token, {
     courtId: COURT,
     slots: [slot(3)],

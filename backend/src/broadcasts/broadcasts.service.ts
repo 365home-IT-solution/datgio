@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@ne
 import { z } from "zod";
 import { schedulersEnabled } from "../common/schedulers.js";
 import { normalizePhone } from "../auth/credentials.js";
+import { bookingScope } from "../access/court-scope.js";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
@@ -27,6 +28,14 @@ export const broadcastBody = z
     path: ["phones"],
     message: "Nhập ít nhất một số điện thoại người nhận.",
   });
+
+/** Gửi thông báo cho khách của các đơn đặt sân đã chọn (theo số điện thoại người đặt trên đơn) */
+export const bookingBroadcastBody = z.object({
+  bookingIds: z.array(z.number().int().positive()).min(1, "Chọn ít nhất một đơn.").max(200),
+  title: z.string().trim().min(1, "Nhập tiêu đề.").max(255, "Tiêu đề tối đa 255 ký tự."),
+  body: z.string().trim().min(1, "Nhập nội dung.").max(1000, "Nội dung tối đa 1000 ký tự."),
+  scheduledAt: z.iso.datetime({ offset: true }).nullish(),
+});
 
 export const broadcastsQuery = zPage.extend({
   status: z.enum(["scheduled", "sent", "cancelled"]).optional(),
@@ -109,6 +118,39 @@ export class BroadcastsService implements OnModuleInit, OnModuleDestroy {
     const row = await this.prisma.court_broadcasts.findUnique({ where: { id: BigInt(id) } });
     if (!row) throw apiError(404, "broadcast_not_found", "Không tìm thấy thông báo.");
     return toDto(row);
+  }
+
+  /**
+   * Thông báo theo đơn hàng (như gửi thông báo cho khách của các đơn đã chọn ở 365sport): lấy số điện thoại người đặt của
+   * các đơn trong phạm vi nhân viên được xem, bỏ trùng rồi gửi như thông báo theo danh sách số điện thoại.
+   */
+  async createForBookings(
+    user: AuthUser,
+    input: z.infer<typeof bookingBroadcastBody>,
+    now = new Date(),
+  ) {
+    const rows = await this.prisma.court_bookings.findMany({
+      where: { id: { in: input.bookingIds.map(BigInt) }, ...bookingScope() },
+      select: { buyer_phone: true },
+    });
+    if (rows.length === 0) throw apiError(404, "bookings_not_found", "Không tìm thấy đơn đã chọn.");
+    const phones = [
+      ...new Set(rows.flatMap((row) => (row.buyer_phone ? [normalizePhone(row.buyer_phone)] : []))),
+    ].filter((phone): phone is string => Boolean(phone));
+    if (phones.length === 0) {
+      throw apiError(422, "no_phone", "Các đơn đã chọn không có số điện thoại người đặt.");
+    }
+    return this.create(
+      user,
+      {
+        title: input.title,
+        body: input.body,
+        audience: "phones",
+        phones,
+        scheduledAt: input.scheduledAt,
+      },
+      now,
+    );
   }
 
   async create(user: AuthUser, body: z.infer<typeof broadcastBody>, now = new Date()) {
