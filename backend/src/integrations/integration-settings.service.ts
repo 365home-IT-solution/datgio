@@ -129,6 +129,9 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
       if (key === "SEO_CANONICAL" && value && !/^https?:\/\//.test(value)) {
         throw apiError(422, "invalid_setting", "Canonical phải bắt đầu bằng http hoặc https.");
       }
+      if (key === "CONTACT_FORM_ID" && value && !/^\d{1,9}$/.test(value)) {
+        throw apiError(422, "invalid_setting", "Mã biểu mẫu phải là số.");
+      }
       if (key === "SMTP_PORT" && value && !/^\d{2,5}$/.test(value)) {
         throw apiError(422, "invalid_setting", "Cổng SMTP phải là số.");
       }

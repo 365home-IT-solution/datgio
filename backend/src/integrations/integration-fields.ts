@@ -33,6 +33,12 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
     fields: [
       { key: "BRAND_NAME", label: "Tên thương hiệu", kind: "text" },
       {
+        key: "CONTACT_FORM_ID",
+        label: "Biểu mẫu liên hệ (mã biểu mẫu)",
+        kind: "text",
+        hint: "Mã biểu mẫu tạo ở mục Biểu mẫu; hiện dưới các kênh liên hệ ở trang Liên hệ. Biểu mẫu có thể có trường tệp đính kèm (PDF, ảnh, Excel, Word, tối đa 10 MB). Để trống là không hiện biểu mẫu.",
+      },
+      {
         key: "BRAND_LOGO",
         label: "Logo (đường dẫn ảnh)",
         kind: "text",

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { apiError } from "../common/errors.js";
+import { IntegrationSettingsService } from "../integrations/integration-settings.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { num, slugify } from "../rooms/values.js";
 import { CourtsService } from "./courts.service.js";
@@ -23,6 +24,7 @@ export class PublicCourtsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly courts: CourtsService,
+    private readonly settings: IntegrationSettingsService,
   ) {}
 
   private async areaRows() {
@@ -237,6 +239,8 @@ export class PublicCourtsService {
       phone: clean(row?.phone),
       zaloLink: clean(row?.zalo_link),
       messengerLink: clean(row?.facebook_messenger_link),
+      /** Biểu mẫu liên hệ đặt ở Cài đặt (mã biểu mẫu); null là không hiện */
+      formId: Number(this.settings.get("CONTACT_FORM_ID")) || null,
     };
   }
 

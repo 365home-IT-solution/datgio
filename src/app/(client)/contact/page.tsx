@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
 import { routes } from "@/constants/routes";
 import { PageFrame } from "@/features/court/components/page-frame";
+import { CmsForm } from "@/features/site-content/cms-form";
 import { getPublicContact } from "@/services/backend/catalog";
+import { getCmsForm } from "@/services/backend/public-content";
 import { pageMetadata } from "@/services/wordpress/seo-pages";
 
 /** SEO: WordPress → "SEO trang" có đường dẫn "/lien-he/". Thiếu thì dùng giá trị trong code. */
@@ -48,26 +50,43 @@ async function Channels() {
     },
   ].filter((item): item is { label: string; text: string; href: string } => Boolean(item));
 
+  const form = contact.formId ? await getCmsForm(contact.formId) : null;
+  const contactForm = form && (
+    <section aria-labelledby="contact-form" className="mt-10 max-w-xl">
+      <h2 id="contact-form" className="mb-4 text-xl font-semibold">
+        {form.name}
+      </h2>
+      <CmsForm form={form} />
+    </section>
+  );
   if (channels.length === 0) {
     return (
-      <p className="mt-8 text-muted-foreground">
-        Thông tin liên hệ đang được cập nhật. Vui lòng quay lại sau.
-      </p>
+      <>
+        <p className="mt-8 text-muted-foreground">
+          {form
+            ? "Gửi thông tin cho chúng tôi bằng biểu mẫu dưới đây."
+            : "Thông tin liên hệ đang được cập nhật. Vui lòng quay lại sau."}
+        </p>
+        {contactForm}
+      </>
     );
   }
   return (
-    <ul className="mt-8 grid max-w-3xl gap-4 sm:grid-cols-3">
-      {channels.map((channel) => (
-        <li key={channel.label} className="flex flex-col gap-3 rounded-2xl border p-5">
-          <h2 className="font-semibold">{channel.label}</h2>
-          <p className="text-muted-foreground">{channel.text}</p>
-          <Button asChild variant="outline" className="mt-auto rounded-xl">
-            <a href={channel.href} rel="noopener noreferrer" target="_blank">
-              Liên hệ
-            </a>
-          </Button>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="mt-8 grid max-w-3xl gap-4 sm:grid-cols-3">
+        {channels.map((channel) => (
+          <li key={channel.label} className="flex flex-col gap-3 rounded-2xl border p-5">
+            <h2 className="font-semibold">{channel.label}</h2>
+            <p className="text-muted-foreground">{channel.text}</p>
+            <Button asChild variant="outline" className="mt-auto rounded-xl">
+              <a href={channel.href} rel="noopener noreferrer" target="_blank">
+                Liên hệ
+              </a>
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {contactForm}
+    </>
   );
 }

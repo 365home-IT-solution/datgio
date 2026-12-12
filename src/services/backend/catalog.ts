@@ -247,6 +247,8 @@ export type PublicContact = {
   phone: string | null;
   zaloLink: string | null;
   messengerLink: string | null;
+  /** Mã biểu mẫu liên hệ (Cài đặt > Thương hiệu); null là không hiện biểu mẫu */
+  formId?: number | null;
 };
 
 export async function getPublicContact(): Promise<PublicContact> {
