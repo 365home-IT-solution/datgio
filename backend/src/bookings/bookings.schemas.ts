@@ -276,9 +276,15 @@ export const adminListQuery = zPage.extend({
 });
 
 /** Xuất danh sách: cùng bộ lọc với danh sách, không phân trang */
-export const adminExportQuery = adminListQuery
-  .omit({ page: true, limit: true })
-  .extend({ format: z.enum(["csv", "xlsx"]).default("csv") });
+export const adminExportQuery = adminListQuery.omit({ page: true, limit: true }).extend({
+  /** `accounting`: bảng kê kế toán 13 cột, mỗi sân một trang */
+  format: z.enum(["csv", "xlsx", "accounting"]).default("csv"),
+  /** Chỉ xuất các đơn đã chọn (mã số, cách nhau dấu phẩy, tối đa 200 đơn) */
+  ids: z
+    .string()
+    .regex(/^\d+(,\d+){0,199}$/, "Danh sách đơn đã chọn không hợp lệ.")
+    .optional(),
+});
 
 /**
  * Đổi giờ: dịch cả đơn sao cho khung giờ sớm nhất bắt đầu ở `date` lúc `startMinute` (như bản cũ, giữ nguyên sân chơi).

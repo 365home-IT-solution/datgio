@@ -445,7 +445,10 @@ export const adminApi = {
   /** Xuất đơn theo bộ lọc ra CSV (mở được bằng Excel) */
   courtBookingsExport: (
     token: string,
-    params: Omit<CourtBookingQuery, "page" | "limit"> & { format?: "csv" | "xlsx" } = {},
+    params: Omit<CourtBookingQuery, "page" | "limit"> & {
+      format?: "csv" | "xlsx" | "accounting";
+      ids?: string;
+    } = {},
   ) =>
     backendFetch<{
       filename: string;
