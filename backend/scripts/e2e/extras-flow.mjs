@@ -358,6 +358,86 @@ async function main() {
   );
   await db.query("delete from roles where name=$1", [roleName]);
 
+  /* ---------- 1e. Kho: xuất Excel phiếu, QR vật tư, ngày kiểm kê ---------- */
+  t.section("1e. Kho: xuất Excel, QR vật tư, ngày kiểm kê chỉnh được");
+  const unitRes = await call("POST", "/admin/warehouse-units", admin.token, {
+    name: `E2E don vi ${stamp}`,
+  });
+  const itemRes = await call("POST", "/admin/warehouse-items", admin.token, {
+    name: `E2E vat tu ${stamp}`,
+    sku: `E2E-SKU-${stamp}`,
+    unitId: unitRes.json?.id,
+    quantity: 5,
+  });
+  t.check(
+    "tạo đơn vị và vật tư có SKU",
+    unitRes.status === 201 && itemRes.status === 201,
+    `${show(unitRes)} | ${show(itemRes)}`,
+  );
+  const qrRes = await call("GET", `/admin/warehouse-items/${itemRes.json?.id}/qr`, admin.token);
+  t.check(
+    "QR của vật tư là ảnh PNG chứa SKU",
+    qrRes.status === 200 &&
+      qrRes.json?.sku === `E2E-SKU-${stamp}` &&
+      Buffer.from(qrRes.json?.png ?? "", "base64")
+        .subarray(1, 4)
+        .toString() === "PNG",
+    show(qrRes),
+  );
+  const pastAt = "2026-01-10T03:00:00.000Z";
+  const checkRes = await call("POST", "/admin/warehouse-stock-checks", admin.token, {
+    checkedAt: pastAt,
+    items: [{ itemId: itemRes.json?.id, actualQuantity: 4 }],
+  });
+  t.check(
+    "phiếu kiểm kê giữ đúng ngày đã chọn",
+    checkRes.status === 201 && checkRes.json?.checkedAt === pastAt,
+    show(checkRes),
+  );
+  const futureCheck = await call("POST", "/admin/warehouse-stock-checks", admin.token, {
+    checkedAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+    items: [{ itemId: itemRes.json?.id, actualQuantity: 4 }],
+  });
+  t.check("ngày kiểm kê ở tương lai bị từ chối 400", futureCheck.status === 400, show(futureCheck));
+  const moveCheck = await call(
+    "PUT",
+    `/admin/warehouse-stock-checks/${checkRes.json?.id}`,
+    admin.token,
+    {
+      checkedAt: "2026-01-11T03:00:00.000Z",
+      items: [{ itemId: itemRes.json?.id, actualQuantity: 4 }],
+    },
+  );
+  t.check(
+    "sửa phiếu đổi được ngày kiểm kê",
+    moveCheck.status === 200 && moveCheck.json?.checkedAt === "2026-01-11T03:00:00.000Z",
+    show(moveCheck),
+  );
+  for (const path of ["stock-ins", "stock-outs", "stock-checks"]) {
+    const ex = await call("GET", `/admin/warehouse-${path}/export`, admin.token);
+    t.check(
+      `xuất Excel ${path}: có tệp .xlsx`,
+      ex.status === 200 &&
+        String(ex.json?.filename).endsWith(".xlsx") &&
+        Buffer.from(ex.json?.xlsx ?? "", "base64")
+          .subarray(0, 2)
+          .toString() === "PK",
+      show(ex),
+    );
+  }
+  if (itemRes.json?.id) {
+    const itemId = itemRes.json.id;
+    await db.query("delete from warehouse_stock_check_items where warehouse_item_id=$1", [itemId]);
+    await db.query(
+      "delete from warehouse_stock_checks where id not in (select warehouse_stock_check_id from warehouse_stock_check_items) and created_by=$1",
+      [admin.id],
+    );
+    await db.query("delete from warehouse_item_adjustments where warehouse_item_id=$1", [itemId]);
+    await db.query("delete from warehouse_items where id=$1", [itemId]);
+  }
+  if (unitRes.json?.id)
+    await db.query("delete from warehouse_units where id=$1", [unitRes.json.id]);
+
   /* ---------- 1f. Gửi thử email ---------- */
   t.section("1f. Gửi thử email theo cấu hình SMTP");
   const noSmtp = await call("POST", "/admin/integration-settings/test-email", admin.token, {
