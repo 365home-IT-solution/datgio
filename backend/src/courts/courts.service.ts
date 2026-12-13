@@ -1,4 +1,4 @@
-import { courtScope } from "../access/court-scope.js";
+import { allowedCourtIds, courtScope } from "../access/court-scope.js";
 import { Injectable } from "@nestjs/common";
 import { readTiers, type Tier } from "../bookings/booking-cancellation.js";
 import { type BulkRule, bulkRulesSchema } from "../bookings/booking-discounts.js";
@@ -178,10 +178,16 @@ export class CourtsService {
    * đang sở hữu sân (kể cả chưa xác nhận) để không mất tên khi mở sân cũ.
    */
   async partners() {
+    const ids = allowedCourtIds();
     const rows = await this.prisma.partners.findMany({
       where: {
         deleted_at: null,
-        OR: [{ verification_status: "approved" }, { courts: { some: { deleted_at: null } } }],
+        // Tài khoản bị giới hạn cơ sở (đối tác, nhân viên) chỉ thấy đối tác sở hữu các sân của mình
+        ...(ids
+          ? { courts: { some: { id: { in: ids }, deleted_at: null } } }
+          : {
+              OR: [{ verification_status: "approved" }, { courts: { some: { deleted_at: null } } }],
+            }),
       },
       select: { id: true, name: true },
       orderBy: { name: "asc" },

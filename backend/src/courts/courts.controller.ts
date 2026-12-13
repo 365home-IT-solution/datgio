@@ -48,6 +48,7 @@ export class CourtsAdminController {
     return this.courts.timeSlots();
   }
 
+  @Kinds("admin", "partner")
   @Get("partners")
   @ApiOperation({ summary: "Đối tác cho ô chọn đối tác (đã xác nhận hoặc đang sở hữu sân)" })
   partners() {
@@ -134,6 +135,7 @@ export class CourtsAdminController {
     return this.courts.list(query);
   }
 
+  @Kinds("admin", "partner")
   @Get("courts/:id")
   court(@Param("id", new ZodBody(zId)) id: number) {
     return this.courts.get(id);

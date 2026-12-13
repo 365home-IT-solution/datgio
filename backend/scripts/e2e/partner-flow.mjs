@@ -552,6 +552,117 @@ async function main() {
     camClosed.map((r) => r.status).join("/"),
   );
 
+  /* ---------- 6a4. Đối tác tự quản bảng giá nâng cao của mình ---------- */
+  t.section("6a4. Đối tác quản bảng giá nâng cao, chỉ trong các sân của mình");
+  const board = (suffix, extra) => ({
+    name: `E2E Bang gia ${suffix}`,
+    scope: "courts",
+    courtIds: [],
+    unitIds: [],
+    isActive: false,
+    priority: 5,
+    type: "percentage",
+    value: 10,
+    ...extra,
+  });
+  const boardA = await call(
+    "POST",
+    "/admin/court-price-boards",
+    A.token,
+    board("A", { courtIds: [idA] }),
+  );
+  t.check("A tạo bảng giá cho sân của mình: 201", boardA.status === 201, show(boardA));
+  const boardUnitA = await call(
+    "POST",
+    "/admin/court-price-boards",
+    A.token,
+    board("UA", { scope: "units", unitIds: [unitA] }),
+  );
+  const boardPartnerA = await call(
+    "POST",
+    "/admin/court-price-boards",
+    A.token,
+    board("PA", { scope: "partner", partnerId: A.partnerId }),
+  );
+  t.check(
+    "A tạo bảng giá theo sân chơi và theo đối tác của mình: 201",
+    boardUnitA.status === 201 && boardPartnerA.status === 201,
+    `${boardUnitA.status}/${boardPartnerA.status}`,
+  );
+  const foreignBoards = await Promise.all([
+    call("POST", "/admin/court-price-boards", A.token, board("X1", { courtIds: [idB] })),
+    call(
+      "POST",
+      "/admin/court-price-boards",
+      A.token,
+      board("X2", { scope: "units", unitIds: [unitB] }),
+    ),
+    call(
+      "POST",
+      "/admin/court-price-boards",
+      A.token,
+      board("X3", { scope: "partner", partnerId: B.partnerId }),
+    ),
+    call("POST", "/admin/court-price-boards", A.token, board("X4", { courtIds: [idA, idB] })),
+  ]);
+  t.check(
+    "A không tạo được bảng giá nhắm vào sân, sân chơi, đối tác của B (403)",
+    foreignBoards.every((r) => r.status === 403),
+    foreignBoards.map((r) => r.status).join("/"),
+  );
+  const boardB = await call(
+    "POST",
+    "/admin/court-price-boards",
+    B.token,
+    board("B", { courtIds: [idB] }),
+  );
+  const boardListA = await call("GET", "/admin/court-price-boards?limit=100", A.token);
+  const boardNames = (boardListA.json?.items ?? []).map((item) => item.name);
+  t.check(
+    "danh sách của A có bảng của A, không có bảng của B",
+    boardListA.status === 200 &&
+      boardNames.includes("E2E Bang gia A") &&
+      !boardNames.includes("E2E Bang gia B"),
+    show(boardListA).slice(0, 300),
+  );
+  const bId = boardB.json?.id;
+  const boardForeign = await Promise.all([
+    call("GET", `/admin/court-price-boards/${bId}`, A.token),
+    call("PATCH", `/admin/court-price-boards/${bId}`, A.token, board("B", { courtIds: [idA] })),
+    call("POST", `/admin/court-price-boards/${bId}/duplicate`, A.token),
+    call("DELETE", `/admin/court-price-boards/${bId}`, A.token),
+  ]);
+  t.check(
+    "A không xem, sửa, nhân bản, xoá được bảng giá của B (404)",
+    boardForeign.every((r) => r.status === 404),
+    boardForeign.map((r) => r.status).join("/"),
+  );
+  const previewForeign = await call("POST", "/admin/court-price-boards/preview", A.token, {
+    spec: board("P", { courtIds: [idB] }),
+  });
+  t.check(
+    "xem trước bảng giá cho sân của B: 403",
+    previewForeign.status === 403,
+    show(previewForeign),
+  );
+  const fromTemplate = await call("POST", "/admin/court-price-boards/from-template/1", A.token, {});
+  t.check("tạo từ mẫu giá vẫn chỉ admin (403)", fromTemplate.status === 403, show(fromTemplate));
+  const partnersOfA = await call("GET", "/admin/partners", A.token);
+  t.check(
+    "danh sách đối tác của A chỉ có chính A",
+    partnersOfA.status === 200 &&
+      partnersOfA.json?.length === 1 &&
+      partnersOfA.json[0].id === A.partnerId,
+    show(partnersOfA),
+  );
+  const courtOfB = await call("GET", `/admin/courts/${idB}`, A.token);
+  const courtOfA = await call("GET", `/admin/courts/${idA}`, A.token);
+  t.check(
+    "chi tiết sân: sân của A 200, sân của B 403",
+    courtOfA.status === 200 && courtOfB.status === 403,
+    `${courtOfA.status}/${courtOfB.status}`,
+  );
+
   /* ---------- 6b. Cách thu tiền của đối tác ---------- */
   t.section("6b. Cách thu tiền và hạn giữ chỗ");
   await sleep(61_000);
@@ -1051,6 +1162,7 @@ try {
   await step("dịch vụ", "delete from court_services where name like 'E2E %'");
   await step("vật tư", "delete from warehouse_items where name like 'E2E %'");
   await step("đơn vị tính", "delete from warehouse_units where name like 'E2E %'");
+  await step("bảng giá nâng cao", "delete from court_price_boards where name like 'E2E %'");
   await step("camera", "delete from court_cameras where name like 'E2E %'");
   await step("mã giảm giá", "delete from court_coupons where name like 'E2E %'");
   await step("sân", "delete from courts where name like 'E2E %'");

@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { allowedCourtIds } from "../access/court-scope.js";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import { Prisma } from "../generated/prisma/client.js";
@@ -73,6 +74,67 @@ export class PriceBoardsService {
     private readonly priceLogs: PriceLogsService,
   ) {}
 
+  /* ---------- Phạm vi theo sân (đối tác và nhân viên bị giới hạn cơ sở) ---------- */
+
+  /** Đối tác có MỌI sân nằm trong `ids` (bảng giá phạm vi đối tác chỉ thuộc về người quản lý trọn đối tác đó) */
+  private async partnersFullyIn(ids: bigint[]): Promise<string[]> {
+    const mine = await this.prisma.courts.findMany({
+      where: { id: { in: ids }, deleted_at: null, partner_id: { not: null } },
+      select: { partner_id: true },
+      distinct: ["partner_id"],
+    });
+    const result: string[] = [];
+    for (const { partner_id } of mine) {
+      const outside = await this.prisma.courts.count({
+        where: { partner_id, deleted_at: null, id: { notIn: ids } },
+      });
+      if (outside === 0 && partner_id) result.push(partner_id);
+    }
+    return result;
+  }
+
+  /** Bảng giá mới hoặc sửa chỉ được nhắm vào sân của mình */
+  private async assertSpecInScope(spec: BoardSpec) {
+    const ids = allowedCourtIds();
+    if (!ids) return;
+    const deny = () =>
+      apiError(403, "court_scope", "Bạn chỉ quản lý được bảng giá của cơ sở được phân quyền.");
+    if (spec.scope === "courts") {
+      if (!spec.courtIds.every((id) => ids.includes(BigInt(id)))) throw deny();
+    } else if (spec.scope === "units") {
+      const units = await this.prisma.court_units.findMany({
+        where: { id: { in: spec.unitIds.map(BigInt) } },
+        select: { court_id: true },
+      });
+      if (!units.every((unit) => ids.includes(unit.court_id))) throw deny();
+    } else if (!spec.partnerId || !(await this.partnersFullyIn(ids)).includes(spec.partnerId)) {
+      throw deny();
+    }
+  }
+
+  /** Bảng giá ngoài phạm vi coi như không tồn tại (không lộ bảng của đối tác khác) */
+  private async assertVisible(id: bigint) {
+    const ids = allowedCourtIds();
+    if (!ids) return;
+    const row = await this.prisma.court_price_boards.findUnique({
+      where: { id },
+      include: {
+        court_price_board_targets: { include: { court_units: { select: { court_id: true } } } },
+      },
+    });
+    const targets = row?.court_price_board_targets ?? [];
+    const visible =
+      row !== null &&
+      (row.scope === "partner"
+        ? Boolean(row.partner_id) && (await this.partnersFullyIn(ids)).includes(row.partner_id!)
+        : targets.length > 0 &&
+          targets.every((target) => {
+            const courtId = target.court_id ?? target.court_units?.court_id;
+            return courtId !== null && courtId !== undefined && ids.includes(courtId);
+          }));
+    if (!visible) throw apiError(404, "price_board_not_found", "Không tìm thấy bảng giá.");
+  }
+
   /* ---------- Đọc ---------- */
 
   private async partnerNames(ids: string[]) {
@@ -134,6 +196,7 @@ export class PriceBoardsService {
   }
 
   async get(id: number) {
+    await this.assertVisible(BigInt(id));
     return this.dtoById(BigInt(id));
   }
 
@@ -146,6 +209,27 @@ export class PriceBoardsService {
         court_price_board_targets: { some: { court_id: BigInt(query.courtId) } },
       }),
     };
+    const ids = allowedCourtIds();
+    if (ids) {
+      where.AND = [
+        {
+          OR: [
+            {
+              scope: "courts",
+              court_price_board_targets: { some: {}, every: { court_id: { in: ids } } },
+            },
+            {
+              scope: "units",
+              court_price_board_targets: {
+                some: {},
+                every: { court_units: { court_id: { in: ids } } },
+              },
+            },
+            { scope: "partner", partner_id: { in: await this.partnersFullyIn(ids) } },
+          ],
+        },
+      ];
+    }
     const [rows, total] = await Promise.all([
       this.prisma.court_price_boards.findMany({
         where,
@@ -288,6 +372,7 @@ export class PriceBoardsService {
   }
 
   async create(user: AuthUser, spec: BoardSpec) {
+    await this.assertSpecInScope(spec);
     await this.assertTargets(spec);
     await this.assertNoConflict(spec);
     const now = new Date();
@@ -316,6 +401,8 @@ export class PriceBoardsService {
 
   async update(user: AuthUser, id: number, spec: BoardSpec) {
     const boardId = BigInt(id);
+    await this.assertVisible(boardId);
+    await this.assertSpecInScope(spec);
     const existing = await this.prisma.court_price_boards.findUnique({
       where: { id: boardId },
       select: { id: true },
@@ -344,6 +431,7 @@ export class PriceBoardsService {
   }
 
   async remove(user: AuthUser, id: number) {
+    await this.assertVisible(BigInt(id));
     const board = await this.prisma.court_price_boards.findUnique({
       where: { id: BigInt(id) },
       select: { name: true },
@@ -356,6 +444,7 @@ export class PriceBoardsService {
 
   /** Nhân bản (như `V2::cloneBoard`): sao chép phạm vi và cách điều chỉnh, tên thêm "(copy)", mặc định tắt */
   async duplicate(user: AuthUser, id: number) {
+    await this.assertVisible(BigInt(id));
     const row = await this.prisma.court_price_boards.findUnique({
       where: { id: BigInt(id) },
       include: { court_price_board_targets: true },
@@ -536,6 +625,8 @@ export class PriceBoardsService {
    * phù hợp). Kèm các bảng đang bật bị trùng (cùng độ ưu tiên và cùng phạm vi). `boardId` là bảng đang sửa (bỏ khỏi so sánh).
    */
   async preview(spec: BoardSpec, boardId?: number) {
+    await this.assertSpecInScope(spec);
+    if (boardId) await this.assertVisible(BigInt(boardId));
     await this.assertTargets(spec);
     const excludeId = boardId ? BigInt(boardId) : undefined;
     const candidate: BoardRule = {
