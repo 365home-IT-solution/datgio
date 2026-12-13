@@ -39,6 +39,12 @@ export function PlanDialog({ plan }: { plan: SubscriptionPlan | null }) {
       PERIODS.map((p) => [String(p), String(plan?.periodDiscounts[String(p)] ?? 0)]),
     ),
   );
+  const [slug, setSlug] = useState(plan?.slug ?? "");
+  const [landingPrice, setLandingPrice] = useState(
+    plan?.landingAddonPrice != null ? String(plan.landingAddonPrice) : "",
+  );
+  const [extras, setExtras] = useState((plan?.extraFeatures ?? []).join("\n"));
+  const [isHighlighted, setIsHighlighted] = useState(plan?.isHighlighted ?? false);
   const [isDefault, setIsDefault] = useState(plan?.isDefault ?? false);
   const [isActive, setIsActive] = useState(plan?.isActive ?? true);
   const [error, setError] = useState("");
@@ -49,6 +55,13 @@ export function PlanDialog({ plan }: { plan: SubscriptionPlan | null }) {
     setError("");
     const result = await saveSubscriptionPlan(plan?.id ?? null, {
       name: name.trim(),
+      slug: slug.trim() || null,
+      isHighlighted,
+      extraFeatures: extras
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean),
+      landingAddonPrice: landingPrice ? Number(landingPrice) : null,
       description: description.trim() || null,
       priceVnd: Number(price) || 0,
       periodMonths: Number(periodMonths) || 1,
@@ -121,6 +134,13 @@ export function PlanDialog({ plan }: { plan: SubscriptionPlan | null }) {
           }}
         >
           <TextField label="Tên gói" value={name} onChange={setName} maxLength={255} />
+          <TextField
+            label="Slug (mã gói)"
+            value={slug}
+            onChange={setSlug}
+            maxLength={50}
+            hint="Chữ thường, số, gạch ngang. Để trống thì tự sinh từ tên."
+          />
           <TextField label="Mô tả" value={description} onChange={setDescription} maxLength={2000} />
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
@@ -143,6 +163,13 @@ export function PlanDialog({ plan }: { plan: SubscriptionPlan | null }) {
               hint="0 là dùng mặc định 1 tháng."
             />
             <TextField
+              label="Giá thêm trang landing (₫)"
+              inputMode="numeric"
+              value={landingPrice}
+              onChange={(next) => setLandingPrice(digits(next))}
+              hint="Để trống là không bán."
+            />
+            <TextField
               label="Thứ tự hiển thị"
               inputMode="numeric"
               value={sortOrder}
@@ -163,6 +190,19 @@ export function PlanDialog({ plan }: { plan: SubscriptionPlan | null }) {
               />
             ))}
           </div>
+          <label className="flex flex-col gap-1.5 text-sm">
+            Tính năng quảng cáo thêm (mỗi dòng một mục)
+            <textarea
+              value={extras}
+              onChange={(event) => setExtras(event.target.value)}
+              rows={4}
+              className="rounded-xl border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
+            Gói nổi bật
+            <Switch checked={isHighlighted} onCheckedChange={setIsHighlighted} />
+          </label>
           <label className="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
             Gói mặc định cho đăng ký mới
             <Switch checked={isDefault} onCheckedChange={setIsDefault} />

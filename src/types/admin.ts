@@ -1684,6 +1684,10 @@ export type PartnerCommissionRate = { id: string; name: string; rate: string };
 /** Gói dịch vụ thuê bao của đối tác (`/admin/subscription-plans`, `partner/subscription`) */
 export type SubscriptionPlan = {
   id: number;
+  slug: string;
+  isHighlighted: boolean;
+  extraFeatures: string[];
+  landingAddonPrice: number | null;
   name: string;
   description: string | null;
   priceVnd: number;
