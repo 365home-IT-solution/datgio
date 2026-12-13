@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
+import { allowedCourtIds } from "../access/court-scope.js";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
+import { MediaService } from "../media/media.service.js";
 import { PartnerSubscriptionsService } from "../partners/partner-subscriptions.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
@@ -13,6 +15,8 @@ export const promotionBody = z
     name: z.string().trim().min(1, "Nhập tên khuyến mãi.").max(255),
     description: z.string().trim().max(2000).nullable().optional(),
     labelClient: z.string().trim().max(100).nullable().optional(),
+    /** Ảnh trong thư viện; bỏ trống khi sửa = giữ nguyên, null = bỏ ảnh */
+    imageId: z.number().int().positive().nullable().optional(),
     type: z.enum(["percentage", "fixed", "increase_percentage", "increase_fixed"]),
     value: money,
     startAt: z.string().datetime({ offset: true }),
@@ -60,7 +64,23 @@ export class CourtPromotionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly plans: PartnerSubscriptionsService,
+    private readonly media: MediaService,
   ) {}
+
+  /** Ảnh phải là ảnh công khai trong thư viện, đã xử lý xong và chưa xoá */
+  private async assertImage(imageId: number | null | undefined) {
+    if (!imageId) return;
+    const found = await this.prisma.media_files.count({
+      where: { id: BigInt(imageId), disk: "public", status: "completed", deleted_at: null },
+    });
+    if (!found) {
+      throw apiError(
+        400,
+        "image_not_found",
+        "Ảnh không tồn tại hoặc chưa xử lý xong, vui lòng chọn lại.",
+      );
+    }
+  }
 
   private async dto(id: bigint) {
     const row = await this.prisma.court_promotions.findUniqueOrThrow({
@@ -75,10 +95,14 @@ export class CourtPromotionsService {
           select: { id: true, name: true },
         })
       : null;
+    const file = row.image_id
+      ? await this.prisma.media_files.findFirst({ where: { id: row.image_id, deleted_at: null } })
+      : null;
     return {
       id: Number(row.id),
       name: row.name,
       description: row.description,
+      image: file ? { id: Number(file.id), url: this.media.toDto(file).urls.thumb } : null,
       labelClient: row.label_client,
       type: row.type,
       value: Number(row.value),
@@ -99,6 +123,11 @@ export class CourtPromotionsService {
   async list(query: z.infer<typeof promotionListQuery>) {
     const rows = await this.prisma.court_promotions.findMany({
       where: {
+        ...(allowedCourtIds() && {
+          court_promotion_slots: {
+            some: { court_units: { court_id: { in: allowedCourtIds() ?? [] } } },
+          },
+        }),
         ...(query.status === "active" && { is_active: true }),
         ...(query.status === "inactive" && { is_active: false }),
       },
@@ -108,13 +137,27 @@ export class CourtPromotionsService {
     return { items: await Promise.all(rows.map((row) => this.dto(row.id))) };
   }
 
+  /** Nhân viên bị giới hạn cơ sở chỉ quản lý được khuyến mãi của sân mình */
+  private assertCourtInScope(courtId: number | null | undefined) {
+    const ids = allowedCourtIds();
+    if (ids && (!courtId || !ids.includes(BigInt(courtId)))) {
+      throw apiError(
+        403,
+        "court_scope",
+        "Bạn chỉ quản lý được khuyến mãi của cơ sở được phân quyền.",
+      );
+    }
+  }
+
   async get(id: number) {
     const found = await this.prisma.court_promotions.findUnique({
       where: { id: BigInt(id) },
       select: { id: true },
     });
     if (!found) throw apiError(404, "promotion_not_found", "Không tìm thấy khuyến mãi.");
-    return this.dto(found.id);
+    const dto = await this.dto(found.id);
+    this.assertCourtInScope(dto.courtId);
+    return dto;
   }
 
   /** Các cặp (sân chơi, khung giờ) có thật trong phạm vi đã chọn */
@@ -157,47 +200,74 @@ export class CourtPromotionsService {
   }
 
   async create(user: AuthUser, input: PromotionInput) {
+    this.assertCourtInScope(input.courtId);
     const pairs = await this.targets(input);
     const court = await this.prisma.courts.findUnique({
       where: { id: BigInt(input.courtId) },
       select: { partner_id: true },
     });
     await this.plans.assertFeature(court?.partner_id ?? null, "promotions");
+    await this.assertImage(input.imageId);
     const now = new Date();
-    const created = await this.prisma.court_promotions.create({
-      data: {
-        ...this.data(input),
-        partner_id: court?.partner_id ?? null,
-        created_by: user.id,
-        created_at: now,
-        updated_at: now,
-        court_promotion_slots: { create: pairs },
-      },
-      select: { id: true },
+    const created = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.court_promotions.create({
+        data: {
+          ...this.data(input),
+          image_id: input.imageId ? BigInt(input.imageId) : null,
+          partner_id: court?.partner_id ?? null,
+          created_by: user.id,
+          created_at: now,
+          updated_at: now,
+          court_promotion_slots: { create: pairs },
+        },
+        select: { id: true, image_id: true },
+      });
+      if (row.image_id) await this.media.syncUsage(tx, [row.image_id]);
+      return row;
     });
     return this.dto(created.id);
   }
 
   async update(id: number, input: PromotionInput) {
     await this.get(id);
+    this.assertCourtInScope(input.courtId);
     const pairs = await this.targets(input);
-    await this.prisma.$transaction([
-      this.prisma.court_promotion_slots.deleteMany({ where: { promotion_id: BigInt(id) } }),
-      this.prisma.court_promotions.update({
+    await this.assertImage(input.imageId);
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.court_promotions.findUniqueOrThrow({
+        where: { id: BigInt(id) },
+        select: { image_id: true },
+      });
+      await tx.court_promotion_slots.deleteMany({ where: { promotion_id: BigInt(id) } });
+      const after = await tx.court_promotions.update({
         where: { id: BigInt(id) },
         data: {
           ...this.data(input),
+          // undefined = giữ ảnh hiện có; null = bỏ ảnh
+          image_id:
+            input.imageId === undefined ? undefined : input.imageId ? BigInt(input.imageId) : null,
           updated_at: new Date(),
           court_promotion_slots: { create: pairs },
         },
-      }),
-    ]);
+        select: { image_id: true },
+      });
+      const touched = [before.image_id, after.image_id].filter(
+        (value): value is bigint => value !== null,
+      );
+      await this.media.syncUsage(tx, touched);
+    });
     return this.dto(BigInt(id));
   }
 
   async remove(id: number) {
     await this.get(id);
-    await this.prisma.court_promotions.delete({ where: { id: BigInt(id) } });
+    await this.prisma.$transaction(async (tx) => {
+      const row = await tx.court_promotions.delete({
+        where: { id: BigInt(id) },
+        select: { image_id: true },
+      });
+      if (row.image_id) await this.media.syncUsage(tx, [row.image_id]);
+    });
     return { id };
   }
 }

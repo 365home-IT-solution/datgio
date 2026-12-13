@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId } from "../rooms/values.js";
+import { zId } from "../common/values.js";
 import {
   CourtRatingsService,
   moderateBody,
@@ -101,6 +101,12 @@ export class CourtRatingsAdminController {
   @ApiOperation({ summary: "Đánh giá của khách, lọc theo sân, sao, ẩn, đã trả lời, từ khoá" })
   list(@Query(new ZodBody(ratingAdminQuery)) query: z.infer<typeof ratingAdminQuery>) {
     return this.ratings.adminList(query);
+  }
+
+  @Delete(":id/reply")
+  @ApiOperation({ summary: "Gỡ phản hồi đã đăng" })
+  removeReply(@Param("id", new ZodBody(zId)) id: number) {
+    return this.ratings.removeReply(id);
   }
 
   @Post(":id/reply")

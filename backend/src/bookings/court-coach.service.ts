@@ -3,7 +3,7 @@ import { z } from "zod";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { slugify } from "../rooms/values.js";
+import { slugify } from "../common/values.js";
 
 type Db = Prisma.TransactionClient;
 type Row = Prisma.court_coachesGetPayload<Record<string, never>>;

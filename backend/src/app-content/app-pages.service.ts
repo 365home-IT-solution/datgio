@@ -4,7 +4,7 @@ import { apiError } from "../common/errors.js";
 import { CourtsService } from "../courts/courts.service.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { slugify, zPage } from "../rooms/values.js";
+import { slugify, zPage } from "../common/values.js";
 import { AppContentService } from "./app-content.service.js";
 
 const text = (max: number) =>

@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
+import { FolderOpen, LoaderCircle, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { saveCourtPromotion } from "@/app/admin/actions";
@@ -8,8 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { routes } from "@/constants/routes";
 import { formatRange } from "@/features/admin/court-booking";
+import { thumbUrl } from "@/features/admin/media";
 import type { CourtPromotion, TimeSlotOption } from "@/types/admin";
 import { FormSection, SelectField, SwitchRow, TextField } from "./form-fields";
+import { RoomPhotoLibrary } from "./room-photo-library";
+import { RoomThumb } from "./room-thumb";
 
 type CourtOption = { id: number; name: string; units: { id: number; name: string }[] };
 
@@ -57,6 +60,10 @@ export function CourtPromotionForm({
   const [name, setName] = useState(promotion?.name ?? "");
   const [labelClient, setLabelClient] = useState(promotion?.labelClient ?? "");
   const [description, setDescription] = useState(promotion?.description ?? "");
+  const [image, setImage] = useState<{ id: number; url: string | null } | null>(
+    promotion?.image ?? null,
+  );
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [type, setType] = useState<CourtPromotion["type"]>(promotion?.type ?? "percentage");
   const [value, setValue] = useState(String(promotion?.value ?? ""));
   const [startAt, setStartAt] = useState(toLocal(promotion?.startAt ?? new Date().toISOString()));
@@ -99,6 +106,7 @@ export function CourtPromotionForm({
       name: name.trim(),
       description: description.trim() || null,
       labelClient: labelClient.trim() || null,
+      imageId: image?.id ?? null,
       type,
       value: amount,
       startAt: new Date(startAt).toISOString(),
@@ -142,6 +150,44 @@ export function CourtPromotionForm({
             hint="Ví dụ Giờ vàng giảm 20%."
           />
           <TextField label="Mô tả" value={description} onChange={setDescription} maxLength={2000} />
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium">Ảnh (tuỳ chọn)</span>
+            <div className="flex items-center gap-4">
+              <RoomThumb name={name || "Khuyến mãi"} color={null} imageUrl={image?.url} size={72} />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setLibraryOpen(true)}
+                  className="h-11 rounded-xl px-4"
+                >
+                  <FolderOpen aria-hidden />
+                  {image ? "Đổi ảnh" : "Chọn từ thư viện"}
+                </Button>
+                {image && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setImage(null)}
+                    className="h-11 rounded-xl px-4"
+                  >
+                    <X aria-hidden />
+                    Bỏ ảnh
+                  </Button>
+                )}
+              </div>
+            </div>
+            <RoomPhotoLibrary
+              single
+              open={libraryOpen}
+              onOpenChange={setLibraryOpen}
+              existingIds={new Set(image ? [image.id] : [])}
+              onPick={(images) => {
+                const picked = images[0];
+                if (picked) setImage({ id: picked.id, url: thumbUrl(picked) });
+              }}
+            />
+          </div>
           <SelectField
             label="Loại"
             value={type}

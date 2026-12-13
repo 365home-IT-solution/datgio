@@ -4,7 +4,7 @@ import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds } from "../common/access.js";
 import { scopeBody } from "./court-scope.service.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId } from "../rooms/values.js";
+import { zId } from "../common/values.js";
 import {
   RolesService,
   roleBody,

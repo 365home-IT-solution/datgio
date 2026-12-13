@@ -186,6 +186,56 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
             </section>
           )}
 
+          {(court.wifi || court.hotline || court.mapUrl || court.video) && (
+            <section>
+              <h2 className="text-xl font-semibold">Thông tin liên hệ</h2>
+              <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-[8rem_1fr]">
+                {court.hotline && (
+                  <>
+                    <dt className="text-muted-foreground">Hotline</dt>
+                    <dd className="font-medium">{court.hotline}</dd>
+                  </>
+                )}
+                {court.wifi && (
+                  <>
+                    <dt className="text-muted-foreground">Wifi</dt>
+                    <dd className="font-medium">{court.wifi}</dd>
+                  </>
+                )}
+                {court.mapUrl && (
+                  <>
+                    <dt className="text-muted-foreground">Bản đồ</dt>
+                    <dd>
+                      <a
+                        href={court.mapUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium underline"
+                      >
+                        Xem trên bản đồ
+                      </a>
+                    </dd>
+                  </>
+                )}
+                {court.video && (
+                  <>
+                    <dt className="text-muted-foreground">Video</dt>
+                    <dd>
+                      <a
+                        href={court.video.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium underline"
+                      >
+                        {court.video.title || "Xem video giới thiệu"}
+                      </a>
+                    </dd>
+                  </>
+                )}
+              </dl>
+            </section>
+          )}
+
           {court.units.some((unit) => unit.slots.length > 0) && (
             <section>
               <h2 className="text-xl font-semibold">Khung giờ và giá</h2>

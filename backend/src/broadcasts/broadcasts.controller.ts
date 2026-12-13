@@ -5,6 +5,7 @@ import { type AuthUser, CurrentUser, Kinds } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import {
   broadcastBody,
+  bookingBroadcastBody,
   BroadcastsService,
   broadcastsQuery,
   broadcastIdParam,
@@ -39,6 +40,15 @@ export class BroadcastsAdminController {
     @Body(new ZodBody(broadcastBody)) body: z.infer<typeof broadcastBody>,
   ) {
     return this.broadcasts.create(user, body);
+  }
+
+  @Post("from-bookings")
+  @ApiOperation({ summary: "Gửi thông báo cho khách của các đơn đặt sân đã chọn" })
+  createForBookings(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(bookingBroadcastBody)) body: z.infer<typeof bookingBroadcastBody>,
+  ) {
+    return this.broadcasts.createForBookings(user, body);
   }
 
   @Post(":id/cancel")

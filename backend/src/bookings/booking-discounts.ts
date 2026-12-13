@@ -41,7 +41,7 @@ export type AppliedPromotion = {
 };
 
 export type SystemDiscount = {
-  type: "full_booking" | "bulk";
+  type: "full_booking" | "bulk" | "loyalty";
   label: string;
   discountAmount: number;
 };

@@ -9,8 +9,8 @@ import type { CancelPreview } from "@/services/backend/account";
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} ₫`;
 
 /**
- * Huỷ đơn: đơn chưa thanh toán huỷ ngay; đơn đã thanh toán gửi yêu cầu để chi nhánh duyệt, hiện trước phần trăm và số
- * tiền được hoàn nếu huỷ lúc này. Phải bấm xác nhận lần hai.
+ * Huỷ đơn: chỉ đơn đã thanh toán, gửi yêu cầu để chi nhánh duyệt, hiện trước phần trăm và số tiền được hoàn nếu huỷ lúc
+ * này. Đơn chưa thanh toán không có nút huỷ (như 365sport). Phải bấm xác nhận lần hai.
  */
 export function BookingCancel({ code, preview }: { code: string; preview: CancelPreview }) {
   const [open, setOpen] = useState(false);
@@ -30,10 +30,7 @@ export function BookingCancel({ code, preview }: { code: string; preview: Cancel
       if (!result) return setMessage({ ok: false, text: "Không huỷ được. Vui lòng thử lại." });
       if (!result.ok) return setMessage({ ok: false, text: result.message });
       setOpen(false);
-      setMessage({
-        ok: true,
-        text: preview.immediate ? "Đã huỷ đơn." : "Đã gửi yêu cầu huỷ, chờ chi nhánh duyệt.",
-      });
+      setMessage({ ok: true, text: "Đã gửi yêu cầu huỷ, chờ chi nhánh duyệt." });
     });
 
   return (
@@ -45,14 +42,13 @@ export function BookingCancel({ code, preview }: { code: string; preview: Cancel
           className="rounded-xl"
           onClick={() => setOpen(true)}
         >
-          {preview.immediate ? "Huỷ đơn" : "Yêu cầu huỷ đơn"}
+          Yêu cầu huỷ đơn
         </Button>
       ) : (
         <div className="space-y-3 rounded-2xl border p-4">
           <p className="text-sm">
-            {preview.immediate
-              ? "Đơn chưa thanh toán sẽ được huỷ ngay và khung giờ mở lại."
-              : `Huỷ lúc này được hoàn ${preview.refundPercent}% (${money(preview.refundAmount)}). Số hoàn tính theo thời điểm chi nhánh duyệt.`}
+            Huỷ lúc này được hoàn {preview.refundPercent}% ({money(preview.refundAmount)}). Số hoàn
+            tính theo thời điểm chi nhánh duyệt.
           </p>
           <Textarea
             value={reason}

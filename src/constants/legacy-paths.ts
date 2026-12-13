@@ -11,7 +11,7 @@
  */
 export const LEGACY_PATHS: Record<string, { url: string; folder: string; nested?: boolean }> = {
   login: { url: "/dang-nhap", folder: "/login" },
-  partner: { url: "/dang-ky-hop-tac", folder: "/become-a-partner" },
+  partner: { url: "/dang-ky-hop-tac", folder: "/become-a-partner", nested: true },
   sports: { url: "/san-the-thao", folder: "/sports", nested: true },
   courts: { url: "/san", folder: "/courts", nested: true },
   areas: { url: "/khu-vuc", folder: "/areas", nested: true },
@@ -25,4 +25,5 @@ export const LEGACY_PATHS: Record<string, { url: string; folder: string; nested?
   about: { url: "/ve-chung-toi", folder: "/about" },
   contact: { url: "/lien-he", folder: "/contact" },
   account: { url: "/tai-khoan", folder: "/account", nested: true },
+  bookingInfo: { url: "/thong-tin-dat-phong", folder: "/booking-info", nested: true },
 };

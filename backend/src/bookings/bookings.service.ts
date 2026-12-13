@@ -2,12 +2,12 @@ import { bookingScope } from "../access/court-scope.js";
 import { WarehouseRentalsService } from "../warehouse/warehouse-rentals.service.js";
 import { MembershipService } from "../customers/membership.service.js";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { Injectable } from "@nestjs/common";
+import { HttpException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { AuthUser } from "../common/access.js";
 import { normalizePhone } from "../auth/credentials.js";
 import { apiError } from "../common/errors.js";
-import type { Prisma } from "../generated/prisma/client.js";
+import { Prisma } from "../generated/prisma/client.js";
 import type { Env } from "../config/env.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import {
@@ -31,7 +31,7 @@ import {
   CUSTOMER_MIN_LEAD_MINUTES,
   shiftSlots,
 } from "./booking-reschedule.js";
-import { bookingsToCsv, bookingsToXlsx } from "./booking-export.js";
+import { accountingToXlsx, bookingsToCsv, bookingsToXlsx } from "./booking-export.js";
 import { isBlocked } from "./court-blocks.js";
 import { type OrderPricing, BookingDiscountService } from "./booking-discount.service.js";
 import { type AppliedCoupon, CourtCouponsService } from "./court-coupons.service.js";
@@ -55,12 +55,17 @@ import type {
   WeatherRescheduleInput,
   SlotInput,
 } from "./bookings.schemas.js";
-import { type BankAccount, type TransferInfo, vietQrUrl } from "./payment-transfer.js";
+import {
+  type BankAccount,
+  type PaymentMethod,
+  type TransferInfo,
+  vietQrUrl,
+} from "./payment-transfer.js";
 import { PayosService } from "./payos.service.js";
 
 /** Múi giờ nghiệp vụ: giờ Việt Nam (UTC+7, không có giờ mùa hè) */
 const VN_OFFSET_MS = 7 * 3600_000;
-/** Giữ chỗ tạm và hạn thanh toán của đơn chờ: 15 phút */
+/** Giữ chỗ tạm khi đang chọn khung giờ: 15 phút (hạn thanh toán của đơn: PayOS 15 phút, chuyển khoản 60 phút, xem `payMinutesFor`) */
 export const HOLD_MINUTES = 15;
 /** Admin đang chọn ô khi tạo đơn: giữ ngắn như `TimeslotHold` của 365sport, trang tạo đơn tự làm mới khi còn mở */
 export const ADMIN_HOLD_MINUTES = 5;
@@ -71,8 +76,10 @@ const DEPOSIT_PERCENT = 100;
 /** Giới hạn đặt liên tục theo IP (như `BookingRateLimiter` của 365sport) */
 const MAX_PENDING_PER_IP = 3;
 const COOLDOWN_SECONDS = 20;
-/** Hạn thanh toán của đơn chuyển khoản: 60 phút (PayOS của bản cũ chỉ 15 phút, web mới chỉ có chuyển khoản) */
+/** Hạn thanh toán của đơn chuyển khoản: 60 phút (như 365sport) */
 export const PAYMENT_MINUTES = 60;
+/** Hạn thanh toán của đơn PayOS: 15 phút, khách được chuyển thẳng sang trang PayOS (như 365sport) */
+export const PAYOS_MINUTES = 15;
 
 /** Số đơn tối đa của một lần xuất file */
 const EXPORT_LIMIT = 5000;
@@ -145,6 +152,8 @@ export type BookingDto = {
   weatherResolution: string | null;
   /** Chuỗi đặt định kỳ mà đơn thuộc về, nếu có */
   seriesId: number | null;
+  /** Trạng thái thanh toán: chưa thu, thu một phần, đã thu đủ, hoàn tiền chờ xử lý, đã hoàn tiền, không thu (đơn đã huỷ) */
+  paymentStatus: "unpaid" | "partial" | "paid" | "refund_pending" | "refunded" | "none";
   /** Yêu cầu huỷ của khách (admin duyệt hoặc từ chối); null = chưa từng gửi */
   cancelRequest: {
     status: "pending" | "approved" | "rejected";
@@ -716,6 +725,7 @@ export class BookingsService {
     slots: PreparedSlot[],
     couponCodes: string[] | undefined,
     customerId: string | null,
+    buyerPhone: string | null = null,
   ): Promise<OrderPricing> {
     const court = await this.prisma.courts.findUnique({
       where: { id: BigInt(courtId) },
@@ -727,6 +737,7 @@ export class BookingsService {
       slots,
       couponCodes,
       customerId,
+      buyerPhone,
     });
   }
 
@@ -743,6 +754,8 @@ export class BookingsService {
       customerPackageId?: number;
       coachId?: number;
       services?: { serviceId: number; quantity: number }[];
+      /** Số điện thoại người đặt (khách vãng lai), để báo giá có giảm giá khách quen */
+      phone?: string;
     },
   ) {
     const slots = await this.prepare(input.courtId, input.slots, { allowPast: false });
@@ -751,15 +764,32 @@ export class BookingsService {
     const coach = input.coachId
       ? await this.coach.quote(input.courtId, input.coachId, slots)
       : null;
-    const packageUse =
-      input.customerPackageId && user?.kind === "customer"
+    const packageUse = !input.customerPackageId
+      ? null
+      : user?.kind === "customer"
         ? await this.coverWithPackage(user.id, input.courtId, slots, input.customerPackageId)
+        : input.phone
+          ? await this.coverWithPackage(
+              null,
+              input.courtId,
+              slots,
+              input.customerPackageId,
+              input.phone,
+            )
+          : null;
+    const customer =
+      user?.kind === "customer"
+        ? await this.prisma.customers.findUnique({
+            where: { id: user.id },
+            select: { phone: true },
+          })
         : null;
     const pricing = await this.price(
       input.courtId,
       slots,
       input.couponCodes,
       user?.kind === "customer" ? user.id : null,
+      customer?.phone ?? input.phone ?? null,
     );
     return {
       packageSessions: packageUse?.covered.size ?? 0,
@@ -837,18 +867,22 @@ export class BookingsService {
    * `package_covered` của 365sport. Sửa trực tiếp giá trong `slots`.
    */
   private async coverWithPackage(
-    customerId: string,
+    customerId: string | null,
     courtId: number,
     slots: PreparedSlot[],
     packageId: number,
+    /** Khách vãng lai: gói nhận theo số điện thoại (như `findValidForPhoneAndProduct` của 365sport) */
+    guestPhone: string | null = null,
   ): Promise<{ id: bigint; covered: Set<number> }> {
-    const customer = await this.prisma.customers.findUnique({
-      where: { id: customerId },
-      select: { phone: true },
-    });
+    const customer = customerId
+      ? await this.prisma.customers.findUnique({
+          where: { id: customerId },
+          select: { phone: true },
+        })
+      : null;
     const pack = await this.packages.assertUsable(
       packageId,
-      customer?.phone ?? "",
+      customer?.phone ?? guestPhone ?? "",
       BigInt(courtId),
       slots.map((slot) => slot.unitId),
       customerId,
@@ -917,7 +951,7 @@ export class BookingsService {
     };
   }
 
-  /** Khách đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc */
+  /** Khách đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút (PayOS) hoặc 60 phút (chuyển khoản) nếu chưa trả cọc */
   async createForCustomer(user: AuthUser, input: CreateBookingInput, ip: string | null = null) {
     if (user.kind !== "customer") {
       throw apiError(403, "forbidden", "Chỉ khách hàng mới đặt sân trên website.");
@@ -943,7 +977,7 @@ export class BookingsService {
     const packageUse = input.customerPackageId
       ? await this.coverWithPackage(customer.id, input.courtId, slots, input.customerPackageId)
       : null;
-    const pricing = await this.price(input.courtId, slots, input.couponCodes, customer.id);
+    const pricing = await this.price(input.courtId, slots, input.couponCodes, customer.id, phone);
     const coach = input.coachId
       ? await this.coach.quote(input.courtId, input.coachId, slots)
       : null;
@@ -974,7 +1008,9 @@ export class BookingsService {
         total_amount: total,
         deposit_amount: Math.round((total * DEPOSIT_PERCENT) / 100),
         note: input.note ?? null,
-        expires_at: free ? null : new Date(now.getTime() + PAYMENT_MINUTES * 60_000),
+        expires_at: free
+          ? null
+          : new Date(now.getTime() + (await this.payMinutesFor(BigInt(input.courtId))) * 60_000),
       },
     });
   }
@@ -1786,11 +1822,14 @@ export class BookingsService {
     const plan = await this.planSeries(input);
     const ok = plan.filter((item) => item.slot !== null);
     const bad = plan.filter((item) => item.slot === null);
+    const serviceRows = await this.serviceExtras(input.courtId, input.services ?? []);
+    const servicesPerSession = serviceRows.reduce((sum, row) => sum + row.amount, 0);
     const summary = {
       weeks: input.weeks,
       available: ok.length,
       unavailable: bad.length,
-      total: ok.reduce((sum, item) => sum + (item.slot?.price ?? 0), 0),
+      servicesPerSession,
+      total: ok.reduce((sum, item) => sum + (item.slot?.price ?? 0) + servicesPerSession, 0),
       dates: plan.map((item) => ({
         date: item.date,
         price: item.slot?.price ?? null,
@@ -1861,12 +1900,40 @@ export class BookingsService {
               buyer_email: input.buyer.email ?? null,
               source: "admin",
               status: "confirmed",
-              total_amount: slot.price,
+              total_amount: slot.price + servicesPerSession,
+              extra_amount: servicesPerSession,
               deposit_amount: 0,
-              paid_amount: 0,
+              paid_amount: input.paidNow ? slot.price + servicesPerSession : 0,
               note: input.note ?? null,
               created_at: now,
               updated_at: now,
+              ...(serviceRows.length > 0
+                ? {
+                    court_booking_extras: {
+                      create: serviceRows.map((row) => ({
+                        ...row,
+                        created_by: user.id,
+                        created_at: now,
+                      })),
+                    },
+                  }
+                : {}),
+              ...(input.paidNow && slot.price + servicesPerSession > 0
+                ? {
+                    court_booking_payments: {
+                      create: {
+                        kind: "payment",
+                        method: input.paymentMethod,
+                        amount: slot.price + servicesPerSession,
+                        status: "paid",
+                        paid_at: now,
+                        created_by: user.id,
+                        created_at: now,
+                        updated_at: now,
+                      },
+                    },
+                  }
+                : {}),
               court_booking_slots: {
                 create: {
                   unit_id: slot.unitId,
@@ -2115,7 +2182,7 @@ export class BookingsService {
   }
 
   /**
-   * Khách vãng lai đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút nếu chưa trả cọc, không gắn tài khoản. Mỗi số điện thoại giữ tối đa 3 đơn chờ cùng lúc.
+   * Khách vãng lai đặt sân: đơn chờ thanh toán, tự huỷ sau 15 phút (PayOS) hoặc 60 phút (chuyển khoản) nếu chưa trả cọc, không gắn tài khoản. Mỗi số điện thoại giữ tối đa 3 đơn chờ cùng lúc.
    */
   async createForGuest(input: GuestCreateInput, ip: string | null = null) {
     await this.sweepExpired();
@@ -2129,18 +2196,25 @@ export class BookingsService {
     const slots = await this.prepare(input.courtId, input.slots, {
       allowPast: false,
     });
-    const pricing = await this.price(input.courtId, slots, input.couponCodes, null);
+    const packageUse = input.customerPackageId
+      ? await this.coverWithPackage(null, input.courtId, slots, input.customerPackageId, phone)
+      : null;
+    const pricing = await this.price(input.courtId, slots, input.couponCodes, null, phone);
     const coach = input.coachId
       ? await this.coach.quote(input.courtId, input.coachId, slots)
       : null;
     const services = await this.serviceExtras(input.courtId, input.services);
     const total =
       pricing.total + (coach?.total ?? 0) + services.reduce((sum, row) => sum + row.amount, 0);
+    // Đơn do gói chi trả hết thì không cần thu tiền, nên không đòi sân phải có tài khoản nhận tiền
+    const free = packageUse !== null && total === 0;
+    if (!free) await this.assertPaymentReady(BigInt(input.courtId));
     const created = await this.insert({
       courtId: BigInt(input.courtId),
       holderKey: `guest:${phone}`,
       slots,
       coupons: pricing.coupons,
+      packageUse,
       coach,
       data: {
         ...pricingFields(pricing),
@@ -2151,15 +2225,22 @@ export class BookingsService {
         buyer_phone: phone,
         buyer_email: input.buyer.email ?? null,
         source: "web",
-        status: "pending",
+        status: free ? "confirmed" : "pending",
         total_amount: total,
         deposit_amount: Math.round((total * DEPOSIT_PERCENT) / 100),
         note: input.note ?? null,
         guest_device_token: input.deviceToken ?? null,
-        expires_at: new Date(now.getTime() + PAYMENT_MINUTES * 60_000),
+        expires_at: free
+          ? null
+          : new Date(now.getTime() + (await this.payMinutesFor(BigInt(input.courtId))) * 60_000),
       },
     });
     return this.guestLookup(created.code, phone);
+  }
+
+  /** Gói còn dùng được của một số điện thoại ở một sân (khách vãng lai chọn khi đặt) */
+  guestUsablePackages(courtId: number, phone: string) {
+    return this.packages.usable(phone, courtId);
   }
 
   /**
@@ -2190,6 +2271,49 @@ export class BookingsService {
     return this.toGuestDto(await this.guestRow(code, phone));
   }
 
+  /**
+   * Trang xem đơn công khai theo mã (như `/thong-tin-dat-phong/{code}` của 365sport): ai có mã đơn cũng xem được, kể cả
+   * đơn của khách đã đăng ký. Chỉ trả thông tin cần thiết để thanh toán và xem lịch; tên và số điện thoại người đặt bị che.
+   */
+  async publicRow(code: string) {
+    await this.sweepExpired();
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { code: code.trim().toUpperCase() },
+      include: BOOKING_INCLUDE,
+    });
+    if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
+    return row;
+  }
+
+  async publicByCode(code: string) {
+    const row = await this.publicRow(code);
+    const dto = this.toGuestDto(row);
+    const phone = row.buyer_phone;
+    const maskedName = row.buyer_name
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) => `${word.slice(0, 1)}***`)
+      .join(" ");
+    return {
+      ...dto,
+      buyer: {
+        name: maskedName,
+        phone: phone.length >= 6 ? `${phone.slice(0, 3)}****${phone.slice(-2)}` : "***",
+        email: null,
+      },
+      note: null,
+    };
+  }
+
+  async publicTransfer(code: string) {
+    return this.transferFor(await this.publicRow(code));
+  }
+
+  async publicPayos(code: string) {
+    const row = await this.publicRow(code);
+    return this.payosLinkFor(row, this.customerDue(row));
+  }
+
   /** Cập nhật thông tin liên hệ của đơn đang chờ thanh toán */
   async guestUpdate(code: string, input: GuestUpdateInput) {
     const row = await this.guestRow(code, input.phone);
@@ -2211,6 +2335,22 @@ export class BookingsService {
   }
 
   /* ---------- Đọc, huỷ ---------- */
+
+  /**
+   * Trục thanh toán của đơn (tách khỏi trạng thái đơn như 365sport): chưa thu, thu một phần, đã thu đủ, hoàn tiền chờ xử lý,
+   * đã hoàn tiền. Đơn đã huỷ chỉ có "hoàn tiền" khi có khoản hoàn; còn lại là "không thu".
+   */
+  private paymentStatusOf(row: BookingRow): BookingDto["paymentStatus"] {
+    const refunds = row.court_booking_payments.filter((payment) => payment.kind === "refund");
+    if (refunds.some((payment) => payment.status !== "paid")) return "refund_pending";
+    if (refunds.length > 0) return "refunded";
+    if (row.status === "cancelled") return "none";
+    const paid = Number(row.paid_amount);
+    const total = Number(row.total_amount);
+    if (total > 0 && paid <= 0) return "unpaid";
+    if (paid < total) return "partial";
+    return "paid";
+  }
 
   private toDto(row: BookingRow): BookingDto {
     return {
@@ -2263,6 +2403,7 @@ export class BookingsService {
           }
         : null,
       refundPreview: row.status === "confirmed" ? this.refundOf(row) : null,
+      paymentStatus: this.paymentStatusOf(row),
       payments: row.court_booking_payments.map((payment) => ({
         id: Number(payment.id),
         kind: payment.kind,
@@ -2325,6 +2466,32 @@ export class BookingsService {
    * Như `payment_not_configured` của 365sport: sân chưa có tài khoản nhận tiền (của đối tác hoặc mặc định nền tảng) thì không
    * nhận đặt online, để khách không bị đẩy tới bước thanh toán rồi mới lỗi.
    */
+  /**
+   * Cách thu tiền hiệu lực của sân (như `Partner::effectivePaymentMethod` của 365sport): đối tác chọn PayOS hoặc chuyển
+   * khoản; chọn chuyển khoản mà chưa có tài khoản nhận tiền, hoặc chọn PayOS mà chưa có khoá, thì dùng cách còn lại.
+   * Đối tác chưa chọn (null): có tài khoản ngân hàng thì chuyển khoản, không thì PayOS. `null` khi không có cách nào.
+   */
+  async paymentMethodFor(courtId: bigint): Promise<PaymentMethod | null> {
+    const court = await this.prisma.courts.findUnique({
+      where: { id: courtId },
+      select: { partner_id: true, partners: { select: { payment_method_preference: true } } },
+    });
+    const [account, payos] = await Promise.all([
+      this.bankAccountFor(courtId),
+      this.payos.available(court?.partner_id ?? null),
+    ]);
+    const choice = court?.partners?.payment_method_preference ?? null;
+    const wantsBank = choice !== null && choice.startsWith("bank_transfer");
+    if (choice === "payos") return payos ? "payos" : account ? "bank_transfer" : null;
+    if (wantsBank) return account ? "bank_transfer" : payos ? "payos" : null;
+    return account ? "bank_transfer" : payos ? "payos" : null;
+  }
+
+  /** Hạn thanh toán của đơn mới: PayOS 15 phút, chuyển khoản 60 phút */
+  private async payMinutesFor(courtId: bigint): Promise<number> {
+    return (await this.paymentMethodFor(courtId)) === "payos" ? PAYOS_MINUTES : PAYMENT_MINUTES;
+  }
+
   /** Sân có tài khoản nhận tiền (chuyển khoản hoặc PayOS) chưa: trang xác nhận đặt lịch dùng để cảnh báo trước khi khách nhập thông tin */
   async isPaymentReady(courtId: bigint): Promise<boolean> {
     const court = await this.prisma.courts.findUnique({
@@ -2455,19 +2622,36 @@ export class BookingsService {
     row: BookingRow,
     amount: number,
     dueBy: Date | null,
+    /** `customer`: chỉ cách thu hiệu lực của sân; `admin`: cả hai để thu tại quầy hoặc gửi khách */
+    mode: "customer" | "admin" = "customer",
   ): Promise<TransferInfo | null> {
-    const [account, payos] = await Promise.all([
+    const [account, payos, method] = await Promise.all([
       this.bankAccountFor(row.courts.id),
       this.payos.available(row.courts.partner_id),
+      this.paymentMethodFor(row.courts.id),
     ]);
-    if (!account && !payos) return null;
+    if (!method) return null;
+    const bank = mode === "admin" || method === "bank_transfer" ? account : null;
+    const withPayos = mode === "admin" ? payos : method === "payos";
+    const qr = (target: BankAccount) => vietQrUrl(target, amount, row.code);
     return {
-      ...(account ?? { bankName: null, bankBin: "", accountNumber: "", accountHolder: "" }),
+      ...(bank ?? { bankName: null, bankBin: "", accountNumber: "", accountHolder: "" }),
       amount,
       content: row.code,
-      qrUrl: account ? vietQrUrl(account, amount, row.code) : "",
+      qrUrl: bank ? qr(bank) : "",
       dueBy: dueBy?.toISOString() ?? null,
-      payos,
+      payos: withPayos,
+      method,
+      // Sân thu bằng PayOS: giữ sẵn tài khoản ngân hàng cho trường hợp PayOS lỗi
+      fallback:
+        method === "payos" && mode === "customer" && account
+          ? {
+              bankName: account.bankName,
+              accountNumber: account.accountNumber,
+              accountHolder: account.accountHolder,
+              qrUrl: qr(account),
+            }
+          : null,
       proofStatus: row.bank_transfer_status,
     };
   }
@@ -2495,21 +2679,72 @@ export class BookingsService {
     return { amount, dueBy: row.status === "pending" ? row.expires_at : null };
   }
 
-  private payosLinkFor(row: BookingRow, due: { amount: number; dueBy: Date | null } | null) {
+  private async payosLinkFor(row: BookingRow, due: { amount: number; dueBy: Date | null } | null) {
     if (!due) {
       throw apiError(409, "nothing_to_pay", "Đơn này không còn khoản nào cần thanh toán.");
     }
-    return this.payos.linkForBooking(
-      { id: row.id, code: row.code, partnerId: row.courts.partner_id },
-      due.amount,
-      due.dueBy,
-    );
+    try {
+      return await this.payos.linkForBooking(
+        { id: row.id, code: row.code, partnerId: row.courts.partner_id },
+        due.amount,
+        due.dueBy,
+      );
+    } catch (error) {
+      await this.fallBackToBank(row, error);
+      throw error;
+    }
+  }
+
+  /**
+   * PayOS lỗi (không tạo được link) mà sân có tài khoản ngân hàng: kéo hạn giữ chỗ lên 60 phút kể từ lúc tạo đơn như đơn
+   * chuyển khoản, để khách chuyển khoản thay thế (như 365sport). Giao diện hiện tài khoản dự phòng trong `transfer.fallback`.
+   */
+  private async fallBackToBank(row: BookingRow, error: unknown) {
+    const body = error instanceof HttpException ? error.getResponse() : null;
+    const code =
+      typeof body === "object" && body !== null ? (body as { code?: string }).code : null;
+    if (row.status !== "pending" || !row.expires_at || !row.created_at) return;
+    if (code !== "payos_error" || !(await this.bankAccountFor(row.courts.id))) return;
+    const until = new Date(row.created_at.getTime() + PAYMENT_MINUTES * 60_000);
+    if (until.getTime() <= row.expires_at.getTime()) return;
+    await this.prisma.court_bookings.updateMany({
+      where: { id: row.id, status: "pending" },
+      data: { expires_at: until, updated_at: new Date() },
+    });
   }
 
   /** Link thanh toán PayOS cho đơn của khách đã đăng nhập */
   async customerPayos(user: AuthUser, code: string) {
     const row = await this.customerRow(user, code);
     return this.payosLinkFor(row, this.customerDue(row));
+  }
+
+  /**
+   * Trang kết quả sau PayOS: trạng thái đơn theo mã đơn PayOS (`orderCode` PayOS gắn vào địa chỉ quay về). Chỉ trả mã
+   * đơn và trạng thái; xem chi tiết vẫn cần đăng nhập hoặc mã đơn kèm số điện thoại. Trạng thái do webhook cập nhật.
+   */
+  async payosReturn(orderCode: string) {
+    if (!/^\d{6,20}$/.test(orderCode)) {
+      throw apiError(404, "payment_not_found", "Không tìm thấy giao dịch thanh toán.");
+    }
+    await this.sweepExpired();
+    const link = await this.prisma.court_payos_links.findUnique({
+      where: { order_code: BigInt(orderCode) },
+      select: { booking_id: true },
+    });
+    const row = link
+      ? await this.prisma.court_bookings.findUnique({
+          where: { id: link.booking_id },
+          select: { code: true, status: true, paid_amount: true, total_amount: true },
+        })
+      : null;
+    if (!row) throw apiError(404, "payment_not_found", "Không tìm thấy giao dịch thanh toán.");
+    return {
+      code: row.code,
+      status: row.status,
+      paid: Number(row.paid_amount),
+      total: Number(row.total_amount),
+    };
   }
 
   /** Link thanh toán PayOS cho đơn của khách vãng lai */
@@ -2548,7 +2783,7 @@ export class BookingsService {
     const due = this.adminDue(row);
     if (!due) return null;
     const { amount } = due;
-    return this.transferInfo(row, amount, due.dueBy);
+    return this.transferInfo(row, amount, due.dueBy, "admin");
   }
 
   /** Thông tin chuyển khoản của đơn khách vãng lai (mã đơn kèm số điện thoại) */
@@ -2777,7 +3012,10 @@ export class BookingsService {
     const start = this.firstStart(row);
     let reason: string | null = null;
     if (row.status === "cancelled") reason = "Đơn này đã được huỷ.";
-    else if (row.status === "completed" || row.no_show_at) {
+    else if (row.status === "pending") {
+      // Như 365sport: đơn chưa thanh toán không có nút huỷ, tự hết hạn nếu không trả tiền
+      reason = "Đơn chưa thanh toán nên chưa huỷ được. Đơn sẽ tự hết hạn nếu bạn không thanh toán.";
+    } else if (row.status === "completed" || row.no_show_at) {
       reason = "Đơn đã kết thúc, không thể huỷ.";
     } else if (row.status === "confirmed" && row.cancel_request_status === "pending") {
       reason = "Yêu cầu huỷ của bạn đang chờ duyệt.";
@@ -2947,8 +3185,63 @@ export class BookingsService {
   /* ---------- Admin ---------- */
 
   /** Bộ lọc dùng chung cho danh sách và xuất file: sân, yêu cầu huỷ, ngày chơi (một ngày hoặc khoảng), từ khoá */
+  /** Các đơn có đúng 1, đúng 2 hoặc từ 3 khung giờ (đang giữ) trở lên */
+  private async slotCountIds(slots: "1" | "2" | "3"): Promise<bigint[]> {
+    const having =
+      slots === "1"
+        ? Prisma.sql`count(*) = 1`
+        : slots === "2"
+          ? Prisma.sql`count(*) = 2`
+          : Prisma.sql`count(*) >= 3`;
+    const rows = await this.prisma.$queryRaw<{ booking_id: bigint }[]>(
+      Prisma.sql`select booking_id from court_booking_slots where status = 'active' group by booking_id having ${having}`,
+    );
+    return rows.map((row) => row.booking_id);
+  }
+
+  /** Các đơn theo trạng thái thanh toán (không tính đơn đã huỷ, trừ lọc hoàn tiền) */
+  private async paymentIds(payment: "unpaid" | "partial" | "paid" | "refund"): Promise<bigint[]> {
+    const where =
+      payment === "unpaid"
+        ? Prisma.sql`status <> 'cancelled' and total_amount > 0 and paid_amount = 0`
+        : payment === "partial"
+          ? Prisma.sql`status <> 'cancelled' and paid_amount > 0 and paid_amount < total_amount`
+          : payment === "paid"
+            ? Prisma.sql`status <> 'cancelled' and paid_amount >= total_amount`
+            : Prisma.sql`exists (select 1 from court_booking_payments p where p.booking_id = court_bookings.id and p.kind = 'refund')`;
+    const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(
+      Prisma.sql`select id from court_bookings where ${where}`,
+    );
+    return rows.map((row) => row.id);
+  }
+
+  /** Giao của các bộ lọc theo danh sách mã (số khung giờ, trạng thái thanh toán); undefined là không lọc */
+  private async idFilters(query: Pick<AdminListQuery, "slots" | "payment">) {
+    let ids: bigint[] | undefined;
+    for (const part of [
+      query.slots ? await this.slotCountIds(query.slots) : undefined,
+      query.payment ? await this.paymentIds(query.payment) : undefined,
+    ]) {
+      if (!part) continue;
+      ids = ids ? ids.filter((id) => part.includes(id)) : part;
+    }
+    return ids;
+  }
+
   private adminBase(
-    query: Pick<AdminListQuery, "courtId" | "cancelRequest" | "date" | "from" | "to" | "q">,
+    query: Pick<
+      AdminListQuery,
+      | "courtId"
+      | "cancelRequest"
+      | "date"
+      | "from"
+      | "to"
+      | "q"
+      | "method"
+      | "hasServices"
+      | "createdFrom"
+      | "createdTo"
+    > & { slotIds?: bigint[] },
   ): Prisma.court_bookingsWhereInput {
     const slotDate = query.date
       ? dateValue(query.date)
@@ -2963,6 +3256,23 @@ export class BookingsService {
       AND: [bookingScope()],
       ...(query.courtId && { court_id: BigInt(query.courtId) }),
       ...(query.cancelRequest && { cancel_request_status: "pending" }),
+      ...(query.method && {
+        court_booking_payments: {
+          some: { kind: "payment", status: "paid", method: query.method },
+        },
+      }),
+      ...(query.hasServices && {
+        court_booking_extras: { some: { voided_at: null, kind: { in: ["service", "rental"] } } },
+      }),
+      ...((query.createdFrom || query.createdTo) && {
+        created_at: {
+          ...(query.createdFrom && { gte: new Date(`${query.createdFrom}T00:00:00+07:00`) }),
+          ...(query.createdTo && {
+            lt: new Date(new Date(`${query.createdTo}T00:00:00+07:00`).getTime() + 86_400_000),
+          }),
+        },
+      }),
+      ...(query.slotIds && { id: { in: query.slotIds } }),
       ...(slotDate && { court_booking_slots: { some: { slot_date: slotDate, status: "active" } } }),
       ...(query.q && {
         OR: [
@@ -2987,7 +3297,8 @@ export class BookingsService {
 
   async adminList(query: AdminListQuery) {
     await this.sweepExpired();
-    const base = this.adminBase(query);
+    const slotIds = await this.idFilters(query);
+    const base = this.adminBase({ ...query, slotIds });
     const where = { ...base, ...this.statusWhere(query.status) };
     const [rows, total, groups, noShows, cancelRequestsPending] = await Promise.all([
       this.prisma.court_bookings.findMany({
@@ -3027,9 +3338,13 @@ export class BookingsService {
   /** Đổi trạng thái (xác nhận, hoàn thành, vắng mặt) và ghi chú nội bộ */
   /** Xuất đơn theo bộ lọc ra CSV (tối đa 5.000 đơn mới nhất); `truncated` báo còn đơn chưa xuất */
   async adminExport(query: AdminExportQuery) {
-    const where = {
-      ...this.adminBase(query),
-      ...this.statusWhere(query.status),
+    const slotIds = await this.idFilters(query);
+    const where: Prisma.court_bookingsWhereInput = {
+      AND: [
+        this.adminBase({ ...query, slotIds }),
+        this.statusWhere(query.status),
+        ...(query.ids ? [{ id: { in: query.ids.split(",").map(BigInt) } }] : []),
+      ],
     };
     const rows = await this.prisma.court_bookings.findMany({
       where,
@@ -3040,6 +3355,53 @@ export class BookingsService {
     const truncated = rows.length > EXPORT_LIMIT;
     const items = rows.slice(0, EXPORT_LIMIT).map((row) => this.toDto(row));
     const today = vietnamNow().date;
+    if (query.format === "accounting") {
+      const ids = items.map((item) => BigInt(item.id));
+      const [extras, invoices] = await Promise.all([
+        this.prisma.court_booking_extras.findMany({
+          where: { booking_id: { in: ids }, voided_at: null },
+          orderBy: { id: "asc" },
+        }),
+        this.prisma.court_invoice_requests.findMany({
+          where: { booking_id: { in: ids }, status: "issued" },
+          select: { booking_id: true },
+        }),
+      ]);
+      const issued = new Set(invoices.map((invoice) => Number(invoice.booking_id)));
+      const accounting = items
+        .filter((item) => item.status !== "cancelled")
+        .map((item) => ({
+          courtName: item.court.name,
+          createdAt: item.createdAt,
+          buyerName: item.buyer.name,
+          adminNote: item.adminNote,
+          slots: item.slots
+            .filter((slot) => slot.status === "active")
+            .map((slot) => ({
+              date: slot.date,
+              unitName: slot.unitName,
+              startMinute: slot.startMinute,
+              endMinute: slot.endMinute,
+              price: slot.price,
+            })),
+          extras: extras
+            .filter((extra) => Number(extra.booking_id) === item.id)
+            .map((extra) => ({
+              label: extra.label,
+              quantity: extra.quantity,
+              unitPrice: Number(extra.unit_price),
+              amount: Number(extra.amount),
+            })),
+          totalAmount: item.totalAmount,
+          invoiceIssued: issued.has(item.id),
+        }));
+      return {
+        filename: `ke-toan-${today}.xlsx`,
+        count: accounting.length,
+        truncated,
+        xlsx: (await accountingToXlsx(accounting)).toString("base64"),
+      };
+    }
     const exported = items.map((item) => ({
       code: item.code,
       status: item.status,
@@ -3084,7 +3446,12 @@ export class BookingsService {
    * chỉ ghi nhãn `no_show_at` và cộng `customers.no_show_count`; KHÔNG đổi `status`, không giải phóng khung giờ, không
    * hoàn tiền. Chỉ đánh dấu một lần (cập nhật có điều kiện nên bấm đúp không cộng hai lần).
    */
-  private async markNoShow(row: { id: bigint; status: string; checked_in_at: Date | null }) {
+  private async markNoShow(row: {
+    id: bigint;
+    status: string;
+    checked_in_at: Date | null;
+    court_booking_slots: { status: string; slot_date: Date; start_minute: number }[];
+  }) {
     if (row.checked_in_at || row.status === "completed") {
       throw apiError(409, "already_checked_in", "Đơn đã nhận sân, không đánh dấu vắng mặt được.");
     }
@@ -3093,6 +3460,17 @@ export class BookingsService {
         409,
         "not_payable",
         "Chỉ đơn đã thanh toán (đã xác nhận) mới đánh dấu vắng mặt được.",
+      );
+    }
+    // Như 365sport: chỉ đánh dấu vắng mặt khi giờ chơi sớm nhất đã qua
+    const starts = row.court_booking_slots
+      .filter((slot) => slot.status === "active")
+      .map((slot) => slotInstant(dateText(slot.slot_date), slot.start_minute).getTime());
+    if (starts.length > 0 && Math.min(...starts) > Date.now()) {
+      throw apiError(
+        409,
+        "no_show_too_early",
+        "Chưa tới giờ chơi nên chưa đánh dấu vắng mặt được.",
       );
     }
     const now = new Date();
@@ -3118,8 +3496,23 @@ export class BookingsService {
     return this.byId(row.id);
   }
 
-  async adminUpdate(id: number, input: { status?: string; adminNote?: string | null }) {
-    const row = await this.prisma.court_bookings.findUnique({ where: { id: BigInt(id) } });
+  async adminUpdate(
+    id: number,
+    input: {
+      status?: string;
+      adminNote?: string | null;
+      buyerName?: string;
+      buyerPhone?: string;
+      buyerEmail?: string | null;
+      teamName?: string | null;
+      description?: string | null;
+      note?: string | null;
+    },
+  ) {
+    const row = await this.prisma.court_bookings.findUnique({
+      where: { id: BigInt(id) },
+      include: { court_booking_slots: true },
+    });
     if (!row) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
     if (input.status && row.status === "cancelled") {
       throw apiError(409, "already_cancelled", "Đơn đã huỷ, không đổi trạng thái được.");
@@ -3132,11 +3525,30 @@ export class BookingsService {
       throw apiError(409, "not_pending", "Chỉ đơn chờ thanh toán mới xác nhận được.");
     }
     const now = new Date();
+    // Đổi số điện thoại: chuẩn hoá, và nối lại với tài khoản khách có số mới (nếu có)
+    let phoneData: { buyer_phone: string; customer_id: string | null } | null = null;
+    if (input.buyerPhone !== undefined) {
+      const phone = normalizePhone(input.buyerPhone);
+      if (!phone) {
+        throw apiError(400, "invalid_phone", "Số điện thoại chưa đúng. Ví dụ: 0912 345 678");
+      }
+      const customer = await this.prisma.customers.findFirst({
+        where: { phone, deleted_at: null },
+        select: { id: true },
+      });
+      phoneData = { buyer_phone: phone, customer_id: customer?.id ?? null };
+    }
     await this.prisma.court_bookings.update({
       where: { id: row.id },
       data: {
         ...(input.status && { status: input.status, expires_at: null }),
         ...(input.adminNote !== undefined && { admin_note: input.adminNote }),
+        ...(input.buyerName !== undefined && { buyer_name: input.buyerName }),
+        ...(input.buyerEmail !== undefined && { buyer_email: input.buyerEmail }),
+        ...(input.teamName !== undefined && { team_name: input.teamName }),
+        ...(input.description !== undefined && { description: input.description }),
+        ...(input.note !== undefined && { note: input.note }),
+        ...phoneData,
         updated_at: now,
       },
     });

@@ -14,7 +14,7 @@ export type IntegrationField = {
 
 /** Tab của trang Cài đặt: các tab khai báo ở `src/features/admin/settings-tabs.ts` phải khớp các khoá này */
 export type SettingsTab =
-  "brand" | "seo" | "tracking" | "payment" | "zalo" | "notify" | "map" | "auth";
+  "brand" | "seo" | "tracking" | "payment" | "loyalty" | "zalo" | "notify" | "map" | "auth";
 
 export type IntegrationGroup = {
   key: string;
@@ -32,6 +32,12 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
     description: "Tên, logo và biểu tượng hiển thị trên website và app.",
     fields: [
       { key: "BRAND_NAME", label: "Tên thương hiệu", kind: "text" },
+      {
+        key: "CONTACT_FORM_ID",
+        label: "Biểu mẫu liên hệ (mã biểu mẫu)",
+        kind: "text",
+        hint: "Mã biểu mẫu tạo ở mục Biểu mẫu; hiện dưới các kênh liên hệ ở trang Liên hệ. Biểu mẫu có thể có trường tệp đính kèm (PDF, ảnh, Excel, Word, tối đa 10 MB). Để trống là không hiện biểu mẫu.",
+      },
       {
         key: "BRAND_LOGO",
         label: "Logo (đường dẫn ảnh)",
@@ -60,6 +66,88 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         options: [
           { value: "on", label: "Đang hoạt động" },
           { value: "off", label: "Bảo trì" },
+        ],
+      },
+    ],
+  },
+  {
+    key: "popup",
+    tab: "brand",
+    title: "Popup trang chủ",
+    description:
+      "Ảnh popup chọn ở mục Popup. Ở đây đặt tiêu đề, nút, lúc hiện và tần suất hiện lại (như popup của 365sport).",
+    fields: [
+      {
+        key: "POPUP_ENABLED",
+        label: "Bật popup",
+        kind: "select",
+        hint: "Mặc định bật khi đã có ảnh popup.",
+        options: [
+          { value: "on", label: "Bật" },
+          { value: "off", label: "Tắt" },
+        ],
+      },
+      {
+        key: "POPUP_TITLE",
+        label: "Tiêu đề",
+        kind: "text",
+        hint: "Hiện phía trên ảnh; để trống là không hiện.",
+      },
+      {
+        key: "POPUP_BUTTON_TEXT",
+        label: "Chữ trên nút",
+        kind: "text",
+        hint: "Để trống là không hiện nút.",
+      },
+      {
+        key: "POPUP_BUTTON_URL",
+        label: "Đường dẫn của nút",
+        kind: "text",
+        hint: "Đường dẫn nội bộ (/khuyen-mai/) hoặc https://...",
+      },
+      {
+        key: "POPUP_BUTTON_TARGET",
+        label: "Mở đường dẫn của nút",
+        kind: "select",
+        options: [
+          { value: "_self", label: "Cùng tab" },
+          { value: "_blank", label: "Tab mới" },
+        ],
+      },
+      {
+        key: "POPUP_DISPLAY_MODE",
+        label: "Chế độ hiển thị",
+        kind: "select",
+        hint: "Rời trang chỉ có trên máy tính; điện thoại sẽ hiện sau 20 giây.",
+        options: [
+          { value: "auto", label: "Ngay khi vào trang" },
+          { value: "delay", label: "Sau một khoảng thời gian" },
+          { value: "scroll", label: "Khi cuộn trang" },
+          { value: "exit", label: "Khi sắp rời trang" },
+        ],
+      },
+      {
+        key: "POPUP_DELAY_SECONDS",
+        label: "Thời gian trễ (giây)",
+        kind: "text",
+        hint: "Dùng cho chế độ 'Sau một khoảng thời gian'; 1 đến 300.",
+      },
+      {
+        key: "POPUP_SCROLL_PERCENT",
+        label: "Phần trăm cuộn",
+        kind: "text",
+        hint: "Dùng cho chế độ 'Khi cuộn trang'; 1 đến 100.",
+      },
+      {
+        key: "POPUP_FREQUENCY",
+        label: "Tần suất hiện lại",
+        kind: "select",
+        hint: "Mặc định: mỗi phiên trình duyệt một lần.",
+        options: [
+          { value: "session", label: "Mỗi phiên trình duyệt một lần" },
+          { value: "day", label: "Mỗi ngày một lần" },
+          { value: "always", label: "Mỗi lần mở trang" },
+          { value: "once", label: "Chỉ một lần duy nhất" },
         ],
       },
     ],
@@ -179,6 +267,37 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         label: "Trang khách quay về",
         kind: "text",
         hint: "Sau khi thanh toán hoặc huỷ ở PayOS, vd https://datgio.vn/account/",
+      },
+    ],
+  },
+  {
+    key: "loyalty",
+    tab: "loyalty",
+    title: "Giảm giá khách quen",
+    description:
+      "Tự động giảm giá cho khách đặt sân lại (tính theo số điện thoại đã có đơn thanh toán thành công trước đó). Đây là cài đặt mặc định; từng đối tác có thể ghi đè trong hồ sơ đối tác. Mặc định tắt.",
+    fields: [
+      {
+        key: "LOYALTY_DISCOUNT_ENABLED",
+        label: "Kích hoạt giảm giá khách quen",
+        kind: "select",
+        hint: "Tắt thì không đơn nào được giảm, dù khách đã đặt nhiều lần. Không áp dụng cho đơn đặt cả ngày.",
+        options: [
+          { value: "false", label: "Tắt" },
+          { value: "true", label: "Bật" },
+        ],
+      },
+      {
+        key: "LOYALTY_DISCOUNT_RATE_2ND_ORDER",
+        label: "% giảm cho đơn thanh toán thứ 2",
+        kind: "text",
+        hint: "Số từ 0 đến 100, vd 5.",
+      },
+      {
+        key: "LOYALTY_DISCOUNT_RATE_3RD_PLUS",
+        label: "% giảm cho đơn thanh toán thứ 3 trở đi",
+        kind: "text",
+        hint: "Số từ 0 đến 100, vd 10.",
       },
     ],
   },

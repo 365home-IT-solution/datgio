@@ -28,7 +28,12 @@ export function LocationFields({
   province,
   ward,
   onChange,
-}: Selection & { onChange: (next: Selection) => void }) {
+  apiBase = "/api/admin/locations",
+}: Selection & {
+  onChange: (next: Selection) => void;
+  /** Đường dẫn gốc của route danh sách địa chỉ: mặc định cho admin, form công khai dùng `/api/locations` */
+  apiBase?: string;
+}) {
   const [provinces, setProvinces] = useState<SearchOption[]>(provincesCache ?? []);
   const [provincesError, setProvincesError] = useState("");
   const [wardsByProvince, setWardsByProvince] = useState<Record<number, SearchOption[]>>({});
@@ -40,7 +45,7 @@ export function LocationFields({
   useEffect(() => {
     if (provincesCache) return;
     let cancelled = false;
-    fetchOptions("/api/admin/locations/provinces/")
+    fetchOptions(`${apiBase}/provinces/`)
       .then((data) => {
         provincesCache = data;
         if (!cancelled) setProvinces(data);
@@ -49,14 +54,14 @@ export function LocationFields({
     return () => {
       cancelled = true;
     };
-  }, [provincesAttempt]);
+  }, [provincesAttempt, apiBase]);
 
   const provinceCode = province?.code;
   useEffect(() => {
     // Đã tải rồi thì dùng lại từ bộ nhớ (đọc ngay khi hiển thị, không cần đặt lại state)
     if (provinceCode === undefined || wardsCache.has(provinceCode)) return;
     let cancelled = false;
-    fetchOptions(`/api/admin/locations/wards/?province=${provinceCode}`)
+    fetchOptions(`${apiBase}/wards/?province=${provinceCode}`)
       .then((data) => {
         wardsCache.set(provinceCode, data);
         if (!cancelled) setWardsByProvince((current) => ({ ...current, [provinceCode]: data }));
@@ -68,7 +73,7 @@ export function LocationFields({
     return () => {
       cancelled = true;
     };
-  }, [provinceCode, wardsAttempt]);
+  }, [provinceCode, wardsAttempt, apiBase]);
 
   const wards =
     provinceCode === undefined

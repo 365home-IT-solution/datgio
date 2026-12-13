@@ -52,7 +52,7 @@ export function CourtBookingReschedule({
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(first.date);
   const [start, setStart] = useState(String(first.startMinute));
-  const [allowDearer, setAllowDearer] = useState(false);
+  const [allowDearer, setAllowDearer] = useState(true);
   const [preview, setPreview] = useState<CourtRescheduleResult | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");

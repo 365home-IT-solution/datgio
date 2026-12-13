@@ -22,6 +22,12 @@ export const SETTINGS_TABS = [
       "Kênh thanh toán chung của nền tảng. Tài khoản ngân hàng nhận tiền từng cơ sở nhập ở mục Tài khoản ngân hàng.",
   },
   {
+    key: "loyalty",
+    label: "Giảm giá khách quen",
+    description:
+      "Tự động giảm giá cho khách đặt sân lại theo số đơn đã thanh toán. Mặc định tắt; đối tác có thể ghi đè.",
+  },
+  {
     key: "zalo",
     label: "Zalo",
     description:

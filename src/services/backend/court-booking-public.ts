@@ -2,6 +2,7 @@ import "server-only";
 import type { CourtBooking } from "@/types/admin";
 import { env } from "@/config/env";
 import { BackendError, backendFetch } from "./client";
+import type { MyPackage, PackageOrder, PlanOnSale } from "./account";
 
 /** Một ô 30 phút của lưới giờ (API công khai `GET /courts/:id/availability`) */
 export type AvailabilityCell = {
@@ -56,6 +57,12 @@ export type GuestOrder = {
   };
 };
 
+/** Đơn xem công khai theo mã (API `GET /guest/court-bookings/by-code/:code`) */
+export type PublicOrder = GuestOrder & {
+  buyer: { name: string; phone: string };
+  bankTransferStatus: "pending" | "rejected" | "approved" | null;
+};
+
 /** Link thanh toán PayOS của đơn (API `POST .../payos`) */
 export type PayosLink = {
   orderCode: number;
@@ -80,6 +87,15 @@ export type TransferInfo = {
   dueBy: string | null;
   /** Sân có bật thanh toán PayOS */
   payos?: boolean;
+  /** Cách thu tiền hiệu lực của sân: khách chỉ thấy đúng cách này */
+  method?: "payos" | "bank_transfer";
+  /** Tài khoản dự phòng khi sân thu bằng PayOS mà PayOS lỗi */
+  fallback?: {
+    bankName: string | null;
+    accountNumber: string;
+    accountHolder: string;
+    qrUrl: string;
+  } | null;
   /** Biên lai chuyển khoản: null chưa có, pending chờ duyệt, rejected bị từ chối, approved đã duyệt */
   proofStatus: "pending" | "rejected" | "approved" | null;
 };
@@ -147,6 +163,7 @@ export const courtBookingApi = {
       couponCodes?: string[];
       coachId?: number;
       services?: ServiceLine[];
+      customerPackageId?: number;
     },
     forwardedFor: string | null,
   ) => fromGuest(await backendFetch<GuestBooking>("/guest/court-bookings", { body, forwardedFor })),
@@ -185,6 +202,7 @@ export const courtBookingApi = {
       customerPackageId?: number;
       coachId?: number;
       services?: ServiceLine[];
+      phone?: string;
     },
     accessToken: string | null,
   ) =>
@@ -223,7 +241,16 @@ export const courtBookingApi = {
   /** Dịch vụ của sân (từ trang chi tiết công khai) để khách chọn đặt thêm */
   courtServices: async (slug: string) => {
     const court = await backendFetch<{
-      services: { id: number; name: string; unit: string | null; price: number }[];
+      services: {
+        id: number;
+        name: string;
+        unit: string | null;
+        price: number;
+        /** Dịch vụ cho thuê vật tư trong kho */
+        rental?: boolean;
+        /** Số còn cho thuê (chỉ khi `rental`) */
+        stock?: number | null;
+      }[];
     }>(`/courts/${encodeURIComponent(slug)}`, { method: "GET" });
     return court.services;
   },
@@ -249,15 +276,17 @@ export const courtBookingApi = {
   uploadProof: async (
     code: string,
     file: File,
-    auth: { accessToken: string } | { phone: string },
+    auth: { accessToken: string } | { phone: string } | { byCode: true },
   ): Promise<{ bankTransferStatus: string }> => {
     const body = new FormData();
     if ("phone" in auth) body.append("phone", auth.phone);
     body.append("file", file, file.name);
     const path =
-      "phone" in auth
-        ? `/guest/court-bookings/${encodeURIComponent(code)}/payment-proof`
-        : `/court-bookings/${encodeURIComponent(code)}/payment-proof`;
+      "byCode" in auth
+        ? `/guest/court-bookings/by-code/${encodeURIComponent(code)}/payment-proof`
+        : "phone" in auth
+          ? `/guest/court-bookings/${encodeURIComponent(code)}/payment-proof`
+          : `/court-bookings/${encodeURIComponent(code)}/payment-proof`;
     let response: Response;
     try {
       response = await fetch(`${env.backendUrl}${path}`, {
@@ -281,6 +310,69 @@ export const courtBookingApi = {
     }
     return data as { bankTransferStatus: string };
   },
+  /** Gói còn dùng được của một số điện thoại ở một sân (khách vãng lai chọn khi đặt) */
+  guestPackages: (courtId: number, phone: string) =>
+    backendFetch<{ items: MyPackage[] }>(
+      `/guest/court-bookings/packages?courtId=${courtId}&phone=${encodeURIComponent(phone)}`,
+      { method: "GET" },
+    ),
+  /** Gói đang bán của một sân (API công khai `GET /court-packages`) */
+  packagePlans: (courtId: number) =>
+    backendFetch<{ items: PlanOnSale[] }>(`/court-packages?courtId=${courtId}`, {
+      method: "GET",
+    }),
+  /** Khách vãng lai tạo đơn mua gói bằng QR (tên và số điện thoại) */
+  guestBuyPackage: (
+    planId: number,
+    buyer: { name: string; phone: string },
+    forwardedFor: string | null,
+  ) =>
+    backendFetch<PackageOrder>("/guest/court-package-orders", {
+      body: { planId, buyer },
+      forwardedFor,
+    }),
+  guestPackageOrder: (code: string, phone: string) =>
+    backendFetch<PackageOrder>(
+      `/guest/court-package-orders/${encodeURIComponent(code)}?phone=${encodeURIComponent(phone)}`,
+      { method: "GET" },
+    ),
+  /** Tải ảnh biên lai cho đơn mua gói của khách vãng lai (multipart, kèm số điện thoại) */
+  guestUploadPackageProof: async (code: string, phone: string, file: File) => {
+    const body = new FormData();
+    body.append("phone", phone);
+    body.append("file", file, file.name);
+    let response: Response;
+    try {
+      response = await fetch(
+        `${env.backendUrl}/guest/court-package-orders/${encodeURIComponent(code)}/payment-proof`,
+        { method: "POST", body, cache: "no-store", signal: AbortSignal.timeout(60_000) },
+      );
+    } catch {
+      throw new BackendError(503, "backend_unreachable", "Không kết nối được máy chủ datgio.vn.");
+    }
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = (data ?? {}) as { code?: unknown; message?: unknown };
+      throw new BackendError(
+        response.status,
+        typeof error.code === "string" ? error.code : "upload_failed",
+        typeof error.message === "string" ? error.message : "Không tải được ảnh lên.",
+      );
+    }
+    return data as PackageOrder;
+  },
+  /** Trang xem đơn công khai theo mã đơn (không cần số điện thoại; tên và số điện thoại người đặt đã bị che) */
+  byCode: (code: string) =>
+    backendFetch<PublicOrder>(`/guest/court-bookings/by-code/${encodeURIComponent(code)}`, {
+      method: "GET",
+    }),
+  transferByCode: (code: string) =>
+    backendFetch<TransferInfo | null>(
+      `/guest/court-bookings/by-code/${encodeURIComponent(code)}/transfer`,
+      { method: "GET" },
+    ),
+  payosByCode: (code: string) =>
+    backendFetch<PayosLink>(`/guest/court-bookings/by-code/${encodeURIComponent(code)}/payos`),
   guestTransfer: (code: string, phone: string) =>
     backendFetch<TransferInfo | null>(
       `/guest/court-bookings/${encodeURIComponent(code)}/transfer?phone=${encodeURIComponent(phone)}`,
@@ -291,6 +383,12 @@ export const courtBookingApi = {
     accessToken: string,
     body: { unitId: number; date: string; timeSlotId: number },
   ) => backendFetch<{ id: number; message: string }>("/court-waitlist", { body, accessToken }),
+  /** Kết quả thanh toán PayOS theo mã giao dịch (trang quay về sau PayOS) */
+  payosReturn: (orderCode: string) =>
+    backendFetch<{ code: string; status: CourtBooking["status"]; paid: number; total: number }>(
+      `/guest/court-bookings/payos-return/${encodeURIComponent(orderCode)}`,
+      { method: "GET" },
+    ),
   guestPayos: (code: string, phone: string) =>
     backendFetch<PayosLink>(
       `/guest/court-bookings/${encodeURIComponent(code)}/payos?phone=${encodeURIComponent(phone)}`,

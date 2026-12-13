@@ -565,6 +565,12 @@ export type Court = CourtSummary & {
   description: string | null;
   provinceCode: number | null;
   wardCode: number | null;
+  wifi: string | null;
+  hotline: string | null;
+  mapUrl: string | null;
+  videoUrl: string | null;
+  videoRatio: string | null;
+  videoTitle: string | null;
   latitude: number | null;
   longitude: number | null;
   sortOrder: number;
@@ -588,6 +594,12 @@ export type CourtInput = {
   wardCode: number | null;
   wardName: string | null;
   address: string | null;
+  wifi: string | null;
+  hotline: string | null;
+  mapUrl: string | null;
+  videoUrl: string | null;
+  videoRatio: string | null;
+  videoTitle: string | null;
   latitude: number | null;
   longitude: number | null;
   isActive: boolean;
@@ -649,6 +661,8 @@ export type CourtBooking = {
   extraAmount: number;
   teamName: string | null;
   description: string | null;
+  /** Trục thanh toán: chưa thu, thu một phần, đã thu đủ, hoàn tiền chờ xử lý, đã hoàn, không thu (đơn đã huỷ) */
+  paymentStatus?: "unpaid" | "partial" | "paid" | "refund_pending" | "refunded" | "none";
   /** Hoa hồng cho người giới thiệu theo tổng tiền hiện tại; null = không có */
   /** Số lần đơn đã được đổi giờ hoặc đổi sân */
   rescheduleCount: number;
@@ -919,6 +933,8 @@ export type CourtSeriesPlan = {
   weeks: number;
   available: number;
   unavailable: number;
+  /** Tiền dịch vụ thêm của mỗi buổi (đã nằm trong `total`) */
+  servicesPerSession?: number;
   total: number;
   dates: { date: string; price: number | null; issue: { code: string; message: string } | null }[];
   series: CourtSeries | null;
@@ -954,6 +970,7 @@ export type AdminCustomer = {
   phone: string;
   status: string;
   totalSpending: number;
+  noShowCount: number;
   bookingCount: number;
   createdAt: string | null;
 };
@@ -978,6 +995,10 @@ export type AdminCustomerDetail = {
   membershipTier: string | null;
   membershipTierId: number | null;
   loyaltyPoints: number;
+  noShowCount: number;
+  /** Trình độ chung (beginner, intermediate, advanced, pro) và theo từng môn */
+  skillLevel: string | null;
+  sportLevels: Record<string, string>;
   totalSpending: number;
   hasCccd: boolean;
   createdAt: string | null;
@@ -1217,6 +1238,7 @@ export type CourtPromotion = {
   name: string;
   description: string | null;
   labelClient: string | null;
+  image: { id: number; url: string | null } | null;
   type: "percentage" | "fixed" | "increase_percentage" | "increase_fixed";
   value: number;
   startAt: string;
@@ -1236,6 +1258,7 @@ export type CourtPromotionInput = {
   name: string;
   description: string | null;
   labelClient: string | null;
+  imageId: number | null;
   type: CourtPromotion["type"];
   value: number;
   startAt: string;
@@ -1254,9 +1277,24 @@ export type ReportPeriod = { start: string; end: string };
 
 export type CourtRevenueReport = {
   period: ReportPeriod;
-  courts: { courtId: number; courtName: string; salesCount: number; revenue: number }[];
+  courts: {
+    courtId: number;
+    courtName: string;
+    salesCount: number;
+    /** Doanh thu gồm tiền đơn đặt sân đã thu và gói nhiều buổi đã bán trong kỳ */
+    revenue: number;
+    bookingRevenue?: number;
+    packageRevenue?: number;
+  }[];
   /** Chi phí vật tư là số lượng xuất kho nhân đơn giá vật tư; lợi nhuận là doanh thu trừ chi phí vật tư */
-  total: { salesCount: number; revenue: number; expense: number; profit: number };
+  total: {
+    salesCount: number;
+    revenue: number;
+    /** Phần doanh thu từ gói nhiều buổi đã bán (đã nằm trong `revenue`) */
+    packageRevenue?: number;
+    expense: number;
+    profit: number;
+  };
 };
 
 export type CourtBookingReport = {
@@ -1535,6 +1573,12 @@ export type StaffUser = {
   courtCount: number;
   onlyOwnBookings: boolean;
   roles: string[];
+  profile: {
+    employeeCode: string | null;
+    hireDate: string | null;
+    gender: "male" | "female" | "other" | null;
+    address: string | null;
+  };
 };
 /** Quyền của tài khoản admin đang đăng nhập; `full` là toàn quyền */
 export type MyPermissions = { full: boolean; permissions: string[] };
@@ -1734,6 +1778,9 @@ export type PartnerProfile = {
   representativeIdNumber: string | null;
   representativeIdIssuedAt: string | null;
   representativeIdIssuedPlace: string | null;
+  /** Đường dẫn ảnh CCCD hai mặt (riêng tư, xem qua `/api/admin/cccd?path=`) */
+  representativeIdFront: string | null;
+  representativeIdBack: string | null;
   legalName: string | null;
   taxCode: string | null;
   businessLicenseDate: string | null;
@@ -1743,6 +1790,12 @@ export type PartnerProfile = {
   bankBranch: string | null;
   bankAccountNumber: string | null;
   bankAccountHolder: string | null;
+  /** Cách thu tiền đặt sân: payos | bank_transfer_sepay | bank_transfer_manual; null = chưa chọn */
+  paymentMethodPreference: string | null;
+  /** Giảm giá khách quen riêng của đối tác; null = theo cài đặt chung */
+  loyaltyDiscountEnabled: boolean | null;
+  loyaltyDiscountRate2ndOrder: number | null;
+  loyaltyDiscountRate3rdPlus: number | null;
   verifiedAt: string | null;
   planName: string | null;
   expiresAt: string | null;
@@ -1961,6 +2014,15 @@ export type AppPageList = { items: AppPage[]; total: number; page: number; limit
 export type AppPageOptions = {
   banners: { id: number; title: string; isActive: boolean }[];
   courts: { id: number; name: string }[];
+};
+/** Kết quả tạo đối tác: mật khẩu tạm của tài khoản chủ chỉ hiện một lần */
+export type PartnerCreated = {
+  ok: true;
+  id: string;
+  phone: string;
+  password: string;
+  trialMonths: number;
+  planName: string;
 };
 export type PartnerPasswordReset = { ok: true; phone: string | null; password: string };
 /** Gói của đối tác đang đăng nhập (`partner/subscription`) */

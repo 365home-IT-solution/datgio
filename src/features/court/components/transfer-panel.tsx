@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/components/site/copy-button";
 import { routes } from "@/constants/routes";
 import { Button } from "@/components/ui/button";
@@ -12,24 +12,41 @@ import type { TransferInfo } from "@/services/backend/court-booking-public";
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} ₫`;
 
 /** Thanh toán qua PayOS: tạo link rồi chuyển khách tới trang thanh toán; tiền về thì đơn tự xác nhận */
-function PayosButton({ code, phone }: { code: string; phone: string }) {
-  const [pending, setPending] = useState(false);
+function PayosButton({
+  code,
+  phone,
+  autoStart = false,
+  onFailed,
+}: {
+  code: string;
+  phone: string;
+  /** Tự chuyển sang PayOS ngay khi hiện (vừa đặt xong, như 365sport) */
+  autoStart?: boolean;
+  onFailed?: () => void;
+}) {
+  const [pending, setPending] = useState(autoStart);
   const [error, setError] = useState<string | null>(null);
+  const started = useRef(false);
 
   const pay = async () => {
     setPending(true);
     setError(null);
     const result = await createPayosLink(code, phone).catch(() => null);
-    if (!result) {
+    if (!result || !result.ok) {
       setPending(false);
-      return setError("Không tạo được link thanh toán. Vui lòng thử lại.");
-    }
-    if (!result.ok) {
-      setPending(false);
-      return setError(result.message);
+      setError(result ? result.message : "Không tạo được link thanh toán. Vui lòng thử lại.");
+      return onFailed?.();
     }
     window.location.assign(result.data.checkoutUrl);
   };
+
+  useEffect(() => {
+    if (!autoStart || started.current) return;
+    started.current = true;
+    void pay();
+    // chỉ chạy một lần khi hiện
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="mt-4">
@@ -67,9 +84,19 @@ function Row({ label, value, copy }: { label: string; value: string; copy?: stri
  * khoản để chuyển tay. Admin đối chiếu rồi ghi nhận thu tiền, trang tự cập nhật khi đơn được xác nhận. Chưa cấu hình
  * tài khoản nhận tiền thì hướng dẫn liên hệ.
  */
-export function TransferPanel({ code, phone }: { code: string; phone: string }) {
+export function TransferPanel({
+  code,
+  phone,
+  autoPay = false,
+}: {
+  code: string;
+  phone: string;
+  /** Sân thu bằng PayOS: chuyển khách thẳng sang PayOS (dùng ngay sau khi đặt xong) */
+  autoPay?: boolean;
+}) {
   const [info, setInfo] = useState<TransferInfo | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [payosFailed, setPayosFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -113,7 +140,42 @@ export function TransferPanel({ code, phone }: { code: string; phone: string }) 
           Số tiền cần thanh toán: <strong>{money(info.amount)}</strong>. Thanh toán xong đơn tự
           chuyển sang &quot;Đã xác nhận&quot;.
         </p>
-        <PayosButton code={code} phone={phone} />
+        <PayosButton
+          code={code}
+          phone={phone}
+          autoStart={autoPay}
+          onFailed={() => setPayosFailed(true)}
+        />
+        {payosFailed && info.fallback && (
+          <div className="mt-4 border-t pt-4">
+            <h3 className="font-semibold">PayOS đang lỗi, bạn có thể chuyển khoản</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Quét mã VietQR hoặc chuyển tay, giữ nguyên nội dung. Sân sẽ xác nhận khi nhận được
+              tiền.
+            </p>
+            <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+              <Image
+                src={info.fallback.qrUrl}
+                alt={`Mã VietQR thanh toán đơn ${info.content}, số tiền ${money(info.amount)}`}
+                width={220}
+                height={220}
+                unoptimized
+                className="size-[220px] shrink-0 rounded-lg border bg-white"
+              />
+              <dl className="w-full space-y-2 text-sm">
+                {info.fallback.bankName && <Row label="Ngân hàng" value={info.fallback.bankName} />}
+                <Row
+                  label="Số tài khoản"
+                  value={info.fallback.accountNumber}
+                  copy={info.fallback.accountNumber}
+                />
+                <Row label="Chủ tài khoản" value={info.fallback.accountHolder} />
+                <Row label="Số tiền" value={money(info.amount)} copy={String(info.amount)} />
+                <Row label="Nội dung" value={info.content} copy={info.content} />
+              </dl>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

@@ -114,7 +114,9 @@ export function SignupActions({
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-foreground">Dùng thử</dt>
                   <dd>
-                    {created.planName}, {created.trialMonths} tháng
+                    {created.trialMonths > 0
+                      ? `${created.planName}, ${created.trialMonths} tháng`
+                      : `${created.planName}: không tặng (đã từng dùng thử), cần thanh toán gói`}
                   </dd>
                 </div>
               </dl>

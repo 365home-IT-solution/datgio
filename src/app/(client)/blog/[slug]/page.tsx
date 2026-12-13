@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { schemaHasBreadcrumb } from "@/features/blog/components/breadcrumbs";
 import { PostArticle, PostArticleSkeleton } from "@/features/blog/components/post-article";
+import { PostComments } from "@/features/blog/components/post-comments";
 import { RelatedPosts } from "@/features/blog/components/related-posts";
+import { getAccount } from "@/features/auth/session";
 import { JsonLd } from "@/components/seo/json-ld";
 import { routes } from "@/constants/routes";
 import { getAllPostPaths, getPostBySlug } from "@/services/wordpress/api";
@@ -37,6 +39,12 @@ export default function PostPage(props: PageProps<"/blog/[slug]">) {
   );
 }
 
+/** Tên gợi ý sẵn trong ô bình luận cho khách đã đăng nhập */
+async function commenterName() {
+  const account = await getAccount().catch(() => null);
+  return account?.kind === "customer" ? (account.fullName ?? "") : "";
+}
+
 async function PostView({ params }: Pick<PageProps<"/blog/[slug]">, "params">) {
   const { slug } = await params;
   const post = await getPostBySlug(slug);
@@ -53,6 +61,7 @@ async function PostView({ params }: Pick<PageProps<"/blog/[slug]">, "params">) {
     <>
       <JsonLd data={schema} />
       <PostArticle content={post} breadcrumbSchema={!schemaHasBreadcrumb(schema)} />
+      <PostComments slug={slug} defaultName={await commenterName()} />
       <div className="mx-auto max-w-6xl px-4 pb-16">
         <RelatedPosts post={post} />
       </div>

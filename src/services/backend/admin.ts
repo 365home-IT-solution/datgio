@@ -20,10 +20,6 @@ import type {
   TimeSlotOption,
   BankAccount,
   BankAccountInput,
-  Amenity,
-  AmenityInput,
-  Branch,
-  BranchInput,
   Court,
   CourtAmenity,
   CourtAmenityInput,
@@ -86,6 +82,7 @@ import type {
   RefundClaim,
   RefundClaimList,
   PartnerPasswordReset,
+  PartnerCreated,
   PartnerProfile,
   PartnerProfileList,
   PartnerUser,
@@ -110,21 +107,9 @@ import type {
   CourtServiceInput,
   SportCategory,
   SportCategoryInput,
-  Room,
-  RoomInput,
-  RoomList,
   RevenueOverview,
   CustomerHit,
-  OrderDetail,
-  OrderInput,
-  OrderPatch,
-  RoomCalendar,
-  ServiceOption,
-  OrderList,
-  RoomStats,
   TodayOverview,
-  RoomType,
-  RoomTypeInput,
   MediaBulkResult,
   MediaFolder,
   MediaFolderBulkResult,
@@ -168,6 +153,16 @@ export type CourtBookingQuery = {
   to?: string;
   /** Chỉ đơn có yêu cầu huỷ đang chờ duyệt */
   cancelRequest?: "pending";
+  /** Phương thức của khoản đã thu */
+  method?: "cash" | "bank_transfer" | "payos";
+  hasServices?: "1";
+  /** Số khung giờ: 1, 2, hoặc `3` là từ 3 trở lên */
+  slots?: "1" | "2" | "3";
+  /** Trạng thái thanh toán */
+  payment?: "unpaid" | "partial" | "paid" | "refund";
+  /** Khoảng ngày tạo đơn, YYYY-MM-DD */
+  createdFrom?: string;
+  createdTo?: string;
   page?: number;
   limit?: number;
 };
@@ -202,29 +197,6 @@ const query = (params: Record<string, string | number | undefined>) => {
  * Mỗi hàm nhận access token lấy từ `getBackendAccessToken()`.
  */
 export const adminApi = {
-  roomTypes: (token: string) =>
-    backendFetch<RoomType[]>("/admin/room-types", { method: "GET", accessToken: token }),
-  createRoomType: (token: string, body: RoomTypeInput) =>
-    backendFetch<RoomType>("/admin/room-types", { body, accessToken: token }),
-  updateRoomType: (token: string, id: number, body: Partial<RoomTypeInput>) =>
-    backendFetch<RoomType>(`/admin/room-types/${id}`, {
-      method: "PATCH",
-      body,
-      accessToken: token,
-    }),
-
-  amenities: (token: string) =>
-    backendFetch<Amenity[]>("/admin/amenities", { method: "GET", accessToken: token }),
-  createAmenity: (token: string, body: AmenityInput) =>
-    backendFetch<Amenity>("/admin/amenities", { body, accessToken: token }),
-  updateAmenity: (token: string, id: number, body: Partial<AmenityInput>) =>
-    backendFetch<Amenity>(`/admin/amenities/${id}`, {
-      method: "PATCH",
-      body,
-      accessToken: token,
-    }),
-
-  /* Sân thể thao (`backend/src/courts/courts.controller.ts`) */
   sportCategories: (token: string) =>
     backendFetch<SportCategory[]>("/admin/sport-categories", {
       method: "GET",
@@ -284,18 +256,6 @@ export const adminApi = {
       accessToken: token,
     }),
 
-  branches: (token: string) =>
-    backendFetch<Branch[]>("/admin/branches", { method: "GET", accessToken: token }),
-  branch: (token: string, id: number) =>
-    backendFetch<Branch>(`/admin/branches/${id}`, { method: "GET", accessToken: token }),
-  createBranch: (token: string, body: BranchInput) =>
-    backendFetch<Branch>("/admin/branches", { body, accessToken: token }),
-  updateBranch: (token: string, id: number, body: Partial<BranchInput>) =>
-    backendFetch<Branch>(`/admin/branches/${id}`, { method: "PATCH", body, accessToken: token }),
-
-  rooms: (token: string, params: RoomQuery = {}) =>
-    backendFetch<RoomList>(`/admin/rooms${query(params)}`, { method: "GET", accessToken: token }),
-  /** Thư viện ảnh (`backend/src/media/media.controller.ts`) */
   mediaList: (token: string, params: MediaQuery = {}) =>
     backendFetch<MediaPage>(
       `/media${query({ ...params, direct: params.direct ? 1 : undefined })}`,
@@ -363,57 +323,6 @@ export const adminApi = {
       method: "GET",
       accessToken: token,
     }),
-  courtStats: (token: string) =>
-    backendFetch<CourtStats>("/admin/court-stats", { method: "GET", accessToken: token }),
-  roomStats: (token: string) =>
-    backendFetch<RoomStats>("/admin/rooms/stats", { method: "GET", accessToken: token }),
-  orders: (
-    token: string,
-    params: {
-      stage?: string;
-      q?: string;
-      branchId?: number;
-      payment?: string;
-      page?: number;
-      limit?: number;
-    } = {},
-  ) =>
-    backendFetch<OrderList>(`/admin/orders${query(params)}`, { method: "GET", accessToken: token }),
-  createOrder: (token: string, body: OrderInput) =>
-    backendFetch<{ id: string; orderCode: string }>("/admin/orders", { body, accessToken: token }),
-  services: (token: string, branchId?: number) =>
-    backendFetch<ServiceOption[]>(`/admin/services${query({ branchId })}`, {
-      method: "GET",
-      accessToken: token,
-    }),
-  roomCalendar: (token: string, id: string, days = 14) =>
-    backendFetch<RoomCalendar>(
-      `/admin/rooms/${encodeURIComponent(id)}/calendar${query({ days })}`,
-      {
-        method: "GET",
-        accessToken: token,
-      },
-    ),
-  customers: (token: string, q: string) =>
-    backendFetch<CustomerHit[]>(`/admin/customers${query({ q })}`, {
-      method: "GET",
-      accessToken: token,
-    }),
-  order: (token: string, id: string) =>
-    backendFetch<OrderDetail>(`/admin/orders/${encodeURIComponent(id)}`, {
-      method: "GET",
-      accessToken: token,
-    }),
-  updateOrder: (token: string, id: string, body: OrderPatch) =>
-    backendFetch<OrderDetail>(`/admin/orders/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body,
-      accessToken: token,
-    }),
-  cancelOrder: (token: string, id: string) =>
-    backendFetch<OrderDetail>(`/admin/orders/${encodeURIComponent(id)}/cancel`, {
-      accessToken: token,
-    }),
   today: (token: string) =>
     backendFetch<TodayOverview>("/admin/today", { method: "GET", accessToken: token }),
   revenue: (token: string, range: RevenueRangeKey) =>
@@ -421,21 +330,13 @@ export const adminApi = {
       method: "GET",
       accessToken: token,
     }),
-  room: (token: string, id: string) =>
-    backendFetch<Room>(`/admin/rooms/${encodeURIComponent(id)}`, {
+  courtStats: (token: string) =>
+    backendFetch<CourtStats>("/admin/court-stats", { method: "GET", accessToken: token }),
+  customers: (token: string, q: string) =>
+    backendFetch<CustomerHit[]>(`/admin/customers${query({ q })}`, {
       method: "GET",
       accessToken: token,
     }),
-  createRoom: (token: string, body: RoomInput) =>
-    backendFetch<Room>("/admin/rooms", { body, accessToken: token }),
-  updateRoom: (token: string, id: string, body: Partial<RoomInput>) =>
-    backendFetch<Room>(`/admin/rooms/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body,
-      accessToken: token,
-    }),
-
-  /* Đặt sân (`backend/src/bookings/bookings.controller.ts`) */
   courtBookings: (token: string, params: CourtBookingQuery = {}) =>
     backendFetch<CourtBookingList>(`/admin/court-bookings${query(params)}`, {
       method: "GET",
@@ -444,7 +345,10 @@ export const adminApi = {
   /** Xuất đơn theo bộ lọc ra CSV (mở được bằng Excel) */
   courtBookingsExport: (
     token: string,
-    params: Omit<CourtBookingQuery, "page" | "limit"> & { format?: "csv" | "xlsx" } = {},
+    params: Omit<CourtBookingQuery, "page" | "limit"> & {
+      format?: "csv" | "xlsx" | "accounting";
+      ids?: string;
+    } = {},
   ) =>
     backendFetch<{
       filename: string;
@@ -583,10 +487,20 @@ export const adminApi = {
   updateCustomer: (
     token: string,
     id: string,
-    body: { fullName: string; dateOfBirth?: string | null },
+    body: {
+      fullName: string;
+      dateOfBirth?: string | null;
+      phone?: string;
+      phoneVerified?: boolean;
+    },
   ) =>
     backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}`, {
       method: "PATCH",
+      accessToken: token,
+      body,
+    }),
+  assignCouponToCustomers: (token: string, body: { couponId: number; customerIds: string[] }) =>
+    backendFetch<{ assigned: number; skipped: number }>("/admin/customer-accounts/assign-coupon", {
       accessToken: token,
       body,
     }),
@@ -711,6 +625,11 @@ export const adminApi = {
     backendFetch<{
       quota: { limit: number; remaining: number; resetAt: string | null; checkedAt: string } | null;
     }>("/admin/integration-settings/directions-quota", { method: "GET", accessToken: token }),
+  testEmail: (token: string, to: string) =>
+    backendFetch<{ ok: true; to: string }>("/admin/integration-settings/test-email", {
+      accessToken: token,
+      body: { to },
+    }),
   saveIntegrationSettings: (token: string, values: Record<string, string>) =>
     backendFetch<IntegrationGroup[]>("/admin/integration-settings", {
       method: "PUT",
@@ -720,6 +639,13 @@ export const adminApi = {
   partnerProfiles: (token: string, params: { page?: number; q?: string; active?: string }) =>
     backendFetch<PartnerProfileList>(`/admin/partner-profiles${query(params)}`, {
       method: "GET",
+      accessToken: token,
+    }),
+  createPartner: (token: string, body: unknown) =>
+    backendFetch<PartnerCreated>("/admin/partner-profiles", { body, accessToken: token }),
+  deletePartner: (token: string, id: string) =>
+    backendFetch<{ id: string }>(`/admin/partner-profiles/${id}`, {
+      method: "DELETE",
       accessToken: token,
     }),
   updatePartner: (token: string, id: string, body: unknown) =>
@@ -1089,6 +1015,11 @@ export const adminApi = {
       body: { reply },
       accessToken: token,
     }),
+  removeCourtRatingReply: (token: string, id: number) =>
+    backendFetch<CourtRating>(`/admin/court-ratings/${id}/reply`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
   moderateCourtRating: (token: string, id: number, hidden: boolean) =>
     backendFetch<CourtRating>(`/admin/court-ratings/${id}/moderate`, {
       body: { hidden },
@@ -1102,7 +1033,7 @@ export const adminApi = {
   issueCourtInvoice: (
     token: string,
     id: number,
-    body: { number: string; fileUrl: string | null },
+    body: { number: string; fileUrl: string | null; filePath?: string | null },
   ) =>
     backendFetch<CourtInvoiceRequest>(`/admin/court-invoices/${id}/issue`, {
       body,
@@ -1351,7 +1282,17 @@ export const adminApi = {
   saveStaff: (
     token: string,
     id: string | null,
-    body: { fullName: string; email: string; phone: string; password: string; roles?: string[] },
+    body: {
+      fullName: string;
+      email: string;
+      phone: string;
+      password: string;
+      employeeCode?: string;
+      hireDate?: string;
+      gender?: string;
+      address?: string;
+      roles?: string[];
+    },
   ) =>
     backendFetch<StaffUser>(id ? `/admin/staff-users/${id}` : "/admin/staff-users", {
       method: id ? "PUT" : "POST",

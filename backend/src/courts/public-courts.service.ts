@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { apiError } from "../common/errors.js";
+import { IntegrationSettingsService } from "../integrations/integration-settings.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { num, slugify } from "../rooms/values.js";
+import { num, slugify } from "../common/values.js";
 import { CourtsService } from "./courts.service.js";
 
 /** Khu vực = tỉnh/thành hoặc phường/xã có sân đang hiển thị; slug sinh từ tên (vd "Cần Thơ" → can-tho) */
@@ -23,6 +24,7 @@ export class PublicCourtsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly courts: CourtsService,
+    private readonly settings: IntegrationSettingsService,
   ) {}
 
   private async areaRows() {
@@ -92,9 +94,28 @@ export class PublicCourtsService {
           is_active: true,
         },
         orderBy: [{ sort_order: "asc" }, { name: "asc" }],
-        select: { id: true, name: true, price: true, unit: true },
+        select: { id: true, name: true, price: true, unit: true, warehouse_item_id: true },
       }),
     ]);
+    // Dịch vụ cho thuê vật tư (gắn kho): trả số còn cho thuê để khách không chọn vượt tồn
+    const itemIds = services.flatMap((item) =>
+      item.warehouse_item_id ? [item.warehouse_item_id] : [],
+    );
+    const items =
+      itemIds.length > 0
+        ? await this.prisma.warehouse_items.findMany({
+            where: { id: { in: itemIds } },
+            select: { id: true, quantity: true, quantity_in_use: true, is_active: true },
+          })
+        : [];
+    const stock = new Map(
+      items.map((item) => [
+        item.id,
+        item.is_active
+          ? Math.max(0, Math.floor(Number(item.quantity) - Number(item.quantity_in_use)))
+          : 0,
+      ]),
+    );
     const override = new Map(court.services.map((item) => [item.serviceId, item.priceOverride]));
     return {
       id: court.id,
@@ -106,6 +127,12 @@ export class PublicCourtsService {
       provinceName: court.provinceName,
       wardName: court.wardName,
       address: court.address,
+      wifi: court.wifi,
+      hotline: court.hotline,
+      mapUrl: court.mapUrl,
+      video: court.videoUrl
+        ? { url: court.videoUrl, ratio: court.videoRatio, title: court.videoTitle }
+        : null,
       latitude: court.latitude,
       longitude: court.longitude,
       priceFrom: court.priceFrom,
@@ -132,6 +159,9 @@ export class PublicCourtsService {
         name: item.name,
         unit: item.unit,
         price: override.get(Number(item.id)) ?? num(item.price) ?? 0,
+        /** Cho thuê vật tư trong kho (thuê vợt, giày...): hiện ở mục "Thuê vật tư" kèm số còn */
+        rental: item.warehouse_item_id !== null,
+        stock: item.warehouse_item_id !== null ? (stock.get(item.warehouse_item_id) ?? 0) : null,
       })),
       updatedAt: court.updatedAt,
     };
@@ -209,6 +239,8 @@ export class PublicCourtsService {
       phone: clean(row?.phone),
       zaloLink: clean(row?.zalo_link),
       messengerLink: clean(row?.facebook_messenger_link),
+      /** Biểu mẫu liên hệ đặt ở Cài đặt (mã biểu mẫu); null là không hiện */
+      formId: Number(this.settings.get("CONTACT_FORM_ID")) || null,
     };
   }
 

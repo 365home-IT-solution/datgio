@@ -12,6 +12,7 @@ import {
 import { FieldErrors } from "@/components/form/field-errors";
 import { FieldGroup, FloatingField } from "@/components/form/floating-field";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogClose,
@@ -113,7 +114,13 @@ export function CustomerFormDialog({
   customer,
   trigger,
 }: {
-  customer?: { id: string; name: string | null; phone: string; dateOfBirth: string | null };
+  customer?: {
+    id: string;
+    name: string | null;
+    phone: string;
+    phoneVerified?: boolean;
+    dateOfBirth: string | null;
+  };
   trigger: React.ReactNode;
 }) {
   const router = useRouter();
@@ -121,13 +128,14 @@ export function CustomerFormDialog({
   const [fullName, setFullName] = useState(customer?.name ?? "");
   const [phone, setPhone] = useState(customer?.phone ?? "");
   const [dateOfBirth, setDateOfBirth] = useState(dateOnly(customer?.dateOfBirth ?? null));
+  const [phoneVerified, setPhoneVerified] = useState(customer?.phoneVerified ?? false);
   const { pending, error, run } = useAction();
 
   const save = async () => {
     let createdId: string | null = null;
     const done = await run(async () => {
       const result = customer
-        ? await updateCustomer(customer.id, { fullName, dateOfBirth })
+        ? await updateCustomer(customer.id, { fullName, dateOfBirth, phone, phoneVerified })
         : await createCustomer({ fullName, phone, dateOfBirth });
       if (result.ok && !customer) createdId = result.data.id;
       return result;
@@ -145,7 +153,7 @@ export function CustomerFormDialog({
           <DialogTitle>{customer ? "Sửa thông tin khách" : "Thêm khách hàng"}</DialogTitle>
           <DialogDescription>
             {customer
-              ? "Số điện thoại không đổi được vì khách dùng nó để đăng nhập."
+              ? "Đổi số điện thoại thì khách đăng nhập bằng số mới. Số mới chưa xác thực, trừ khi bạn đánh dấu đã xác thực."
               : "Khách đến sân trực tiếp. Khách đăng nhập sau bằng mã OTP gửi tới số này; các đơn đã đặt bằng số này được nối vào tài khoản."}
           </DialogDescription>
         </DialogHeader>
@@ -170,8 +178,16 @@ export function CustomerFormDialog({
               inputMode="tel"
               value={phone}
               onChange={setPhone}
-              disabled={Boolean(customer)}
             />
+            {customer && (
+              <label className="flex items-center gap-3 text-sm">
+                <Checkbox
+                  checked={phoneVerified}
+                  onCheckedChange={(checked) => setPhoneVerified(checked === true)}
+                />
+                Số điện thoại đã xác thực
+              </label>
+            )}
             <FloatingField
               id="customer-dob"
               label="Ngày sinh (không bắt buộc)"

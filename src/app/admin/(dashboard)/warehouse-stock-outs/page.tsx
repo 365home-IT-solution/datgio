@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Download, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -24,15 +24,23 @@ export default async function WarehouseStockOutsPage() {
             tính từ các phiếu này.
           </p>
         </div>
-        <Button
-          asChild
-          className="h-11 rounded-full bg-foreground px-5 text-sm text-background hover:bg-foreground/90"
-        >
-          <Link prefetch={false} href={routes.adminWarehouseStockOutNew}>
-            <Plus aria-hidden />
-            Lập phiếu xuất
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" className="h-11 rounded-full px-5 text-sm">
+            <a href="/api/admin/warehouse-stock-outs/export" download>
+              <Download aria-hidden />
+              Xuất Excel
+            </a>
+          </Button>
+          <Button
+            asChild
+            className="h-11 rounded-full bg-foreground px-5 text-sm text-background hover:bg-foreground/90"
+          >
+            <Link prefetch={false} href={routes.adminWarehouseStockOutNew}>
+              <Plus aria-hidden />
+              Lập phiếu xuất
+            </Link>
+          </Button>
+        </div>
       </section>
       <ListCard label="Danh sách phiếu xuất">
         <TableHead

@@ -7,7 +7,6 @@ import { VARIANT_BATCH } from "@/features/admin/media";
 import { requireAdmin } from "@/features/auth/session";
 import { adminApi } from "@/services/backend/admin";
 import { BackendError } from "@/services/backend/client";
-import { CCCD_PATH } from "@/services/backend/media";
 import { wpTags } from "@/services/wordpress/api";
 import type {
   StaffScope,
@@ -31,6 +30,7 @@ import type {
   PartnerContract,
   RefundClaim,
   PartnerPasswordReset,
+  PartnerCreated,
   PartnerProfile,
   PartnerUser,
   PartnerSignupApproved,
@@ -49,8 +49,6 @@ import type {
   CourtPromotion,
   PriceTemplate,
   AdminCustomerDetail,
-  Amenity,
-  Branch,
   Court,
   CourtAmenity,
   CourtBlockCreated,
@@ -74,11 +72,6 @@ import type {
   MediaUsage,
   MediaVariantKey,
   MediaVariantResult,
-  OrderDetail,
-  Room,
-  RoomCalendar,
-  RoomType,
-  ServiceOption,
 } from "@/types/admin";
 
 // Đăng nhập / đăng xuất admin đi qua NextAuth (`signIn` / `signOut` ở trình duyệt), không còn ở đây.
@@ -116,120 +109,8 @@ async function run<T>(call: (token: string) => Promise<T>): Promise<ActionResult
 /* Lớp kiểm tra đầu vào ở Next.js: đúng kiểu và giới hạn độ dài; quy tắc nghiệp vụ nằm ở backend */
 const text = (max: number) => z.string().max(max).nullable();
 const number = z.number().finite().nullable();
-const time = z
-  .string()
-  .regex(/^\d{2}:\d{2}$/)
-  .nullable();
 
-const roomTypeInput = z.object({
-  name: z.string().min(1).max(255),
-  icon: text(255),
-  isActive: z.boolean(),
-  sortOrder: z.number().int(),
-});
-const amenityInput = roomTypeInput.extend({ type: z.string().min(1).max(255) });
-const branchInput = z.object({
-  name: z.string().min(1).max(255),
-  description: text(5000),
-  lodgingType: text(255),
-  managerName: text(255),
-  checkinTime: time,
-  checkoutTime: time,
-  provinceCode: z.number().int().positive().nullable(),
-  provinceName: text(100),
-  wardCode: z.number().int().positive().nullable(),
-  wardName: text(100),
-  address: text(255),
-  latitude: number,
-  longitude: number,
-  policy: text(10_000),
-  isActive: z.boolean(),
-});
-const roomInput = z.object({
-  name: z.string().min(1).max(255),
-  branchId: z.number().int().positive().nullable(),
-  roomTypeId: z.number().int().positive().nullable(),
-  bedType: text(255),
-  areaSqm: number,
-  shortDescription: text(1000),
-  description: text(20_000),
-  price: number,
-  priceUnit: text(20),
-  fullDayPrice: number,
-  discount: number,
-  vat: number,
-  wifi: text(255),
-  hotline: text(255),
-  address: text(255),
-  checkin: time,
-  checkout: time,
-  depositOneNight: number,
-  depositMultiNight: number,
-  depositMinNights: number,
-  isActive: z.boolean(),
-  isTrend: z.boolean(),
-  amenityIds: z.array(z.number().int().positive()).max(200),
-  specials: z
-    .array(z.object({ title: z.string().max(255), description: text(1000), icon: text(255) }))
-    .max(30),
-  photos: z
-    .array(
-      z.object({
-        id: z.number().int().positive(),
-        altText: text(255),
-        title: text(255),
-        caption: text(1000),
-      }),
-    )
-    .max(50),
-});
 const numericId = z.number().int().positive();
-const roomId = z.string().regex(/^[0-9A-Za-z]{26}$/);
-
-export async function saveRoomType(
-  id: number | null,
-  input: unknown,
-): Promise<ActionResult<RoomType>> {
-  await requireAdmin();
-  const body = roomTypeInput.safeParse(input);
-  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
-    return { ok: false, message: INVALID };
-  }
-  return run((token) =>
-    id === null
-      ? adminApi.createRoomType(token, body.data)
-      : adminApi.updateRoomType(token, id, body.data),
-  );
-}
-
-export async function saveAmenity(
-  id: number | null,
-  input: unknown,
-): Promise<ActionResult<Amenity>> {
-  await requireAdmin();
-  const body = amenityInput.safeParse(input);
-  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
-    return { ok: false, message: INVALID };
-  }
-  return run((token) =>
-    id === null
-      ? adminApi.createAmenity(token, body.data)
-      : adminApi.updateAmenity(token, id, body.data),
-  );
-}
-
-export async function saveBranch(id: number | null, input: unknown): Promise<ActionResult<Branch>> {
-  await requireAdmin();
-  const body = branchInput.safeParse(input);
-  if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
-    return { ok: false, message: INVALID };
-  }
-  return run((token) =>
-    id === null
-      ? adminApi.createBranch(token, body.data)
-      : adminApi.updateBranch(token, id, body.data),
-  );
-}
 
 /* ---------------- Sân thể thao ---------------- */
 
@@ -288,6 +169,12 @@ const courtInput = z.object({
   wardCode: z.number().int().positive().nullable(),
   wardName: text(100),
   address: text(255),
+  wifi: text(100),
+  hotline: text(255),
+  mapUrl: text(255),
+  videoUrl: text(1000),
+  videoRatio: z.enum(["16:9", "9:16", "4:3"]).nullable(),
+  videoTitle: text(200),
   latitude: number,
   longitude: number,
   isActive: z.boolean(),
@@ -405,56 +292,6 @@ export async function deleteCourt(id: number): Promise<ActionResult<{ id: number
   return run((token) => adminApi.deleteCourt(token, id));
 }
 
-const bookingInput = z.object({
-  roomId: z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/i),
-  guestName: z.string().min(2).max(255),
-  guestPhone: text(20),
-  checkinAt: z.string().max(40),
-  checkoutAt: z.string().max(40),
-  amount: z.number().finite().min(0).max(1e12).nullable(),
-  surcharge: z.number().finite().min(0).max(1e12),
-  note: text(1000),
-  guestCount: z.number().int().min(1).max(100),
-  paymentStatus: z.enum(["pending", "deposit", "paid", "failed", "cancelled_payment", "refunded"]),
-  paymentMethod: z.enum(["cash", "transfer"]).nullable(),
-  stage: z.enum(["pending", "checked_in", "staying", "checked_out"]),
-  customerId: z.string().uuid().nullable(),
-  services: z
-    .array(
-      z.object({
-        serviceId: z.number().int().positive(),
-        quantity: z.number().int().min(1).max(99),
-      }),
-    )
-    .max(30),
-  cccdFront: z.string().regex(CCCD_PATH).nullable(),
-  cccdBack: z.string().regex(CCCD_PATH).nullable(),
-});
-
-/** Lịch khung giờ của một phòng (chỉ đọc) cho bảng chọn giờ trong form tạo booking */
-export async function loadRoomCalendar(roomId: string): Promise<RoomCalendar | null> {
-  const token = await adminToken();
-  if (!/^[0-9A-HJKMNP-TV-Z]{26}$/i.test(roomId)) return null;
-  try {
-    return await adminApi.roomCalendar(token, roomId);
-  } catch (error) {
-    if (error instanceof BackendError) return null;
-    throw error;
-  }
-}
-
-/** Dịch vụ thêm áp dụng cho một chi nhánh (chỉ đọc), dùng khi chọn phòng trong form tạo booking */
-export async function listServices(branchId: number | null): Promise<ServiceOption[]> {
-  const token = await adminToken();
-  if (branchId !== null && !numericId.safeParse(branchId).success) return [];
-  try {
-    return await adminApi.services(token, branchId ?? undefined);
-  } catch (error) {
-    if (error instanceof BackendError) return [];
-    throw error;
-  }
-}
-
 /** Tìm thành viên theo tên hoặc số điện thoại cho ô "Thành viên" (chỉ đọc, không làm mới trang) */
 export async function findCustomers(q: string): Promise<CustomerHit[]> {
   const token = await adminToken();
@@ -466,47 +303,6 @@ export async function findCustomers(q: string): Promise<CustomerHit[]> {
     if (error instanceof BackendError) return [];
     throw error;
   }
-}
-
-/** Tạo đặt phòng thủ công; backend kiểm tra phòng tồn tại và giờ trả sau giờ nhận */
-export async function saveBooking(
-  input: unknown,
-): Promise<ActionResult<{ id: string; orderCode: string }>> {
-  await requireAdmin();
-  const body = bookingInput.safeParse(input);
-  if (!body.success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.createOrder(token, body.data));
-}
-
-const orderPatchInput = z.object({
-  guestName: z.string().min(2).max(255),
-  guestPhone: text(20),
-  note: text(1000),
-  guestCount: z.number().int().min(1).max(100).nullable(),
-  paymentStatus: z.enum(["pending", "deposit", "paid", "failed", "cancelled_payment", "refunded"]),
-  stage: z.enum(["pending", "checked_in", "staying", "checked_out"]),
-  roomId: z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/i),
-  checkinAt: z.string().max(40),
-  checkoutAt: z.string().max(40),
-  amount: z.number().finite().min(0).max(1e12),
-  surcharge: z.number().finite().min(0).max(1e12),
-});
-
-const orderId = z.string().regex(/^\d{1,18}$/);
-
-/** Lưu chỉnh sửa đơn đặt phòng */
-export async function saveOrder(id: string, input: unknown): Promise<ActionResult<OrderDetail>> {
-  await requireAdmin();
-  const body = orderPatchInput.safeParse(input);
-  if (!body.success || !orderId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.updateOrder(token, id, body.data));
-}
-
-/** Huỷ đơn đặt phòng (đánh dấu đã huỷ, giữ lại dữ liệu) */
-export async function cancelOrder(id: string): Promise<ActionResult<OrderDetail>> {
-  await requireAdmin();
-  if (!orderId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.cancelOrder(token, id));
 }
 
 /* ------------------------------------------------------------------ */
@@ -608,6 +404,12 @@ export async function saveCourtBooking(input: unknown): Promise<ActionResult<Cou
 const courtBookingPatch = z.object({
   status: z.enum(["confirmed", "no_show"]).optional(),
   adminNote: text(1000).optional(),
+  buyerName: z.string().trim().min(2).max(255).optional(),
+  buyerPhone: z.string().trim().min(9).max(20).optional(),
+  buyerEmail: z.string().trim().email().max(255).nullable().optional(),
+  teamName: text(255).optional(),
+  description: text(2000).optional(),
+  note: text(1000).optional(),
 });
 
 /** Đổi trạng thái đơn đặt sân (xác nhận, hoàn thành, vắng mặt) hoặc sửa ghi chú nội bộ */
@@ -778,6 +580,16 @@ const seriesInput = z.object({
   note: text(1000),
   skipUnavailable: z.boolean(),
   dryRun: z.boolean(),
+  services: z
+    .array(
+      z.object({
+        serviceId: z.number().int().positive(),
+        quantity: z.number().int().min(1).max(100),
+      }),
+    )
+    .max(20),
+  paidNow: z.boolean(),
+  paymentMethod: z.enum(["cash", "bank_transfer"]),
 });
 
 /**
@@ -1052,13 +864,34 @@ export async function createCustomer(input: unknown): Promise<ActionResult<Admin
   );
 }
 
-/** Sửa họ tên và ngày sinh của khách */
+/** Gán một mã giảm giá cho nhiều khách đã chọn */
+export async function assignCouponToCustomers(
+  couponId: number,
+  customerIds: string[],
+): Promise<ActionResult<{ assigned: number; skipped: number }>> {
+  await requireAdmin();
+  const parsed = z
+    .object({
+      couponId: z.number().int().positive(),
+      customerIds: z.array(z.string().uuid()).min(1).max(500),
+    })
+    .safeParse({ couponId, customerIds });
+  if (!parsed.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.assignCouponToCustomers(token, parsed.data));
+}
+
+/** Sửa họ tên, ngày sinh, số điện thoại và xác thực số của khách */
 export async function updateCustomer(
   id: string,
   input: unknown,
 ): Promise<ActionResult<AdminCustomerDetail>> {
   await requireAdmin();
-  const parsed = customerFields.safeParse(input);
+  const parsed = customerFields
+    .extend({
+      phone: z.string().trim().min(1).max(20).optional(),
+      phoneVerified: z.boolean().optional(),
+    })
+    .safeParse(input);
   if (!parsed.success || !customerId.safeParse(id).success) return { ok: false, message: INVALID };
   const { dateOfBirth, ...rest } = parsed.data;
   return run((token) =>
@@ -1104,17 +937,6 @@ export async function loadCourtUnits(courtId: number): Promise<{ id: number; nam
     if (error instanceof BackendError) return [];
     throw error;
   }
-}
-
-export async function saveRoom(id: string | null, input: unknown): Promise<ActionResult<Room>> {
-  await requireAdmin();
-  const body = roomInput.safeParse(input);
-  if (!body.success || (id !== null && !roomId.safeParse(id).success)) {
-    return { ok: false, message: INVALID };
-  }
-  return run((token) =>
-    id === null ? adminApi.createRoom(token, body.data) : adminApi.updateRoom(token, id, body.data),
-  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -1472,6 +1294,7 @@ const courtPromotionInput = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(2000).nullable(),
   labelClient: z.string().max(100).nullable(),
+  imageId: z.number().int().positive().nullable(),
   type: z.enum(["percentage", "fixed", "increase_percentage", "increase_fixed"]),
   value: z.number().int().min(0).max(1_000_000_000),
   startAt: z.string().min(1),
@@ -1530,6 +1353,7 @@ export async function setCourtPromotionActive(
       name: promo.name,
       description: promo.description,
       labelClient: promo.labelClient,
+      imageId: promo.image?.id ?? null,
       type: promo.type,
       value: promo.value,
       startAt: promo.startAt,
@@ -1557,14 +1381,24 @@ export async function deleteCourtBookings(
   return result;
 }
 
-/** Trả lời công khai một đánh giá; để trống thì gỡ phản hồi cũ */
+/** Gỡ phản hồi công khai đã đăng cho một đánh giá */
+export async function removeCourtRatingReply(id: number): Promise<ActionResult<CourtRating>> {
+  await requireAdmin();
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.removeCourtRatingReply(token, id));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Trả lời công khai một đánh giá (bắt buộc có nội dung) */
 export async function replyCourtRating(
   id: number,
   reply: string,
 ): Promise<ActionResult<CourtRating>> {
   await requireAdmin();
-  const body = z.string().trim().max(1000).safeParse(reply);
-  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const body = z.string().trim().min(1).max(1000).safeParse(reply);
+  if (!body.success) return { ok: false, message: "Nhập nội dung phản hồi." };
+  if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   const result = await run((token) => adminApi.replyCourtRating(token, id, body.data));
   if (result.ok) refresh();
   return result;
@@ -1602,6 +1436,7 @@ export async function issueCourtInvoice(
     .object({
       number: z.string().trim().min(1).max(50),
       fileUrl: z.string().trim().url().max(500).nullable(),
+      filePath: z.string().max(100).nullable().optional(),
     })
     .safeParse(input);
   if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
@@ -1760,6 +1595,10 @@ const staffInput = z.object({
   email: z.string().trim().email().max(255),
   phone: z.string().max(30),
   password: z.string().max(100),
+  employeeCode: z.string().max(50).optional(),
+  hireDate: z.union([z.iso.date(), z.literal("")]).optional(),
+  gender: z.enum(["male", "female", "other", ""]).optional(),
+  address: z.string().max(255).optional(),
   roles: z.array(z.string().max(255)).max(20).optional(),
 });
 
@@ -2435,6 +2274,8 @@ const partnerProfileInput = z.object({
   representativeIdNumber: optionalText(255),
   representativeIdIssuedAt: optionalDate,
   representativeIdIssuedPlace: optionalText(255),
+  representativeIdFront: z.string().max(255).nullable(),
+  representativeIdBack: z.string().max(255).nullable(),
   email: z.string().trim().max(255),
   legalName: optionalText(255),
   taxCode: optionalText(255),
@@ -2445,8 +2286,42 @@ const partnerProfileInput = z.object({
   bankBranch: optionalText(255),
   bankAccountNumber: optionalText(255),
   bankAccountHolder: optionalText(255),
+  paymentMethodPreference: z.enum(["payos", "bank_transfer_sepay", "bank_transfer_manual", ""]),
+  loyaltyDiscountEnabled: z.union([z.boolean(), z.literal("")]),
+  loyaltyDiscountRate2ndOrder: z.union([z.number().min(0).max(100), z.literal("")]),
+  loyaltyDiscountRate3rdPlus: z.union([z.number().min(0).max(100), z.literal("")]),
   isActive: z.boolean(),
 });
+
+const partnerCreateInput = z.object({
+  name: z.string().trim().min(2).max(255),
+  representativeName: z.string().trim().min(2).max(255),
+  phone: z.string().trim().min(1).max(30),
+  email: z.string().trim().max(255),
+  address: z.string().trim().max(255),
+});
+
+/** Admin tạo thẳng một đối tác: duyệt luôn, trả mật khẩu tạm của tài khoản chủ một lần */
+export async function createPartner(input: unknown): Promise<ActionResult<PartnerCreated>> {
+  await requireAdmin();
+  const body = partnerCreateInput.safeParse(input);
+  if (!body.success) return { ok: false, message: INVALID };
+  return run((token) =>
+    adminApi.createPartner(token, {
+      ...body.data,
+      partnerType: "court",
+      email: body.data.email || undefined,
+      address: body.data.address || undefined,
+    }),
+  );
+}
+
+/** Xoá đối tác (xoá mềm, chỉ khi chưa còn sân) */
+export async function deletePartner(id: string): Promise<ActionResult<{ id: string }>> {
+  await requireAdmin();
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.deletePartner(token, id));
+}
 
 /** Sửa hồ sơ đối tác đã duyệt (đại diện, pháp lý, ngân hàng, hoạt động) */
 export async function savePartnerProfile(
@@ -2481,6 +2356,14 @@ export async function saveIntegrationSettings(
   // Thương hiệu, SEO, mã theo dõi hiện trên website: làm mới ngay thay vì chờ hết hạn cache
   if (result.ok) updateTag("site-config");
   return result;
+}
+
+/** Gửi thư thử bằng cấu hình SMTP đang lưu để kiểm tra */
+export async function sendTestEmail(to: string): Promise<ActionResult<{ ok: true; to: string }>> {
+  await requireAdmin();
+  const body = z.string().trim().email().max(255).safeParse(to);
+  if (!body.success) return { ok: false, message: "Email chưa đúng." };
+  return run((token) => adminApi.testEmail(token, body.data));
 }
 
 const bannerInput = z.object({

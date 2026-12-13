@@ -5,19 +5,9 @@ import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { loadAdmin } from "@/features/admin/admin-api";
 import { CustomerFormDialog } from "@/features/admin/components/customer-actions";
+import { CustomerList } from "@/features/admin/components/customer-list";
 import { FilterPill } from "@/features/admin/components/filter-pill";
-import {
-  EmptyRows,
-  Initial,
-  ListCard,
-  StageStrip,
-  StatusPill,
-  TableHead,
-  TableRow,
-} from "@/features/admin/components/list-ui";
-import { formatDateTime, formatMoney } from "@/features/admin/format";
-import { formatPhone } from "@/lib/phone";
-import type { AdminCustomer } from "@/types/admin";
+import { EmptyRows, ListCard, StageStrip } from "@/features/admin/components/list-ui";
 
 export const metadata: Metadata = { title: "Khách hàng" };
 
@@ -28,8 +18,6 @@ const STATUSES = [
   { value: "active", label: "Đang hoạt động" },
   { value: "inactive", label: "Bị khoá" },
 ] as const;
-
-const COLS = "md:grid-cols-[minmax(0,1.6fr)_6rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)]";
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
@@ -43,9 +31,10 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
   const q = one(params.q)?.trim() || undefined;
   const page = Math.max(1, Number(one(params.page)) || 1);
 
-  const list = await loadAdmin((api, token) =>
-    api.customerList(token, { status, q, page, limit: PAGE_SIZE }),
-  );
+  const [list, coupons] = await Promise.all([
+    loadAdmin((api, token) => api.customerList(token, { status, q, page, limit: PAGE_SIZE })),
+    loadAdmin((api, token) => api.courtCoupons(token, {})),
+  ]);
   const pages = Math.max(1, Math.ceil(list.total / PAGE_SIZE));
 
   const href = (changes: { status?: string; page?: number }) => {
@@ -114,10 +103,6 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
           </>
         }
       >
-        <TableHead
-          cols={COLS}
-          labels={["Khách", "Số đơn", "Tổng chi tiêu", "Tham gia", "Trạng thái"]}
-        />
         {list.items.length === 0 ? (
           <EmptyRows>
             {q || status !== "all"
@@ -125,7 +110,14 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
               : "Chưa có khách hàng nào đăng ký."}
           </EmptyRows>
         ) : (
-          list.items.map((customer) => <CustomerRow key={customer.id} customer={customer} />)
+          <CustomerList
+            customers={list.items}
+            coupons={coupons.items.map((coupon) => ({
+              id: coupon.id,
+              code: coupon.code,
+              name: coupon.name,
+            }))}
+          />
         )}
       </ListCard>
 
@@ -143,36 +135,6 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
         </nav>
       )}
     </>
-  );
-}
-
-function CustomerRow({ customer }: { customer: AdminCustomer }) {
-  const active = customer.status === "active";
-  return (
-    <TableRow cols={COLS} href={routes.adminCustomer(customer.id)}>
-      <span className="flex min-w-0 items-center gap-3">
-        <Initial name={customer.name ?? customer.phone} />
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-medium">
-            {customer.name ?? "Chưa có tên"}
-          </span>
-          <span className="block truncate text-xs text-muted-foreground tabular-nums">
-            {formatPhone(customer.phone)}
-            <span className="md:hidden"> · {customer.bookingCount} đơn</span>
-          </span>
-        </span>
-      </span>
-      <span className="hidden text-sm tabular-nums md:block">{customer.bookingCount}</span>
-      <span className="hidden text-sm tabular-nums md:block">
-        {formatMoney(customer.totalSpending)}
-      </span>
-      <span className="hidden text-sm text-muted-foreground tabular-nums md:block">
-        {formatDateTime(customer.createdAt)}
-      </span>
-      <span className="flex flex-wrap items-center justify-end gap-1.5 md:justify-start">
-        <StatusPill tone={active ? "good" : "bad"}>{active ? "Hoạt động" : "Bị khoá"}</StatusPill>
-      </span>
-    </TableRow>
   );
 }
 

@@ -4,7 +4,7 @@ import { apiError } from "../common/errors.js";
 import type { Prisma, media_files } from "../generated/prisma/client.js";
 import { MediaService } from "../media/media.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zPage } from "../rooms/values.js";
+import { zPage } from "../common/values.js";
 
 const url = z
   .string()

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
-import { zId, zText } from "../rooms/values.js";
+import { zId, zText } from "../common/values.js";
 import { bulkRulesSchema, fullBookingRuleSchema } from "../bookings/booking-discounts.js";
 
 /** Số sân chơi tối đa của một sân thể thao */

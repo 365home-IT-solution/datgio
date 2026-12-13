@@ -52,6 +52,11 @@ export const warehouseApi = {
   items: (token: string, params: { search?: string; categoryId?: number; lowStock?: "1" } = {}) =>
     get<WarehouseItem[]>(`/admin/warehouse-items${q(params)}`, token),
   item: (token: string, id: number) => get<WarehouseItem>(`/admin/warehouse-items/${id}`, token),
+  itemQr: (token: string, id: number) =>
+    get<{ id: number; sku: string; name: string; png: string }>(
+      `/admin/warehouse-items/${id}/qr`,
+      token,
+    ),
   movements: (token: string, id: number) =>
     get<WarehouseMovement[]>(`/admin/warehouse-items/${id}/movements`, token),
   saveItem: (token: string, id: number | null, body: WarehouseItemInput) =>

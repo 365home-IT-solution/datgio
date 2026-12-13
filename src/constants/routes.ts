@@ -72,9 +72,10 @@ export const routes = {
   /** Chi tiết đơn đặt phòng, cũng là trang tới sau khi thanh toán (không index) */
   booking: (id: string) => `/booking/${encodeURIComponent(id)}/`,
   /** Trang thanh toán của đơn: quét mã QR, giữ phòng 15 phút (không index) */
-  bookingPayment: (id: string) => `/booking/${encodeURIComponent(id)}/payment/`,
   /** Trang đối tác tự đăng chỗ ở: URL cũ của 365home.vn, thư mục `(partner)/become-a-partner/` */
   partner: `${LEGACY_PATHS.partner.url}/`,
+  /** Tra cứu trạng thái đăng ký đối tác bằng mã nhận lúc đăng ký, thư mục `become-a-partner/status/[token]/` */
+  partnerSignupStatus: (token: string) => `${LEGACY_PATHS.partner.url}/status/${token}/`,
   /** Khu quản lý của đối tác (không index; đường dẫn mới nên viết tiếng Anh) */
   /** Đăng nhập khu đối tác */
   partnerLogin: "/partner-login/",
@@ -86,6 +87,10 @@ export const routes = {
   accountBooking: (code: string) =>
     `${LEGACY_PATHS.account.url}/bookings/${encodeURIComponent(code)}/`,
   /** Chat hỗ trợ với quản trị (khách đã đăng nhập) */
+  /** Xem đơn công khai theo mã đơn (như `/thong-tin-dat-phong/{code}` của 365sport) */
+  bookingInfo: (code: string) => `${LEGACY_PATHS.bookingInfo.url}/${encodeURIComponent(code)}/`,
+  paymentSuccess: "/payment/success/",
+  paymentCancel: "/payment/cancel/",
   accountChat: `${LEGACY_PATHS.account.url}/chat/`,
   /** Mã giảm giá của tôi */
   accountCoupons: `${LEGACY_PATHS.account.url}/coupons/`,
@@ -103,16 +108,6 @@ export const routes = {
   login: `${LEGACY_PATHS.login.url}/`,
   admin: "/admin/",
   adminLogin: "/admin/login/",
-  adminBookings: "/admin/bookings/",
-  adminBookingNew: "/admin/bookings/new/",
-  adminBooking: (id: string) => `/admin/bookings/${encodeURIComponent(id)}/`,
-  adminRooms: "/admin/rooms/",
-  adminRoomNew: "/admin/rooms/new/",
-  adminRoom: (id: string) => `/admin/rooms/${encodeURIComponent(id)}/`,
-  adminBranches: "/admin/branches/",
-  adminBranchNew: "/admin/branches/new/",
-  adminBranch: (id: number) => `/admin/branches/${id}/`,
-  adminCatalog: "/admin/catalog/",
   adminCourtBookings: "/admin/court-bookings/",
   adminCourtBookingNew: "/admin/court-bookings/new/",
   adminCourtBookingCalendar: "/admin/court-bookings/calendar/",
@@ -163,6 +158,7 @@ export const routes = {
   adminWarehouseItems: "/admin/warehouse-items/",
   adminWarehouseItemNew: "/admin/warehouse-items/new/",
   adminWarehouseItem: (id: number) => `/admin/warehouse-items/${id}/`,
+  adminWarehouseItemQr: (id: number) => `/admin/warehouse-items/${id}/qr/`,
   adminWarehouseRentals: "/admin/warehouse-rentals/",
   adminWarehouseCatalog: "/admin/warehouse-catalog/",
   adminWarehouseStockIns: "/admin/warehouse-stock-ins/",

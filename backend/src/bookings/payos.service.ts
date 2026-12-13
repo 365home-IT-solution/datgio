@@ -150,13 +150,14 @@ export class PayosService {
     // Hạn link theo hạn thanh toán của đơn, tối thiểu 5 phút để khách kịp trả
     const expiresAt = new Date(Math.max(dueBy?.getTime() ?? now + 15 * 60_000, now + 5 * 60_000));
     const orderCode = now * 1000 + Math.floor(Math.random() * 1000);
-    const returnUrl = this.settings.get("PAYOS_RETURN_URL") ?? "http://localhost:3000/account/";
+    // Như 365sport: PayOS đưa khách về trang kết quả riêng (thành công / huỷ), không về thẳng trang tài khoản
+    const site = new URL(this.settings.get("PAYOS_RETURN_URL") ?? "http://localhost:3000/account/");
     const body = {
       orderCode,
       amount,
       description: booking.code,
-      cancelUrl: returnUrl,
-      returnUrl,
+      cancelUrl: new URL("/payment/cancel/", site).toString(),
+      returnUrl: new URL("/payment/success/", site).toString(),
       expiredAt: Math.floor(expiresAt.getTime() / 1000),
     };
     const data = await this.request(creds, {

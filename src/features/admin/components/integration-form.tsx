@@ -2,7 +2,7 @@
 
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
-import { saveIntegrationSettings } from "@/app/admin/actions";
+import { saveIntegrationSettings, sendTestEmail } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import type { IntegrationGroup } from "@/types/admin";
 import { SelectField, TextAreaField, TextField } from "./form-fields";
@@ -13,6 +13,53 @@ const SOURCE = { admin: "Đã nhập ở đây", env: "Đang dùng biến môi t
  * Một nhóm cấu hình dịch vụ ngoài. Ô khoá bí mật luôn trống (không hiện lại giá trị đã lưu): bỏ trống thì giữ nguyên,
  * nhập mới thì thay. Nút "Xoá" của từng khoá đưa khoá về biến môi trường.
  */
+/** Gửi thư thử bằng cấu hình SMTP đã lưu (lưu trước khi thử); báo rõ lỗi để biết sai ở đâu */
+function TestEmail() {
+  const [to, setTo] = useState("");
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const send = async () => {
+    setSending(true);
+    setMessage(null);
+    const result = await sendTestEmail(to).catch(() => null);
+    setSending(false);
+    if (!result) return setMessage({ ok: false, text: "Không gửi được. Vui lòng thử lại." });
+    if (!result.ok) return setMessage({ ok: false, text: result.message });
+    setMessage({ ok: true, text: `Đã gửi thư thử tới ${result.data.to}. Hãy kiểm tra hộp thư.` });
+  };
+  return (
+    <div className="mt-2 flex flex-col gap-3 rounded-2xl border p-4">
+      <p className="text-sm font-medium">Gửi thư thử</p>
+      <p className="text-sm text-muted-foreground">
+        Lưu cấu hình trước, rồi nhập email nhận để kiểm tra kết nối SMTP.
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-0 flex-1 basis-64">
+          <TextField label="Email nhận thư thử" type="email" value={to} onChange={setTo} />
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={sending || !to}
+          onClick={send}
+          className="h-11 rounded-full px-5"
+        >
+          {sending && <LoaderCircle aria-hidden className="animate-spin" />}
+          Gửi thư thử
+        </Button>
+      </div>
+      {message && (
+        <p
+          role={message.ok ? "status" : "alert"}
+          className={`text-sm ${message.ok ? "text-muted-foreground" : "text-destructive"}`}
+        >
+          {message.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function IntegrationForm({ group }: { group: IntegrationGroup }) {
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -136,6 +183,7 @@ export function IntegrationForm({ group }: { group: IntegrationGroup }) {
           Lưu {group.title}
         </Button>
       </div>
+      {group.key === "email" && <TestEmail />}
     </form>
   );
 }

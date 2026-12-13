@@ -6,7 +6,7 @@ import { memoryStorage } from "multer";
 import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId, zText } from "../rooms/values.js";
+import { zId, zText } from "../common/values.js";
 import { CourtProofsService } from "./court-proofs.service.js";
 import { BookingsService } from "./bookings.service.js";
 
@@ -56,6 +56,23 @@ export class GuestProofsController {
     private readonly proofs: CourtProofsService,
     private readonly bookings: BookingsService,
   ) {}
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post("by-code/:code/payment-proof")
+  @ApiConsumes("multipart/form-data")
+  @UseInterceptors(upload)
+  @ApiOperation({
+    summary:
+      "Tải ảnh biên lai chuyển khoản theo mã đơn (trang xem đơn công khai, không cần số điện thoại)",
+  })
+  async uploadByCode(
+    @Param("code") code: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    const row = await this.bookings.publicRow(code);
+    return this.proofs.upload(row, file);
+  }
 
   @Public()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })

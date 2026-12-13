@@ -6,7 +6,7 @@ import { map, type Observable } from "rxjs";
 import { z } from "zod";
 import { Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId } from "../rooms/values.js";
+import { zId } from "../common/values.js";
 import { CourtEventsService } from "./court-events.service.js";
 
 const query = z.object({ court: zId.optional() });

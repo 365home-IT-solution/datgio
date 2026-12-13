@@ -16,11 +16,21 @@ import {
 } from "@/components/ui/dialog";
 import { brandFont } from "@/config/fonts";
 import type { PartnerPasswordReset, PartnerProfile } from "@/types/admin";
-import { SwitchRow, TextField } from "./form-fields";
+import { CccdUpload } from "./cccd-upload";
+import { ChoiceField, SwitchRow, TextField } from "./form-fields";
 
 type Form = Omit<
   PartnerProfile,
-  "id" | "partnerType" | "phone" | "verifiedAt" | "planName" | "expiresAt"
+  | "id"
+  | "partnerType"
+  | "phone"
+  | "verifiedAt"
+  | "planName"
+  | "expiresAt"
+  | "loyaltyDiscountRate2ndOrder"
+  | "loyaltyDiscountRate3rdPlus"
+  | "representativeIdFront"
+  | "representativeIdBack"
 >;
 
 const blank = (value: string | null) => value ?? "";
@@ -32,6 +42,15 @@ export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [reset, setReset] = useState<PartnerPasswordReset | null>(null);
+  // Phần trăm nhập dạng chuỗi để gõ được dấu thập phân; trống = theo cài đặt chung
+  const [idImages, setIdImages] = useState({
+    front: partner.representativeIdFront,
+    back: partner.representativeIdBack,
+  });
+  const [rates, setRates] = useState({
+    second: partner.loyaltyDiscountRate2ndOrder?.toString() ?? "",
+    third: partner.loyaltyDiscountRate3rdPlus?.toString() ?? "",
+  });
 
   const text = (key: keyof Form, label: string, props: { type?: string; hint?: string } = {}) => (
     <TextField
@@ -47,8 +66,13 @@ export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
     setSaving(true);
     setError("");
     const { isActive, ...rest } = form;
+    const rate = (value: string) => (value.trim() === "" ? "" : Number(value.replace(",", ".")));
     const result = await savePartnerProfile(partner.id, {
       ...Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, value ?? ""])),
+      representativeIdFront: idImages.front,
+      representativeIdBack: idImages.back,
+      loyaltyDiscountRate2ndOrder: rate(rates.second),
+      loyaltyDiscountRate3rdPlus: rate(rates.third),
       isActive,
     }).catch(() => null);
     setSaving(false);
@@ -136,6 +160,34 @@ export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
             </div>
             {text("representativeIdIssuedPlace", "Nơi cấp CCCD")}
             <div className="grid gap-4 sm:grid-cols-2">
+              {(
+                [
+                  ["front", "Mặt trước CCCD"],
+                  ["back", "Mặt sau CCCD"],
+                ] as const
+              ).map(([side, label]) => (
+                <div key={side} className="flex flex-col gap-1">
+                  <CccdUpload
+                    label={label}
+                    value={idImages[side]}
+                    onChange={(path) => setIdImages((current) => ({ ...current, [side]: path }))}
+                  />
+                  {idImages[side] &&
+                    partner[side === "front" ? "representativeIdFront" : "representativeIdBack"] ===
+                      idImages[side] && (
+                      <a
+                        href={`/api/admin/cccd?path=${encodeURIComponent(idImages[side])}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm underline"
+                      >
+                        Xem ảnh đã lưu
+                      </a>
+                    )}
+                </div>
+              ))}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
               {text("legalName", "Tên pháp lý")}
               {text("taxCode", "Mã số thuế")}
               {text("businessLicenseDate", "Ngày cấp giấy phép", { type: "date" })}
@@ -148,6 +200,52 @@ export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
               {text("bankAccountNumber", "Số tài khoản")}
               {text("bankAccountHolder", "Chủ tài khoản")}
             </div>
+            <ChoiceField
+              label="Cách thu tiền khi khách đặt sân"
+              hint="Khách chỉ thấy đúng một cách. PayOS giữ chỗ 15 phút và chuyển khách thẳng sang PayOS; chuyển khoản giữ chỗ 60 phút. Bỏ chọn nếu chưa quyết: dùng chuyển khoản khi sân đã có tài khoản ngân hàng, không thì PayOS."
+              value={form.paymentMethodPreference ?? ""}
+              onChange={(next) =>
+                setForm((current) => ({ ...current, paymentMethodPreference: next || null }))
+              }
+              options={[
+                { value: "payos", label: "PayOS" },
+                { value: "bank_transfer_sepay", label: "Chuyển khoản tự động (Sepay)" },
+                { value: "bank_transfer_manual", label: "Chuyển khoản, xác nhận bằng ảnh" },
+              ]}
+            />
+            <ChoiceField
+              label="Giảm giá khách quen"
+              hint="Giảm cho khách đặt lại (đếm theo số điện thoại đã có đơn thanh toán). Bỏ chọn = theo cài đặt chung ở Cài đặt > Giảm giá khách quen (mặc định tắt). Không áp dụng cho đơn đặt cả ngày."
+              value={
+                form.loyaltyDiscountEnabled === null ? "" : String(form.loyaltyDiscountEnabled)
+              }
+              onChange={(next) =>
+                setForm((current) => ({
+                  ...current,
+                  loyaltyDiscountEnabled: next === "" ? null : next === "true",
+                }))
+              }
+              options={[
+                { value: "true", label: "Bật" },
+                { value: "false", label: "Tắt" },
+              ]}
+            />
+            {form.loyaltyDiscountEnabled !== false && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField
+                  label="% giảm cho đơn thanh toán thứ 2"
+                  hint="Trống = theo cài đặt chung."
+                  value={rates.second}
+                  onChange={(next) => setRates((current) => ({ ...current, second: next }))}
+                />
+                <TextField
+                  label="% giảm cho đơn thứ 3 trở đi"
+                  hint="Trống = theo cài đặt chung."
+                  value={rates.third}
+                  onChange={(next) => setRates((current) => ({ ...current, third: next }))}
+                />
+              </div>
+            )}
             <SwitchRow
               label="Đang hoạt động"
               description="Tắt thì đối tác không đăng nhập và không nhận đặt sân."

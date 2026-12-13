@@ -29,6 +29,14 @@ const TIER_REASON = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Hồ sơ một khách: thông tin, người đi cùng, đơn gần đây; khoá tài khoản và chặn theo sân */
+const SKILLS: Record<string, string> = {
+  beginner: "Mới chơi",
+  intermediate: "Trung bình",
+  advanced: "Khá",
+  pro: "Chuyên nghiệp",
+};
+const skillName = (level: string | null) => (level ? (SKILLS[level] ?? level) : "Chưa khai");
+
 export default async function CustomerPage({ params }: PageProps<"/admin/customers/[id]">) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
@@ -92,6 +100,14 @@ export default async function CustomerPage({ params }: PageProps<"/admin/custome
               <Info label="Xác thực SĐT" value={customer.phoneVerified ? "Đã xác thực" : "Chưa"} />
               <Info label="Giấy tờ (CCCD)" value={customer.hasCccd ? "Đã có" : "Chưa có"} />
               <Info label="Hạng thành viên" value={customer.membershipTier ?? "—"} />
+              <Info label="Lần không đến sân" value={String(customer.noShowCount)} tabular />
+            </dl>
+            <h3 className="mt-5 text-sm font-semibold">Hồ sơ người chơi</h3>
+            <dl className="mt-3 grid gap-4 sm:grid-cols-3">
+              <Info label="Trình độ chung" value={skillName(customer.skillLevel)} />
+              {Object.entries(customer.sportLevels).map(([sport, level]) => (
+                <Info key={sport} label={sport} value={skillName(level)} />
+              ))}
             </dl>
           </section>
 

@@ -6,7 +6,6 @@ import { env } from "@/config/env";
 import { routes } from "@/constants/routes";
 import { AdminAccountMenu } from "@/features/admin/components/admin-account-menu";
 import { AdminTopbar } from "@/features/admin/components/admin-topbar";
-import { loadAdmin } from "@/features/admin/admin-api";
 import { AdminNav } from "@/features/admin/components/admin-nav";
 import { requireAdmin } from "@/features/auth/session";
 import { adminApi } from "@/services/backend/admin";
@@ -85,13 +84,10 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
 
 async function Topbar({ wordpressAdminUrl }: { wordpressAdminUrl: string | null }) {
   const admin = await requireAdmin();
-  // Vai trò không có quyền xem chi nhánh thì bộ chọn chi nhánh để trống
-  const branches = await loadAdmin((api, token) => api.branches(token)).catch(() => []);
   const firstName = admin.fullName?.trim().split(/s+/).at(-1);
   return (
     <AdminTopbar
       greeting={firstName ? `Chào buổi sáng, ${firstName}` : "Chào buổi sáng"}
-      branches={branches.map(({ id, name }) => ({ id, name }))}
       account={
         <AdminAccountMenu
           name={admin.fullName}

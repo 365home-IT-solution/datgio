@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { apiError } from "../common/errors.js";
+import { toXlsx } from "../common/excel.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import {
@@ -21,7 +22,7 @@ const ITEM = { select: { name: true, sku: true, warehouse_units: { select: { nam
 
 /**
  * Phiếu nhập, xuất, kiểm kê kho (như WarehouseStockIn/Out/Check của 365sport). Mọi thay đổi tồn kho nằm trong cùng một
- * transaction với phiếu; sửa hoặc xoá phiếu thì hoàn tác phần tồn đã áp dụng rồi áp lại. Ngày lập phiếu luôn là lúc lưu.
+ * transaction với phiếu; sửa hoặc xoá phiếu thì hoàn tác phần tồn đã áp dụng rồi áp lại. Ngày lập phiếu nhập, xuất là lúc lưu; phiếu kiểm kê cho chọn ngày.
  */
 @Injectable()
 export class WarehouseDocumentsService {
@@ -97,6 +98,115 @@ export class WarehouseDocumentsService {
   }
 
   /* ---------- Phiếu nhập ---------- */
+
+  /** Tên tệp theo ngày Việt Nam, vd `phieu-nhap-2026-12-12.xlsx` */
+  private fileName(prefix: string) {
+    return `${prefix}-${new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)}.xlsx`;
+  }
+
+  private async pack(
+    prefix: string,
+    sheet: string,
+    columns: { header: string; width?: number; numFmt?: string }[],
+    rows: (string | number | null)[][],
+  ) {
+    const buffer = await toXlsx(sheet, columns, rows);
+    return {
+      filename: this.fileName(prefix),
+      count: rows.length,
+      truncated: rows.length >= 300,
+      xlsx: buffer.toString("base64"),
+    };
+  }
+
+  /** Xuất danh sách phiếu nhập (theo bộ lọc, tối đa 300 phiếu mới nhất) ra Excel */
+  async exportIns(query: ListQuery) {
+    const rows = await this.listIns(query);
+    return this.pack(
+      "phieu-nhap",
+      "Phiếu nhập",
+      [
+        { header: "Mã phiếu", width: 14 },
+        { header: "Ngày nhập", width: 20 },
+        { header: "Chi nhánh", width: 24 },
+        { header: "Số vật tư", width: 10 },
+        { header: "Tổng tiền", width: 16, numFmt: "#,##0" },
+        { header: "Người lập", width: 22 },
+        { header: "Ghi chú", width: 36 },
+      ],
+      rows.map((row) => [
+        row.code,
+        row.receivedAt.slice(0, 16).replace("T", " "),
+        row.branchName,
+        row.itemCount,
+        row.totalAmount,
+        row.createdBy,
+        row.note,
+      ]),
+    );
+  }
+
+  /** Xuất danh sách phiếu xuất ra Excel */
+  async exportOuts(query: ListQuery) {
+    const rows = await this.listOuts(query);
+    return this.pack(
+      "phieu-xuat",
+      "Phiếu xuất",
+      [
+        { header: "Mã phiếu", width: 14 },
+        { header: "Ngày xuất", width: 20 },
+        { header: "Chi nhánh", width: 24 },
+        { header: "Người nhận", width: 22 },
+        { header: "Số vật tư", width: 10 },
+        { header: "Lý do", width: 28 },
+        { header: "Người lập", width: 22 },
+        { header: "Ghi chú", width: 36 },
+      ],
+      rows.map((row) => [
+        row.code,
+        row.issuedAt.slice(0, 16).replace("T", " "),
+        row.branchName,
+        row.issuedTo,
+        row.itemCount,
+        row.reasons,
+        row.createdBy,
+        row.note,
+      ]),
+    );
+  }
+
+  /** Xuất danh sách phiếu kiểm kê ra Excel */
+  async exportChecks(query: ListQuery) {
+    const rows = await this.listChecks(query);
+    return this.pack(
+      "phieu-kiem-ke",
+      "Phiếu kiểm kê",
+      [
+        { header: "Mã phiếu", width: 14 },
+        { header: "Ngày kiểm kê", width: 20 },
+        { header: "Chi nhánh", width: 24 },
+        { header: "Số vật tư", width: 10 },
+        { header: "Số vật tư lệch", width: 14 },
+        { header: "Đối chiếu ca sau", width: 18 },
+        { header: "Người lập", width: 22 },
+        { header: "Ghi chú", width: 36 },
+      ],
+      rows.map((row) => [
+        row.code,
+        row.checkedAt.slice(0, 16).replace("T", " "),
+        row.branchName,
+        row.itemCount,
+        row.mismatchCount,
+        row.handoverStatus === "confirmed"
+          ? "Khớp"
+          : row.handoverStatus === "discrepancy"
+            ? "Lệch"
+            : "",
+        row.createdBy,
+        row.note,
+      ]),
+    );
+  }
 
   async listIns(query: ListQuery) {
     const rows = await this.prisma.warehouse_stock_ins.findMany({
@@ -539,6 +649,16 @@ export class WarehouseDocumentsService {
     return new Map(lines.map((line) => [line.warehouse_item_id, Number(line.system_quantity)]));
   }
 
+  /** Ngày kiểm kê do người dùng chọn (không ở tương lai), mặc định là lúc lưu */
+  private checkedAt(body: StockCheckBody, fallback: Date) {
+    if (!body.checkedAt) return fallback;
+    const at = new Date(body.checkedAt);
+    if (at.getTime() > Date.now() + 5 * 60_000) {
+      throw apiError(400, "checked_at_future", "Ngày kiểm kê không được ở tương lai.");
+    }
+    return at;
+  }
+
   createCheck(body: StockCheckBody, userId: string) {
     return this.prisma.$transaction(async (db) => {
       await this.assertBranch(db, body.branchId);
@@ -551,7 +671,7 @@ export class WarehouseDocumentsService {
         data: {
           code: await this.nextCode(db, "PK", "check"),
           branch_id: body.branchId ? BigInt(body.branchId) : null,
-          checked_at: now,
+          checked_at: this.checkedAt(body, now),
           note: body.note || null,
           created_by: userId,
           created_at: now,
@@ -577,6 +697,7 @@ export class WarehouseDocumentsService {
         where: { id: header.id },
         data: {
           branch_id: body.branchId ? BigInt(body.branchId) : null,
+          ...(body.checkedAt && { checked_at: this.checkedAt(body, header.checked_at) }),
           note: body.note || null,
           // Sửa phiếu thì kết quả bàn giao cũ không còn đúng
           handover_status: null,

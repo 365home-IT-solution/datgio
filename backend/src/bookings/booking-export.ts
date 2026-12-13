@@ -1,4 +1,4 @@
-import { toXlsx } from "../common/excel.js";
+import { toXlsx, toXlsxSheets } from "../common/excel.js";
 
 /** Xuất danh sách đơn đặt sân ra CSV mở được bằng Excel (UTF-8 có BOM để giữ tiếng Việt) */
 
@@ -127,5 +127,93 @@ export function bookingsToXlsx(bookings: ExportBooking[]): Promise<Buffer> {
       ...(money.has(index) && { numFmt: "#,##0" }),
     })),
     bookingsToRows(bookings),
+  );
+}
+
+/** Đơn cho bảng kê kế toán (13 cột như `OrdersExport` của 365sport) */
+export type AccountingBooking = {
+  courtName: string;
+  createdAt: string | null;
+  buyerName: string;
+  adminNote: string | null;
+  slots: {
+    date: string;
+    unitName: string;
+    startMinute: number;
+    endMinute: number;
+    price: number;
+  }[];
+  extras: { label: string; quantity: number; unitPrice: number; amount: number }[];
+  /** Số tiền khách thực trả sau mọi khoản giảm (tổng tiền của đơn) */
+  totalAmount: number;
+  invoiceIssued: boolean;
+};
+
+export const ACCOUNTING_HEADERS = [
+  "STT",
+  "Ngày tháng",
+  "Tên đơn vị",
+  "Tên khách đặt / Chuyển khoản",
+  "Thông tin người dùng",
+  "Loại sân khách đặt",
+  "SL",
+  "ĐVT",
+  "Dịch vụ đi kèm (SL x Đơn giá)",
+  "Đơn giá sân",
+  "Thành tiền (Sân + Dịch vụ)",
+  "Khách thực trả (Sau giảm giá)",
+  "Tình trạng xuất hóa đơn",
+];
+
+const dong = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)}₫`;
+
+/**
+ * Bảng kê kế toán: mỗi sân (chi nhánh) một trang, mỗi đơn một dòng; các khung giờ của đơn gộp trong ô, mỗi khung một
+ * dòng. Số lượng là số phút của khung giờ.
+ */
+export function accountingToXlsx(bookings: AccountingBooking[]): Promise<Buffer> {
+  const byCourt = new Map<string, AccountingBooking[]>();
+  for (const booking of bookings) {
+    byCourt.set(booking.courtName, [...(byCourt.get(booking.courtName) ?? []), booking]);
+  }
+  const sheets = [...byCourt.entries()].map(([name, items]) => ({
+    name,
+    columns: ACCOUNTING_HEADERS.map((header, index) => ({
+      header,
+      width: [6, 12, 22, 26, 26, 40, 8, 8, 36, 16, 18, 20, 18][index],
+      ...([10, 11].includes(index) && { numFmt: "#,##0" }),
+    })),
+    wrapColumns: [4, 5, 6, 7, 8, 9],
+    rows: items.map((item, index) => {
+      const roomSubtotal = item.slots.reduce((sum, slot) => sum + slot.price, 0);
+      const servicesTotal = item.extras.reduce((sum, extra) => sum + extra.amount, 0);
+      return [
+        index + 1,
+        item.createdAt ? vnDateTime(item.createdAt).slice(0, 10) : "",
+        item.courtName,
+        item.buyerName,
+        item.adminNote,
+        item.slots
+          .map(
+            (slot) =>
+              `${slot.unitName} - ${dayText(slot.date)} ${clock(slot.startMinute)}-${clock(slot.endMinute)}`,
+          )
+          .join("\n"),
+        item.slots.map((slot) => slot.endMinute - slot.startMinute).join("\n"),
+        item.slots.map(() => "Phút").join("\n"),
+        item.extras
+          .map((extra) => `• ${extra.label} (x${extra.quantity}) - ${dong(extra.unitPrice)}`)
+          .join("\n"),
+        item.slots.map((slot) => dong(slot.price)).join("\n"),
+        roomSubtotal + servicesTotal,
+        item.totalAmount,
+        item.invoiceIssued ? "Đã xuất" : "Chưa xuất",
+      ];
+    }),
+  }));
+  return toXlsxSheets(
+    sheets.length > 0
+      ? sheets
+      : [{ name: "Tất cả", columns: ACCOUNTING_HEADERS.map((header) => ({ header })), rows: [] }],
   );
 }

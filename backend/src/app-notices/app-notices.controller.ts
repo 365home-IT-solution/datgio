@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import { Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId } from "../rooms/values.js";
+import { zId } from "../common/values.js";
 import { AppNoticesService, noticeBody, noticesQuery } from "./app-notices.service.js";
 
 /** Thông báo nội dung vào ứng dụng, đọc công khai theo mã (như `AskUserController` của 365sport) */

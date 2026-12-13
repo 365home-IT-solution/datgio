@@ -104,6 +104,10 @@ export type PublicCourtDetail = {
   provinceName: string | null;
   wardName: string | null;
   address: string | null;
+  wifi: string | null;
+  hotline: string | null;
+  mapUrl: string | null;
+  video: { url: string; ratio: string | null; title: string | null } | null;
   latitude: number | null;
   longitude: number | null;
   priceFrom: number | null;
@@ -116,7 +120,16 @@ export type PublicCourtDetail = {
     altText: string | null;
   }[];
   amenities: { id: number; name: string }[];
-  services: { id: number; name: string; unit: string | null; price: number }[];
+  services: {
+    id: number;
+    name: string;
+    unit: string | null;
+    price: number;
+    /** Dịch vụ cho thuê vật tư trong kho */
+    rental?: boolean;
+    /** Số còn cho thuê (chỉ khi `rental`) */
+    stock?: number | null;
+  }[];
   updatedAt: string | null;
 };
 
@@ -234,6 +247,8 @@ export type PublicContact = {
   phone: string | null;
   zaloLink: string | null;
   messengerLink: string | null;
+  /** Mã biểu mẫu liên hệ (Cài đặt > Thương hiệu); null là không hiện biểu mẫu */
+  formId?: number | null;
 };
 
 export async function getPublicContact(): Promise<PublicContact> {

@@ -7,7 +7,7 @@ export type PartnerSignupInput = {
   partnerType: "court" | "homestay";
   representativeName: string;
   phone: string;
-  email: string | null;
+  email: string;
   address: string | null;
   note: string | null;
 };
@@ -29,6 +29,14 @@ export const partnerSubscriptionApi = {
       accessToken: token,
     }),
   signup: (body: PartnerSignupInput, forwardedFor: string | null) =>
-    backendFetch<{ ok: true }>("/partner-signups", { body, forwardedFor }),
+    backendFetch<{ ok: true; token: string }>("/partner-signups", { body, forwardedFor }),
+  signupStatus: (token: string) =>
+    backendFetch<{
+      name: string;
+      status: "pending" | "approved" | "rejected";
+      submittedAt: string | null;
+      verifiedAt: string | null;
+      rejectReason: string | null;
+    }>(`/partner-signups/status/${encodeURIComponent(token)}`, { method: "GET" }),
   publicPlans: () => backendFetch<SubscriptionPlan[]>("/partner-signups/plans", { method: "GET" }),
 };

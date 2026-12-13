@@ -21,6 +21,14 @@ const SCOPE: Record<string, string> = {
   slot: "Khung giờ cụ thể",
 };
 
+const STATE: Record<string, { label: string; usable: boolean }> = {
+  usable: { label: "Dùng được", usable: true },
+  upcoming: { label: "Chưa đến ngày dùng", usable: false },
+  expired: { label: "Đã hết hạn", usable: false },
+  disabled: { label: "Đã tắt", usable: false },
+  exhausted: { label: "Hết lượt dùng", usable: false },
+};
+
 const discount = (c: MyCoupon) =>
   c.type === "percentage" ? `Giảm ${c.value}%` : `Giảm ${formatMoney(c.value)}`;
 
@@ -43,7 +51,7 @@ async function Coupons() {
       </div>
     );
   }
-  const data = await accountApi.coupons(token).catch(() => null);
+  const data = await accountApi.allCoupons(token).catch(() => null);
   if (!data) {
     return (
       <p className="mt-8 text-muted-foreground">Không tải được mã giảm giá. Vui lòng thử lại.</p>
@@ -52,7 +60,7 @@ async function Coupons() {
   if (data.items.length === 0) {
     return (
       <div className="mt-8">
-        <p className="text-muted-foreground">Bạn chưa có mã giảm giá nào còn dùng được.</p>
+        <p className="text-muted-foreground">Bạn chưa có mã giảm giá nào.</p>
         <Button asChild variant="outline" className="mt-4 rounded-xl">
           <Link href={routes.promotions}>Xem khuyến mãi</Link>
         </Button>
@@ -61,28 +69,41 @@ async function Coupons() {
   }
   return (
     <ul className="mt-8 grid gap-4 sm:grid-cols-2">
-      {data.items.map((coupon) => (
-        <li key={coupon.id} className="flex flex-col gap-3 rounded-2xl border p-5">
-          <div>
-            <p className="text-lg font-semibold">{discount(coupon)}</p>
-            <p className="text-sm text-muted-foreground">{coupon.name}</p>
-          </div>
-          {coupon.description && <p className="text-sm">{coupon.description}</p>}
-          <ul className="space-y-0.5 text-sm text-muted-foreground">
-            <li>{SCOPE[coupon.applyType] ?? "Mọi sân"}</li>
-            {coupon.minOrderValue ? <li>Đơn từ {formatMoney(coupon.minOrderValue)}</li> : null}
-            {coupon.type === "percentage" && coupon.maxDiscount ? (
-              <li>Giảm tối đa {formatMoney(coupon.maxDiscount)}</li>
-            ) : null}
-            {coupon.usageRemaining !== null && <li>Còn {coupon.usageRemaining} lượt dùng</li>}
-            <li>{expiry(coupon.endAt)}</li>
-          </ul>
-          <div className="mt-auto flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-2">
-            <span className="font-mono text-sm font-semibold tracking-wide">{coupon.code}</span>
-            <CopyButton value={coupon.code} label="mã giảm giá" />
-          </div>
-        </li>
-      ))}
+      {data.items.map((coupon) => {
+        const state = STATE[coupon.state ?? "usable"] ?? STATE.usable;
+        return (
+          <li
+            key={coupon.id}
+            className={`flex flex-col gap-3 rounded-2xl border p-5 ${state.usable ? "" : "opacity-70"}`}
+          >
+            <div>
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-lg font-semibold">{discount(coupon)}</p>
+                <span
+                  className={`shrink-0 rounded-full border px-3 py-0.5 text-xs font-medium ${state.usable ? "border-primary text-primary" : "text-muted-foreground"}`}
+                >
+                  {state.label}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground">{coupon.name}</p>
+            </div>
+            {coupon.description && <p className="text-sm">{coupon.description}</p>}
+            <ul className="space-y-0.5 text-sm text-muted-foreground">
+              <li>{SCOPE[coupon.applyType] ?? "Mọi sân"}</li>
+              {coupon.minOrderValue ? <li>Đơn từ {formatMoney(coupon.minOrderValue)}</li> : null}
+              {coupon.type === "percentage" && coupon.maxDiscount ? (
+                <li>Giảm tối đa {formatMoney(coupon.maxDiscount)}</li>
+              ) : null}
+              {coupon.usageRemaining !== null && <li>Còn {coupon.usageRemaining} lượt dùng</li>}
+              <li>{expiry(coupon.endAt)}</li>
+            </ul>
+            <div className="mt-auto flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-2">
+              <span className="font-mono text-sm font-semibold tracking-wide">{coupon.code}</span>
+              {state.usable && <CopyButton value={coupon.code} label="mã giảm giá" />}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -96,7 +117,7 @@ export default function AccountCouponsPage() {
         { name: "Mã giảm giá", path: routes.accountCoupons },
       ]}
       title="Mã giảm giá của tôi"
-      description="Các mã còn dùng được. Nhập mã ở bước đặt sân để được giảm giá."
+      description="Các mã bạn có, kèm trạng thái. Nhập mã còn dùng được ở bước đặt sân để được giảm giá."
     >
       <Suspense fallback={<div className="mt-8 h-64" aria-hidden />}>
         <Coupons />

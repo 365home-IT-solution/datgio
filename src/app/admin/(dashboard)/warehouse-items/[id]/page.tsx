@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { routes } from "@/constants/routes";
+import { Button } from "@/components/ui/button";
 import { AdminPageHeader } from "@/features/admin/components/page-header";
 import { formatDateTime } from "@/features/admin/format";
 import { WarehouseItemForm } from "@/features/warehouse/components/item-form";
@@ -21,6 +24,15 @@ export default async function EditWarehouseItemPage({
         title={item.name}
         description={`Tồn ${formatQty(item.quantity)} ${item.unitName ?? ""}, dự phòng ${formatQty(item.quantityReserve)}.`}
       />
+      {item.sku && (
+        <div className="flex">
+          <Button asChild variant="outline" className="h-11 rounded-full px-5 text-sm">
+            <Link prefetch={false} href={routes.adminWarehouseItemQr(item.id)}>
+              In nhãn QR
+            </Link>
+          </Button>
+        </div>
+      )}
       <WarehouseItemForm item={item} options={options} />
 
       <section aria-label="Lịch sử biến động" className="rounded-3xl bg-background p-5 md:p-8">

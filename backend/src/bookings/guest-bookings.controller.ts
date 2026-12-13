@@ -38,6 +38,59 @@ export class GuestBookingsController {
 
   @Public()
   @Throttle(GUEST_THROTTLE)
+  @Get("by-code/:code")
+  @ApiOperation({
+    summary: "Xem đơn công khai theo mã đơn (không cần số điện thoại)",
+    description: "Tên và số điện thoại người đặt bị che; ghi chú không trả.",
+  })
+  byCode(@Param("code") code: string) {
+    return this.bookings.publicByCode(code);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Get("by-code/:code/transfer")
+  @ApiOperation({ summary: "Thông tin chuyển khoản của đơn chờ thanh toán, theo mã đơn" })
+  transferByCode(@Param("code") code: string) {
+    return this.bookings.publicTransfer(code);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Post("by-code/:code/payos")
+  @ApiOperation({ summary: "Tạo link thanh toán PayOS cho đơn chờ thanh toán, theo mã đơn" })
+  payosByCode(@Param("code") code: string) {
+    return this.bookings.publicPayos(code);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Get("packages")
+  @ApiOperation({
+    summary: "Gói nhiều buổi còn dùng được của một số điện thoại ở một sân",
+    description:
+      "Gói gắn theo số điện thoại (như 365sport); dùng id gói ở `customerPackageId` khi báo giá và đặt sân.",
+  })
+  packages(@Query("courtId") courtId: string, @Query("phone") phone: string) {
+    const id = Number(courtId);
+    if (!Number.isInteger(id) || id <= 0) return { items: [] };
+    return this.bookings.guestUsablePackages(id, phone ?? "");
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
+  @Get("payos-return/:orderCode")
+  @ApiOperation({
+    summary:
+      "Kết quả thanh toán PayOS theo mã giao dịch (trang quay về sau khi thanh toán hoặc huỷ)",
+    description: "Chỉ trả mã đơn và trạng thái. 404 khi mã giao dịch không có.",
+  })
+  payosReturn(@Param("orderCode") orderCode: string) {
+    return this.bookings.payosReturn(orderCode);
+  }
+
+  @Public()
+  @Throttle(GUEST_THROTTLE)
   @Post()
   @ApiBody(doc(guestCreateBody))
   @ApiOperation({

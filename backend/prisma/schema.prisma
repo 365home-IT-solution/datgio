@@ -2848,6 +2848,8 @@ model partners {
   representative_position           String?                         @db.VarChar(100)
   representative_date_of_birth      DateTime?                       @db.Date
   representative_id_number          String?                         @db.VarChar(255)
+  representative_id_front           String?                         @db.VarChar(255)
+  representative_id_back            String?                         @db.VarChar(255)
   representative_id_issued_at       DateTime?                       @db.Date
   representative_id_issued_place    String?                         @db.VarChar(255)
   legal_name                        String?                         @db.VarChar(255)
@@ -2877,6 +2879,10 @@ model partners {
   bank_branch                       String?                         @db.VarChar(255)
   bank_account_number               String?                         @db.VarChar(255)
   bank_account_holder               String?                         @db.VarChar(255)
+  payment_method_preference         String?                         @db.VarChar(30)
+  loyalty_discount_enabled          Boolean?
+  loyalty_discount_rate_2nd_order   Decimal?                        @db.Decimal(5, 2)
+  loyalty_discount_rate_3rd_plus    Decimal?                        @db.Decimal(5, 2)
   momo_phone                        String?                         @db.VarChar(255)
   zalopay_id                        String?                         @db.VarChar(255)
   vnpay_id                          String?                         @db.VarChar(255)
@@ -4948,6 +4954,11 @@ model courts {
   latitude                  Decimal?                    @db.Decimal(10, 7)
   longitude                 Decimal?                    @db.Decimal(10, 7)
   map_url                   String?                     @db.VarChar(255)
+  wifi                      String?                     @db.VarChar(100)
+  hotline                   String?                     @db.VarChar(255)
+  video_url                 String?                     @db.VarChar(1000)
+  video_ratio               String?                     @db.VarChar(10)
+  video_title               String?                     @db.VarChar(200)
   is_active                 Boolean                     @default(true)
   is_featured               Boolean                     @default(false)
   sort_order                Int                         @default(0)
@@ -5409,6 +5420,7 @@ model court_promotions {
   excluded_dates          Json                    @default("[]")
   applicable_time_slots   Json                    @default("[]")
   is_active               Boolean                 @default(true)
+  image_id                BigInt?
   created_by              String?                 @db.Uuid
   created_at              DateTime?               @db.Timestamptz(6)
   updated_at              DateTime?               @db.Timestamptz(6)

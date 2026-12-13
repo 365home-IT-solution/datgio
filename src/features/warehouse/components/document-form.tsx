@@ -117,6 +117,12 @@ export function DocumentForm({
   );
   const [issuedTo, setIssuedTo] = useState(doc && "issuedTo" in doc ? (doc.issuedTo ?? "") : "");
   const [note, setNote] = useState(doc?.note ?? "");
+  // Ngày kiểm kê (giờ trên máy), chỉ phiếu kiểm kê cho chọn; để trống là lúc lưu
+  const [checkedAt, setCheckedAt] = useState(() => {
+    if (!doc || !("checkedAt" in doc)) return "";
+    const at = new Date(doc.checkedAt);
+    return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  });
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
@@ -183,6 +189,7 @@ export function DocumentForm({
     } else {
       result = await saveStockCheck(id, {
         ...header,
+        checkedAt: checkedAt ? new Date(checkedAt).toISOString() : null,
         items: chosen.map((line, index) => ({
           itemId: Number(line.itemId),
           actualQuantity: quantities[index],
@@ -248,6 +255,15 @@ export function DocumentForm({
                 hint="Dùng khi người nhận không phải nhân viên trong danh sách."
               />
             </>
+          )}
+          {kind === "check" && (
+            <TextField
+              label="Ngày giờ kiểm kê"
+              type="datetime-local"
+              value={checkedAt}
+              onChange={setCheckedAt}
+              hint="Để trống là lúc lưu phiếu. Không chọn ngày ở tương lai."
+            />
           )}
           <TextAreaField label="Ghi chú" value={note} onChange={setNote} rows={3} />
         </FormSection>

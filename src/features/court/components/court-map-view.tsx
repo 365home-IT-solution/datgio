@@ -62,11 +62,14 @@ const courtHref = (slug: string) => routes.court(slug);
 export function CourtMapView({
   courts,
   tileKey,
+  initialSearch = "",
 }: {
   courts: CourtWithCategory[];
   tileKey: string | null;
+  /** Từ khoá có sẵn ở ô tìm kiếm (vd `?q=` của trang tìm sân `/s/`) */
+  initialSearch?: string;
 }) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [hoverId, setHoverId] = useState<number | null>(null);
   const [me, setMe] = useState<{ lat: number; lng: number } | null>(null);

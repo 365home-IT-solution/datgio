@@ -163,6 +163,8 @@ export type StockOutInput = {
 
 export type StockCheckInput = {
   branchId: number | null;
+  /** Ngày giờ kiểm kê (ISO); bỏ trống là lúc lưu */
+  checkedAt?: string | null;
   note: string | null;
   items: { itemId: number; actualQuantity: number; note: string | null }[];
 };

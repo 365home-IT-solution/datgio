@@ -52,12 +52,15 @@ export type PackageOrder = {
 
 /** Yêu cầu hoá đơn VAT của tôi (API `GET /court-invoices`) */
 export type MyInvoice = {
+  id: number;
   bookingCode: string;
   companyName: string;
   taxCode: string;
   status: "pending" | "issued" | "rejected";
   invoiceNumber: string | null;
   invoiceFile: string | null;
+  /** Admin đã tải tệp hoá đơn lên: khách tải qua `/api/account/court-invoices/{id}/file` */
+  hasInvoiceFile?: boolean;
   rejectReason: string | null;
 };
 
@@ -112,6 +115,9 @@ export type MyCoupon = {
   maxDiscount: number | null;
   usageRemaining: number | null;
   endAt: string | null;
+  /** Trạng thái khi lấy với `all=1`: dùng được, chưa đến ngày, hết hạn, đã tắt, hết lượt */
+  state?: "usable" | "upcoming" | "expired" | "disabled" | "exhausted";
+  startAt?: string | null;
 };
 
 /** Hồ sơ của tôi (API `GET /auth/me`, `PATCH /auth/customers/me`) */
@@ -139,6 +145,12 @@ export type MyReferral = {
 /** Điểm thưởng của tôi (API `GET /court-my-points`) và mã giảm giá sinh ra khi đổi điểm */
 export type MyPoints = {
   balance: number;
+  /** Hạng thành viên hiện tại và tiến độ lên hạng kế tiếp (tính theo tổng chi tiêu) */
+  membership?: {
+    tier: { name: string; color: string } | null;
+    totalSpending: number;
+    next: { name: string; color: string; minSpending: number; remaining: number } | null;
+  };
   rules: {
     earnVndPerPoint: number;
     pointValueVnd: number;
@@ -298,4 +310,7 @@ export const accountApi = {
     backendFetch<ChatMessage>("/chat/messages", { body: { body }, accessToken }),
   readChat: (accessToken: string) => backendFetch<{ ok: true }>("/chat/read", { accessToken }),
   coupons: (accessToken: string) => get<{ items: MyCoupon[] }>("/court-coupons/mine", accessToken),
+  /** Cả mã hết hạn, đã tắt, hết lượt, chưa đến ngày (kèm `state`) cho trang Mã giảm giá của tôi */
+  allCoupons: (accessToken: string) =>
+    get<{ items: MyCoupon[] }>("/court-coupons/mine?all=1", accessToken),
 };

@@ -16,9 +16,10 @@ const optionsOf = (raw: unknown): string[] =>
         .filter(Boolean)
     : [];
 
-/** Dựng biểu mẫu từ định nghĩa trường của CMS (text, email, tel, textarea, select, radio). */
+/** Dựng biểu mẫu từ định nghĩa trường của CMS (text, email, tel, textarea, select, radio, file). */
 export function CmsForm({ form }: { form: CmsFormData }) {
   const [values, setValues] = useState<Record<string, string>>({});
+  const [files, setFiles] = useState<Record<string, File>>({});
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -28,6 +29,26 @@ export function CmsForm({ form }: { form: CmsFormData }) {
   const submit = () => {
     setResult(null);
     startTransition(async () => {
+      // Có tệp đính kèm thì gửi dạng multipart qua route riêng (server action giới hạn dung lượng nhỏ)
+      if (Object.keys(files).length > 0) {
+        const body = new FormData();
+        for (const [name, value] of Object.entries(values)) body.append(name, value);
+        for (const [name, file] of Object.entries(files)) body.append(name, file, file.name);
+        const reply = await fetch(`/api/forms/${form.id}/submit/`, { method: "POST", body }).catch(
+          () => null,
+        );
+        const data = (await reply?.json().catch(() => null)) as { message?: string } | null;
+        const ok = Boolean(reply?.ok);
+        setResult({
+          ok,
+          message: data?.message ?? (ok ? "Đã gửi." : "Không gửi được. Vui lòng thử lại."),
+        });
+        if (ok) {
+          setValues({});
+          setFiles({});
+        }
+        return;
+      }
       const response = await sendCmsForm(form.id, values);
       setResult(response);
       if (response.ok) setValues({});
@@ -87,6 +108,29 @@ export function CmsForm({ form }: { form: CmsFormData }) {
                   </option>
                 ))}
               </select>
+            ) : field.type === "file" ? (
+              <div className="space-y-1">
+                <input
+                  id={id}
+                  name={field.name}
+                  type="file"
+                  required={field.isRequired}
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xls,.docx,.doc"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    setFiles((current) => {
+                      const next = { ...current };
+                      if (file) next[field.name] = file;
+                      else delete next[field.name];
+                      return next;
+                    });
+                  }}
+                  className="block w-full text-sm file:mr-3 file:rounded-xl file:border file:bg-background file:px-4 file:py-2 file:text-sm"
+                />
+                <p className="text-xs text-muted-foreground">
+                  PDF, ảnh, Excel hoặc Word, tối đa 10 MB.
+                </p>
+              </div>
             ) : field.type === "radio" ? (
               <div role="radiogroup" aria-labelledby={id} className="space-y-1">
                 {optionsOf(field.options).map((option) => (

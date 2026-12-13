@@ -5,7 +5,7 @@ import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId } from "../rooms/values.js";
+import { zId } from "../common/values.js";
 import {
   approveBody,
   PartnerSignupsService,
@@ -21,6 +21,7 @@ import {
 } from "./partner-subscriptions.service.js";
 import {
   PartnersAdminService,
+  partnerCreateBody,
   partnerProfileBody,
   partnerUserBody,
   partnersQuery,
@@ -49,6 +50,14 @@ export class PartnerSignupsPublicController {
   @ApiOperation({ summary: "Đăng ký làm đối tác (chờ admin duyệt)" })
   submit(@Body(new ZodBody(signupBody)) body: z.infer<typeof signupBody>) {
     return this.signups.submit(body);
+  }
+
+  @Public()
+  @Get("status/:token")
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: "Tra cứu trạng thái đăng ký bằng mã đã nhận lúc đăng ký" })
+  status(@Param("token", new ZodBody(z.string().regex(/^[0-9a-f]{48}$/))) token: string) {
+    return this.signups.statusByToken(token);
   }
 
   @Public()
@@ -240,6 +249,24 @@ export class PartnersAdminController {
   @ApiOperation({ summary: "Danh sách đối tác đã duyệt" })
   list(@Query(new ZodBody(partnersQuery)) query: z.infer<typeof partnersQuery>) {
     return this.partners.list(query);
+  }
+
+  @Post()
+  @ApiOperation({
+    summary:
+      "Tạo đối tác (duyệt ngay, tạo tài khoản chủ và gói dùng thử); trả mật khẩu tạm một lần",
+  })
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(partnerCreateBody)) body: z.infer<typeof partnerCreateBody>,
+  ) {
+    return this.partners.create(user.id, body);
+  }
+
+  @Delete(":id")
+  @ApiOperation({ summary: "Xoá đối tác (xoá mềm, chỉ khi chưa còn sân)" })
+  remove(@Param("id", new ZodBody(z.string().uuid())) id: string) {
+    return this.partners.remove(id);
   }
 
   @Put(":id")

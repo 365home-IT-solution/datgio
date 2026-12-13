@@ -4,6 +4,7 @@ import {
   CommentsController,
   GuestCustomersController,
   ProvincesController,
+  PublicPostCommentsController,
   WaitlistsController,
   WishlistsController,
 } from "./insights.controller.js";
@@ -17,6 +18,7 @@ import { InsightsService } from "./insights.service.js";
     GuestCustomersController,
     BookingNotificationsController,
     CommentsController,
+    PublicPostCommentsController,
     ProvincesController,
   ],
   providers: [InsightsService],

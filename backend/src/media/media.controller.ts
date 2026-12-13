@@ -266,6 +266,30 @@ export class MediaController {
     return this.privateFiles.saveCccd(file);
   }
 
+  @Post("invoice")
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({
+    summary: "Tải tệp hoá đơn VAT đã xuất (riêng tư): PDF, XML hoặc ảnh, tối đa 10 MB",
+    description: "Trả `path` để gắn khi xuất hoá đơn.",
+  })
+  @ApiConsumes("multipart/form-data")
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["file"],
+      properties: { file: { type: "string", format: "binary" } },
+    } as BodySchema,
+  })
+  @UseInterceptors(
+    FileInterceptor("file", {
+      storage: memoryStorage(),
+      limits: { fileSize: 10 * 1024 * 1024 + 1, files: 1, fields: 2 },
+    }),
+  )
+  uploadInvoice(@UploadedFile() file: Express.Multer.File | undefined) {
+    return this.privateFiles.saveInvoice(file);
+  }
+
   @Get("private")
   @ApiOperation({ summary: "Xem ảnh riêng tư (CCCD) theo đường dẫn, chỉ admin" })
   async privateFile(

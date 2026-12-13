@@ -84,7 +84,7 @@ export function BookingCreated({
           </div>
         )}
       </dl>
-      {current.status === "pending" && <TransferPanel code={current.code} phone={phone} />}
+      {current.status === "pending" && <TransferPanel code={current.code} phone={phone} autoPay />}
       <div className="mt-5 flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={onAgain} className="rounded-xl">
           Đặt thêm

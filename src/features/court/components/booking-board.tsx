@@ -8,6 +8,7 @@ import { routes } from "@/constants/routes";
 import { addDays, formatDay, formatMinute, todayVietnam } from "@/features/admin/court-booking";
 import { useCustomer } from "@/features/auth/use-account";
 import { loadAvailability, registerWaitlist } from "@/features/court/actions";
+import { CourtPackageShop } from "@/features/court/components/court-package-shop";
 import { foldText } from "@/lib/text";
 import { cn } from "@/lib/utils";
 import type { CourtAvailability } from "@/services/backend/court-booking-public";
@@ -147,6 +148,7 @@ export function BookingBoard({
             Xem tất cả chi nhánh
           </Link>
         )}
+        {single && <CourtPackageShop key={courtId} courtId={courtId} />}
       </div>
 
       {!single && (

@@ -3,6 +3,7 @@ import { DirectionsAdminController, DirectionsPublicController } from "./directi
 import { DirectionsService } from "./directions.service.js";
 import { SiteConfigController } from "./site-config.controller.js";
 import { IntegrationSettingsController } from "./integration-settings.controller.js";
+import { MailService } from "./mail.service.js";
 import { IntegrationSettingsService } from "./integration-settings.service.js";
 
 /** Cấu hình dịch vụ ngoài do admin nhập, dùng chung cho thanh toán, OTP và các kênh thông báo */
@@ -14,7 +15,7 @@ import { IntegrationSettingsService } from "./integration-settings.service.js";
     DirectionsAdminController,
     SiteConfigController,
   ],
-  providers: [IntegrationSettingsService, DirectionsService],
-  exports: [IntegrationSettingsService],
+  providers: [IntegrationSettingsService, DirectionsService, MailService],
+  exports: [IntegrationSettingsService, MailService],
 })
 export class IntegrationsModule {}

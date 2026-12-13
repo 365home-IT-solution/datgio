@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
+import { allowedCourtIds } from "../access/court-scope.js";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
@@ -271,40 +272,78 @@ export class CourtCouponsService {
     };
   }
 
-  /** `GET /court-coupons/mine`: mã còn dùng được của khách (gán riêng hoặc qua danh sách gán), hết hạn gần nhất trước */
-  async mine(user: AuthUser) {
+  /**
+   * `GET /court-coupons/mine`: mã của khách (gán riêng hoặc qua danh sách gán). Mặc định chỉ các mã còn dùng được (cho
+   * bước đặt sân); `all` trả cả mã hết hạn, đã tắt, hết lượt, chưa đến ngày kèm `state` để hiện nhãn trạng thái như ví mã
+   * của 365sport. Hết hạn gần nhất trước.
+   */
+  async mine(user: AuthUser, all = false) {
     if (user.kind !== "customer") return { items: [] };
     const now = new Date();
     const rows = await this.prisma.court_coupons.findMany({
       where: {
-        is_active: true,
         OR: [
           { customer_id: user.id },
           { court_coupon_customers: { some: { customer_id: user.id } } },
         ],
-        AND: [
-          { OR: [{ start_at: null }, { start_at: { lte: now } }] },
-          { OR: [{ end_at: null }, { end_at: { gte: now } }] },
-        ],
+        ...(!all && {
+          is_active: true,
+          AND: [
+            { OR: [{ start_at: null }, { start_at: { lte: now } }] },
+            { OR: [{ end_at: null }, { end_at: { gte: now } }] },
+          ],
+        }),
       },
       include: this.include,
       orderBy: { end_at: { sort: "asc", nulls: "last" } },
     });
+    const stateOf = (row: (typeof rows)[number]) =>
+      !row.is_active
+        ? "disabled"
+        : row.end_at && row.end_at < now
+          ? "expired"
+          : row.usage_limit && row.used_count >= row.usage_limit
+            ? "exhausted"
+            : row.start_at && row.start_at > now
+              ? "upcoming"
+              : "usable";
     return {
       items: rows
-        .filter((row) => !row.usage_limit || row.used_count < row.usage_limit)
         .map((row) => ({
           ...this.toDto(row),
-          usageRemaining: row.usage_limit ? row.usage_limit - row.used_count : null,
-        })),
+          usageRemaining: row.usage_limit ? Math.max(0, row.usage_limit - row.used_count) : null,
+          state: stateOf(row) as "usable" | "upcoming" | "expired" | "disabled" | "exhausted",
+        }))
+        .filter((item) => all || item.state === "usable"),
     };
   }
 
   /* ---------- Admin ---------- */
 
+  /**
+   * Nhân viên bị giới hạn cơ sở chỉ thấy và sửa mã gắn với sân của mình; mã áp mọi sân là của nền tảng nên không thấy
+   * (như DataScope của 365sport).
+   */
+  private scopeWhere(): Prisma.court_couponsWhereInput {
+    const ids = allowedCourtIds();
+    return ids ? { court_id: { in: ids } } : {};
+  }
+
+  private assertCourtInScope(courtId: bigint | number | null | undefined) {
+    const ids = allowedCourtIds();
+    if (ids && (courtId === null || courtId === undefined || !ids.includes(BigInt(courtId)))) {
+      throw apiError(
+        403,
+        "court_scope",
+        "Bạn chỉ quản lý được mã giảm giá của cơ sở được phân quyền.",
+      );
+    }
+  }
+
   async list(query: z.infer<typeof couponListQuery>) {
     const rows = await this.prisma.court_coupons.findMany({
       where: {
+        ...this.scopeWhere(),
         ...(query.status === "active" && { is_active: true }),
         ...(query.status === "inactive" && { is_active: false }),
         ...(query.search && {
@@ -336,6 +375,7 @@ export class CourtCouponsService {
       include: this.include,
     });
     if (!row) throw apiError(404, "coupon_not_found", "Không tìm thấy mã giảm giá.");
+    this.assertCourtInScope(row.court_id);
     return row;
   }
 
@@ -378,7 +418,8 @@ export class CourtCouponsService {
       apply_type: input.applyType,
       court_id: scoped ? BigInt(input.courtId ?? 0) : null,
       min_order_value: input.minOrderValue ?? null,
-      max_discount: input.maxDiscount ?? null,
+      // Mã giảm theo số tiền không có mức giảm tối đa (khoá ô này như 365sport)
+      max_discount: input.type === "percentage" ? (input.maxDiscount ?? null) : null,
       usage_limit: input.usageLimit ?? null,
       start_at: new Date(input.startAt),
       end_at: input.endAt ? new Date(input.endAt) : null,
@@ -394,6 +435,7 @@ export class CourtCouponsService {
   }
 
   async create(user: AuthUser, input: CouponInput) {
+    this.assertCourtInScope(input.applyType === "all_courts" ? null : input.courtId);
     await this.assertRefs(input);
     const now = new Date();
     const created = await this.prisma.court_coupons.create({
@@ -410,6 +452,7 @@ export class CourtCouponsService {
 
   async update(id: number, input: CouponInput) {
     await this.row(id);
+    this.assertCourtInScope(input.applyType === "all_courts" ? null : input.courtId);
     await this.assertRefs(input, id);
     await this.prisma.$transaction([
       this.prisma.court_coupon_slots.deleteMany({ where: { coupon_id: BigInt(id) } }),

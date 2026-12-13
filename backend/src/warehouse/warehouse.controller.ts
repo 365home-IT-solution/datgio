@@ -127,6 +127,12 @@ export class WarehouseItemsController {
     return this.items.exportXlsx(query);
   }
 
+  @Get(":id/qr")
+  @ApiOperation({ summary: "Mã QR (PNG base64) của SKU vật tư để in nhãn" })
+  qr(@Param("id", zId) id: number) {
+    return this.items.qr(id);
+  }
+
   @Get(":id")
   @ApiOperation({ summary: "Chi tiết một vật tư" })
   get(@Param("id", zId) id: number) {
@@ -181,6 +187,14 @@ export class WarehouseStockInsController {
     return this.documents.listIns(query);
   }
 
+  @Get("export")
+  @ApiOperation({
+    summary: "Xuất danh sách phiếu nhập ra Excel; trả { filename, xlsx (base64), count }",
+  })
+  export(@Query(new ZodBody(documentListQuery)) query: z.infer<typeof documentListQuery>) {
+    return this.documents.exportIns(query);
+  }
+
   @Get(":id")
   @ApiOperation({ summary: "Chi tiết phiếu nhập" })
   get(@Param("id", zId) id: number) {
@@ -228,6 +242,14 @@ export class WarehouseStockOutsController {
     return this.documents.listOuts(query);
   }
 
+  @Get("export")
+  @ApiOperation({
+    summary: "Xuất danh sách phiếu xuất ra Excel; trả { filename, xlsx (base64), count }",
+  })
+  export(@Query(new ZodBody(documentListQuery)) query: z.infer<typeof documentListQuery>) {
+    return this.documents.exportOuts(query);
+  }
+
   @Get(":id")
   @ApiOperation({ summary: "Chi tiết phiếu xuất" })
   get(@Param("id", zId) id: number) {
@@ -273,6 +295,14 @@ export class WarehouseStockChecksController {
   @ApiOperation({ summary: "Danh sách phiếu kiểm kê" })
   list(@Query(new ZodBody(documentListQuery)) query: z.infer<typeof documentListQuery>) {
     return this.documents.listChecks(query);
+  }
+
+  @Get("export")
+  @ApiOperation({
+    summary: "Xuất danh sách phiếu kiểm kê ra Excel; trả { filename, xlsx (base64), count }",
+  })
+  export(@Query(new ZodBody(documentListQuery)) query: z.infer<typeof documentListQuery>) {
+    return this.documents.exportChecks(query);
   }
 
   @Get(":id")

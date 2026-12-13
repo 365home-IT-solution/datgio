@@ -23,6 +23,7 @@ import { CourtEventsService } from "./court-events.service.js";
 import {
   CourtPackageOrdersAdminController,
   CourtPackageOrdersController,
+  GuestPackageOrdersController,
 } from "./court-package-orders.controller.js";
 import { CourtPackageOrdersService } from "./court-package-orders.service.js";
 import { Pay2sWebhookController } from "./pay2s-webhook.controller.js";
@@ -142,6 +143,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     CourtPackagesController,
     CourtPackagesAdminController,
     CourtPackageOrdersController,
+    GuestPackageOrdersController,
     CourtEventsController,
     CourtPackageOrdersAdminController,
     CourtProofsController,

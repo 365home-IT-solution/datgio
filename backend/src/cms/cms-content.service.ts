@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { z } from "zod";
 import { apiError } from "../common/errors.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { slugify } from "../rooms/values.js";
+import { slugify } from "../common/values.js";
 import type { faqBody, pageBody, searchQuery } from "./cms.schemas.js";
 
 type QaItem = { question: string; answer: string };

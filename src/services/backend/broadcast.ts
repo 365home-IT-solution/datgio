@@ -16,6 +16,12 @@ export const broadcastApi = {
   },
   create: (token: string, body: BroadcastInput) =>
     backendFetch<Broadcast>("/admin/broadcasts", { method: "POST", body, accessToken: token }),
+  createForBookings: (token: string, body: { bookingIds: number[]; title: string; body: string }) =>
+    backendFetch<Broadcast>("/admin/broadcasts/from-bookings", {
+      method: "POST",
+      body,
+      accessToken: token,
+    }),
   cancel: (token: string, id: number) =>
     backendFetch<Broadcast>(`/admin/broadcasts/${id}/cancel`, {
       method: "POST",

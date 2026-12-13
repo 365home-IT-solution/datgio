@@ -10,6 +10,7 @@ import {
   formatDay,
   formatRange,
   PAYMENT_METHOD,
+  nowMinuteVietnam,
   todayVietnam,
 } from "@/features/admin/court-booking";
 import { CourtBookingExtras } from "@/features/admin/components/court-booking-extras";
@@ -27,6 +28,7 @@ import {
   CourtBookingStatusActions,
   CourtCancelRequestPanel,
 } from "@/features/admin/components/court-booking-actions";
+import { CourtBookingEdit } from "@/features/admin/components/court-booking-edit";
 import { StatusPill } from "@/features/admin/components/list-ui";
 import { formatDateTime, formatMoney } from "@/features/admin/format";
 
@@ -70,6 +72,10 @@ export default async function CourtBookingPage({
     ? await loadAdmin((api, token) => api.courtBookingWeather(token, booking.id))
     : null;
   const today = todayVietnam();
+  const started =
+    first === undefined ||
+    first.date < today ||
+    (first.date === today && first.startMinute <= nowMinuteVietnam());
   // Mã QR thu tiền: đơn chờ thanh toán hoặc có khoản phát sinh còn hạn
   const transfer = canCollect
     ? await loadAdmin((api, token) => api.courtBookingTransfer(token, booking.id))
@@ -132,10 +138,22 @@ export default async function CourtBookingPage({
               today={today}
             />
           )}
+          <CourtBookingEdit
+            id={booking.id}
+            initial={{
+              buyerName: booking.buyer.name,
+              buyerPhone: booking.buyer.phone,
+              buyerEmail: booking.buyer.email,
+              teamName: booking.teamName,
+              description: booking.description,
+              note: booking.note,
+            }}
+          />
           <CourtBookingStatusActions
             id={booking.id}
             status={booking.status}
             checkedIn={booking.checkedInAt !== null}
+            started={started}
             paidAmount={booking.paidAmount}
             refundPreview={booking.refundPreview}
           />

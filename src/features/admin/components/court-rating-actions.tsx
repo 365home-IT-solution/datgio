@@ -2,7 +2,12 @@
 
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
-import { deleteCourtRating, moderateCourtRating, replyCourtRating } from "@/app/admin/actions";
+import {
+  deleteCourtRating,
+  moderateCourtRating,
+  removeCourtRatingReply,
+  replyCourtRating,
+} from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,18 +26,20 @@ import { TextField } from "./form-fields";
 export function CourtRatingActions({ rating }: { rating: CourtRating }) {
   const [open, setOpen] = useState(false);
   const [reply, setReply] = useState(rating.reply ?? "");
-  const [pending, setPending] = useState<"" | "reply" | "hide" | "delete">("");
+  const [pending, setPending] = useState<"" | "reply" | "unreply" | "hide" | "delete">("");
   const [error, setError] = useState("");
 
-  const run = async (kind: "reply" | "hide" | "delete") => {
+  const run = async (kind: "reply" | "unreply" | "hide" | "delete") => {
     setPending(kind);
     setError("");
     const result = await (
       kind === "reply"
         ? replyCourtRating(rating.id, reply)
-        : kind === "hide"
-          ? moderateCourtRating(rating.id, !rating.hidden)
-          : deleteCourtRating(rating.id)
+        : kind === "unreply"
+          ? removeCourtRatingReply(rating.id)
+          : kind === "hide"
+            ? moderateCourtRating(rating.id, !rating.hidden)
+            : deleteCourtRating(rating.id)
     ).catch(() => null);
     setPending("");
     if (!result) return setError("Không thực hiện được. Vui lòng thử lại.");
@@ -63,7 +70,7 @@ export function CourtRatingActions({ rating }: { rating: CourtRating }) {
             {rating.comment ?? "Không có nội dung."}
           </p>
           <TextField
-            label="Phản hồi công khai (để trống để gỡ phản hồi)"
+            label="Phản hồi công khai"
             value={reply}
             onChange={setReply}
             maxLength={1000}
@@ -79,6 +86,18 @@ export function CourtRatingActions({ rating }: { rating: CourtRating }) {
                 Đóng
               </Button>
             </DialogClose>
+            {rating.reply && (
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-full"
+                disabled={pending !== ""}
+                onClick={() => run("unreply")}
+              >
+                {pending === "unreply" && <LoaderCircle aria-hidden className="animate-spin" />}
+                Gỡ phản hồi
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

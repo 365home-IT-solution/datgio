@@ -59,6 +59,12 @@ function initialValues(court: Court | null) {
     shortDescription: court?.shortDescription ?? "",
     description: court?.description ?? "",
     address: court?.address ?? "",
+    wifi: court?.wifi ?? "",
+    hotline: court?.hotline ?? "",
+    mapUrl: court?.mapUrl ?? "",
+    videoUrl: court?.videoUrl ?? "",
+    videoRatio: court?.videoRatio ?? "",
+    videoTitle: court?.videoTitle ?? "",
     latitude: fromNumber(court?.latitude),
     longitude: fromNumber(court?.longitude),
     sortOrder: String(court?.sortOrder ?? 0),
@@ -247,6 +253,12 @@ export function CourtForm({
       wardCode: location.ward.code,
       wardName: location.ward.name,
       address: toText(values.address),
+      wifi: toText(values.wifi),
+      hotline: toText(values.hotline),
+      mapUrl: toText(values.mapUrl),
+      videoUrl: toText(values.videoUrl),
+      videoRatio: values.videoRatio || null,
+      videoTitle: toText(values.videoTitle),
       latitude: numbers.latitude,
       longitude: numbers.longitude,
       isActive: values.isActive,
@@ -502,6 +514,56 @@ export function CourtForm({
               onChange={set("latitude")}
               inputMode="decimal"
               placeholder="10.7769"
+            />
+          </div>
+        </FormSection>
+
+        <FormSection
+          title="Liên hệ và giới thiệu"
+          description="Hiện ở trang chi tiết sân: mật khẩu wifi, số hotline, link bản đồ và video giới thiệu."
+        >
+          <div className="grid gap-5 sm:grid-cols-2">
+            <TextField label="Wifi" value={values.wifi} onChange={set("wifi")} maxLength={100} />
+            <TextField
+              label="Hotline"
+              value={values.hotline}
+              onChange={set("hotline")}
+              maxLength={255}
+              inputMode="tel"
+            />
+          </div>
+          <TextField
+            label="Link bản đồ"
+            hint="Dán link Google Maps của sân."
+            value={values.mapUrl}
+            onChange={set("mapUrl")}
+            maxLength={255}
+          />
+          <TextField
+            label="Link video giới thiệu"
+            hint="YouTube hoặc đường dẫn video."
+            value={values.videoUrl}
+            onChange={set("videoUrl")}
+            maxLength={1000}
+          />
+          <div className="grid gap-5 sm:grid-cols-2">
+            <SelectField
+              label="Tỉ lệ video"
+              value={values.videoRatio}
+              onChange={set("videoRatio")}
+              placeholder="Mặc định (16:9)"
+              clearLabel="Bỏ chọn"
+              options={[
+                { value: "16:9", label: "16:9 (ngang)" },
+                { value: "9:16", label: "9:16 (dọc)" },
+                { value: "4:3", label: "4:3" },
+              ]}
+            />
+            <TextField
+              label="Tiêu đề video"
+              value={values.videoTitle}
+              onChange={set("videoTitle")}
+              maxLength={200}
             />
           </div>
         </FormSection>

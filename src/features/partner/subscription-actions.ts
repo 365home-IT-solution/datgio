@@ -59,13 +59,15 @@ const signupInput = z.object({
   partnerType: z.enum(["court", "homestay"]),
   representativeName: z.string().trim().min(2, "Vui lòng nhập tên người đại diện.").max(255),
   phone: z.string().trim().min(1, "Vui lòng nhập số điện thoại.").max(20),
-  email: z.string().trim().email("Email không hợp lệ.").max(255).nullable(),
+  email: z.string().trim().email("Vui lòng nhập email hợp lệ.").max(255),
   address: z.string().trim().max(255).nullable(),
   note: z.string().trim().max(1000).nullable(),
 });
 
 /** Khách đăng ký làm đối tác (không cần đăng nhập, backend giới hạn theo IP) */
-export async function submitPartnerSignup(value: unknown): Promise<Result<{ ok: true }>> {
+export async function submitPartnerSignup(
+  value: unknown,
+): Promise<Result<{ ok: true; token: string }>> {
   try {
     const forwardedFor = (await headers()).get("x-forwarded-for");
     return {

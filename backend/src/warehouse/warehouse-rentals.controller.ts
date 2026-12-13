@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { z } from "zod";
 import { Kinds } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId } from "../rooms/values.js";
+import { zId } from "../common/values.js";
 import { WarehouseRentalsService, rentalsQuery } from "./warehouse-rentals.service.js";
 
 /** Thuê dụng cụ: nhật ký mượn, trả gắn với dịch vụ thuê của đơn đặt sân */

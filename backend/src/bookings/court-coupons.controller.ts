@@ -4,7 +4,7 @@ import { Throttle } from "@nestjs/throttler";
 import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId } from "../rooms/values.js";
+import { zId } from "../common/values.js";
 import {
   CourtCouponsService,
   couponBody,
@@ -27,9 +27,13 @@ export class CourtCouponsController {
   constructor(private readonly coupons: CourtCouponsService) {}
 
   @Get("mine")
-  @ApiOperation({ summary: "Mã giảm giá còn dùng được của tôi (gán riêng hoặc qua danh sách gán)" })
-  mine(@CurrentUser() user: AuthUser) {
-    return this.coupons.mine(user);
+  @ApiOperation({
+    summary: "Mã giảm giá của tôi (gán riêng hoặc qua danh sách gán)",
+    description:
+      "Mặc định chỉ mã còn dùng được; `?all=1` trả cả mã hết hạn, đã tắt, hết lượt, chưa đến ngày kèm `state`.",
+  })
+  mine(@CurrentUser() user: AuthUser, @Query("all") all?: string) {
+    return this.coupons.mine(user, all === "1");
   }
 
   @Post("check")

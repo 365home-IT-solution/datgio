@@ -4,8 +4,10 @@ import { z } from "zod";
 import { hashPassword, normalizePhone } from "../auth/credentials.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
+import { CCCD_PATH, PrivateFilesService } from "../media/private-files.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zPage } from "../rooms/values.js";
+import { PartnerSignupsService, signupBody } from "./partner-signups.service.js";
+import { zPage } from "../common/values.js";
 
 const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -27,6 +29,26 @@ export const partnersQuery = zPage.extend({
   active: z.enum(["1", "0"]).optional(),
 });
 
+/** Phần trăm giảm giá khách quen của đối tác: trống = theo cài đặt chung */
+const loyaltyRate = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value) =>
+    value === undefined || value === null || value === "" ? null : Number(value),
+  )
+  .refine((value) => value === null || (Number.isFinite(value) && value >= 0 && value <= 100), {
+    message: "Phần trăm giảm từ 0 đến 100.",
+  });
+
+/** Đường dẫn ảnh giấy tờ đã tải lên: không gửi = giữ nguyên, null = gỡ ảnh */
+const idImage = z.string().regex(CCCD_PATH, "Đường dẫn ảnh không hợp lệ.").nullish();
+
+/** Admin tạo thẳng một đối tác (không qua đăng ký): duyệt luôn, tạo tài khoản chủ và gói dùng thử như lúc duyệt đăng ký */
+export const partnerCreateBody = signupBody.extend({
+  planId: z.number().int().positive().nullish(),
+  trialMonths: z.number().int().min(0).max(24).nullish(),
+});
+
 export const partnerProfileBody = z.object({
   name: z.string().trim().min(2, "Nhập tên cơ sở.").max(255),
   representativeName: text(255),
@@ -35,6 +57,8 @@ export const partnerProfileBody = z.object({
   representativeIdNumber: text(255),
   representativeIdIssuedAt: date,
   representativeIdIssuedPlace: text(255),
+  representativeIdFront: idImage,
+  representativeIdBack: idImage,
   email: z.string().trim().email("Email không hợp lệ.").max(255).nullish().or(z.literal("")),
   legalName: text(255),
   taxCode: text(255),
@@ -45,6 +69,18 @@ export const partnerProfileBody = z.object({
   bankBranch: text(255),
   bankAccountNumber: text(255),
   bankAccountHolder: text(255),
+  /** Cách thu tiền đặt sân; trống = chưa chọn (dùng tài khoản ngân hàng nếu có, không thì PayOS) */
+  paymentMethodPreference: z
+    .enum(["payos", "bank_transfer_sepay", "bank_transfer_manual", ""])
+    .nullish()
+    .transform((value) => value || null),
+  /** Giảm giá khách quen: bật/tắt riêng; trống = theo cài đặt chung */
+  loyaltyDiscountEnabled: z
+    .union([z.boolean(), z.literal(""), z.null()])
+    .optional()
+    .transform((value) => (typeof value === "boolean" ? value : null)),
+  loyaltyDiscountRate2ndOrder: loyaltyRate,
+  loyaltyDiscountRate3rdPlus: loyaltyRate,
   isActive: z.boolean(),
 });
 
@@ -79,6 +115,8 @@ const toDto = (row: Row) => ({
   representativeIdNumber: row.representative_id_number,
   representativeIdIssuedAt: day(row.representative_id_issued_at),
   representativeIdIssuedPlace: row.representative_id_issued_place,
+  representativeIdFront: row.representative_id_front,
+  representativeIdBack: row.representative_id_back,
   legalName: row.legal_name,
   taxCode: row.tax_code,
   businessLicenseDate: day(row.business_license_date),
@@ -88,6 +126,14 @@ const toDto = (row: Row) => ({
   bankBranch: row.bank_branch,
   bankAccountNumber: row.bank_account_number,
   bankAccountHolder: row.bank_account_holder,
+  paymentMethodPreference: row.payment_method_preference,
+  loyaltyDiscountEnabled: row.loyalty_discount_enabled,
+  loyaltyDiscountRate2ndOrder:
+    row.loyalty_discount_rate_2nd_order === null
+      ? null
+      : Number(row.loyalty_discount_rate_2nd_order),
+  loyaltyDiscountRate3rdPlus:
+    row.loyalty_discount_rate_3rd_plus === null ? null : Number(row.loyalty_discount_rate_3rd_plus),
   verifiedAt: row.verified_at?.toISOString() ?? null,
   planName: row.partner_subscriptions?.subscription_plans.name ?? null,
   expiresAt: row.partner_subscriptions?.expires_at?.toISOString() ?? null,
@@ -99,7 +145,11 @@ const toDto = (row: Row) => ({
  */
 @Injectable()
 export class PartnersAdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly signups: PartnerSignupsService,
+    private readonly files: PrivateFilesService,
+  ) {}
 
   private readonly include = {
     partner_subscriptions: { include: { subscription_plans: { select: { name: true } } } },
@@ -140,8 +190,59 @@ export class PartnersAdminService {
     return row;
   }
 
+  /** Tạo đối tác: đăng ký rồi duyệt ngay (mật khẩu tạm của tài khoản chủ trả một lần) */
+  async create(adminId: string, body: z.infer<typeof partnerCreateBody>) {
+    const { planId, trialMonths, ...signup } = body;
+    await this.signups.submit(signup);
+    const phone = normalizePhone(signup.phone);
+    const created = await this.prisma.partners.findFirstOrThrow({
+      where: { phone, deleted_at: null, verification_status: "pending" },
+      orderBy: { created_at: "desc" },
+      select: { id: true },
+    });
+    try {
+      const result = await this.signups.approve(created.id, adminId, { planId, trialMonths });
+      return { id: created.id, ...result };
+    } catch (error) {
+      // Duyệt lỗi (vd chưa có gói bán) thì bỏ hồ sơ vừa tạo để không để lại đăng ký treo
+      await this.prisma.partners.delete({ where: { id: created.id } }).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /**
+   * Xoá đối tác (xoá mềm): chỉ khi chưa còn sân nào. Tài khoản đăng nhập bị gỡ và số điện thoại, email được giải phóng để
+   * đăng ký lại.
+   */
+  async remove(id: string) {
+    await this.find(id);
+    const courts = await this.prisma.courts.count({ where: { partner_id: id, deleted_at: null } });
+    if (courts > 0) {
+      throw apiError(
+        409,
+        "partner_has_courts",
+        `Đối tác còn ${courts} sân. Chuyển hoặc xoá các sân trước khi xoá đối tác.`,
+      );
+    }
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.users.updateMany({
+        where: { partner_id: id, deleted_at: null },
+        data: { deleted_at: now, phone: null, email: null, updated_at: now },
+      }),
+      this.prisma.partners.update({
+        where: { id },
+        data: { deleted_at: now, is_active: false, updated_at: now },
+      }),
+    ]);
+    return { id };
+  }
+
   async update(id: string, body: z.infer<typeof partnerProfileBody>) {
     await this.find(id);
+    for (const path of [body.representativeIdFront, body.representativeIdBack]) {
+      if (path) await this.files.assertExists(path);
+    }
     const row = await this.prisma.partners.update({
       where: { id },
       data: {
@@ -152,6 +253,8 @@ export class PartnersAdminService {
         representative_id_number: body.representativeIdNumber,
         representative_id_issued_at: toDate(body.representativeIdIssuedAt),
         representative_id_issued_place: body.representativeIdIssuedPlace,
+        representative_id_front: body.representativeIdFront,
+        representative_id_back: body.representativeIdBack,
         email: body.email || null,
         legal_name: body.legalName,
         tax_code: body.taxCode,
@@ -162,6 +265,10 @@ export class PartnersAdminService {
         bank_branch: body.bankBranch,
         bank_account_number: body.bankAccountNumber,
         bank_account_holder: body.bankAccountHolder,
+        payment_method_preference: body.paymentMethodPreference,
+        loyalty_discount_enabled: body.loyaltyDiscountEnabled,
+        loyalty_discount_rate_2nd_order: body.loyaltyDiscountRate2ndOrder,
+        loyalty_discount_rate_3rd_plus: body.loyaltyDiscountRate3rdPlus,
         is_active: body.isActive,
         updated_at: new Date(),
       },

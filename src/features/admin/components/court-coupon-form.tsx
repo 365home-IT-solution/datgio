@@ -71,7 +71,8 @@ export function CourtCouponForm({
     if (amount === null || amount === undefined) return setError("Nhập mức giảm là số nguyên.");
     if (type === "percentage" && amount > 100) return setError("Phần trăm tối đa 100.");
     const min = toNumber(minOrder);
-    const max = toNumber(maxDiscount);
+    // Mã giảm theo số tiền không có mức giảm tối đa
+    const max = type === "percentage" ? toNumber(maxDiscount) : null;
     const limit = toNumber(usageLimit);
     if (min === undefined || max === undefined || limit === undefined || limit === 0) {
       return setError("Đơn tối thiểu, giảm tối đa và số lượt dùng là số nguyên dương.");
@@ -150,9 +151,14 @@ export function CourtCouponForm({
             label="Giảm tối đa"
             inputMode="numeric"
             suffix="đ"
-            value={maxDiscount}
+            value={type === "percentage" ? maxDiscount : ""}
             onChange={setMaxDiscount}
-            hint="Để trống là không giới hạn. Hữu ích khi giảm theo phần trăm."
+            disabled={type !== "percentage"}
+            hint={
+              type === "percentage"
+                ? "Để trống là không giới hạn."
+                : "Chỉ dùng khi giảm theo phần trăm."
+            }
           />
           <TextField
             label="Đơn tối thiểu"

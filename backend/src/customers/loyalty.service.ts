@@ -145,7 +145,11 @@ export class LoyaltyService {
     const [customer, rows] = await Promise.all([
       this.prisma.customers.findFirst({
         where: { id: customerId, deleted_at: null },
-        select: { loyalty_points: true },
+        select: {
+          loyalty_points: true,
+          total_spending: true,
+          membership_tiers: { select: { id: true, name: true, color: true, min_spending: true } },
+        },
       }),
       this.prisma.loyalty_transactions.findMany({
         where: { customer_id: customerId },
@@ -154,8 +158,28 @@ export class LoyaltyService {
       }),
     ]);
     if (!customer) throw apiError(404, "not_found", "Không tìm thấy khách hàng.");
+    // Hạng thành viên và tiến độ lên hạng kế tiếp (hạng có ngưỡng chi tiêu cao hơn mức hiện tại)
+    const spending = Number(customer.total_spending);
+    const tier = customer.membership_tiers;
+    const next = await this.prisma.membership_tiers.findFirst({
+      where: { min_spending: { gt: Math.max(spending, Number(tier?.min_spending ?? 0)) } },
+      orderBy: { min_spending: "asc" },
+      select: { name: true, color: true, min_spending: true },
+    });
     return {
       balance: customer.loyalty_points,
+      membership: {
+        tier: tier ? { name: tier.name, color: tier.color } : null,
+        totalSpending: spending,
+        next: next
+          ? {
+              name: next.name,
+              color: next.color,
+              minSpending: Number(next.min_spending),
+              remaining: Math.max(0, Number(next.min_spending) - spending),
+            }
+          : null,
+      },
       rules: {
         earnVndPerPoint: LOYALTY.earnVndPerPoint,
         pointValueVnd: LOYALTY.pointValueVnd,

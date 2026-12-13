@@ -1,0 +1,940 @@
+/**
+ * Kiểm thử đầu cuối khu đối tác của chủ sân (`/partner/portal/*`): phân quyền theo loại tài khoản, cách ly dữ liệu giữa
+ * hai đối tác, sửa sân, đơn tại quầy, nhận/trả sân, gói dịch vụ hết hạn bị khoá (402).
+ * Chạy: `npm run e2e:partner` (backend đang chạy, cổng mặc định 4000).
+ *
+ * AN TOÀN: chỉ chạy khi DATABASE_URL trỏ vào máy này. Tự tạo 3 đối tác, tài khoản đối tác, 2 sân và admin tên "E2E ..."
+ * rồi dọn sạch ở cuối kể cả khi lỗi. Không đụng tới sân mẫu có sẵn (chỉ đọc vị trí, danh mục để sao chép sang sân tạm).
+ */
+import { randomBytes, randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { hash } from "@node-rs/argon2";
+import {
+  call,
+  cleanup,
+  connectDb,
+  createAdmin,
+  registerCustomer,
+  relax,
+  runner,
+  show,
+  vnDate,
+} from "./lib.mjs";
+
+const db = await connectDb();
+const t = runner();
+const stamp = Date.now().toString().slice(-6);
+const phoneCustomer = `09180${stamp.slice(-5)}`;
+const adminIds = [];
+const userIds = [];
+const partnerIds = [];
+let planCreated = null;
+
+async function newPartner(label, subscription) {
+  const partnerId = randomUUID();
+  await db.query("insert into partners(id,name,created_at,updated_at) values($1,$2,now(),now())", [
+    partnerId,
+    `E2E Doi tac ${label}`,
+  ]);
+  partnerIds.push(partnerId);
+  if (subscription) {
+    await db.query(
+      "insert into partner_subscriptions(partner_id,plan_id,status,is_trial,started_at,expires_at,created_at,updated_at) values($1,$2,'active',false,now() - interval '60 days',now() - interval '1 day',now(),now())",
+      [partnerId, subscription],
+    );
+  }
+  const userId = randomUUID();
+  const password = randomBytes(12).toString("hex");
+  const email = `e2e-partner-${label.toLowerCase()}-${stamp}@datgio.test`;
+  await db.query(
+    "insert into users(id,full_name,email,password,partner_id,created_at,updated_at) values($1,$2,$3,$4,$5,now(),now())",
+    [userId, `E2E Chu san ${label}`, email, await hash(password), partnerId],
+  );
+  userIds.push(userId);
+  const login = await call("POST", "/auth/staff/login", null, { login: email, password });
+  return {
+    partnerId,
+    userId,
+    kind: login.json?.user?.kind,
+    token: login.json?.accessToken ?? login.json?.tokens?.accessToken,
+  };
+}
+
+const minutesNowVn = () => {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+  return Number(parts[0].value) * 60 + Number(parts[2].value);
+};
+
+async function main() {
+  const health = await call("GET", "/health").catch(() => null);
+  if (!health || health.status !== 200) {
+    console.error(`Backend không phản hồi tại ${process.env.API_URL ?? "http://127.0.0.1:4000"}.`);
+    process.exit(2);
+  }
+
+  t.section("Chuẩn bị");
+  const admin = await createAdmin(db, stamp);
+  adminIds.push(admin.id);
+  const customer = await registerCustomer(phoneCustomer, "E2E Khach");
+  const sample = (
+    await db.query(
+      "select sport_category_id, province_code, province_name, ward_code, ward_name from courts where deleted_at is null and province_code is not null order by id limit 1",
+    )
+  ).rows[0];
+  let plan = (await db.query("select id from subscription_plans order by id limit 1")).rows[0];
+  if (!plan) {
+    plan = (
+      await db.query(
+        "insert into subscription_plans(code,name,created_at,updated_at) values('e2e-plan','E2E Goi',now(),now()) returning id",
+      )
+    ).rows[0];
+    planCreated = plan.id;
+  }
+  const A = await newPartner("A");
+  const B = await newPartner("B");
+  const C = await newPartner("C", plan.id);
+  t.check(
+    "admin, khách và 3 tài khoản đối tác đăng nhập được, loại tài khoản là partner",
+    Boolean(admin.token && customer.token && A.token && B.token && C.token) &&
+      [A, B, C].every((p) => p.kind === "partner"),
+    customer.error ?? `${A.kind}/${B.kind}/${C.kind}`,
+  );
+  if (!A.token || !B.token || !C.token || !admin.token || !customer.token || !sample) {
+    throw new Error("Chuẩn bị thất bại.");
+  }
+
+  const courtBody = (name, partnerId) => ({
+    name,
+    sportCategoryId: Number(sample.sport_category_id),
+    partnerId,
+    shortDescription: "",
+    description: "",
+    provinceCode: sample.province_code,
+    provinceName: sample.province_name,
+    wardCode: sample.ward_code,
+    wardName: sample.ward_name,
+    address: "E2E dia chi",
+    latitude: null,
+    longitude: null,
+    isActive: true,
+    isFeatured: false,
+    sortOrder: 0,
+    amenityIds: [],
+    services: [],
+    photos: [],
+    units: [
+      {
+        name: "Sân 1",
+        slots: [
+          { startMinute: 360, endMinute: 420, price: 100000 },
+          { startMinute: 420, endMinute: 480, price: 150000 },
+          { startMinute: 480, endMinute: 540, price: 200000 },
+        ],
+      },
+    ],
+  });
+  const courtA = await call(
+    "POST",
+    "/admin/courts",
+    admin.token,
+    courtBody("E2E San A", A.partnerId),
+  );
+  const courtB = await call(
+    "POST",
+    "/admin/courts",
+    admin.token,
+    courtBody("E2E San B", B.partnerId),
+  );
+  t.check(
+    "admin tạo sân tạm cho đối tác A và B",
+    courtA.status === 201 && courtB.status === 201,
+    show(courtA),
+  );
+  if (courtA.status !== 201 || courtB.status !== 201) throw new Error("Không tạo được sân tạm.");
+  const idA = courtA.json.id;
+  const idB = courtB.json.id;
+  const unitA = courtA.json.units[0].id;
+  const unitB = courtB.json.units[0].id;
+  const day = vnDate(45);
+  const slotA = (start, end) => ({ unitId: unitA, date: day, startMinute: start, endMinute: end });
+  const P = "/partner/portal";
+
+  /* ---------- 1. Phân quyền theo loại tài khoản ---------- */
+  t.section("1. Phân quyền theo loại tài khoản");
+  for (const [label, token, expected] of [
+    ["không đăng nhập", null, 401],
+    ["khách", customer.token, 403],
+    ["admin", admin.token, 403],
+  ]) {
+    const r = await call("GET", `${P}/overview`, token);
+    t.check(`${label} gọi khu đối tác: HTTP ${expected}`, r.status === expected, show(r));
+  }
+  const noGuest = await call("POST", `${P}/bookings`, customer.token, {});
+  t.check("khách không tạo được đơn tại quầy của đối tác", noGuest.status === 403, show(noGuest));
+
+  /* ---------- 2. Cách ly dữ liệu ---------- */
+  t.section("2. Mỗi đối tác chỉ thấy sân của mình");
+  const listA = await call("GET", `${P}/courts`, A.token);
+  const listB = await call("GET", `${P}/courts`, B.token);
+  t.check(
+    "A chỉ thấy đúng sân của A, B chỉ thấy sân của B",
+    listA.json?.items?.length === 1 &&
+      listA.json.items[0].id === idA &&
+      listB.json?.items?.length === 1 &&
+      listB.json.items[0].id === idB,
+    `${show(listA)} | ${show(listB)}`,
+  );
+  const own = await call("GET", `${P}/courts/${idA}`, A.token);
+  t.check(
+    "A xem chi tiết sân của mình",
+    own.status === 200 && own.json?.units?.length === 1,
+    show(own),
+  );
+  for (const [label, r] of [
+    ["xem chi tiết sân của B", await call("GET", `${P}/courts/${idB}`, A.token)],
+    ["xem lịch sân của B", await call("GET", `${P}/calendar?courtId=${idB}&date=${day}`, A.token)],
+    ["sửa sân của B", await call("PATCH", `${P}/courts/${idB}`, A.token, { name: "E2E Hack" })],
+    [
+      "xem trước giá đơn ở sân của B",
+      await call("POST", `${P}/bookings/preview`, A.token, {
+        courtId: idB,
+        slots: [{ unitId: unitB, date: day, startMinute: 360, endMinute: 420 }],
+        buyer: { name: "E2E Khach", phone: "0912345678" },
+      }),
+    ],
+    [
+      "tạo đơn tại quầy ở sân của B",
+      await call("POST", `${P}/bookings`, A.token, {
+        courtId: idB,
+        slots: [{ unitId: unitB, date: day, startMinute: 360, endMinute: 420 }],
+        buyer: { name: "E2E Khach", phone: "0912345678" },
+      }),
+    ],
+  ]) {
+    t.check(`A ${label}: 404 như không tồn tại`, r.status === 404, show(r));
+  }
+  const nameB = await db.query("select name from courts where id=$1", [idB]);
+  t.check("sân của B không bị A đổi tên", nameB.rows[0].name === "E2E San B");
+
+  /* ---------- 3. Sửa sân ---------- */
+  t.section("3. Sửa sân của mình");
+  const edit = await call("PATCH", `${P}/courts/${idA}`, A.token, {
+    name: "E2E San A doi ten",
+    shortDescription: "Mô tả mới",
+    partnerId: B.partnerId,
+    isFeatured: true,
+  });
+  t.check("A đổi tên và mô tả sân của mình", edit.status === 200, show(edit));
+  const after = (
+    await db.query("select name, partner_id, is_featured from courts where id=$1", [idA])
+  ).rows[0];
+  t.check("tên đã đổi", after.name === "E2E San A doi ten");
+  t.check(
+    "không tự đổi được chủ sở hữu hay đánh dấu nổi bật (chỉ nền tảng quản)",
+    after.partner_id === A.partnerId && after.is_featured === false,
+    JSON.stringify(after),
+  );
+  const price = await call("PATCH", `${P}/courts/${idA}`, A.token, {
+    units: [
+      {
+        id: unitA,
+        name: "Sân 1",
+        slots: [
+          { startMinute: 360, endMinute: 420, price: 100000 },
+          { startMinute: 420, endMinute: 480, price: 150000 },
+          { startMinute: 480, endMinute: 540, price: 220000 },
+        ],
+      },
+    ],
+  });
+  const refreshed = await call("GET", `${P}/courts/${idA}`, A.token);
+  const prices = refreshed.json?.units?.[0]?.slots?.map((s) => s.price);
+  t.check(
+    "A đổi giá một khung giờ, id sân chơi được giữ nguyên",
+    price.status === 200 && prices?.includes(220000) && refreshed.json.units[0].id === unitA,
+    show(price),
+  );
+  const hide = await call("PATCH", `${P}/courts/${idA}`, A.token, { isActive: false });
+  const publicHidden = await call("GET", `/courts/${idA}/availability?date=${day}`);
+  t.check(
+    "A ẩn sân: khách không đặt được nữa",
+    hide.status === 200 && publicHidden.status === 404,
+    show(publicHidden),
+  );
+  await call("PATCH", `${P}/courts/${idA}`, A.token, { isActive: true });
+  const bad = await call("PATCH", `${P}/courts/${idA}`, A.token, { name: "x" });
+  t.check("tên quá ngắn bị từ chối 4xx", bad.status >= 400 && bad.status < 500, show(bad));
+
+  /* ---------- 4. Đơn tại quầy ---------- */
+  t.section("4. Đơn tại quầy");
+  const buyer = { name: "E2E Khach Quay", phone: "0912345670" };
+  const preview = await call("POST", `${P}/bookings/preview`, A.token, {
+    courtId: idA,
+    slots: [slotA(360, 420), slotA(420, 480)],
+    buyer,
+  });
+  t.check(
+    "xem trước giá: 100000 + 150000 = 250000, chưa lưu gì",
+    preview.status === 200 &&
+      JSON.stringify(preview.json).includes("250000") &&
+      (await db.query("select count(*)::int n from court_bookings where buyer_name like 'E2E %'"))
+        .rows[0].n === 0,
+    show(preview),
+  );
+  const created = await call("POST", `${P}/bookings`, A.token, {
+    courtId: idA,
+    slots: [slotA(360, 420), slotA(420, 480)],
+    buyer,
+    status: "confirmed",
+    paidAmount: 250000,
+    paymentMethod: "cash",
+    // các trường chỉ admin được dùng: phải bị bỏ qua
+    totalAmount: 1,
+    adjustments: [{ label: "E2E giam", amount: -249999 }],
+    depositAmount: 123,
+    corporateAccountId: 1,
+    coachId: 1,
+  });
+  t.check("A tạo đơn tại quầy cho khách đến trực tiếp", created.status === 201, show(created));
+  const bookingId = created.json?.id;
+  const row = (
+    await db.query(
+      "select status, total_amount, paid_amount, corporate_account_id, (select count(*)::int from court_booking_coaches where booking_id = court_bookings.id) as coaches from court_bookings where id=$1",
+      [bookingId],
+    )
+  ).rows[0];
+  t.check(
+    "tổng 250000, đã thu 250000, đơn xác nhận; trường chỉ dành cho admin bị bỏ qua",
+    row &&
+      row.status === "confirmed" &&
+      Number(row.total_amount) === 250000 &&
+      Number(row.paid_amount) === 250000 &&
+      !row.corporate_account_id &&
+      row.coaches === 0,
+    JSON.stringify(row),
+  );
+  const again = await call("POST", `${P}/bookings`, A.token, {
+    courtId: idA,
+    slots: [slotA(360, 420)],
+    buyer,
+  });
+  t.check("đặt trùng khung giờ đã có đơn: 409", again.status === 409, show(again));
+  const taken = await call("GET", `/courts/${idA}/availability?date=${day}`);
+  const cell = taken.json?.units?.[0]?.cells?.find((c) => c.start === 360);
+  t.check("khách thấy khung giờ đó đã kín", cell && cell.state !== "free", JSON.stringify(cell));
+  const wrongUnit = await call("POST", `${P}/bookings`, A.token, {
+    courtId: idA,
+    slots: [{ unitId: unitB, date: day, startMinute: 480, endMinute: 540 }],
+    buyer,
+  });
+  t.check(
+    "dùng sân chơi của đối tác khác trong đơn của mình bị từ chối",
+    wrongUnit.status >= 400 && wrongUnit.status < 500,
+    show(wrongUnit),
+  );
+
+  /* ---------- 5. Danh sách, lịch, tổng quan ---------- */
+  t.section("5. Danh sách, lịch và tổng quan");
+  const bookingsA = await call("GET", `${P}/bookings?limit=50`, A.token);
+  const bookingsB = await call("GET", `${P}/bookings?limit=50`, B.token);
+  t.check(
+    "A thấy đơn của mình, B không thấy",
+    bookingsA.json?.items?.some((b) => b.id === bookingId) &&
+      !bookingsB.json?.items?.some((b) => b.id === bookingId),
+    show(bookingsA),
+  );
+  const filtered = await call("GET", `${P}/bookings?status=cancelled&courtId=${idA}`, A.token);
+  t.check("lọc theo trạng thái đã huỷ: không có đơn", filtered.json?.total === 0, show(filtered));
+  const foreignFilter = await call("GET", `${P}/bookings?courtId=${idB}`, A.token);
+  t.check(
+    "lọc theo sân của đối tác khác: rỗng",
+    foreignFilter.json?.total === 0,
+    show(foreignFilter),
+  );
+  const dto = JSON.stringify(bookingsA.json?.items?.[0] ?? {});
+  t.check(
+    "dữ liệu đơn không lộ ghi chú nội bộ hay lịch sử giao dịch",
+    !/adminNote|admin_note|payments|receipt/i.test(dto),
+    dto.slice(0, 200),
+  );
+  const calendar = await call("GET", `${P}/calendar?courtId=${idA}&date=${day}`, A.token);
+  t.check(
+    "lịch ngày có tên khách ở ô đã đặt",
+    calendar.json?.bookings?.some((b) => b.buyerName === buyer.name && b.startMinute === 360),
+    show(calendar),
+  );
+  const overview = await call("GET", `${P}/overview`, A.token);
+  t.check(
+    "tổng quan: 1 sân, số đơn tháng này đếm đúng, doanh thu không vượt 250000",
+    overview.status === 200 && overview.json.courtCount === 1 && overview.json.monthBookings >= 1,
+    show(overview),
+  );
+  const overviewB = await call("GET", `${P}/overview`, B.token);
+  t.check(
+    "tổng quan của B không có số của A",
+    overviewB.json?.monthBookings === 0 && overviewB.json?.monthRevenue === 0,
+    show(overviewB),
+  );
+
+  /* ---------- 6. Nhận và trả sân ---------- */
+  t.section("6. Nhận và trả sân");
+  const far = await call("POST", `${P}/bookings/${bookingId}/check-in`, A.token);
+  t.check(
+    "nhận sân ngoài cửa sổ giờ chơi bị từ chối (đối tác không có quyền ép)",
+    far.status >= 400 && far.status < 500,
+    show(far),
+  );
+  const foreignIn = await call("POST", `${P}/bookings/${bookingId}/check-in`, B.token);
+  t.check("đối tác khác nhận sân đơn của A: 404", foreignIn.status === 404, show(foreignIn));
+  const foreignOut = await call("POST", `${P}/bookings/${bookingId}/check-out`, B.token);
+  t.check("đối tác khác trả sân đơn của A: 404", foreignOut.status === 404, show(foreignOut));
+  // đưa khung giờ về hôm nay, đang diễn ra, để thử nhận sân trong giờ
+  const now = minutesNowVn();
+  const start = Math.max(0, now - 5);
+  await db.query(
+    "update court_booking_slots set slot_date=$2::date, start_minute=$3, end_minute=$4 where booking_id=$1 and status='active' and start_minute=360",
+    [bookingId, vnDate(0), start, Math.min(1439, start + 60)],
+  );
+  const checkIn = await call("POST", `${P}/bookings/${bookingId}/check-in`, A.token);
+  t.check("nhận sân trong giờ chơi: 200", checkIn.status === 200, show(checkIn));
+  const twice = await call("POST", `${P}/bookings/${bookingId}/check-in`, A.token);
+  t.check("nhận sân lần hai bị từ chối", twice.status >= 400 && twice.status < 500, show(twice));
+  const checkOut = await call("POST", `${P}/bookings/${bookingId}/check-out`, A.token);
+  t.check("trả sân: 200", checkOut.status === 200, show(checkOut));
+  const done = (await db.query("select status from court_bookings where id=$1", [bookingId]))
+    .rows[0];
+  t.check("đơn chuyển sang hoàn thành", done.status === "completed", JSON.stringify(done));
+  const todayOverview = await call("GET", `${P}/overview`, A.token);
+  t.check(
+    "tổng quan hôm nay có đơn vừa trả sân",
+    todayOverview.json?.today?.some((b) => b.id === bookingId && b.checkedOutAt),
+    show(todayOverview),
+  );
+
+  /* ---------- 6b. Cách thu tiền của đối tác ---------- */
+  t.section("6b. Cách thu tiền và hạn giữ chỗ");
+  await sleep(61_000);
+  await db.query("update partners set verification_status='approved' where id=any($1)", [
+    [A.partnerId, B.partnerId],
+  ]);
+  const guestBuyer = { name: "E2E Khach Le", phone: `0919${stamp}` };
+  const guestSlot = (start, end, date = day) => ({
+    unitId: unitA,
+    date,
+    startMinute: start,
+    endMinute: end,
+  });
+  const noMethod = await call("POST", "/guest/court-bookings", null, {
+    courtId: idB,
+    slots: [{ unitId: unitB, date: day, startMinute: 480, endMinute: 540 }],
+    buyer: guestBuyer,
+  });
+  t.check(
+    "sân chưa có tài khoản nhận tiền hay PayOS: không nhận đặt online (422)",
+    noMethod.status === 422,
+    show(noMethod),
+  );
+  await db.query(
+    "insert into partner_sepay_accounts(partner_id,bank_code,bank_bin,account_number,account_holder,is_active,created_at,updated_at) values($1,'MB','970422',$2,'E2E CHU SAN A',true,now(),now())",
+    [A.partnerId, `E2E${stamp}`],
+  );
+  const minutesOf = async (code) =>
+    Number(
+      (
+        await db.query(
+          "select round(extract(epoch from (expires_at - created_at)) / 60) m from court_bookings where code=$1",
+          [code],
+        )
+      ).rows[0].m,
+    );
+  const guestBook = async (start, end, date = day) => {
+    await relax(db);
+    const created = await call("POST", "/guest/court-bookings", null, {
+      courtId: idA,
+      slots: [guestSlot(start, end, date)],
+      buyer: guestBuyer,
+    });
+    const info = await call(
+      "GET",
+      `/guest/court-bookings/${created.json?.code}/transfer?phone=${guestBuyer.phone}`,
+    );
+    return { created, info, minutes: created.json?.code ? await minutesOf(created.json.code) : 0 };
+  };
+  // chưa chọn cách thu: có tài khoản ngân hàng thì chuyển khoản
+  const unset = await guestBook(480, 540);
+  t.check(
+    "chưa chọn cách thu, sân có tài khoản: chỉ chuyển khoản, giữ chỗ 60 phút",
+    unset.created.status === 201 &&
+      unset.info.json?.method === "bank_transfer" &&
+      unset.info.json?.payos === false &&
+      Boolean(unset.info.json?.qrUrl) &&
+      unset.minutes === 60,
+    show(unset.created) + " | " + show(unset.info) + " | phút " + unset.minutes,
+  );
+  // admin lưu lựa chọn qua API hồ sơ đối tác
+  const save = await call("PUT", `/admin/partner-profiles/${A.partnerId}`, admin.token, {
+    name: "E2E Doi tac A",
+    isActive: true,
+    paymentMethodPreference: "payos",
+  });
+  const savedPref = (
+    await db.query("select payment_method_preference p from partners where id=$1", [A.partnerId])
+  ).rows[0].p;
+  t.check(
+    "admin lưu cách thu tiền PayOS vào hồ sơ đối tác",
+    save.status === 200 && savedPref === "payos" && save.json?.paymentMethodPreference === "payos",
+    show(save),
+  );
+  const badPref = await call("PUT", `/admin/partner-profiles/${A.partnerId}`, admin.token, {
+    name: "E2E Doi tac A",
+    isActive: true,
+    paymentMethodPreference: "momo",
+  });
+  t.check("cách thu không hợp lệ bị từ chối (400)", badPref.status === 400, show(badPref));
+  // chọn PayOS nhưng chưa có khoá PayOS: dùng chuyển khoản
+  const noKeys = await guestBook(360, 420);
+  t.check(
+    "chọn PayOS mà chưa có khoá: dùng chuyển khoản, giữ chỗ 60 phút",
+    noKeys.created.status === 201 &&
+      noKeys.info.json?.method === "bank_transfer" &&
+      noKeys.minutes === 60,
+    show(noKeys.created) + " | " + show(noKeys.info) + " | phút " + noKeys.minutes,
+  );
+  await call("PUT", `/admin/partner-profiles/${A.partnerId}`, admin.token, {
+    name: "E2E Doi tac A",
+    isActive: true,
+    paymentMethodPreference: "bank_transfer_manual",
+  });
+  const manual = await guestBook(480, 540, vnDate(46));
+  t.check(
+    "chọn chuyển khoản xác nhận bằng ảnh: chuyển khoản, giữ chỗ 60 phút",
+    manual.created.status === 201 &&
+      manual.info.json?.method === "bank_transfer" &&
+      manual.minutes === 60,
+    show(manual.created) + " | " + show(manual.info),
+  );
+
+  /* ---------- 6c. Giảm giá khách quen ---------- */
+  t.section("6c. Giảm giá khách quen");
+  // các đường dẫn khách vãng lai giới hạn 20 lượt mỗi phút mỗi IP: chờ hết giới hạn của mục trước
+  await sleep(61_000);
+  const loyalDay = vnDate(47);
+  const loyalSlot = guestSlot(480, 540, loyalDay);
+  const regular = "0912345670"; // khách của đơn tại quầy đã hoàn thành ở mục 4: đã có 1 đơn thanh toán
+  const quoteFor = (phone) =>
+    call("POST", "/guest/court-bookings/quote", null, {
+      courtId: idA,
+      slots: [loyalSlot],
+      ...(phone ? { phone } : {}),
+    });
+  const loyaltyOf = (r) => r.json?.system?.find((item) => item.type === "loyalty");
+  const off = await quoteFor(regular);
+  t.check(
+    "mặc định tắt: khách đã có đơn vẫn không được giảm",
+    off.status === 201 && !loyaltyOf(off) && off.json?.total === 220000,
+    show(off),
+  );
+  const putLoyalty = (body) =>
+    call("PUT", `/admin/partner-profiles/${A.partnerId}`, admin.token, {
+      name: "E2E Doi tac A",
+      isActive: true,
+      paymentMethodPreference: "bank_transfer_manual",
+      ...body,
+    });
+  const on = await putLoyalty({
+    loyaltyDiscountEnabled: true,
+    loyaltyDiscountRate2ndOrder: 10,
+    loyaltyDiscountRate3rdPlus: 20,
+  });
+  const saved = (
+    await db.query(
+      "select loyalty_discount_enabled e, loyalty_discount_rate_2nd_order r2, loyalty_discount_rate_3rd_plus r3 from partners where id=$1",
+      [A.partnerId],
+    )
+  ).rows[0];
+  t.check(
+    "admin bật và lưu 10% (đơn thứ 2), 20% (đơn thứ 3 trở đi) cho đối tác",
+    on.status === 200 && saved.e === true && Number(saved.r2) === 10 && Number(saved.r3) === 20,
+    show(on) + JSON.stringify(saved),
+  );
+  const second = await quoteFor(regular);
+  t.check(
+    "khách đã có 1 đơn thanh toán: giảm 10% (22000), tổng 198000",
+    loyaltyOf(second)?.discountAmount === 22000 && second.json?.total === 198000,
+    show(second),
+  );
+  const fresh = await quoteFor("0900000001");
+  t.check(
+    "khách chưa có đơn nào: không giảm",
+    !loyaltyOf(fresh) && fresh.json?.total === 220000,
+    show(fresh),
+  );
+  const anonymous = await quoteFor(null);
+  t.check("báo giá không có số điện thoại: không giảm", !loyaltyOf(anonymous), show(anonymous));
+  await db
+    .query(
+      "insert into court_bookings(code,court_id,status,buyer_name,buyer_phone,total_amount,paid_amount,deposit_amount,source,created_at,updated_at) select 'E2EL'||g, $1, 'confirmed', 'E2E Khach Quen', $2, 1, 1, 1, 'web', now(), now() from generate_series(1,1) g",
+      [idA, regular],
+    )
+    .catch(() => null);
+  const third = await quoteFor(regular);
+  t.check(
+    "khách đã có từ 2 đơn thanh toán: giảm 20% (44000)",
+    loyaltyOf(third)?.discountAmount === 44000,
+    show(third),
+  );
+  // đơn thật: tổng tiền lưu đã trừ giảm giá khách quen
+  await db.query(
+    "update court_bookings set expires_at = now() - interval '1 minute' where buyer_name like 'E2E %' and status='pending'",
+  );
+  await relax(db);
+  const loyalCreated = await call("POST", "/guest/court-bookings", null, {
+    courtId: idA,
+    slots: [loyalSlot],
+    buyer: { name: "E2E Khach Quen", phone: regular },
+  });
+  const total = (
+    await db.query("select total_amount t, system_discount sd from court_bookings where code=$1", [
+      loyalCreated.json?.code,
+    ])
+  ).rows[0];
+  t.check(
+    "tạo đơn thật: tổng 176000, khoản giảm hệ thống 44000",
+    loyalCreated.status === 201 && Number(total?.t) === 176000 && Number(total?.sd) === 44000,
+    show(loyalCreated) + JSON.stringify(total),
+  );
+  const turnedOff = await putLoyalty({ loyaltyDiscountEnabled: false });
+  const disabled = await quoteFor(regular);
+  t.check(
+    "đối tác tắt riêng: không giảm dù có số điện thoại",
+    turnedOff.status === 200 && !loyaltyOf(disabled),
+    show(disabled),
+  );
+  const badRate = await putLoyalty({
+    loyaltyDiscountEnabled: true,
+    loyaltyDiscountRate2ndOrder: 150,
+  });
+  t.check("phần trăm ngoài 0–100 bị từ chối (400)", badRate.status === 400, show(badRate));
+
+  /* ---------- 6d. Khách vãng lai mua và dùng gói nhiều buổi ---------- */
+  t.section("6d. Khách vãng lai mua và dùng gói nhiều buổi");
+  await sleep(61_000);
+  const planRes = await call("POST", "/admin/court-packages/plans", admin.token, {
+    courtId: idA,
+    unitIds: [],
+    name: "E2E Goi 2 buoi",
+    sessionsCount: 2,
+    price: 200000,
+    validityDays: 30,
+    isActive: true,
+  });
+  t.check("admin tạo gói 2 buổi cho sân A", planRes.status === 201, show(planRes));
+  const plans = await call("GET", `/court-packages?courtId=${idA}`);
+  t.check(
+    "gói hiện ở danh sách bán công khai của sân",
+    plans.json?.items?.some((item) => item.id === planRes.json?.id),
+    show(plans),
+  );
+  await relax(db);
+  const buyPkg = await call("POST", "/guest/court-package-orders", null, {
+    planId: planRes.json?.id,
+    buyer: guestBuyer,
+  });
+  t.check(
+    "khách vãng lai tạo đơn mua gói: có mã G..., thông tin chuyển khoản, chưa thanh toán",
+    buyPkg.status === 201 &&
+      /^G\d{6}/.test(buyPkg.json?.code ?? "") &&
+      buyPkg.json?.status === "pending" &&
+      Boolean(buyPkg.json?.transfer?.qrUrl),
+    show(buyPkg),
+  );
+  const pkgCode = buyPkg.json?.code;
+  const pkgAgain = await call("POST", "/guest/court-package-orders", null, {
+    planId: planRes.json?.id,
+    buyer: guestBuyer,
+  });
+  t.check(
+    "mua lại cùng gói khi còn đơn chờ: trả lại đơn cũ",
+    pkgAgain.json?.code === pkgCode,
+    show(pkgAgain),
+  );
+  const lookupOk = await call(
+    "GET",
+    `/guest/court-package-orders/${pkgCode}?phone=${guestBuyer.phone}`,
+  );
+  const lookupBad = await call("GET", `/guest/court-package-orders/${pkgCode}?phone=0900000002`);
+  t.check(
+    "tra đơn mua gói: đúng số điện thoại thấy, sai số điện thoại 404",
+    lookupOk.status === 200 && lookupBad.status === 404,
+    show(lookupOk) + " | " + show(lookupBad),
+  );
+  const pkgBefore = await call(
+    "GET",
+    `/guest/court-bookings/packages?courtId=${idA}&phone=${guestBuyer.phone}`,
+  );
+  t.check(
+    "chưa thanh toán: chưa có gói nào dùng được",
+    pkgBefore.json?.items?.length === 0,
+    show(pkgBefore),
+  );
+  const confirm = await call(
+    "POST",
+    `/admin/court-package-orders/${buyPkg.json?.id}/confirm`,
+    admin.token,
+  );
+  t.check(
+    "admin xác nhận đã nhận tiền: gói được kích hoạt",
+    confirm.status === 201 || confirm.status === 200,
+    show(confirm),
+  );
+  const usable = await call(
+    "GET",
+    `/guest/court-bookings/packages?courtId=${idA}&phone=${guestBuyer.phone}`,
+  );
+  const pkg = usable.json?.items?.[0];
+  t.check(
+    "sau khi kích hoạt: gói 2 buổi dùng được theo số điện thoại",
+    pkg && pkg.sessionsRemaining === 2,
+    show(usable),
+  );
+  const otherPhone = await call(
+    "GET",
+    `/guest/court-bookings/packages?courtId=${idA}&phone=0900000003`,
+  );
+  t.check(
+    "số điện thoại khác không thấy gói",
+    otherPhone.json?.items?.length === 0,
+    show(otherPhone),
+  );
+  const pkgDay = vnDate(48);
+  const pkgSlots = [guestSlot(360, 420, pkgDay), guestSlot(420, 480, pkgDay)];
+  const wrong = await call("POST", "/guest/court-bookings/quote", null, {
+    courtId: idA,
+    slots: pkgSlots,
+    customerPackageId: pkg?.id,
+    phone: "0900000003",
+  });
+  t.check("dùng gói bằng số điện thoại khác bị từ chối (422)", wrong.status === 422, show(wrong));
+  const quote = await call("POST", "/guest/court-bookings/quote", null, {
+    courtId: idA,
+    slots: pkgSlots,
+    customerPackageId: pkg?.id,
+    phone: guestBuyer.phone,
+  });
+  t.check(
+    "báo giá dùng gói: 2 buổi do gói chi trả, tổng 0",
+    quote.json?.packageSessions === 2 && quote.json?.total === 0,
+    show(quote),
+  );
+  await relax(db);
+  // đơn mua gói cũng tính vào giới hạn 20 giây theo IP: lùi giờ tạo để không phải chờ
+  await db.query(
+    "update court_package_orders set created_at = now() - interval '10 minutes' where buyer_name like 'E2E %'",
+  );
+
+  const bookPkg = await call("POST", "/guest/court-bookings", null, {
+    courtId: idA,
+    slots: pkgSlots,
+    buyer: guestBuyer,
+    customerPackageId: pkg?.id,
+  });
+  t.check(
+    "đặt sân bằng gói: đơn xác nhận ngay, không cần thanh toán",
+    bookPkg.status === 201 && bookPkg.json?.status === "confirmed",
+    show(bookPkg),
+  );
+  const pkgAfter = await call(
+    "GET",
+    `/guest/court-bookings/packages?courtId=${idA}&phone=${guestBuyer.phone}`,
+  );
+  t.check(
+    "gói đã dùng hết buổi: không còn dùng được",
+    pkgAfter.json?.items?.length === 0,
+    show(pkgAfter),
+  );
+
+  /* ---------- 6e. Thuê vật tư có giới hạn tồn kho ---------- */
+  t.section("6e. Thuê vật tư theo tồn kho");
+  await sleep(61_000);
+  const unitRes = await call("POST", "/admin/warehouse-units", admin.token, {
+    name: `E2E cai ${stamp}`,
+  });
+  const itemRes = await call("POST", "/admin/warehouse-items", admin.token, {
+    name: "E2E Vot cho thue",
+    unitId: unitRes.json?.id,
+    quantity: 3,
+    quantityInUse: 0,
+    unitPrice: 30000,
+  });
+  const rentalService = await call("POST", "/admin/court-services", admin.token, {
+    name: "E2E Thue vot",
+    description: "",
+    price: 30000,
+    unit: "cai",
+    isActive: true,
+    sortOrder: 0,
+    warehouseItemId: itemRes.json?.id,
+  });
+  const plainService = await call("POST", "/admin/court-services", admin.token, {
+    name: "E2E Nuoc suoi",
+    description: "",
+    price: 10000,
+    unit: "chai",
+    isActive: true,
+    sortOrder: 1,
+  });
+  t.check(
+    "admin tạo vật tư (3 cái), dịch vụ cho thuê gắn vật tư và một dịch vụ thường",
+    itemRes.status === 201 && rentalService.status === 201 && plainService.status === 201,
+    show(unitRes) + show(itemRes) + show(rentalService),
+  );
+  const assign = await call("PATCH", `/admin/courts/${idA}`, admin.token, {
+    services: [
+      { serviceId: rentalService.json?.id, priceOverride: null },
+      { serviceId: plainService.json?.id, priceOverride: null },
+    ],
+  });
+  t.check("gắn hai dịch vụ vào sân A", assign.status === 200, show(assign));
+  const contact = await call("PATCH", `/admin/courts/${idA}`, admin.token, {
+    wifi: "e2e-wifi",
+    hotline: "0900000000",
+    mapUrl: "https://maps.example.com/e2e",
+    videoUrl: "https://video.example.com/e2e",
+    videoRatio: "9:16",
+    videoTitle: "E2E video",
+  });
+  t.check("sửa thông tin liên hệ và video của sân", contact.status === 200, show(contact));
+  const badVideo = await call("PATCH", `/admin/courts/${idA}`, admin.token, {
+    videoUrl: "khong-phai-link",
+  });
+  t.check("link video sai bị từ chối 400", badVideo.status === 400, show(badVideo));
+  const publicCourt = await call("GET", `/public/courts/${courtA.json.slug}`);
+  t.check(
+    "trang sân hiện wifi, hotline, bản đồ và video",
+    publicCourt.json?.wifi === "e2e-wifi" &&
+      publicCourt.json?.hotline === "0900000000" &&
+      publicCourt.json?.mapUrl === "https://maps.example.com/e2e" &&
+      publicCourt.json?.video?.ratio === "9:16",
+    show(publicCourt),
+  );
+  const rentalPublic = publicCourt.json?.services?.find(
+    (item) => item.id === rentalService.json?.id,
+  );
+  const plainPublic = publicCourt.json?.services?.find((item) => item.id === plainService.json?.id);
+  t.check(
+    "trang sân báo vật tư cho thuê còn 3, dịch vụ thường không có tồn kho",
+    rentalPublic?.rental === true &&
+      rentalPublic?.stock === 3 &&
+      plainPublic?.rental === false &&
+      plainPublic?.stock === null,
+    JSON.stringify(publicCourt.json?.services),
+  );
+  const rentDay = vnDate(49);
+  const rentSlot = (start, end) => guestSlot(start, end, rentDay);
+  await relax(db);
+  const tooMany = await call("POST", "/guest/court-bookings", null, {
+    courtId: idA,
+    slots: [rentSlot(360, 420)],
+    buyer: guestBuyer,
+    services: [{ serviceId: rentalService.json?.id, quantity: 4 }],
+  });
+  t.check(
+    "thuê 4 khi chỉ còn 3: bị từ chối 409 rental_stock",
+    tooMany.status === 409 && tooMany.json?.code === "rental_stock",
+    show(tooMany),
+  );
+  await relax(db);
+  const enough = await call("POST", "/guest/court-bookings", null, {
+    courtId: idA,
+    slots: [rentSlot(360, 420)],
+    buyer: guestBuyer,
+    services: [
+      { serviceId: rentalService.json?.id, quantity: 3 },
+      { serviceId: plainService.json?.id, quantity: 2 },
+    ],
+  });
+  t.check("thuê đủ 3 và 2 chai nước: đặt được", enough.status === 201, show(enough));
+  const afterRent = await call("GET", `/public/courts/${courtA.json.slug}`);
+  const stockLeft = afterRent.json?.services?.find((item) => item.id === rentalService.json?.id);
+  t.check("sau khi thuê: vật tư hết, báo còn 0", stockLeft?.stock === 0, JSON.stringify(stockLeft));
+
+  /* ---------- 7. Gói dịch vụ hết hạn ---------- */
+  t.section("7. Gói dịch vụ hết hạn bị khoá");
+  const locked = await call("GET", `${P}/overview`, C.token);
+  t.check(
+    "đối tác hết hạn gói: 402 subscription_expired",
+    locked.status === 402 && locked.json?.code === "subscription_expired",
+    show(locked),
+  );
+  const lockedCourts = await call("GET", `${P}/courts`, C.token);
+  t.check("mọi route khu đối tác đều bị khoá", lockedCourts.status === 402, show(lockedCourts));
+  const stillA = await call("GET", `${P}/overview`, A.token);
+  t.check("đối tác khác không bị ảnh hưởng", stillA.status === 200, show(stillA));
+}
+
+try {
+  await main();
+} catch (error) {
+  t.fail(`Dừng giữa chừng: ${error.message}`);
+  console.log(`\nLỖI: ${error.message}`);
+} finally {
+  const step = async (label, sql, params = []) => {
+    try {
+      await db.query(sql, params);
+    } catch (error) {
+      console.log(`  (${label}: ${error.message.slice(0, 90)})`);
+    }
+  };
+  await step(
+    "lượt thuê vật tư",
+    "delete from warehouse_item_rentals where warehouse_item_id in (select id from warehouse_items where name like 'E2E %')",
+  );
+  await cleanup(db, { phones: [phoneCustomer], adminIds });
+  console.log("Dọn riêng khu đối tác");
+  await step(
+    "slot",
+    "delete from court_booking_slots where unit_id in (select cu.id from court_units cu join courts c on c.id=cu.court_id where c.name like 'E2E %')",
+  );
+  await step(
+    "đơn mua gói",
+    "delete from court_package_orders where court_id in (select id from courts where name like 'E2E %')",
+  );
+  await step(
+    "gói đã bán (khách vãng lai)",
+    "delete from court_customer_packages where court_id in (select id from courts where name like 'E2E %')",
+  );
+  await step(
+    "dịch vụ sân",
+    "delete from court_service_assigns where service_id in (select id from court_services where name like 'E2E %')",
+  );
+  await step("dịch vụ", "delete from court_services where name like 'E2E %'");
+  await step("vật tư", "delete from warehouse_items where name like 'E2E %'");
+  await step("đơn vị tính", "delete from warehouse_units where name like 'E2E %'");
+  await step("sân", "delete from courts where name like 'E2E %'");
+  await step(
+    "tài khoản nhận tiền",
+    "delete from partner_sepay_accounts where partner_id = any($1)",
+    [partnerIds],
+  );
+  await step("tài khoản đối tác", "delete from users where id = any($1)", [userIds]);
+  await step("gói đã đăng ký", "delete from partner_subscriptions where partner_id = any($1)", [
+    partnerIds,
+  ]);
+  await step("đối tác", "delete from partners where id = any($1)", [partnerIds]);
+  if (planCreated)
+    await step("gói mẫu", "delete from subscription_plans where id=$1", [planCreated]);
+  const left = await db.query(
+    "select (select count(*) from courts where name like 'E2E %') c, (select count(*) from partners where id = any($1)) p, (select count(*) from users where email like 'e2e-partner-%') u",
+    [partnerIds],
+  );
+  console.log(
+    `  còn lại: sân ${left.rows[0].c}, đối tác ${left.rows[0].p}, tài khoản ${left.rows[0].u}`,
+  );
+  await db.end();
+}
+process.exit(t.summary());

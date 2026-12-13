@@ -10,6 +10,7 @@ import {
   TableHead,
   TableRow,
 } from "@/features/admin/components/list-ui";
+import { moduleLabel } from "@/features/admin/audit-modules";
 import { formatDateTime } from "@/features/admin/format";
 
 export const metadata: Metadata = { title: "Nhật ký thao tác" };
@@ -43,8 +44,18 @@ export default async function AuditLogsPage({ searchParams }: PageProps<"/admin/
   const moduleName = one(params.module) ?? "";
   const action = ACTIONS.find((item) => item.value === one(params.action))?.value ?? "";
   const page = Math.max(1, Number(one(params.page)) || 1);
+  const day = (value: string | undefined) =>
+    value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
+  const from = day(one(params.from));
+  const to = day(one(params.to));
   const data = await loadAdmin((api, token) =>
-    api.auditLogs(token, { module: moduleName || undefined, action: action || undefined, page }),
+    api.auditLogs(token, {
+      module: moduleName || undefined,
+      action: action || undefined,
+      from: from || undefined,
+      to: to || undefined,
+      page,
+    }),
   );
   const link = (next: { module?: string; action?: string; page?: number }) => {
     const query = new URLSearchParams();
@@ -52,6 +63,8 @@ export default async function AuditLogsPage({ searchParams }: PageProps<"/admin/
     const a = next.action ?? action;
     if (m) query.set("module", m);
     if (a) query.set("action", a);
+    if (from) query.set("from", from);
+    if (to) query.set("to", to);
     if (next.page && next.page > 1) query.set("page", String(next.page));
     const text = query.toString();
     return text ? `${routes.adminAuditLogs}?${text}` : routes.adminAuditLogs;
@@ -71,7 +84,31 @@ export default async function AuditLogsPage({ searchParams }: PageProps<"/admin/
       <ListCard
         label="Nhật ký thao tác"
         toolbar={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <form action={routes.adminAuditLogs} className="flex flex-wrap items-center gap-2">
+              {moduleName && <input type="hidden" name="module" value={moduleName} />}
+              {action && <input type="hidden" name="action" value={action} />}
+              <input
+                type="date"
+                name="from"
+                defaultValue={from}
+                aria-label="Từ ngày"
+                className="h-10 rounded-full border bg-background px-4 text-sm"
+              />
+              <input
+                type="date"
+                name="to"
+                defaultValue={to}
+                aria-label="Đến ngày"
+                className="h-10 rounded-full border bg-background px-4 text-sm"
+              />
+              <button
+                type="submit"
+                className="h-10 rounded-full border px-4 text-sm font-medium hover:bg-muted"
+              >
+                Lọc ngày
+              </button>
+            </form>
             <FilterPill
               label="Hành động"
               options={ACTIONS.map((item) => ({
@@ -89,7 +126,7 @@ export default async function AuditLogsPage({ searchParams }: PageProps<"/admin/
                   active: moduleName === "",
                 },
                 ...data.modules.map((name) => ({
-                  label: name,
+                  label: moduleLabel(name),
                   href: link({ module: name, page: 1 }),
                   active: name === moduleName,
                 })),
@@ -119,15 +156,18 @@ export default async function AuditLogsPage({ searchParams }: PageProps<"/admin/
                   {ACTION_LABEL[item.action] ?? item.action}
                 </StatusPill>
                 <span className="mt-1 block truncate text-xs text-muted-foreground">
-                  {item.module}
+                  {moduleLabel(item.module)}
                   {item.targetId ? ` #${item.targetId}` : ""}
                 </span>
               </span>
               <span className="min-w-0">
                 <span className="block truncate text-sm">{item.targetLabel ?? ""}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {summarize(item.newValues)}
-                </span>
+                <details className="text-xs text-muted-foreground">
+                  <summary className="cursor-pointer truncate">{summarize(item.newValues)}</summary>
+                  <pre className="mt-2 max-h-72 overflow-auto rounded-xl bg-muted p-3 text-[11px] whitespace-pre-wrap">
+                    {JSON.stringify(item.newValues, null, 2)}
+                  </pre>
+                </details>
               </span>
               <span className="hidden truncate text-xs text-muted-foreground md:block">
                 {item.ip ?? ""}

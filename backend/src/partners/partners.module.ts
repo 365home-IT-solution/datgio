@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { MediaModule } from "../media/media.module.js";
 import {
   PartnerSignupsAdminController,
   PartnerSignupsPublicController,
@@ -24,6 +25,7 @@ import { SubscriptionPlansService } from "./subscription-plans.service.js";
 
 /** Đối tác đăng ký, admin duyệt, gói dịch vụ thuê bao (dùng thử, thanh toán, nhắc hạn, khoá khi hết hạn) */
 @Module({
+  imports: [MediaModule],
   controllers: [
     PartnerSignupsPublicController,
     PartnerSignupsAdminController,

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zId, zPage, zText } from "../rooms/values.js";
+import { zId, zPage, zText } from "../common/values.js";
 import { couponCodes } from "./court-coupons.service.js";
 
 export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày có dạng YYYY-MM-DD.");
@@ -59,6 +59,8 @@ export const guestCreateBody = z.object({
   /** Thuê huấn luyện viên của chi nhánh cho các khung giờ đã chọn */
   coachId: zId.optional(),
   services: serviceLines,
+  /** Dùng gói nhiều buổi của số điện thoại này: các khung giờ sớm nhất do gói chi trả */
+  customerPackageId: zId.optional(),
 });
 
 const guestPhone = z.string().trim().min(9, "Nhập số điện thoại của đơn.").max(20);
@@ -148,6 +150,8 @@ export const quoteOrderBody = z.object({
   /** Thuê huấn luyện viên của chi nhánh cho các khung giờ đã chọn */
   coachId: zId.optional(),
   services: serviceLines,
+  /** Số điện thoại người đặt (khách vãng lai): có thì báo giá tính cả giảm giá khách quen */
+  phone: z.string().trim().max(20).optional(),
 });
 
 /** Admin tạo đơn tại quầy: nhập thông tin người đặt, có thể đã thu tiền */
@@ -217,6 +221,15 @@ export const adminCancelBody = cancelBody.extend({
 /** Duyệt hoặc từ chối yêu cầu huỷ, kèm ghi chú gửi khách (tuỳ chọn) */
 export const reviewBody = z.object({ note: zText(500).optional() });
 
+/** Từ chối yêu cầu huỷ bắt buộc có lý do gửi khách (như 365sport) */
+export const rejectReviewBody = z.object({
+  note: z
+    .string()
+    .trim()
+    .min(1, "Nhập lý do từ chối để gửi cho khách.")
+    .max(500, "Tối đa 500 ký tự."),
+});
+
 export const refundListQuery = zPage.extend({
   status: z.enum(["pending", "done", "all"]).default("pending"),
   q: z.string().trim().max(100).optional(),
@@ -232,6 +245,13 @@ export const adminUpdateBody = z
   .object({
     status: z.enum(["confirmed", "no_show"]),
     adminNote: zText(1000),
+    /** Thông tin người đặt, đội, mô tả và ghi chú của khách (sửa như form sửa đơn của 365sport) */
+    buyerName: z.string().trim().min(2, "Nhập họ tên người đặt.").max(255),
+    buyerPhone: z.string().trim().min(9, "Số điện thoại chưa đúng.").max(20),
+    buyerEmail: z.string().trim().email("Email không hợp lệ.").max(255).nullable(),
+    teamName: zText(255),
+    description: zText(2000),
+    note: zText(1000),
   })
   .partial();
 
@@ -260,12 +280,29 @@ export const adminListQuery = zPage.extend({
   to: zDate.optional(),
   /** Chỉ đơn có yêu cầu huỷ đang chờ duyệt */
   cancelRequest: z.literal("pending").optional(),
+  /** Phương thức của khoản đã thu (như lọc "Phương thức" ở danh sách đơn của 365sport) */
+  method: z.enum(["cash", "bank_transfer", "payos"]).optional(),
+  /** Chỉ đơn có dịch vụ hoặc vật tư thuê kèm theo */
+  hasServices: z.literal("1").optional(),
+  /** Khoảng ngày tạo đơn (giờ Việt Nam) */
+  createdFrom: zDate.optional(),
+  createdTo: zDate.optional(),
+  /** Số khung giờ của đơn: 1, 2 hoặc từ 3 trở lên (`3`) */
+  slots: z.enum(["1", "2", "3"]).optional(),
+  /** Trạng thái thanh toán: chưa thu, thu một phần, đã thu đủ, có hoàn tiền (chờ xử lý hoặc đã hoàn) */
+  payment: z.enum(["unpaid", "partial", "paid", "refund"]).optional(),
 });
 
 /** Xuất danh sách: cùng bộ lọc với danh sách, không phân trang */
-export const adminExportQuery = adminListQuery
-  .omit({ page: true, limit: true })
-  .extend({ format: z.enum(["csv", "xlsx"]).default("csv") });
+export const adminExportQuery = adminListQuery.omit({ page: true, limit: true }).extend({
+  /** `accounting`: bảng kê kế toán 13 cột, mỗi sân một trang */
+  format: z.enum(["csv", "xlsx", "accounting"]).default("csv"),
+  /** Chỉ xuất các đơn đã chọn (mã số, cách nhau dấu phẩy, tối đa 200 đơn) */
+  ids: z
+    .string()
+    .regex(/^\d+(,\d+){0,199}$/, "Danh sách đơn đã chọn không hợp lệ.")
+    .optional(),
+});
 
 /**
  * Đổi giờ: dịch cả đơn sao cho khung giờ sớm nhất bắt đầu ở `date` lúc `startMinute` (như bản cũ, giữ nguyên sân chơi).
@@ -301,6 +338,11 @@ export const seriesCreateBody = z
     note: zText(1000).optional(),
     skipUnavailable: z.boolean().default(true),
     dryRun: z.boolean().default(false),
+    /** Dịch vụ thêm cho mỗi buổi (giá theo bảng dịch vụ của sân) */
+    services: serviceLines,
+    /** Thu đủ tiền ngay cho mọi buổi (kể cả dịch vụ) bằng phương thức này; không bật thì thu từng đơn sau */
+    paidNow: z.boolean().default(false),
+    paymentMethod: z.enum(["cash", "bank_transfer"]).default("cash"),
   })
   .refine((series) => series.startMinute < series.endMinute, {
     message: "Giờ kết thúc phải sau giờ bắt đầu.",

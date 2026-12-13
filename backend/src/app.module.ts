@@ -30,7 +30,7 @@ import { HealthController } from "./health.controller.js";
 import { MediaModule } from "./media/media.module.js";
 import { IntegrationsModule } from "./integrations/integrations.module.js";
 import { PrismaModule } from "./prisma/prisma.service.js";
-import { RoomsModule } from "./rooms/rooms.module.js";
+import { OverviewModule } from "./overview/overview.module.js";
 
 @Module({
   imports: [
@@ -47,7 +47,7 @@ import { RoomsModule } from "./rooms/rooms.module.js";
     IntegrationsModule,
     AuthModule,
     AuditModule,
-    RoomsModule,
+    OverviewModule,
     CourtsModule,
     BookingsModule,
     CustomersModule,

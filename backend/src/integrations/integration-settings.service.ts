@@ -129,6 +129,30 @@ export class IntegrationSettingsService implements OnModuleInit, OnModuleDestroy
       if (key === "SEO_CANONICAL" && value && !/^https?:\/\//.test(value)) {
         throw apiError(422, "invalid_setting", "Canonical phải bắt đầu bằng http hoặc https.");
       }
+      if (key === "CONTACT_FORM_ID" && value && !/^\d{1,9}$/.test(value)) {
+        throw apiError(422, "invalid_setting", "Mã biểu mẫu phải là số.");
+      }
+      if (
+        key === "POPUP_DELAY_SECONDS" &&
+        value &&
+        (!/^\d{1,3}$/.test(value) || Number(value) < 1 || Number(value) > 300)
+      ) {
+        throw apiError(422, "invalid_setting", "Thời gian trễ là số giây từ 1 đến 300.");
+      }
+      if (
+        key === "POPUP_SCROLL_PERCENT" &&
+        value &&
+        (!/^\d{1,3}$/.test(value) || Number(value) < 1 || Number(value) > 100)
+      ) {
+        throw apiError(422, "invalid_setting", "Phần trăm cuộn từ 1 đến 100.");
+      }
+      if (key === "POPUP_BUTTON_URL" && value && !/^(\/(?!\/)|https?:\/\/)/.test(value)) {
+        throw apiError(
+          422,
+          "invalid_setting",
+          "Đường dẫn nút phải bắt đầu bằng / hoặc http(s)://.",
+        );
+      }
       if (key === "SMTP_PORT" && value && !/^\d{2,5}$/.test(value)) {
         throw apiError(422, "invalid_setting", "Cổng SMTP phải là số.");
       }
