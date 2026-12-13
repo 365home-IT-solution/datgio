@@ -85,10 +85,11 @@ export class AuditLogService {
     }
   }
 
-  async list(query: AuditQuery) {
+  async list(query: AuditQuery, partnerId: string | null = null) {
     const from = query.from ? new Date(`${query.from}T00:00:00+07:00`) : null;
     const to = query.to ? new Date(`${query.to}T00:00:00+07:00`) : null;
     const where: Prisma.audit_logsWhereInput = {
+      ...(partnerId !== null && { partner_id: partnerId }),
       ...(query.module && { module: query.module }),
       ...(query.action && { action: query.action }),
       ...(query.userId && { user_id: query.userId }),
@@ -108,6 +109,7 @@ export class AuditLogService {
       }),
       this.prisma.audit_logs.count({ where }),
       this.prisma.audit_logs.findMany({
+        ...(partnerId !== null && { where: { partner_id: partnerId } }),
         distinct: ["module"],
         select: { module: true },
         orderBy: { module: "asc" },
