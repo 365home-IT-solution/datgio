@@ -2,6 +2,7 @@ import { type CanActivate, type ExecutionContext, Injectable } from "@nestjs/com
 import type { Request } from "express";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
+import { isPartnerRole } from "./permissions.js";
 import { setCourtScope } from "./court-scope.js";
 import { CourtScopeService } from "./court-scope.service.js";
 import { PermissionsService } from "./permissions.service.js";
@@ -32,7 +33,10 @@ export class CourtScopeGuard implements CanActivate {
     else if ((await this.permissions.of(user)).full) return true;
     const scope =
       user.kind === "partner" && user.partnerId
-        ? await this.scopes.ofPartner(user.partnerId)
+        ? await this.scopes.ofPartner(
+            user.partnerId,
+            user.roles.some(isPartnerRole) ? user.id : null,
+          )
         : await this.scopes.of(user);
     setCourtScope(scope);
     if (scope.courtIds === null && scope.ownOnly === null) return true;

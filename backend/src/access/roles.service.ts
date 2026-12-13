@@ -9,9 +9,13 @@ import {
   ACTIONS,
   ALL_PERMISSIONS,
   expandLegacyPermission,
+  isPartnerRole,
   MODULES,
   PARTNER_MODULES,
+  PARTNER_OWNER_MODULES,
+  partnerRolePrefix,
   permissionName,
+  stripPartnerRole,
 } from "./permissions.js";
 import { CourtScopeService } from "./court-scope.service.js";
 import { PermissionsService } from "./permissions.service.js";
@@ -99,31 +103,91 @@ export class RolesService {
     readonly scopes: CourtScopeService,
   ) {}
 
+  /** Mã đối tác khi người gọi là tài khoản đối tác (chủ hoặc nhân viên), null với admin */
+  private tenant(actor: AuthUser): string | null {
+    return actor.kind === "partner" ? (actor.partnerId ?? "none") : null;
+  }
+
+  /** Chỉ chủ đối tác (chưa có vai trò nào) được quản vai trò và nhân viên */
+  private assertOwner(actor: AuthUser) {
+    if (actor.kind === "partner" && actor.roles.some(isPartnerRole)) {
+      throw apiError(403, "forbidden", "Chỉ chủ đối tác mới quản lý vai trò và nhân viên.");
+    }
+  }
+
+  /** Tên đầy đủ (có tiền tố đối tác) của một vai trò người dùng nhập */
+  private fullName(actor: AuthUser, name: string) {
+    const partnerId = this.tenant(actor);
+    return partnerId === null ? name : `${partnerRolePrefix(partnerId)}${name}`;
+  }
+
+  /** Vai trò có thuộc phạm vi quản lý của người gọi không (admin: vai trò admin; đối tác: vai trò của chính đối tác) */
+  private inTenant(actor: AuthUser, name: string) {
+    const partnerId = this.tenant(actor);
+    return partnerId === null
+      ? !isPartnerRole(name)
+      : name.startsWith(partnerRolePrefix(partnerId));
+  }
+
+  /** Vai trò của đối tác chỉ được tick các mô-đun đối tác dùng, không có vai trò, nhân viên (chống tự nâng quyền) */
+  private assertPartnerPermissions(permissions: string[]) {
+    const allowed = new Set(
+      PARTNER_MODULES.flatMap((module) =>
+        ACTIONS.map((action) => permissionName(action.key, module)),
+      ),
+    );
+    if (permissions.some((name) => !allowed.has(name))) {
+      throw apiError(
+        400,
+        "permission_not_allowed",
+        "Có quyền không áp dụng cho nhân viên đối tác.",
+      );
+    }
+  }
+
   /** Danh mục quyền để dựng bảng tick quyền */
-  catalog() {
+  catalog(actor?: AuthUser) {
+    const modules =
+      actor?.kind === "partner"
+        ? MODULES.filter((module) => PARTNER_MODULES.includes(module.key))
+        : MODULES;
     return {
       actions: ACTIONS.map(({ key, label }) => ({ key, label })),
-      modules: MODULES.map(({ key, label }) => ({ key, label })),
+      modules: modules.map(({ key, label }) => ({ key, label })),
     };
   }
 
   async me(user: AuthUser) {
-    // Đối tác chủ sân: toàn quyền trên các mô-đun đối tác được dùng (gói dịch vụ và phạm vi sân do backend chặn)
     if (user.kind === "partner") {
+      const everyAction = (modules: string[]) =>
+        modules.flatMap((module) => ACTIONS.map((action) => permissionName(action.key, module)));
+      // Chủ đối tác: mọi mô-đun đối tác kèm vai trò và nhân viên; nhân viên: phần vai trò cho phép
+      if (!user.roles.some(isPartnerRole)) {
+        return {
+          full: false,
+          permissions: everyAction([...PARTNER_MODULES, ...PARTNER_OWNER_MODULES]),
+        };
+      }
+      const grants = await this.permissions.of(user);
+      const allowed = new Set(everyAction(PARTNER_MODULES));
       return {
         full: false,
-        permissions: PARTNER_MODULES.flatMap((module) =>
-          ACTIONS.map((action) => permissionName(action.key, module)),
-        ),
+        permissions: grants.permissions.filter((name) => allowed.has(name)),
       };
     }
     const grants = await this.permissions.of(user);
     return { full: grants.full, permissions: grants.permissions };
   }
 
-  async list() {
+  async list(actor?: AuthUser) {
+    const partnerId = actor ? this.tenant(actor) : null;
     const rows = await this.prisma.roles.findMany({
-      where: { guard_name: GUARD },
+      where: {
+        guard_name: GUARD,
+        ...(partnerId === null
+          ? { NOT: { name: { startsWith: "p:" } } }
+          : { name: { startsWith: partnerRolePrefix(partnerId) } }),
+      },
       orderBy: { name: "asc" },
       include: {
         role_has_permissions: { select: { permissions: { select: { name: true } } } },
@@ -132,7 +196,7 @@ export class RolesService {
     });
     return rows.map((row) => ({
       id: Number(row.id),
-      name: row.name,
+      name: stripPartnerRole(row.name),
       full: this.permissions.isFullRole(row.name),
       users: row._count.model_has_roles,
       permissions: [
@@ -143,9 +207,10 @@ export class RolesService {
     }));
   }
 
-  private async get(id: number) {
+  private async get(id: number, actor: AuthUser) {
     const row = await this.prisma.roles.findUnique({ where: { id: BigInt(id) } });
-    if (!row) throw apiError(404, "role_not_found", "Không tìm thấy vai trò.");
+    if (!row || !this.inTenant(actor, row.name))
+      throw apiError(404, "role_not_found", "Không tìm thấy vai trò.");
     return row;
   }
 
@@ -173,8 +238,8 @@ export class RolesService {
     this.permissions.clear();
   }
 
-  private async one(id: number) {
-    const role = (await this.list()).find((item) => item.id === id);
+  private async one(id: number, actor: AuthUser) {
+    const role = (await this.list(actor)).find((item) => item.id === id);
     if (!role) throw apiError(404, "role_not_found", "Không tìm thấy vai trò.");
     return role;
   }
@@ -184,15 +249,18 @@ export class RolesService {
   }
 
   async create(user: AuthUser, input: RoleInput) {
+    this.assertOwner(user);
+    const name = this.fullName(user, input.name);
+    if (this.tenant(user) !== null) this.assertPartnerPermissions(input.permissions);
     const grants = await this.permissions.of(user);
-    this.denyFull(grants.full, input.name);
-    if (await this.nameTaken(input.name)) {
+    this.denyFull(grants.full, name);
+    if (await this.nameTaken(name)) {
       throw apiError(409, "role_exists", "Tên vai trò này đã có.");
     }
     const now = new Date();
     const role = await this.prisma.roles.create({
       data: {
-        name: input.name,
+        name,
         guard_name: GUARD,
         created_by: user.id,
         created_at: now,
@@ -200,29 +268,33 @@ export class RolesService {
       },
     });
     await this.write(role.id, input.permissions);
-    return this.one(Number(role.id));
+    return this.one(Number(role.id), user);
   }
 
   async update(user: AuthUser, id: number, input: RoleInput) {
-    const role = await this.get(id);
+    this.assertOwner(user);
+    const role = await this.get(id, user);
+    const name = this.fullName(user, input.name);
+    if (this.tenant(user) !== null) this.assertPartnerPermissions(input.permissions);
     const grants = await this.permissions.of(user);
     this.denyFull(grants.full, role.name);
-    this.denyFull(grants.full, input.name);
-    if (input.name !== role.name) {
-      if (await this.nameTaken(input.name)) {
+    this.denyFull(grants.full, name);
+    if (name !== role.name) {
+      if (await this.nameTaken(name)) {
         throw apiError(409, "role_exists", "Tên vai trò này đã có.");
       }
       await this.prisma.roles.update({
         where: { id: role.id },
-        data: { name: input.name, updated_at: new Date() },
+        data: { name, updated_at: new Date() },
       });
     }
     await this.write(role.id, input.permissions);
-    return this.one(id);
+    return this.one(id, user);
   }
 
   async remove(user: AuthUser, id: number) {
-    const role = await this.get(id);
+    this.assertOwner(user);
+    const role = await this.get(id, user);
     const grants = await this.permissions.of(user);
     this.denyFull(grants.full, role.name);
     await this.prisma.roles.delete({ where: { id: role.id } });
@@ -231,17 +303,24 @@ export class RolesService {
   }
 
   /** Tài khoản nhân viên (không thuộc đối tác) kèm vai trò, để gán quyền */
-  async staff() {
-    const rows = await this.prisma.users.findMany({
-      where: { deleted_at: null, partner_id: null },
+  async staff(actor?: AuthUser) {
+    const partnerId = actor ? this.tenant(actor) : null;
+    const found = await this.prisma.users.findMany({
+      where: { deleted_at: null, partner_id: partnerId === null ? null : partnerId },
       orderBy: { full_name: "asc" },
       take: 500,
       select: { id: true, full_name: true, email: true, phone: true, suspended_at: true },
     });
-    const links = await this.prisma.model_has_roles.findMany({
-      where: { model_type: USER_MODEL_TYPE, model_id: { in: rows.map((row) => row.id) } },
+    const allLinks = await this.prisma.model_has_roles.findMany({
+      where: { model_type: USER_MODEL_TYPE, model_id: { in: found.map((row) => row.id) } },
       select: { model_id: true, roles: { select: { name: true } } },
     });
+    // Với đối tác: chỉ nhân viên (có vai trò của đối tác), chủ đối tác không nằm trong danh sách
+    const staffIds = new Set(
+      allLinks.filter((link) => isPartnerRole(link.roles.name)).map((link) => link.model_id),
+    );
+    const rows = partnerId === null ? found : found.filter((row) => staffIds.has(row.id));
+    const links = allLinks.filter((link) => partnerId === null || isPartnerRole(link.roles.name));
     const scoped = await this.scopes.summaries(rows.map((row) => row.id));
     const profiles = await this.prisma.employees.findMany({
       where: { user_id: { in: rows.map((row) => row.id) } },
@@ -266,25 +345,54 @@ export class RolesService {
       suspended: row.suspended_at !== null,
       roles: links
         .filter((link) => link.model_id === row.id)
-        .map((link) => link.roles.name)
+        .map((link) => stripPartnerRole(link.roles.name))
         .sort(),
     }));
+  }
+
+  /** Nhân viên của đối tác đang đăng nhập (không phải chủ), 404 nếu không thuộc đối tác đó */
+  private async partnerStaffRow(actor: AuthUser, userId: string, mustBeStaff = true) {
+    const user = await this.prisma.users.findFirst({
+      where: { id: userId, deleted_at: null, partner_id: this.tenant(actor) },
+      select: { id: true },
+    });
+    if (!user) throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
+    if (mustBeStaff) {
+      const roles = await this.prisma.model_has_roles.findMany({
+        where: { model_type: USER_MODEL_TYPE, model_id: userId },
+        select: { roles: { select: { name: true } } },
+      });
+      if (!roles.some((link) => isPartnerRole(link.roles.name))) {
+        throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
+      }
+    }
   }
 
   async setUserRoles(actor: AuthUser, userId: string, names: string[]) {
     if (userId === actor.id) {
       throw apiError(409, "own_roles", "Không tự đổi vai trò của chính mình.");
     }
-    const user = await this.prisma.users.findFirst({
-      where: { id: userId, deleted_at: null, partner_id: null },
-      select: { id: true },
-    });
-    if (!user) throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
-    const unique = [...new Set(names)];
+    const partnerId = this.tenant(actor);
+    if (partnerId !== null) {
+      this.assertOwner(actor);
+      // Không bỏ trống vai trò: tài khoản không vai trò sẽ trở thành chủ đối tác
+      if (names.length === 0) {
+        throw apiError(400, "role_required", "Nhân viên phải có ít nhất một vai trò.");
+      }
+      // Tài khoản vừa tạo chưa có vai trò nên không kiểm tra là nhân viên ở đây
+      await this.partnerStaffRow(actor, userId, false);
+    } else {
+      const user = await this.prisma.users.findFirst({
+        where: { id: userId, deleted_at: null, partner_id: null },
+        select: { id: true },
+      });
+      if (!user) throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
+    }
+    const unique = [...new Set(names.map((name) => this.fullName(actor, name)))];
     const roles = await this.prisma.roles.findMany({
       where: { name: { in: unique }, guard_name: GUARD },
     });
-    if (roles.length !== unique.length) {
+    if (roles.length !== unique.length || !roles.every((role) => this.inTenant(actor, role.name))) {
       throw apiError(400, "role_not_found", "Có vai trò không tồn tại.");
     }
     const grants = await this.permissions.of(actor);
@@ -313,7 +421,7 @@ export class RolesService {
       }),
     ]);
     this.permissions.clear();
-    return (await this.staff()).find((item) => item.id === userId);
+    return (await this.staff(actor)).find((item) => item.id === userId);
   }
 
   /** Email và số điện thoại không trùng tài khoản khác (kể cả tài khoản đã xoá, vì ràng buộc duy nhất áp dụng cho mọi dòng) */
@@ -393,6 +501,20 @@ export class RolesService {
 
   /** Tạo tài khoản nhân viên (không thuộc đối tác) kèm vai trò ban đầu */
   async createStaff(actor: AuthUser, input: z.infer<typeof staffCreateBody>) {
+    const partnerId = this.tenant(actor);
+    if (partnerId !== null) {
+      this.assertOwner(actor);
+      if (input.roles.length === 0) {
+        throw apiError(400, "role_required", "Chọn ít nhất một vai trò cho nhân viên.");
+      }
+      // Kiểm tra vai trò trước khi tạo tài khoản để không để lại tài khoản không vai trò (sẽ thành chủ)
+      const wanted = [...new Set(input.roles.map((name) => this.fullName(actor, name)))];
+      const found = await this.prisma.roles.count({
+        where: { name: { in: wanted }, guard_name: GUARD },
+      });
+      if (found !== wanted.length)
+        throw apiError(400, "role_not_found", "Có vai trò không tồn tại.");
+    }
     const phone = await this.checkContact(input.email, input.phone);
     const id = randomUUID();
     const now = new Date();
@@ -403,6 +525,7 @@ export class RolesService {
         email: input.email,
         phone,
         password: await hashPassword(input.password),
+        ...(partnerId !== null && { partner_id: partnerId }),
         created_by: actor.id,
         created_at: now,
         updated_at: now,
@@ -410,16 +533,21 @@ export class RolesService {
     });
     await this.saveProfile(actor.id, id, input);
     if (input.roles.length > 0) return this.setUserRoles(actor, id, input.roles);
-    return (await this.staff()).find((item) => item.id === id);
+    return (await this.staff(actor)).find((item) => item.id === id);
   }
 
   /** Sửa họ tên, email, số điện thoại; có mật khẩu mới thì đặt lại mật khẩu */
-  async updateStaff(userId: string, input: z.infer<typeof staffUpdateBody>) {
-    const user = await this.prisma.users.findFirst({
-      where: { id: userId, deleted_at: null, partner_id: null },
-      select: { id: true },
-    });
-    if (!user) throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
+  async updateStaff(actor: AuthUser, userId: string, input: z.infer<typeof staffUpdateBody>) {
+    if (this.tenant(actor) !== null) {
+      this.assertOwner(actor);
+      await this.partnerStaffRow(actor, userId);
+    } else {
+      const user = await this.prisma.users.findFirst({
+        where: { id: userId, deleted_at: null, partner_id: null },
+        select: { id: true },
+      });
+      if (!user) throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
+    }
     const phone = await this.checkContact(input.email, input.phone, userId);
     await this.prisma.users.update({
       where: { id: userId },
@@ -432,17 +560,22 @@ export class RolesService {
       },
     });
     await this.saveProfile(null, userId, input);
-    return (await this.staff()).find((item) => item.id === userId);
+    return (await this.staff(actor)).find((item) => item.id === userId);
   }
 
   private async staffTarget(actor: AuthUser, userId: string) {
     if (userId === actor.id)
       throw apiError(409, "own_account", "Không thao tác trên chính tài khoản của mình.");
-    const user = await this.prisma.users.findFirst({
-      where: { id: userId, deleted_at: null, partner_id: null },
-      select: { id: true },
-    });
-    if (!user) throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
+    if (this.tenant(actor) !== null) {
+      this.assertOwner(actor);
+      await this.partnerStaffRow(actor, userId);
+    } else {
+      const user = await this.prisma.users.findFirst({
+        where: { id: userId, deleted_at: null, partner_id: null },
+        select: { id: true },
+      });
+      if (!user) throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
+    }
     const grants = await this.permissions.of(actor);
     const links = await this.prisma.model_has_roles.findMany({
       where: { model_type: USER_MODEL_TYPE, model_id: userId },
@@ -459,7 +592,7 @@ export class RolesService {
       where: { id: userId },
       data: { suspended_at: suspended ? new Date() : null, updated_at: new Date() },
     });
-    return (await this.staff()).find((item) => item.id === userId);
+    return (await this.staff(actor)).find((item) => item.id === userId);
   }
 
   /** Xoá mềm tài khoản nhân viên (giữ dòng để lịch sử thao tác còn tham chiếu), gỡ hết vai trò */
