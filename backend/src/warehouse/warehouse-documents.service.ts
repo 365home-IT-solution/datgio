@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { scopedPartnerId } from "../access/court-scope.js";
 import { apiError } from "../common/errors.js";
 import { toXlsx } from "../common/excel.js";
 import type { Prisma } from "../generated/prisma/client.js";
@@ -17,6 +18,17 @@ type ListQuery = { search?: string; branchId?: number };
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const num = (value: Prisma.Decimal | number | null) => (value === null ? null : Number(value));
 const id = (value: bigint | null) => (value === null ? null : Number(value));
+
+/** Phiếu của đối tác khác coi như không tồn tại */
+function assertOwn<T extends { partner_id: string | null }>(
+  row: T | null,
+  message: string,
+): asserts row is T {
+  const partnerId = scopedPartnerId();
+  if (!row || (partnerId !== null && row.partner_id !== partnerId)) {
+    throw apiError(404, "not_found", message);
+  }
+}
 
 const ITEM = { select: { name: true, sku: true, warehouse_units: { select: { name: true } } } };
 
@@ -52,8 +64,12 @@ export class WarehouseDocumentsService {
 
   private async assertItems(db: Db, itemIds: number[]) {
     const unique = [...new Set(itemIds)];
+    const partnerId = scopedPartnerId();
     const found = await db.warehouse_items.count({
-      where: { id: { in: unique.map((value) => BigInt(value)) } },
+      where: {
+        id: { in: unique.map((value) => BigInt(value)) },
+        ...(partnerId !== null && { partner_id: partnerId }),
+      },
     });
     if (found !== unique.length) {
       throw apiError(400, "invalid_item", "Có vật tư không còn tồn tại.");
@@ -62,6 +78,9 @@ export class WarehouseDocumentsService {
 
   private async assertBranch(db: Db, branchId: number | null | undefined) {
     if (!branchId) return;
+    if (scopedPartnerId() !== null) {
+      throw apiError(400, "invalid_branch", "Chi nhánh không áp dụng cho kho của đối tác.");
+    }
     if (!(await db.branches.count({ where: { id: BigInt(branchId) } }))) {
       throw apiError(400, "invalid_branch", "Chi nhánh không hợp lệ.");
     }
@@ -93,8 +112,12 @@ export class WarehouseDocumentsService {
     }
   }
 
-  private scope(query: ListQuery): { branch_id?: bigint } {
-    return query.branchId ? { branch_id: BigInt(query.branchId) } : {};
+  private scope(query: ListQuery): { branch_id?: bigint; partner_id?: string } {
+    const partnerId = scopedPartnerId();
+    return {
+      ...(query.branchId ? { branch_id: BigInt(query.branchId) } : {}),
+      ...(partnerId !== null ? { partner_id: partnerId } : {}),
+    };
   }
 
   /* ---------- Phiếu nhập ---------- */
@@ -243,7 +266,7 @@ export class WarehouseDocumentsService {
         warehouse_stock_in_items: { include: { warehouse_items: ITEM }, orderBy: { id: "asc" } },
       },
     });
-    if (!row) throw apiError(404, "not_found", "Không tìm thấy phiếu nhập.");
+    assertOwn(row, "Không tìm thấy phiếu nhập.");
     return {
       id: Number(row.id),
       code: row.code,
@@ -315,6 +338,7 @@ export class WarehouseDocumentsService {
       const now = new Date();
       const header = await db.warehouse_stock_ins.create({
         data: {
+          partner_id: scopedPartnerId(),
           code: await this.nextCode(db, "PN", "in"),
           branch_id: body.branchId ? BigInt(body.branchId) : null,
           received_at: now,
@@ -332,7 +356,7 @@ export class WarehouseDocumentsService {
   updateIn(key: number, body: StockInBody) {
     return this.prisma.$transaction(async (db) => {
       const header = await db.warehouse_stock_ins.findUnique({ where: { id: BigInt(key) } });
-      if (!header) throw apiError(404, "not_found", "Không tìm thấy phiếu nhập.");
+      assertOwn(header, "Không tìm thấy phiếu nhập.");
       await this.assertBranch(db, body.branchId);
       await this.assertItems(
         db,
@@ -354,7 +378,7 @@ export class WarehouseDocumentsService {
   removeIn(key: number) {
     return this.prisma.$transaction(async (db) => {
       const header = await db.warehouse_stock_ins.findUnique({ where: { id: BigInt(key) } });
-      if (!header) throw apiError(404, "not_found", "Không tìm thấy phiếu nhập.");
+      assertOwn(header, "Không tìm thấy phiếu nhập.");
       await this.undoIn(db, header.id);
       await db.warehouse_stock_ins.delete({ where: { id: header.id } });
       return { ok: true };
@@ -407,7 +431,7 @@ export class WarehouseDocumentsService {
         warehouse_stock_out_items: { include: { warehouse_items: ITEM }, orderBy: { id: "asc" } },
       },
     });
-    if (!row) throw apiError(404, "not_found", "Không tìm thấy phiếu xuất.");
+    assertOwn(row, "Không tìm thấy phiếu xuất.");
     return {
       id: Number(row.id),
       code: row.code,
@@ -471,7 +495,8 @@ export class WarehouseDocumentsService {
     );
     if (
       body.employeeId &&
-      !(await db.employees.count({ where: { id: BigInt(body.employeeId) } }))
+      (scopedPartnerId() !== null ||
+        !(await db.employees.count({ where: { id: BigInt(body.employeeId) } })))
     ) {
       throw apiError(400, "invalid_employee", "Nhân viên không hợp lệ.");
     }
@@ -490,6 +515,7 @@ export class WarehouseDocumentsService {
       const header = await db.warehouse_stock_outs.create({
         data: {
           ...fields,
+          partner_id: scopedPartnerId(),
           code: await this.nextCode(db, "PX", "out"),
           issued_at: now,
           created_by: userId,
@@ -505,7 +531,7 @@ export class WarehouseDocumentsService {
   updateOut(key: number, body: StockOutBody) {
     return this.prisma.$transaction(async (db) => {
       const header = await db.warehouse_stock_outs.findUnique({ where: { id: BigInt(key) } });
-      if (!header) throw apiError(404, "not_found", "Không tìm thấy phiếu xuất.");
+      assertOwn(header, "Không tìm thấy phiếu xuất.");
       const fields = await this.outHeader(db, body);
       await this.undoOut(db, header.id);
       await db.warehouse_stock_outs.update({
@@ -520,7 +546,7 @@ export class WarehouseDocumentsService {
   removeOut(key: number) {
     return this.prisma.$transaction(async (db) => {
       const header = await db.warehouse_stock_outs.findUnique({ where: { id: BigInt(key) } });
-      if (!header) throw apiError(404, "not_found", "Không tìm thấy phiếu xuất.");
+      assertOwn(header, "Không tìm thấy phiếu xuất.");
       await this.undoOut(db, header.id);
       await db.warehouse_stock_outs.delete({ where: { id: header.id } });
       return { ok: true };
@@ -567,7 +593,7 @@ export class WarehouseDocumentsService {
         warehouse_stock_check_items: { include: { warehouse_items: ITEM }, orderBy: { id: "asc" } },
       },
     });
-    if (!row) throw apiError(404, "not_found", "Không tìm thấy phiếu kiểm kê.");
+    assertOwn(row, "Không tìm thấy phiếu kiểm kê.");
     return {
       id: Number(row.id),
       code: row.code,
@@ -669,6 +695,7 @@ export class WarehouseDocumentsService {
       const now = new Date();
       const header = await db.warehouse_stock_checks.create({
         data: {
+          partner_id: scopedPartnerId(),
           code: await this.nextCode(db, "PK", "check"),
           branch_id: body.branchId ? BigInt(body.branchId) : null,
           checked_at: this.checkedAt(body, now),
@@ -686,7 +713,7 @@ export class WarehouseDocumentsService {
   updateCheck(key: number, body: StockCheckBody) {
     return this.prisma.$transaction(async (db) => {
       const header = await db.warehouse_stock_checks.findUnique({ where: { id: BigInt(key) } });
-      if (!header) throw apiError(404, "not_found", "Không tìm thấy phiếu kiểm kê.");
+      assertOwn(header, "Không tìm thấy phiếu kiểm kê.");
       await this.assertBranch(db, body.branchId);
       await this.assertItems(
         db,
@@ -715,7 +742,7 @@ export class WarehouseDocumentsService {
   removeCheck(key: number) {
     return this.prisma.$transaction(async (db) => {
       const header = await db.warehouse_stock_checks.findUnique({ where: { id: BigInt(key) } });
-      if (!header) throw apiError(404, "not_found", "Không tìm thấy phiếu kiểm kê.");
+      assertOwn(header, "Không tìm thấy phiếu kiểm kê.");
       await this.undoCheck(db, header.id);
       await db.warehouse_stock_checks.delete({ where: { id: header.id } });
       return { ok: true };
@@ -732,7 +759,7 @@ export class WarehouseDocumentsService {
         where: { id: BigInt(key) },
         include: { warehouse_stock_check_items: true },
       });
-      if (!header) throw apiError(404, "not_found", "Không tìm thấy phiếu kiểm kê.");
+      assertOwn(header, "Không tìm thấy phiếu kiểm kê.");
       const counted = new Map(body.items.map((line) => [line.lineId, line.handoverQuantity]));
       let mismatch = false;
       for (const line of header.warehouse_stock_check_items) {
@@ -761,8 +788,9 @@ export class WarehouseDocumentsService {
 
   /** Số liệu tổng quan cho trang kho: số vật tư, sắp hết, tổng giá trị tồn */
   async summary() {
+    const partnerId = scopedPartnerId();
     const items = await this.prisma.warehouse_items.findMany({
-      where: { is_active: true },
+      where: { is_active: true, ...(partnerId !== null && { partner_id: partnerId }) },
       select: { quantity: true, min_quantity: true, unit_price: true },
     });
     return {

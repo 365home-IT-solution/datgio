@@ -54,7 +54,11 @@ export class CourtScopeService {
       where: { partner_id: partnerId, deleted_at: null },
       select: { id: true },
     });
-    const scope: CourtScope = { courtIds: rows.map((row) => row.id), ownOnly: null };
+    const scope: CourtScope = {
+      courtIds: rows.map((row) => row.id),
+      ownOnly: null,
+      partnerId,
+    };
     this.cache.set(key, { at: Date.now(), scope });
     return scope;
   }
