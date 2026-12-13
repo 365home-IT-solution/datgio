@@ -490,6 +490,66 @@ async function main() {
   );
   await db.query("delete from roles where name=$1", [roleName]);
 
+  /* ---------- 1d2. Quyền chi tiết: chỉ view_any thì xem được danh sách, không mở được bản ghi ---------- */
+  t.section("1d2. Quyền chi tiết từng màn hình: xem danh sách, xem chi tiết, xoá hàng loạt");
+  const viewRole = `e2e-view-${stamp}`;
+  const viewRoleRes = await call("POST", "/admin/roles", admin.token, {
+    name: viewRole,
+    permissions: ["view_any_court_coupons", "delete_court_marketing"],
+  });
+  const viewEmail = `e2e.view.${stamp}@example.com`;
+  const viewUser = await call("POST", "/admin/staff-users", admin.token, {
+    fullName: "E2E Nhan vien chi xem",
+    email: viewEmail,
+    password: scopePass,
+    roles: [viewRole],
+  });
+  const viewLogin = await call("POST", "/auth/staff/login", null, {
+    login: viewEmail,
+    password: scopePass,
+  });
+  const viewToken = viewLogin.json?.accessToken ?? viewLogin.json?.tokens?.accessToken;
+  t.check(
+    "chuẩn bị vai trò chỉ xem",
+    viewRoleRes.status === 201 && viewUser.status === 201 && Boolean(viewToken),
+    `${show(viewRoleRes)} | ${show(viewUser)} | ${show(viewLogin)}`,
+  );
+  const viewList = await call("GET", "/admin/court-coupons", viewToken);
+  const adminCoupons = await call("GET", "/admin/court-coupons", admin.token);
+  const couponId = (adminCoupons.json?.items ?? adminCoupons.json ?? [])[0]?.id;
+  const viewOne = await call("GET", `/admin/court-coupons/${couponId ?? 1}`, viewToken);
+  const viewDelete = await call("DELETE", "/admin/court-bookings/999999999", viewToken);
+  const viewBulk = await call("DELETE", "/admin/court-bookings", viewToken, { ids: [1] });
+  const viewRoles = await call("GET", "/admin/roles", admin.token);
+  const viewMine = (viewRoles.json?.items ?? viewRoles.json ?? []).find?.(
+    (r) => r.name === viewRole,
+  );
+  t.check("xem danh sách: 200", viewList.status === 200, show(viewList));
+  t.check("mở một bản ghi khi chỉ có view_any: 403", viewOne.status === 403, show(viewOne));
+  t.check(
+    "xoá một bản ghi khi không có quyền delete: 403",
+    viewDelete.status === 403,
+    show(viewDelete),
+  );
+  t.check("xoá hàng loạt khi không có delete_any: 403", viewBulk.status === 403, show(viewBulk));
+  t.check(
+    "quyền nhóm cũ delete_court_marketing quy đổi thành delete + delete_any của màn hình",
+    Boolean(viewMine?.permissions?.includes("delete_court_packages")) &&
+      Boolean(viewMine?.permissions?.includes("delete_any_court_packages")),
+    JSON.stringify(viewMine?.permissions),
+  );
+  if (viewUser.json?.id) {
+    const vid = viewUser.json.id;
+    await db.query("delete from model_has_roles where model_id=$1", [vid]);
+    await db.query("delete from audit_logs where user_id=$1", [vid]);
+    await db.query("delete from users where id=$1", [vid]);
+  }
+  await db.query(
+    "delete from role_has_permissions where role_id in (select id from roles where name=$1)",
+    [viewRole],
+  );
+  await db.query("delete from roles where name=$1", [viewRole]);
+
   /* ---------- 1e. Kho: xuất Excel phiếu, QR vật tư, ngày kiểm kê ---------- */
   t.section("1e. Kho: xuất Excel, QR vật tư, ngày kiểm kê chỉnh được");
   const unitRes = await call("POST", "/admin/warehouse-units", admin.token, {

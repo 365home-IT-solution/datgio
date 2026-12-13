@@ -5,7 +5,7 @@ import type { AuthUser } from "../common/access.js";
 import { hashPassword, normalizePhone } from "../auth/credentials.js";
 import { apiError } from "../common/errors.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { ACTIONS, ALL_PERMISSIONS, MODULES } from "./permissions.js";
+import { ACTIONS, ALL_PERMISSIONS, expandLegacyPermission, MODULES } from "./permissions.js";
 import { CourtScopeService } from "./court-scope.service.js";
 import { PermissionsService } from "./permissions.service.js";
 
@@ -21,9 +21,12 @@ export const roleBody = z.object({
       /^[a-z0-9][a-z0-9_-]{1,49}$/,
       "Tên vai trò gồm 2 đến 50 ký tự chữ thường, số, gạch ngang hoặc gạch dưới.",
     ),
+  // Nhận cả mã quyền nhóm cũ (quy đổi sang quyền từng màn hình) để vai trò và tập lệnh cũ vẫn lưu được
   permissions: z
-    .array(z.enum(ALL_PERMISSIONS as [string, ...string[]]))
-    .max(ALL_PERMISSIONS.length),
+    .array(z.string().max(100))
+    .max(ALL_PERMISSIONS.length * 2)
+    .transform((names) => [...new Set(names.flatMap((name) => expandLegacyPermission(name)))])
+    .pipe(z.array(z.enum(ALL_PERMISSIONS as [string, ...string[]]))),
 });
 export type RoleInput = z.infer<typeof roleBody>;
 
@@ -116,7 +119,11 @@ export class RolesService {
       name: row.name,
       full: this.permissions.isFullRole(row.name),
       users: row._count.model_has_roles,
-      permissions: row.role_has_permissions.map((link) => link.permissions.name).sort(),
+      permissions: [
+        ...new Set(
+          row.role_has_permissions.flatMap((link) => expandLegacyPermission(link.permissions.name)),
+        ),
+      ].sort(),
     }));
   }
 

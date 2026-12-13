@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { AuthUser } from "../common/access.js";
 import type { Env } from "../config/env.js";
+import { expandLegacyPermission } from "./permissions.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
 export type Grants = { full: boolean; permissions: string[] };
@@ -42,7 +43,9 @@ export class PermissionsService {
         });
     const grants: Grants = {
       full,
-      permissions: [...new Set(rows.map((row) => row.permissions.name))],
+      permissions: [
+        ...new Set(rows.flatMap((row) => expandLegacyPermission(row.permissions.name))),
+      ],
     };
     this.cache.set(user.id, { at: Date.now(), grants });
     return grants;

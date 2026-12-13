@@ -27,7 +27,7 @@ huấn luyện viên, doanh nghiệp, kho, banner, popup, form, cài đặt, sao
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | B1                           | Hạn giữ chỗ và cách thanh toán: PayOS 15 phút và chuyển thẳng sang PayOS; chuyển khoản 60 phút; PayOS lỗi tự chuyển khoản; mỗi đối tác một phương thức hiệu lực | xong                                              |
 | B2                           | Không có trang kết quả PayOS (thành công, huỷ, đối chiếu trạng thái khi quay lại)                                                                               | xong                                              |
-| B3                           | `/s/` còn là trang tìm chỗ ở homestay; route homestay cũ (`/booking/[id]`, `/ticket-booking`, ...) vẫn mở                                                       | xong (còn dọn mã homestay)                        |
+| B3                           | `/s/` còn là trang tìm chỗ ở homestay; route homestay cũ (`/booking/[id]`, `/ticket-booking`, ...) vẫn mở                                                       | xong (đã dọn mã homestay, #428)                   |
 | B4                           | Giảm giá khách quen (đơn thứ 2, thứ 3 trở đi, đối tác ghi đè %); dòng "Giảm giá khách quen" ở xác nhận đặt lịch                                                 | xong                                              |
 | B5                           | Mua gói nhiều buổi ngay trên trang sân; khách vãng lai mua và dùng gói theo số điện thoại                                                                       | xong                                              |
 | B6                           | Tách "Thuê vật tư" (gắn kho, hiện "Còn N", khoá khi hết) khỏi "Thêm dịch vụ"                                                                                    | xong                                              |
@@ -94,7 +94,7 @@ huấn luyện viên, doanh nghiệp, kho, banner, popup, form, cài đặt, sao
 | E14 | Gói đối tác thiếu slug, giá landing, nổi bật, tính năng quảng cáo                                                                     | cần quyết                                                                                                               |
 | E15 | Khu quản lý cho đối tác và nhân viên của họ: mã giảm giá, khuyến mãi, kho, bảng giá, camera, nhân viên, vai trò, nhật ký              | lớn                                                                                                                     |
 | E16 | Module Nhân sự (phòng ban, chức danh, lương, chấm công, bảng lương)                                                                   | lớn                                                                                                                     |
-| E17 | Phân quyền theo từng màn (365sport: view, view_any, create, update, delete, delete_any cho mỗi resource)                              | lớn                                                                                                                     |
+| E17 | Phân quyền theo từng màn (365sport: view, view_any, create, update, delete, delete_any cho mỗi resource)                              | xong (#430): 65 màn hình × 6 quyền, vai trò cũ tự quy đổi                                                               |
 
 ## Chưa rà
 
