@@ -518,10 +518,12 @@ async function main() {
   const adminCoupons = await call("GET", "/admin/court-coupons", admin.token);
   const couponId = (adminCoupons.json?.items ?? adminCoupons.json ?? [])[0]?.id;
   const viewOne = await call("GET", `/admin/court-coupons/${couponId ?? 1}`, viewToken);
-  const viewDelete = await call("DELETE", `/admin/court-coupons/${couponId ?? 1}`, viewToken);
+  const viewDelete = await call("DELETE", "/admin/court-bookings/999999999", viewToken);
   const viewBulk = await call("DELETE", "/admin/court-bookings", viewToken, { ids: [1] });
   const viewRoles = await call("GET", "/admin/roles", admin.token);
-  const mine = (viewRoles.json?.items ?? viewRoles.json ?? []).find?.((r) => r.name === viewRole);
+  const viewMine = (viewRoles.json?.items ?? viewRoles.json ?? []).find?.(
+    (r) => r.name === viewRole,
+  );
   t.check("xem danh sách: 200", viewList.status === 200, show(viewList));
   t.check("mở một bản ghi khi chỉ có view_any: 403", viewOne.status === 403, show(viewOne));
   t.check(
@@ -532,9 +534,9 @@ async function main() {
   t.check("xoá hàng loạt khi không có delete_any: 403", viewBulk.status === 403, show(viewBulk));
   t.check(
     "quyền nhóm cũ delete_court_marketing quy đổi thành delete + delete_any của màn hình",
-    Boolean(mine?.permissions?.includes("delete_court_packages")) &&
-      Boolean(mine?.permissions?.includes("delete_any_court_packages")),
-    JSON.stringify(mine?.permissions),
+    Boolean(viewMine?.permissions?.includes("delete_court_packages")) &&
+      Boolean(viewMine?.permissions?.includes("delete_any_court_packages")),
+    JSON.stringify(viewMine?.permissions),
   );
   if (viewUser.json?.id) {
     const vid = viewUser.json.id;
