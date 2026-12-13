@@ -4,7 +4,7 @@ import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zId, zPage } from "../rooms/values.js";
+import { zId, zPage } from "../common/values.js";
 import { courtBody } from "../courts/courts.schemas.js";
 import { CourtsService } from "../courts/courts.service.js";
 import { adminCreateBookingBody, zDate } from "./bookings.schemas.js";

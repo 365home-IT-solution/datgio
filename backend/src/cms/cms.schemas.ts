@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zPage } from "../rooms/values.js";
+import { zPage } from "../common/values.js";
 
 const text = (max: number, message = "Quá dài.") => z.string().trim().max(max, message);
 const optional = (max: number) =>

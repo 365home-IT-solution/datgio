@@ -4,7 +4,7 @@ import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrivateFilesService } from "../media/private-files.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zPage } from "../rooms/values.js";
+import { zPage } from "../common/values.js";
 
 type FundRow = Prisma.booking_fundsGetPayload<object>;
 

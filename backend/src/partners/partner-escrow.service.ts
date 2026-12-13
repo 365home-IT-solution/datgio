@@ -5,7 +5,7 @@ import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zPage } from "../rooms/values.js";
+import { zPage } from "../common/values.js";
 
 type Tx = Prisma.TransactionClient;
 

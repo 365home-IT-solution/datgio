@@ -5,7 +5,7 @@ import { apiError } from "../common/errors.js";
 import { hashPassword, normalizePhone } from "../auth/credentials.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zPage } from "../rooms/values.js";
+import { zPage } from "../common/values.js";
 import { PartnerSubscriptionsService, addMonths } from "./partner-subscriptions.service.js";
 import { SubscriptionPlansService } from "./subscription-plans.service.js";
 

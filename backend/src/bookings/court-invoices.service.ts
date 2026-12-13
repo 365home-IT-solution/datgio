@@ -5,7 +5,7 @@ import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { CCCD_PATH, PrivateFilesService } from "../media/private-files.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zPage } from "../rooms/values.js";
+import { zPage } from "../common/values.js";
 
 /** Bỏ thẻ HTML khỏi chữ khách nhập (như `strip_tags` của 365sport) */
 const plain = (value: string) => value.replace(/<[^>]*>/g, "").trim();

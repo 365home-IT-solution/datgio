@@ -6,7 +6,7 @@ import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrivateFilesService } from "../media/private-files.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zId, zPage } from "../rooms/values.js";
+import { zId, zPage } from "../common/values.js";
 import { normalizePhone } from "../auth/credentials.js";
 import { BookingsService } from "./bookings.service.js";
 import { type TransferProvider, transferRef } from "./payment-transfer.js";

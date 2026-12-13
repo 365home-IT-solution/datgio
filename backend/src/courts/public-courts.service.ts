@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { apiError } from "../common/errors.js";
 import { IntegrationSettingsService } from "../integrations/integration-settings.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { num, slugify } from "../rooms/values.js";
+import { num, slugify } from "../common/values.js";
 import { CourtsService } from "./courts.service.js";
 
 /** Khu vực = tỉnh/thành hoặc phường/xã có sân đang hiển thị; slug sinh từ tên (vd "Cần Thơ" → can-tho) */

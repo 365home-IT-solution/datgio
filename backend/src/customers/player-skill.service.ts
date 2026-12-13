@@ -3,7 +3,7 @@ import { z } from "zod";
 import { apiError } from "../common/errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zPage } from "../rooms/values.js";
+import { zPage } from "../common/values.js";
 import { GENERAL_SPORT, SKILL_LEVELS, skillLabel, skillOptions } from "./skill-levels.js";
 
 const level = z.enum(SKILL_LEVELS);

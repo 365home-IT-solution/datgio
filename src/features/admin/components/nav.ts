@@ -19,7 +19,6 @@ import {
   BadgePercent,
   History,
   LayoutTemplate,
-  BedDouble,
   Building2,
   Table2,
   BellRing,
@@ -29,7 +28,6 @@ import {
   UserRound,
   PanelBottom,
   Store,
-  CalendarCheck,
   CalendarDays,
   HandCoins,
   House,
@@ -41,7 +39,6 @@ import {
   Percent,
   ListChecks,
   SearchCheck,
-  Shapes,
   Tags,
   Ticket,
   Undo2,
@@ -319,17 +316,7 @@ export const adminNavTree: AdminNavNode[] = [
       },
     ],
   },
-  {
-    title: "Chỗ ở (cũ)",
-    icon: BedDouble,
-    items: [
-      { href: routes.adminBookings, title: "Đặt phòng", icon: CalendarCheck },
-      { href: routes.adminRooms, title: "Phòng", icon: BedDouble },
-      { href: routes.adminBranches, title: "Chi nhánh", icon: Building2 },
-      { href: routes.adminCatalog, title: "Danh mục", icon: Shapes },
-      { href: routes.adminPromotions, title: "Khuyến mãi chỗ ở", icon: BadgePercent },
-    ],
-  },
+  { href: routes.adminPromotions, title: "Khuyến mãi", icon: BadgePercent },
   { href: routes.home, title: "Xem website", icon: House, external: true },
 ];
 

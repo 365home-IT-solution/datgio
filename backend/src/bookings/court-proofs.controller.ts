@@ -6,7 +6,7 @@ import { memoryStorage } from "multer";
 import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId, zText } from "../rooms/values.js";
+import { zId, zText } from "../common/values.js";
 import { CourtProofsService } from "./court-proofs.service.js";
 import { BookingsService } from "./bookings.service.js";
 

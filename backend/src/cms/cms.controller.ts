@@ -17,7 +17,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId } from "../rooms/values.js";
+import { zId } from "../common/values.js";
 import { CmsCompanyService } from "./cms-company.service.js";
 import { CmsContentService } from "./cms-content.service.js";
 import { CmsFormsService } from "./cms-forms.service.js";

@@ -7,7 +7,7 @@ import type { Prisma } from "../generated/prisma/client.js";
 import { CCCD_PATH, PrivateFilesService } from "../media/private-files.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { PartnerSignupsService, signupBody } from "./partner-signups.service.js";
-import { zPage } from "../rooms/values.js";
+import { zPage } from "../common/values.js";
 
 const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 

@@ -72,7 +72,6 @@ export const routes = {
   /** Chi tiết đơn đặt phòng, cũng là trang tới sau khi thanh toán (không index) */
   booking: (id: string) => `/booking/${encodeURIComponent(id)}/`,
   /** Trang thanh toán của đơn: quét mã QR, giữ phòng 15 phút (không index) */
-  bookingPayment: (id: string) => `/booking/${encodeURIComponent(id)}/payment/`,
   /** Trang đối tác tự đăng chỗ ở: URL cũ của 365home.vn, thư mục `(partner)/become-a-partner/` */
   partner: `${LEGACY_PATHS.partner.url}/`,
   /** Tra cứu trạng thái đăng ký đối tác bằng mã nhận lúc đăng ký, thư mục `become-a-partner/status/[token]/` */
@@ -109,16 +108,6 @@ export const routes = {
   login: `${LEGACY_PATHS.login.url}/`,
   admin: "/admin/",
   adminLogin: "/admin/login/",
-  adminBookings: "/admin/bookings/",
-  adminBookingNew: "/admin/bookings/new/",
-  adminBooking: (id: string) => `/admin/bookings/${encodeURIComponent(id)}/`,
-  adminRooms: "/admin/rooms/",
-  adminRoomNew: "/admin/rooms/new/",
-  adminRoom: (id: string) => `/admin/rooms/${encodeURIComponent(id)}/`,
-  adminBranches: "/admin/branches/",
-  adminBranchNew: "/admin/branches/new/",
-  adminBranch: (id: number) => `/admin/branches/${id}/`,
-  adminCatalog: "/admin/catalog/",
   adminCourtBookings: "/admin/court-bookings/",
   adminCourtBookingNew: "/admin/court-bookings/new/",
   adminCourtBookingCalendar: "/admin/court-bookings/calendar/",

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zPage } from "../rooms/values.js";
+import { zPage } from "../common/values.js";
 
 type TournamentRow = Prisma.tournamentsGetPayload<object>;
 type MatchRow = Prisma.tournament_matchesGetPayload<object>;

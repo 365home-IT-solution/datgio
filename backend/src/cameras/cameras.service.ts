@@ -7,7 +7,7 @@ import type { Env } from "../config/env.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PartnerSubscriptionsService } from "../partners/partner-subscriptions.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zId, zPage } from "../rooms/values.js";
+import { zId, zPage } from "../common/values.js";
 import { decryptSecret, encryptSecret } from "./camera-secret.js";
 import { allowedCourtIds } from "../access/court-scope.js";
 import { issueCameraToken } from "./camera-token.js";

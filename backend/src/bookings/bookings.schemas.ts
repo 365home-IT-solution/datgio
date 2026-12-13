@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zId, zPage, zText } from "../rooms/values.js";
+import { zId, zPage, zText } from "../common/values.js";
 import { couponCodes } from "./court-coupons.service.js";
 
 export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày có dạng YYYY-MM-DD.");

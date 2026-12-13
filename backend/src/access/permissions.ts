@@ -64,7 +64,11 @@ export const MODULES: PermissionModule[] = [
       "court-package-orders",
     ],
   },
-  { key: "court_report", label: "Báo cáo sân", segments: ["court-reports", "court-stats"] },
+  {
+    key: "court_report",
+    label: "Báo cáo sân",
+    segments: ["court-reports", "court-stats", "revenue", "today"],
+  },
   {
     key: "warehouse",
     label: "Kho dụng cụ",
@@ -85,20 +89,6 @@ export const MODULES: PermissionModule[] = [
     key: "partner_subscription",
     label: "Đối tác và gói dịch vụ",
     segments: ["partner-signups", "subscription-plans"],
-  },
-  {
-    key: "room",
-    label: "Phòng, chi nhánh và đơn phòng",
-    segments: [
-      "rooms",
-      "room-types",
-      "amenities",
-      "branches",
-      "services",
-      "orders",
-      "revenue",
-      "today",
-    ],
   },
   {
     key: "customer",

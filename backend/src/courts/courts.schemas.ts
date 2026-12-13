@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zId, zPage, zText } from "../rooms/values.js";
+import { zId, zPage, zText } from "../common/values.js";
 import { tiersSchema } from "../bookings/booking-cancellation.js";
 import { MAX_UNITS, unitSchema } from "./court-slots.js";
 
