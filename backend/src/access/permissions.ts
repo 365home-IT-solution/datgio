@@ -115,6 +115,7 @@ export const PARTNER_MODULES = [
   "court_promotions",
   "cameras",
   "court_price_boards",
+  "audit_logs",
 ];
 
 /** Mô-đun của một đoạn đường dẫn API */

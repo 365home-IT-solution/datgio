@@ -663,6 +663,24 @@ async function main() {
     `${courtOfA.status}/${courtOfB.status}`,
   );
 
+  /* ---------- 6a5. Đối tác xem nhật ký thao tác của chính mình ---------- */
+  t.section("6a5. Đối tác chỉ xem nhật ký thao tác của đối tác mình");
+  await sleep(1500);
+  const logsA = await call("GET", "/admin/audit-logs?limit=100", A.token);
+  const logsB = await call("GET", "/admin/audit-logs?limit=100", B.token);
+  const itemsA = logsA.json?.items ?? [];
+  const itemsB = logsB.json?.items ?? [];
+  t.check(
+    "nhật ký của A có thao tác của A và toàn bộ là của A",
+    logsA.status === 200 && itemsA.length > 0 && itemsA.every((item) => item.userId === A.userId),
+    show(logsA).slice(0, 300),
+  );
+  t.check(
+    "nhật ký của B không lẫn thao tác của A",
+    logsB.status === 200 && itemsB.every((item) => item.userId === B.userId),
+    show(logsB).slice(0, 300),
+  );
+
   /* ---------- 6b. Cách thu tiền của đối tác ---------- */
   t.section("6b. Cách thu tiền và hạn giữ chỗ");
   await sleep(61_000);
@@ -1171,6 +1189,7 @@ try {
     "delete from partner_sepay_accounts where partner_id = any($1)",
     [partnerIds],
   );
+  await step("nhật ký thao tác", "delete from audit_logs where user_id = any($1)", [userIds]);
   await step("tài khoản đối tác", "delete from users where id = any($1)", [userIds]);
   await step("gói đã đăng ký", "delete from partner_subscriptions where partner_id = any($1)", [
     partnerIds,
