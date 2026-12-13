@@ -506,6 +506,52 @@ async function main() {
   const lockedC = await call("GET", "/admin/court-coupons", C.token);
   t.check("gói hết hạn thì bị khoá (402)", lockedC.status === 402, show(lockedC));
 
+  /* ---------- 6a3. Đối tác tự quản camera của sân mình ---------- */
+  t.section("6a3. Đối tác quản camera, chỉ trong các sân của mình");
+  const cam = (courtId, suffix) => ({
+    courtId,
+    name: `E2E Camera ${suffix}`,
+    streamKey: `e2e-${stamp}-${suffix}`,
+    isActive: true,
+    alertEnabled: false,
+  });
+  const camA = await call("POST", "/admin/cameras", A.token, cam(idA, "A"));
+  t.check("đối tác A thêm camera cho sân của mình: 201", camA.status === 201, show(camA));
+  const camForeign = await call("POST", "/admin/cameras", A.token, cam(idB, "X"));
+  t.check("A thêm camera cho sân của B: 403", camForeign.status === 403, show(camForeign));
+  const camB = await call("POST", "/admin/cameras", B.token, cam(idB, "B"));
+  const camList = await call("GET", "/admin/cameras", A.token);
+  const camNames = (camList.json?.items ?? []).map((item) => item.name);
+  t.check(
+    "danh sách camera của A chỉ có camera của A",
+    camList.status === 200 &&
+      camNames.includes("E2E Camera A") &&
+      !camNames.includes("E2E Camera B"),
+    show(camList),
+  );
+  const camEditForeign = await call(
+    "PUT",
+    `/admin/cameras/${camB.json?.id}`,
+    A.token,
+    cam(idA, "B"),
+  );
+  const camLiveForeign = await call("GET", `/admin/cameras/${camB.json?.id}/live`, A.token);
+  const camDelForeign = await call("DELETE", `/admin/cameras/${camB.json?.id}`, A.token);
+  t.check(
+    "A không sửa, xem trực tiếp, xoá được camera của B (403)",
+    camEditForeign.status === 403 && camLiveForeign.status === 403 && camDelForeign.status === 403,
+    `${camEditForeign.status}/${camLiveForeign.status}/${camDelForeign.status}`,
+  );
+  const camClosed = await Promise.all([
+    call("GET", "/admin/camera-settings", A.token),
+    call("GET", "/admin/camera-alerts", A.token),
+  ]);
+  t.check(
+    "cấu hình Frigate và cảnh báo vẫn đóng với đối tác (403)",
+    camClosed.every((r) => r.status === 403),
+    camClosed.map((r) => r.status).join("/"),
+  );
+
   /* ---------- 6b. Cách thu tiền của đối tác ---------- */
   t.section("6b. Cách thu tiền và hạn giữ chỗ");
   await sleep(61_000);
@@ -1005,6 +1051,7 @@ try {
   await step("dịch vụ", "delete from court_services where name like 'E2E %'");
   await step("vật tư", "delete from warehouse_items where name like 'E2E %'");
   await step("đơn vị tính", "delete from warehouse_units where name like 'E2E %'");
+  await step("camera", "delete from court_cameras where name like 'E2E %'");
   await step("mã giảm giá", "delete from court_coupons where name like 'E2E %'");
   await step("sân", "delete from courts where name like 'E2E %'");
   await step(
