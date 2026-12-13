@@ -20,7 +20,7 @@ const listQuery = z.object({ courtId: zId.optional() });
 /** Camera an ninh của sân: danh sách theo sân, thêm, sửa, xoá (chỉ admin) */
 @ApiTags("admin")
 @ApiBearerAuth()
-@Kinds("admin")
+@Kinds("admin", "partner")
 @Controller("admin/cameras")
 export class CamerasAdminController {
   constructor(private readonly cameras: CamerasService) {}
