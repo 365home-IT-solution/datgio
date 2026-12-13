@@ -38,6 +38,7 @@ export class CourtsAdminController {
     private readonly priceLogs: PriceLogsService,
   ) {}
 
+  @Kinds("admin", "partner")
   @Get("court-time-slots")
   @ApiOperation({
     summary:
@@ -124,6 +125,7 @@ export class CourtsAdminController {
 
   /* ---------- Sân ---------- */
 
+  @Kinds("admin", "partner")
   @Get("courts")
   @ApiOperation({
     summary: "Danh sách sân: tìm theo tên, lọc danh mục / chi nhánh / trạng thái, phân trang",

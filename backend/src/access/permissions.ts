@@ -109,6 +109,9 @@ export const MODULES: PermissionModule[] = SCREENS.map((screen) => ({
   segments: screen.segments,
 }));
 
+/** Màn hình đối tác chủ sân tự quản trong khu admin (thêm mô-đun mới thì thêm vào đây và `@Kinds("admin", "partner")` ở controller) */
+export const PARTNER_MODULES = ["court_coupons", "court_promotions"];
+
 /** Mô-đun của một đoạn đường dẫn API */
 export const moduleOfSegment = (segment: string) =>
   MODULES.find((item) => item.segments.includes(segment))?.key ?? null;

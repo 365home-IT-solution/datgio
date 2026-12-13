@@ -19,7 +19,7 @@ const doc = (schema: z.ZodType) => ({
 /** Khuyến mãi theo khung giờ (chỉ admin): giảm hoặc tăng giá, tính khi khách đặt và báo giá */
 @ApiTags("admin")
 @ApiBearerAuth()
-@Kinds("admin")
+@Kinds("admin", "partner")
 @Controller("admin/court-promotions")
 export class CourtPromotionsAdminController {
   constructor(private readonly promotions: CourtPromotionsService) {}

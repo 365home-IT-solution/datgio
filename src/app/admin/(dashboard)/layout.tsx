@@ -87,6 +87,7 @@ async function Topbar({ wordpressAdminUrl }: { wordpressAdminUrl: string | null 
   const firstName = admin.fullName?.trim().split(/s+/).at(-1);
   return (
     <AdminTopbar
+      partner={admin.kind === "partner"}
       greeting={firstName ? `Chào buổi sáng, ${firstName}` : "Chào buổi sáng"}
       account={
         <AdminAccountMenu

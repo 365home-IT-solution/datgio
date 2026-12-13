@@ -65,7 +65,7 @@ export class GuestCourtCouponsController {
 
 @ApiTags("admin")
 @ApiBearerAuth()
-@Kinds("admin")
+@Kinds("admin", "partner")
 @Controller("admin/court-coupons")
 export class CourtCouponsAdminController {
   constructor(private readonly coupons: CourtCouponsService) {}

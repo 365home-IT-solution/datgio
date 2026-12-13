@@ -11,7 +11,7 @@ export async function proxy(request: NextRequest) {
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET }).catch(
     () => null,
   );
-  const isAdmin = token?.account?.kind === "admin";
+  const isAdmin = token?.account?.kind === "admin" || token?.account?.kind === "partner";
 
   if (!isAdmin && !isLogin) {
     const url = new URL("/admin/login/", request.url);

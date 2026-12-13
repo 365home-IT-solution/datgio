@@ -45,6 +45,20 @@ export class CourtScopeService {
     return scope;
   }
 
+  /** Phạm vi của tài khoản đối tác: chỉ các sân của đối tác đó (chưa có sân thì không thấy gì) */
+  async ofPartner(partnerId: string): Promise<CourtScope> {
+    const key = `partner:${partnerId}`;
+    const hit = this.cache.get(key);
+    if (hit && Date.now() - hit.at < TTL_MS) return hit.scope;
+    const rows = await this.prisma.courts.findMany({
+      where: { partner_id: partnerId, deleted_at: null },
+      select: { id: true },
+    });
+    const scope: CourtScope = { courtIds: rows.map((row) => row.id), ownOnly: null };
+    this.cache.set(key, { at: Date.now(), scope });
+    return scope;
+  }
+
   async view(userId: string) {
     await this.assertStaff(userId);
     const [rows, own] = await Promise.all([

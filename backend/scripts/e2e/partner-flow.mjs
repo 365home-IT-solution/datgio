@@ -416,6 +416,96 @@ async function main() {
     show(todayOverview),
   );
 
+  /* ---------- 6a2. Đối tác tự quản mã giảm giá và khuyến mãi của sân mình ---------- */
+  t.section("6a2. Đối tác dùng API quản lý mã giảm giá, chỉ trong các sân của mình");
+  const coupon = (suffix, extra) => ({
+    code: `E2E${stamp}${suffix}`,
+    name: `E2E ma ${suffix}`,
+    type: "percentage",
+    value: 5,
+    startAt: new Date(Date.now() - 86_400_000).toISOString(),
+    isActive: true,
+    ...extra,
+  });
+  const ownCoupon = await call(
+    "POST",
+    "/admin/court-coupons",
+    A.token,
+    coupon("A", { applyType: "specific_court", courtId: idA }),
+  );
+  t.check("đối tác A tạo mã cho sân của mình: 201", ownCoupon.status === 201, show(ownCoupon));
+  const foreignCoupon = await call(
+    "POST",
+    "/admin/court-coupons",
+    A.token,
+    coupon("X", { applyType: "specific_court", courtId: idB }),
+  );
+  t.check("đối tác A tạo mã cho sân của B: 403", foreignCoupon.status === 403, show(foreignCoupon));
+  const allCoupon = await call(
+    "POST",
+    "/admin/court-coupons",
+    A.token,
+    coupon("Y", { applyType: "all_courts" }),
+  );
+  t.check("đối tác không tạo được mã áp mọi sân (403)", allCoupon.status === 403, show(allCoupon));
+  const bCoupon = await call(
+    "POST",
+    "/admin/court-coupons",
+    B.token,
+    coupon("B", { applyType: "specific_court", courtId: idB }),
+  );
+  const couponListA = await call("GET", "/admin/court-coupons", A.token);
+  const couponCodesA = (couponListA.json?.items ?? []).map((item) => item.code);
+  t.check(
+    "danh sách của A có mã của A, không có mã của B",
+    couponListA.status === 200 &&
+      couponCodesA.includes(`E2E${stamp}A`) &&
+      !couponCodesA.includes(`E2E${stamp}B`),
+    show(couponListA),
+  );
+  const readForeign = await call("GET", `/admin/court-coupons/${bCoupon.json?.id}`, A.token);
+  const editForeign = await call("PATCH", `/admin/court-coupons/${bCoupon.json?.id}`, A.token, {
+    ...coupon("B", { applyType: "specific_court", courtId: idA }),
+  });
+  const delForeign = await call("DELETE", `/admin/court-coupons/${bCoupon.json?.id}`, A.token);
+  t.check(
+    "A không xem, sửa, xoá được mã của B (403)",
+    readForeign.status === 403 && editForeign.status === 403 && delForeign.status === 403,
+    `${readForeign.status}/${editForeign.status}/${delForeign.status}`,
+  );
+  const courtsOfA = await call("GET", "/admin/courts?limit=100", A.token);
+  const ownCourts = courtsOfA.json?.items ?? [];
+  t.check(
+    "danh sách sân của A chỉ có sân của A",
+    courtsOfA.status === 200 &&
+      ownCourts.length > 0 &&
+      ownCourts.every((item) => item.partner?.id === A.partnerId),
+    show(courtsOfA).slice(0, 300),
+  );
+  const promoList = await call("GET", "/admin/court-promotions", A.token);
+  t.check("đối tác xem được danh sách khuyến mãi (200)", promoList.status === 200, show(promoList));
+  const closed = await Promise.all([
+    call("GET", "/admin/court-bookings", A.token),
+    call("GET", "/admin/customers", A.token),
+    call("GET", "/admin/roles", A.token),
+    call("POST", "/admin/courts", A.token, courtBody("E2E San Z", A.partnerId)),
+  ]);
+  t.check(
+    "API admin khác vẫn đóng với đối tác (403)",
+    closed.every((r) => r.status === 403),
+    closed.map((r) => r.status).join("/"),
+  );
+  const myPerms = await call("GET", "/admin/me/permissions", A.token);
+  t.check(
+    "quyền của đối tác chỉ gồm mã giảm giá và khuyến mãi",
+    myPerms.status === 200 &&
+      myPerms.json?.permissions?.includes("view_any_court_coupons") &&
+      !myPerms.json?.permissions?.includes("view_any_court_bookings"),
+    show(myPerms),
+  );
+  const lockedC = await call("GET", "/admin/court-coupons", C.token);
+  t.check("gói hết hạn thì bị khoá (402)", lockedC.status === 402, show(lockedC));
+
   /* ---------- 6b. Cách thu tiền của đối tác ---------- */
   t.section("6b. Cách thu tiền và hạn giữ chỗ");
   await sleep(61_000);
@@ -915,6 +1005,7 @@ try {
   await step("dịch vụ", "delete from court_services where name like 'E2E %'");
   await step("vật tư", "delete from warehouse_items where name like 'E2E %'");
   await step("đơn vị tính", "delete from warehouse_units where name like 'E2E %'");
+  await step("mã giảm giá", "delete from court_coupons where name like 'E2E %'");
   await step("sân", "delete from courts where name like 'E2E %'");
   await step(
     "tài khoản nhận tiền",

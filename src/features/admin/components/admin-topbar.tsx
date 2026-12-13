@@ -19,7 +19,16 @@ const LIST_TITLES: Record<string, string> = {
  * và nút thêm (đơn / sân).
  * Menu tài khoản (`account`) đặt ở cuối.
  */
-export function AdminTopbar({ greeting, account }: { greeting: string; account: React.ReactNode }) {
+export function AdminTopbar({
+  greeting,
+  account,
+  partner = false,
+}: {
+  greeting: string;
+  account: React.ReactNode;
+  /** Tài khoản đối tác: không có tìm kiếm chung và nút thêm sân, có lối về khu đối tác */
+  partner?: boolean;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -49,38 +58,48 @@ export function AdminTopbar({ greeting, account }: { greeting: string; account: 
         <div className="flex-1" />
       )}
 
-      <form
-        role="search"
-        className="relative min-w-0 flex-1 lg:max-w-60 lg:flex-none"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const q = query.trim();
-          const target = onRefunds
-            ? routes.adminCourtRefunds
-            : onCourtBookings
-              ? routes.adminCourtBookings
-              : onMedia
-                ? routes.adminMedia
-                : routes.adminCourts;
-          router.push(q ? `${target}?q=${encodeURIComponent(q)}` : target);
-        }}
-      >
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={searchLabel}
-          aria-label={searchLabel}
-          className="h-12 w-full rounded-full bg-background pr-4 pl-11 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        />
-      </form>
+      {partner ? (
+        <Link
+          prefetch={false}
+          href={routes.partnerToday}
+          className="flex h-12 items-center rounded-full bg-background px-5 text-sm font-medium hover:bg-background/80"
+        >
+          Về khu đối tác
+        </Link>
+      ) : (
+        <form
+          role="search"
+          className="relative min-w-0 flex-1 lg:max-w-60 lg:flex-none"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const q = query.trim();
+            const target = onRefunds
+              ? routes.adminCourtRefunds
+              : onCourtBookings
+                ? routes.adminCourtBookings
+                : onMedia
+                  ? routes.adminMedia
+                  : routes.adminCourts;
+            router.push(q ? `${target}?q=${encodeURIComponent(q)}` : target);
+          }}
+        >
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={searchLabel}
+            aria-label={searchLabel}
+            className="h-12 w-full rounded-full bg-background pr-4 pl-11 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </form>
+      )}
 
       {account}
 
-      {!onRefunds && (
+      {!onRefunds && !partner && (
         <Button
           asChild
           className="hidden h-12 rounded-full bg-foreground px-5 text-sm font-medium text-background hover:bg-foreground/90 sm:flex"
