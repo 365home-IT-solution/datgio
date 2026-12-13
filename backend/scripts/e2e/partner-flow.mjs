@@ -681,6 +681,139 @@ async function main() {
     show(logsB).slice(0, 300),
   );
 
+  /* ---------- 6a6. Đối tác tự quản kho riêng ---------- */
+  t.section("6a6. Đối tác quản kho riêng: vật tư, phiếu nhập, xuất, kiểm kê");
+  const whUnit = await call("POST", "/admin/warehouse-units", admin.token, {
+    name: `E2E don vi kho ${stamp}`,
+  });
+  const itemBody = (name, sku) => ({
+    name,
+    sku,
+    unitId: whUnit.json?.id,
+    quantity: 5,
+    quantityInUse: 0,
+    minQuantity: 0,
+    unitPrice: 10000,
+  });
+  const whA = await call(
+    "POST",
+    "/admin/warehouse-items",
+    A.token,
+    itemBody("E2E Vat tu A", `SKU${stamp}`),
+  );
+  const whB = await call(
+    "POST",
+    "/admin/warehouse-items",
+    B.token,
+    itemBody("E2E Vat tu B", `SKU${stamp}`),
+  );
+  t.check(
+    "A và B cùng dùng một mã SKU cho vật tư của mình: 201 cả hai",
+    whA.status === 201 && whB.status === 201,
+    `${show(whA)} | ${show(whB)}`,
+  );
+  const whDup = await call(
+    "POST",
+    "/admin/warehouse-items",
+    A.token,
+    itemBody("E2E Vat tu A2", `SKU${stamp}`),
+  );
+  t.check("A trùng SKU trong kho của mình: 409", whDup.status === 409, show(whDup));
+  const whListA = await call("GET", "/admin/warehouse-items", A.token);
+  const whNames = (whListA.json ?? []).map((item) => item.name);
+  t.check(
+    "danh sách vật tư của A chỉ có vật tư của A",
+    whListA.status === 200 && whNames.includes("E2E Vat tu A") && !whNames.includes("E2E Vat tu B"),
+    show(whListA).slice(0, 300),
+  );
+  const bItem = whB.json?.id;
+  const whForeign = await Promise.all([
+    call("GET", `/admin/warehouse-items/${bItem}`, A.token),
+    call(
+      "PUT",
+      `/admin/warehouse-items/${bItem}`,
+      A.token,
+      itemBody("E2E Vat tu B", `SKU${stamp}x`),
+    ),
+    call("GET", `/admin/warehouse-items/${bItem}/movements`, A.token),
+    call("GET", `/admin/warehouse-items/${bItem}/qr`, A.token),
+    call("DELETE", `/admin/warehouse-items/${bItem}`, A.token),
+  ]);
+  t.check(
+    "A không xem, sửa, xem lịch sử, QR, xoá được vật tư của B (404)",
+    whForeign.every((r) => r.status === 404),
+    whForeign.map((r) => r.status).join("/"),
+  );
+  const inA = await call("POST", "/admin/warehouse-stock-ins", A.token, {
+    items: [{ itemId: whA.json?.id, quantity: 3, unitPrice: 10000 }],
+  });
+  const afterIn = await call("GET", `/admin/warehouse-items/${whA.json?.id}`, A.token);
+  t.check(
+    "A lập phiếu nhập cho vật tư của mình: 201, tồn tăng 5 lên 8",
+    inA.status === 201 && afterIn.json?.quantity === 8,
+    `${show(inA).slice(0, 200)} | ${afterIn.json?.quantity}`,
+  );
+  const inForeignItem = await call("POST", "/admin/warehouse-stock-ins", A.token, {
+    items: [{ itemId: bItem, quantity: 1, unitPrice: 1 }],
+  });
+  t.check("A nhập kho bằng vật tư của B: 400", inForeignItem.status === 400, show(inForeignItem));
+  const outA = await call("POST", "/admin/warehouse-stock-outs", A.token, {
+    items: [{ itemId: whA.json?.id, quantity: 2, reason: "damaged" }],
+  });
+  const checkA = await call("POST", "/admin/warehouse-stock-checks", A.token, {
+    items: [{ itemId: whA.json?.id, actualQuantity: 6 }],
+  });
+  t.check(
+    "A lập phiếu xuất và phiếu kiểm kê: 201",
+    outA.status === 201 && checkA.status === 201,
+    `${show(outA).slice(0, 200)} | ${show(checkA).slice(0, 200)}`,
+  );
+  const docsB = await Promise.all([
+    call("GET", `/admin/warehouse-stock-ins/${inA.json?.id}`, B.token),
+    call("GET", `/admin/warehouse-stock-outs/${outA.json?.id}`, B.token),
+    call("GET", `/admin/warehouse-stock-checks/${checkA.json?.id}`, B.token),
+    call("DELETE", `/admin/warehouse-stock-ins/${inA.json?.id}`, B.token),
+  ]);
+  t.check(
+    "B không xem, xoá được phiếu của A (404)",
+    docsB.every((r) => r.status === 404),
+    docsB.map((r) => r.status).join("/"),
+  );
+  const docsListB = await Promise.all([
+    call("GET", "/admin/warehouse-stock-ins", B.token),
+    call("GET", "/admin/warehouse-stock-outs", B.token),
+    call("GET", "/admin/warehouse-stock-checks", B.token),
+  ]);
+  t.check(
+    "danh sách phiếu của B không có phiếu của A",
+    docsListB.every((r) => r.status === 200 && (r.json ?? []).length === 0),
+    docsListB.map((r) => `${r.status}:${(r.json ?? []).length}`).join("/"),
+  );
+  const whSummary = await call("GET", "/admin/warehouse-summary", A.token);
+  t.check(
+    "tổng quan kho của A chỉ tính vật tư của A",
+    whSummary.json?.itemCount === 1,
+    show(whSummary),
+  );
+  const whOptions = await call("GET", "/admin/warehouse-options", A.token);
+  t.check(
+    "ô chọn của A không có chi nhánh và nhân viên chung",
+    whOptions.status === 200 &&
+      whOptions.json?.branches?.length === 0 &&
+      whOptions.json?.employees?.length === 0 &&
+      whOptions.json?.units?.length > 0,
+    show(whOptions).slice(0, 200),
+  );
+  const whClosed = await Promise.all([
+    call("POST", "/admin/warehouse-units", A.token, { name: "E2E khong duoc" }),
+    call("GET", "/admin/warehouse-rentals", A.token),
+  ]);
+  t.check(
+    "tạo đơn vị tính và xem lượt thuê vẫn chỉ admin (403)",
+    whClosed.every((r) => r.status === 403),
+    whClosed.map((r) => r.status).join("/"),
+  );
+
   /* ---------- 6b. Cách thu tiền của đối tác ---------- */
   t.section("6b. Cách thu tiền và hạn giữ chỗ");
   await sleep(61_000);
@@ -1178,6 +1311,40 @@ try {
     "delete from court_service_assigns where service_id in (select id from court_services where name like 'E2E %')",
   );
   await step("dịch vụ", "delete from court_services where name like 'E2E %'");
+  await step(
+    "phiếu kiểm kê",
+    "delete from warehouse_stock_check_items where warehouse_stock_check_id in (select id from warehouse_stock_checks where partner_id = any($1))",
+    [partnerIds],
+  );
+  await step(
+    "phiếu kiểm kê (đầu phiếu)",
+    "delete from warehouse_stock_checks where partner_id = any($1)",
+    [partnerIds],
+  );
+  await step(
+    "phiếu xuất",
+    "delete from warehouse_stock_out_items where warehouse_stock_out_id in (select id from warehouse_stock_outs where partner_id = any($1))",
+    [partnerIds],
+  );
+  await step(
+    "phiếu xuất (đầu phiếu)",
+    "delete from warehouse_stock_outs where partner_id = any($1)",
+    [partnerIds],
+  );
+  await step(
+    "phiếu nhập",
+    "delete from warehouse_stock_in_items where warehouse_stock_in_id in (select id from warehouse_stock_ins where partner_id = any($1))",
+    [partnerIds],
+  );
+  await step(
+    "phiếu nhập (đầu phiếu)",
+    "delete from warehouse_stock_ins where partner_id = any($1)",
+    [partnerIds],
+  );
+  await step(
+    "điều chỉnh tồn",
+    "delete from warehouse_item_adjustments where warehouse_item_id in (select id from warehouse_items where name like 'E2E %')",
+  );
   await step("vật tư", "delete from warehouse_items where name like 'E2E %'");
   await step("đơn vị tính", "delete from warehouse_units where name like 'E2E %'");
   await step("bảng giá nâng cao", "delete from court_price_boards where name like 'E2E %'");

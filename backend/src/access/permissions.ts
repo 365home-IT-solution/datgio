@@ -116,6 +116,10 @@ export const PARTNER_MODULES = [
   "cameras",
   "court_price_boards",
   "audit_logs",
+  "warehouse_items",
+  "warehouse_stock_ins",
+  "warehouse_stock_outs",
+  "warehouse_stock_checks",
 ];
 
 /** Mô-đun của một đoạn đường dẫn API */

@@ -11,6 +11,8 @@ export type CourtScope = {
   courtIds: bigint[] | null;
   /** Id nhân viên khi chỉ được xem đơn do chính mình tạo */
   ownOnly: string | null;
+  /** Đối tác của tài khoản đối tác (dữ liệu riêng theo đối tác như kho lọc theo mã này); null với admin và nhân viên */
+  partnerId?: string | null;
 };
 
 export const courtScopeStorage = new AsyncLocalStorage<CourtScope>();
@@ -47,8 +49,12 @@ export const setCourtScope = (next: CourtScope) => {
   if (scope) {
     scope.courtIds = next.courtIds;
     scope.ownOnly = next.ownOnly;
+    scope.partnerId = next.partnerId ?? null;
   }
 };
 
 /** Phạm vi hiện tại (cho truy vấn SQL thô) */
+/** Mã đối tác đang bị giới hạn, null là không giới hạn theo đối tác */
+export const scopedPartnerId = (): string | null => store()?.partnerId ?? null;
+
 export const currentScope = (): CourtScope => store() ?? { courtIds: null, ownOnly: null };

@@ -34,18 +34,21 @@ export class WarehouseCatalogController {
     private readonly documents: WarehouseDocumentsService,
   ) {}
 
+  @Kinds("admin", "partner")
   @Get("warehouse-options")
   @ApiOperation({ summary: "Đơn vị, nhóm, chi nhánh, nhân viên cho các ô chọn của kho" })
   options() {
     return this.catalog.options();
   }
 
+  @Kinds("admin", "partner")
   @Get("warehouse-summary")
   @ApiOperation({ summary: "Số vật tư, số vật tư sắp hết và giá trị tồn kho" })
   summary() {
     return this.documents.summary();
   }
 
+  @Kinds("admin", "partner")
   @Get("warehouse-units")
   @ApiOperation({ summary: "Đơn vị tính kèm số vật tư đang dùng" })
   units() {
@@ -75,6 +78,7 @@ export class WarehouseCatalogController {
     return this.catalog.remove("unit", id);
   }
 
+  @Kinds("admin", "partner")
   @Get("warehouse-categories")
   @ApiOperation({ summary: "Nhóm vật tư kèm số vật tư" })
   categories() {
@@ -108,7 +112,7 @@ export class WarehouseCatalogController {
 /** Vật tư trong kho: danh sách, thêm, sửa, xoá và lịch sử biến động tồn */
 @ApiTags("admin")
 @ApiBearerAuth()
-@Kinds("admin")
+@Kinds("admin", "partner")
 @Controller("admin/warehouse-items")
 export class WarehouseItemsController {
   constructor(private readonly items: WarehouseItemsService) {}
@@ -176,7 +180,7 @@ export class WarehouseItemsController {
 /** Phiếu nhập kho */
 @ApiTags("admin")
 @ApiBearerAuth()
-@Kinds("admin")
+@Kinds("admin", "partner")
 @Controller("admin/warehouse-stock-ins")
 export class WarehouseStockInsController {
   constructor(private readonly documents: WarehouseDocumentsService) {}
@@ -231,7 +235,7 @@ export class WarehouseStockInsController {
 /** Phiếu xuất kho */
 @ApiTags("admin")
 @ApiBearerAuth()
-@Kinds("admin")
+@Kinds("admin", "partner")
 @Controller("admin/warehouse-stock-outs")
 export class WarehouseStockOutsController {
   constructor(private readonly documents: WarehouseDocumentsService) {}
@@ -286,7 +290,7 @@ export class WarehouseStockOutsController {
 /** Phiếu kiểm kê và bàn giao ca */
 @ApiTags("admin")
 @ApiBearerAuth()
-@Kinds("admin")
+@Kinds("admin", "partner")
 @Controller("admin/warehouse-stock-checks")
 export class WarehouseStockChecksController {
   constructor(private readonly documents: WarehouseDocumentsService) {}

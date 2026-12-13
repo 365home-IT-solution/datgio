@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { scopedPartnerId } from "../access/court-scope.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -50,8 +51,10 @@ export class WarehouseItemsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(query: { search?: string; categoryId?: number; lowStock?: string }) {
+    const partnerId = scopedPartnerId();
     const rows = await this.prisma.warehouse_items.findMany({
       where: {
+        ...(partnerId !== null && { partner_id: partnerId }),
         ...(query.search
           ? {
               OR: [
@@ -130,7 +133,10 @@ export class WarehouseItemsService {
       where: { id: BigInt(id) },
       include: INCLUDE,
     });
-    if (!row) throw apiError(404, "not_found", "Không tìm thấy vật tư.");
+    const partnerId = scopedPartnerId();
+    if (!row || (partnerId !== null && row.partner_id !== partnerId)) {
+      throw apiError(404, "not_found", "Không tìm thấy vật tư.");
+    }
     return view(row);
   }
 
@@ -142,6 +148,9 @@ export class WarehouseItemsService {
         : 1,
       body.branchId ? this.prisma.branches.count({ where: { id: BigInt(body.branchId) } }) : 1,
     ]);
+    if (body.branchId && scopedPartnerId() !== null) {
+      throw apiError(400, "invalid_branch", "Chi nhánh không áp dụng cho kho của đối tác.");
+    }
     if (!unit) throw apiError(400, "invalid_unit", "Đơn vị tính không hợp lệ.");
     if (!category) throw apiError(400, "invalid_category", "Nhóm vật tư không hợp lệ.");
     if (!branch) throw apiError(400, "invalid_branch", "Chi nhánh không hợp lệ.");
@@ -149,6 +158,8 @@ export class WarehouseItemsService {
       const dup = await this.prisma.warehouse_items.findFirst({
         where: {
           sku: { equals: body.sku, mode: "insensitive" },
+          // Mã SKU chỉ phải duy nhất trong kho của cùng đối tác
+          partner_id: scopedPartnerId(),
           ...(id ? { NOT: { id: BigInt(id) } } : {}),
         },
         select: { id: true },
@@ -175,14 +186,17 @@ export class WarehouseItemsService {
     };
     if (id === null) {
       const row = await this.prisma.warehouse_items.create({
-        data: { ...data, quantity: body.quantity, created_at: now },
+        data: { ...data, partner_id: scopedPartnerId(), quantity: body.quantity, created_at: now },
         include: INCLUDE,
       });
       return view(row);
     }
     return this.prisma.$transaction(async (db) => {
       const current = await db.warehouse_items.findUnique({ where: { id: BigInt(id) } });
-      if (!current) throw apiError(404, "not_found", "Không tìm thấy vật tư.");
+      const partnerId = scopedPartnerId();
+      if (!current || (partnerId !== null && current.partner_id !== partnerId)) {
+        throw apiError(404, "not_found", "Không tìm thấy vật tư.");
+      }
       const before = Number(current.quantity);
       const row = await db.warehouse_items.update({
         where: { id: BigInt(id) },
@@ -206,6 +220,7 @@ export class WarehouseItemsService {
   }
 
   async remove(id: number) {
+    await this.get(id);
     const key = BigInt(id);
     const [ins, outs, checks, returns] = await Promise.all([
       this.prisma.warehouse_stock_in_items.count({ where: { warehouse_item_id: key } }),
