@@ -122,6 +122,22 @@ export const PARTNER_MODULES = [
   "warehouse_stock_checks",
 ];
 
+/** Mô-đun chỉ chủ đối tác có (nhân viên không được gán, tránh tự nâng quyền) */
+export const PARTNER_OWNER_MODULES = ["roles", "staff_users"];
+
+/**
+ * Vai trò của đối tác lưu chung bảng `roles` với tên có tiền tố `p:<mã đối tác>:` (admin không đặt được tên có dấu `:`),
+ * nên không cần thêm cột hay migration. Tài khoản đối tác chưa có vai trò nào là chủ đối tác (toàn quyền trong các
+ * mô-đun đối tác); có vai trò là nhân viên, chỉ dùng được các mô-đun vai trò đó cho phép.
+ */
+export const partnerRolePrefix = (partnerId: string) => `p:${partnerId}:`;
+export const isPartnerRole = (name: string) => name.startsWith("p:");
+export const stripPartnerRole = (name: string) =>
+  isPartnerRole(name) ? name.split(":").slice(2).join(":") : name;
+
+/** Mô-đun được tick cho vai trò của nhân viên đối tác */
+export const partnerAssignableModules = () => PARTNER_MODULES;
+
 /** Mô-đun của một đoạn đường dẫn API */
 export const moduleOfSegment = (segment: string) =>
   MODULES.find((item) => item.segments.includes(segment))?.key ?? null;

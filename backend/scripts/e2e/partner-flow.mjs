@@ -487,7 +487,7 @@ async function main() {
   const closed = await Promise.all([
     call("GET", "/admin/court-bookings", A.token),
     call("GET", "/admin/customers", A.token),
-    call("GET", "/admin/roles", A.token),
+    call("GET", "/admin/court-refunds", A.token),
     call("POST", "/admin/courts", A.token, courtBody("E2E San Z", A.partnerId)),
   ]);
   t.check(
@@ -812,6 +812,185 @@ async function main() {
     "tạo đơn vị tính và xem lượt thuê vẫn chỉ admin (403)",
     whClosed.every((r) => r.status === 403),
     whClosed.map((r) => r.status).join("/"),
+  );
+
+  /* ---------- 6a7. Chủ đối tác tạo vai trò và nhân viên riêng ---------- */
+  t.section("6a7. Vai trò và nhân viên của đối tác: cách ly, nhân viên bị kiểm quyền");
+  const roleOwn = await call("POST", "/admin/roles", A.token, {
+    name: `e2e-letan-${stamp}`,
+    permissions: ["view_any_court_coupons", "view_court_coupons"],
+  });
+  t.check("chủ A tạo vai trò cho nhân viên: 201", roleOwn.status === 201, show(roleOwn));
+  const roleBad = await call("POST", "/admin/roles", A.token, {
+    name: `e2e-sai-${stamp}`,
+    permissions: ["view_any_roles"],
+  });
+  const roleBad2 = await call("POST", "/admin/roles", A.token, {
+    name: `e2e-sai2-${stamp}`,
+    permissions: ["view_any_court_bookings"],
+  });
+  t.check(
+    "vai trò của đối tác không tick được quyền vai trò, nhân viên, đơn đặt sân (400)",
+    roleBad.status === 400 && roleBad2.status === 400,
+    `${roleBad.status}/${roleBad2.status}`,
+  );
+  const rolesA = await call("GET", "/admin/roles", A.token);
+  const rolesB = await call("GET", "/admin/roles", B.token);
+  const rolesAdmin = await call("GET", "/admin/roles", admin.token);
+  t.check(
+    "vai trò chỉ hiện đúng phía: A thấy của A (tên không tiền tố), B không thấy, admin không thấy",
+    (rolesA.json ?? []).some((r) => r.name === `e2e-letan-${stamp}`) &&
+      (rolesB.json ?? []).length === 0 &&
+      !(rolesAdmin.json ?? []).some((r) => String(r.name).includes("e2e-letan")),
+    `${show(rolesA).slice(0, 150)} | ${show(rolesB).slice(0, 80)}`,
+  );
+  const crossRole = await call("PUT", `/admin/roles/${roleOwn.json?.id}`, B.token, {
+    name: "chiem",
+    permissions: [],
+  });
+  const crossDel = await call("DELETE", `/admin/roles/${roleOwn.json?.id}`, B.token);
+  t.check(
+    "B không sửa, xoá được vai trò của A (404)",
+    crossRole.status === 404 && crossDel.status === 404,
+    `${crossRole.status}/${crossDel.status}`,
+  );
+  const staffEmail = `e2e-staff-${stamp}@datgio.test`;
+  const staffPass = "E2e-pass-12345";
+  const noRole = await call("POST", "/admin/staff-users", A.token, {
+    fullName: "E2E Nhan vien A",
+    email: staffEmail,
+    password: staffPass,
+    roles: [],
+  });
+  const adminRoleForStaff = await call("POST", "/admin/staff-users", A.token, {
+    fullName: "E2E Nhan vien A",
+    email: staffEmail,
+    password: staffPass,
+    roles: ["super_admin"],
+  });
+  t.check(
+    "nhân viên đối tác phải có vai trò của đối tác (400)",
+    noRole.status === 400 && adminRoleForStaff.status === 400,
+    `${noRole.status}/${adminRoleForStaff.status}`,
+  );
+  const staffA = await call("POST", "/admin/staff-users", A.token, {
+    fullName: "E2E Nhan vien A",
+    email: staffEmail,
+    password: staffPass,
+    roles: [`e2e-letan-${stamp}`],
+  });
+  t.check("chủ A tạo nhân viên có vai trò: 201", staffA.status === 201, show(staffA));
+  const staffLoginRes = await call("POST", "/auth/staff/login", null, {
+    login: staffEmail,
+    password: staffPass,
+  });
+  const staffTok = staffLoginRes.json?.accessToken ?? staffLoginRes.json?.tokens?.accessToken;
+  t.check(
+    "nhân viên đăng nhập được, loại tài khoản partner",
+    Boolean(staffTok) && staffLoginRes.json?.user?.kind === "partner",
+    show(staffLoginRes).slice(0, 200),
+  );
+  const staffView = await call("GET", "/admin/court-coupons", staffTok);
+  const staffOpen = await call("GET", `/admin/court-coupons/${ownCoupon.json?.id}`, staffTok);
+  const staffCreate = await call(
+    "POST",
+    "/admin/court-coupons",
+    staffTok,
+    coupon("S", { applyType: "specific_court", courtId: idA }),
+  );
+  t.check(
+    "nhân viên xem danh sách và chi tiết mã (200), không tạo được vì thiếu quyền (403)",
+    staffView.status === 200 && staffOpen.status === 200 && staffCreate.status === 403,
+    `${staffView.status}/${staffOpen.status}/${staffCreate.status}`,
+  );
+  const staffClosed = await Promise.all([
+    call("GET", "/admin/cameras", staffTok),
+    call("GET", "/admin/roles", staffTok),
+    call("GET", "/admin/staff-users", staffTok),
+    call("POST", "/admin/staff-users", staffTok, {
+      fullName: "x",
+      email: `e2e-x-${stamp}@datgio.test`,
+      password: staffPass,
+      roles: [`e2e-letan-${stamp}`],
+    }),
+    call("PATCH", `/partner/portal/courts/${idA}`, staffTok, {}),
+    call("GET", "/partner/subscription", staffTok),
+  ]);
+  t.check(
+    "nhân viên không vào được camera, vai trò, nhân viên, sửa sân, gói dịch vụ (403)",
+    staffClosed.every((r) => r.status === 403),
+    staffClosed.map((r) => r.status).join("/"),
+  );
+  const staffPortal = await call("GET", `${P}/overview`, staffTok);
+  t.check(
+    "nhân viên vẫn xem được cổng đặt sân (200)",
+    staffPortal.status === 200,
+    show(staffPortal),
+  );
+  const staffPerms = await call("GET", "/admin/me/permissions", staffTok);
+  t.check(
+    "quyền của nhân viên chỉ gồm phần vai trò cho phép",
+    staffPerms.json?.permissions?.includes("view_any_court_coupons") &&
+      !staffPerms.json?.permissions?.includes("create_court_coupons") &&
+      !staffPerms.json?.permissions?.includes("view_any_roles"),
+    show(staffPerms),
+  );
+  const staffListA = await call("GET", "/admin/staff-users", A.token);
+  const staffListB = await call("GET", "/admin/staff-users", B.token);
+  const staffListAdmin = await call("GET", "/admin/staff-users", admin.token);
+  t.check(
+    "danh sách nhân viên: A thấy nhân viên của A (không thấy chủ), B và admin không thấy",
+    (staffListA.json ?? []).length === 1 &&
+      staffListA.json[0].email === staffEmail &&
+      (staffListB.json ?? []).length === 0 &&
+      !(staffListAdmin.json ?? []).some((u) => u.email === staffEmail),
+    `${(staffListA.json ?? []).length}/${(staffListB.json ?? []).length}`,
+  );
+  const sid = staffA.json?.id;
+  const crossStaff = await Promise.all([
+    call("PUT", `/admin/staff-users/${sid}/suspended`, B.token, { suspended: true }),
+    call("PUT", `/admin/staff-users/${sid}/roles`, B.token, { roles: [`e2e-letan-${stamp}`] }),
+    call("DELETE", `/admin/staff-users/${sid}`, B.token),
+    call("GET", `/admin/staff-users/${sid}/scope`, B.token),
+  ]);
+  t.check(
+    "B không ngưng, đổi vai trò, xoá, xem phạm vi nhân viên của A (404)",
+    crossStaff.every((r) => r.status === 404),
+    crossStaff.map((r) => r.status).join("/"),
+  );
+  const ownerTouch = await Promise.all([
+    call("PUT", `/admin/staff-users/${A.userId}/suspended`, A.token, { suspended: true }),
+    call("PUT", `/admin/staff-users/${sid}/roles`, A.token, { roles: [] }),
+  ]);
+  t.check(
+    "chủ không thao tác lên chính mình (409/404) và không bỏ trống vai trò nhân viên (400)",
+    [404, 409].includes(ownerTouch[0].status) && ownerTouch[1].status === 400,
+    ownerTouch.map((r) => r.status).join("/"),
+  );
+  const scopeForeign = await call("PUT", `/admin/staff-users/${sid}/scope`, A.token, {
+    courtIds: [idB],
+    onlyOwnBookings: false,
+  });
+  const scopeOwn = await call("PUT", `/admin/staff-users/${sid}/scope`, A.token, {
+    courtIds: [idA],
+    onlyOwnBookings: false,
+  });
+  t.check(
+    "chủ A chỉ gán được sân của A cho nhân viên (sân của B bị 400)",
+    scopeForeign.status === 400 && scopeOwn.status === 200,
+    `${scopeForeign.status}/${scopeOwn.status}`,
+  );
+  const suspend = await call("PUT", `/admin/staff-users/${sid}/suspended`, A.token, {
+    suspended: true,
+  });
+  const relogin = await call("POST", "/auth/staff/login", null, {
+    login: staffEmail,
+    password: staffPass,
+  });
+  t.check(
+    "chủ tạm ngưng nhân viên thì nhân viên không đăng nhập được",
+    suspend.status === 200 && relogin.status >= 400,
+    `${suspend.status}/${relogin.status}`,
   );
 
   /* ---------- 6b. Cách thu tiền của đối tác ---------- */
@@ -1356,6 +1535,24 @@ try {
     "delete from partner_sepay_accounts where partner_id = any($1)",
     [partnerIds],
   );
+  await step(
+    "nhân viên đối tác",
+    "delete from staff_court_access where user_id in (select id from users where email like 'e2e-staff-%')",
+  );
+  await step(
+    "vai trò nhân viên",
+    "delete from model_has_roles where model_id in (select id from users where email like 'e2e-staff-%')",
+  );
+  await step(
+    "nhật ký nhân viên",
+    "delete from audit_logs where user_id in (select id from users where email like 'e2e-staff-%')",
+  );
+  await step("tài khoản nhân viên", "delete from users where email like 'e2e-staff-%'");
+  await step(
+    "quyền của vai trò đối tác",
+    "delete from role_has_permissions where role_id in (select id from roles where name like 'p:%e2e-%')",
+  );
+  await step("vai trò đối tác", "delete from roles where name like 'p:%e2e-%'");
   await step("nhật ký thao tác", "delete from audit_logs where user_id = any($1)", [userIds]);
   await step("tài khoản đối tác", "delete from users where id = any($1)", [userIds]);
   await step("gói đã đăng ký", "delete from partner_subscriptions where partner_id = any($1)", [
