@@ -21,6 +21,7 @@ export async function getAccount() {
  */
 export async function requireAdmin(): Promise<StaffUser> {
   const account = await getAccount();
-  if (account?.kind !== "admin") redirect(routes.adminLogin);
+  // Đối tác chỉ vào được các màn hình backend cho phép (mã giảm giá, khuyến mãi...); backend mới là nơi chặn thật
+  if (account?.kind !== "admin" && account?.kind !== "partner") redirect(routes.adminLogin);
   return account;
 }

@@ -21,6 +21,7 @@ import {
 export class RolesController {
   constructor(private readonly roles: RolesService) {}
 
+  @Kinds("admin", "partner")
   @Get("me/permissions")
   @ApiOperation({ summary: "Quyền của tôi (full = toàn quyền), để ẩn menu và nút" })
   me(@CurrentUser() user: AuthUser) {

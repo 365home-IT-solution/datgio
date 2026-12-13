@@ -24,6 +24,7 @@ import { bucketLabel, parseRange, rangeCaption } from "@/features/admin/revenue-
 import { RangeToggle } from "@/features/admin/components/range-toggle";
 import { formatAgo, formatClock, formatMoney } from "@/features/admin/format";
 import { CourtBoard } from "@/features/admin/components/court-board";
+import { redirect } from "next/navigation";
 import { requireAdmin } from "@/features/auth/session";
 import { cn } from "@/lib/utils";
 
@@ -75,7 +76,8 @@ function Delta({ value, inverse }: { value: number | null; inverse?: boolean }) 
  * đến doanh thu có chọn kỳ, biểu đồ doanh thu theo ngày, việc cần xử lý về phòng, phòng mới, lối tắt.
  */
 export default async function AdminDashboardPage({ searchParams }: PageProps<"/admin">) {
-  await requireAdmin();
+  const account = await requireAdmin();
+  if (account.kind === "partner") redirect(routes.adminCourtCoupons);
   const params = await searchParams;
   const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
   const range = parseRange(one(params.range));

@@ -5,7 +5,14 @@ import type { AuthUser } from "../common/access.js";
 import { hashPassword, normalizePhone } from "../auth/credentials.js";
 import { apiError } from "../common/errors.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { ACTIONS, ALL_PERMISSIONS, expandLegacyPermission, MODULES } from "./permissions.js";
+import {
+  ACTIONS,
+  ALL_PERMISSIONS,
+  expandLegacyPermission,
+  MODULES,
+  PARTNER_MODULES,
+  permissionName,
+} from "./permissions.js";
 import { CourtScopeService } from "./court-scope.service.js";
 import { PermissionsService } from "./permissions.service.js";
 
@@ -101,6 +108,15 @@ export class RolesService {
   }
 
   async me(user: AuthUser) {
+    // Đối tác chủ sân: toàn quyền trên các mô-đun đối tác được dùng (gói dịch vụ và phạm vi sân do backend chặn)
+    if (user.kind === "partner") {
+      return {
+        full: false,
+        permissions: PARTNER_MODULES.flatMap((module) =>
+          ACTIONS.map((action) => permissionName(action.key, module)),
+        ),
+      };
+    }
     const grants = await this.permissions.of(user);
     return { full: grants.full, permissions: grants.permissions };
   }
