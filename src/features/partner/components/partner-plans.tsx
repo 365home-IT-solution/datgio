@@ -21,8 +21,15 @@ export function PartnerPlans({
         {plans.map((plan) => (
           <li
             key={plan.id}
-            className="flex w-full max-w-sm flex-col rounded-2xl border bg-card p-6 sm:w-[22rem]"
+            className={`flex w-full max-w-sm flex-col rounded-2xl border bg-card p-6 sm:w-[22rem] ${
+              plan.isHighlighted ? "border-2 border-primary" : ""
+            }`}
           >
+            {plan.isHighlighted && (
+              <p className="mb-2 self-start rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
+                Nổi bật
+              </p>
+            )}
             <h3 className="text-lg font-semibold">{plan.name}</h3>
             {plan.description && (
               <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>
@@ -59,6 +66,18 @@ export function PartnerPlans({
                   {label}
                 </li>
               ))}
+              {plan.extraFeatures.map((label) => (
+                <li key={label} className="flex gap-2">
+                  <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+                  {label}
+                </li>
+              ))}
+              {plan.landingAddonPrice != null && plan.landingAddonPrice > 0 && (
+                <li className="flex gap-2 text-muted-foreground">
+                  <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+                  Trang landing riêng: thêm {money(plan.landingAddonPrice)}
+                </li>
+              )}
             </ul>
             <a
               href="#dang-ky"

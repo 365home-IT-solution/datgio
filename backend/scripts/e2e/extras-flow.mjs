@@ -550,6 +550,72 @@ async function main() {
   );
   await db.query("delete from roles where name=$1", [viewRole]);
 
+  /* ---------- 1d3. Gói đối tác: slug, nổi bật, tính năng thêm, giá landing ---------- */
+  t.section("1d3. Gói đối tác: slug sửa được, nổi bật, tính năng quảng cáo, giá landing");
+  const planSlug = `e2e-goi-${stamp}`;
+  const planBase = {
+    name: `E2E Goi ${stamp}`,
+    priceVnd: 100000,
+    periodMonths: 1,
+    trialMonths: 0,
+    periodDiscounts: {},
+    isDefault: false,
+    isActive: false,
+    sortOrder: 0,
+  };
+  const planNew = await call("POST", "/admin/subscription-plans", admin.token, {
+    ...planBase,
+    slug: planSlug,
+    isHighlighted: true,
+    extraFeatures: ["Hỗ trợ 24/7", "Đào tạo nhân viên"],
+    landingAddonPrice: 500000,
+  });
+  t.check(
+    "tạo gói có slug, nổi bật, tính năng thêm, giá landing",
+    planNew.status === 201 &&
+      planNew.json?.slug === planSlug &&
+      planNew.json?.isHighlighted === true &&
+      planNew.json?.extraFeatures?.length === 2 &&
+      planNew.json?.landingAddonPrice === 500000,
+    show(planNew),
+  );
+  const planBad = await call("POST", "/admin/subscription-plans", admin.token, {
+    ...planBase,
+    slug: "Sai Slug!",
+    isHighlighted: false,
+    extraFeatures: [],
+  });
+  t.check("slug sai định dạng bị từ chối (400)", planBad.status === 400, show(planBad));
+  const planDup = await call("POST", `/admin/subscription-plans`, admin.token, {
+    ...planBase,
+    name: `E2E Goi trung ${stamp}`,
+    slug: planSlug,
+    isHighlighted: false,
+    extraFeatures: [],
+  });
+  t.check(
+    "tạo gói trùng slug vẫn có slug khác (tự thêm hậu tố)",
+    planDup.status === 201 && planDup.json?.slug !== planSlug,
+    show(planDup),
+  );
+  const planEdit = await call("PUT", `/admin/subscription-plans/${planNew.json?.id}`, admin.token, {
+    ...planBase,
+    slug: `${planSlug}-moi`,
+    isHighlighted: false,
+    extraFeatures: [],
+    landingAddonPrice: null,
+  });
+  t.check(
+    "sửa slug, bỏ nổi bật, xoá tính năng thêm và giá landing",
+    planEdit.status === 200 &&
+      planEdit.json?.slug === `${planSlug}-moi` &&
+      planEdit.json?.isHighlighted === false &&
+      planEdit.json?.extraFeatures?.length === 0 &&
+      planEdit.json?.landingAddonPrice === null,
+    show(planEdit),
+  );
+  await db.query("delete from subscription_plans where name like $1", [`E2E Goi%${stamp}`]);
+
   /* ---------- 1e. Kho: xuất Excel phiếu, QR vật tư, ngày kiểm kê ---------- */
   t.section("1e. Kho: xuất Excel, QR vật tư, ngày kiểm kê chỉnh được");
   const unitRes = await call("POST", "/admin/warehouse-units", admin.token, {

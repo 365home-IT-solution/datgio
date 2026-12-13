@@ -41,6 +41,20 @@ export const matrixBody = z.object({
 });
 
 export const planBody = z.object({
+  /** Mã gói dạng slug; bỏ trống thì tự sinh từ tên khi tạo, giữ nguyên khi sửa */
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Slug chỉ gồm chữ thường, số và gạch ngang.")
+    .max(50)
+    .nullish(),
+  /** Gói nổi bật ở trang chọn gói */
+  isHighlighted: z.boolean().default(false),
+  /** Tính năng quảng cáo thêm (chữ tự do, hiện trên thẻ gói, không bật tắt gì) */
+  extraFeatures: z.array(z.string().trim().min(1).max(150)).max(20).default([]),
+  /** Giá thêm trang landing riêng (đồng); null là không bán */
+  landingAddonPrice: z.number().int().min(0).max(10_000_000_000).nullish(),
   name: z.string().trim().min(1, "Vui lòng nhập tên gói.").max(255),
   description: z.string().trim().max(2000).nullish(),
   /** Giá một kỳ (đồng); 0 là gói chưa cấu hình phí: khách gửi yêu cầu, công ty báo số tiền */
@@ -86,8 +100,25 @@ export const featuresOf = (row: Row): PlanFeature[] =>
       ) as PlanFeature[])
     : [];
 
+/** Phần mở rộng của gói lưu trong cột `support_info` (JSON), không cần cột riêng */
+const extrasOf = (row: Row) => {
+  const raw = row.support_info;
+  const info = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const extra = (info as Record<string, unknown>).extraFeatures;
+  const landing = (info as Record<string, unknown>).landingAddonPrice;
+  return {
+    isHighlighted: (info as Record<string, unknown>).isHighlighted === true,
+    extraFeatures: Array.isArray(extra)
+      ? extra.filter((item): item is string => typeof item === "string")
+      : [],
+    landingAddonPrice: typeof landing === "number" ? landing : null,
+  };
+};
+
 export const toPlanDto = (row: Row) => ({
   id: Number(row.id),
+  slug: row.code,
+  ...extrasOf(row),
   name: row.name,
   description: row.description,
   priceVnd: Number(row.price_vnd),
@@ -141,7 +172,13 @@ export class SubscriptionPlansService {
   }
 
   async save(id: number | null, body: PlanBody) {
+    const supportInfo = {
+      isHighlighted: body.isHighlighted,
+      extraFeatures: body.extraFeatures,
+      landingAddonPrice: body.landingAddonPrice ?? null,
+    };
     const data = {
+      support_info: supportInfo,
       name: body.name,
       description: body.description ?? null,
       price_vnd: body.priceVnd,
@@ -162,13 +199,24 @@ export class SubscriptionPlansService {
               data: {
                 features: [...FEATURE_KEYS],
                 ...data,
-                code: await this.newCode(tx, body.name),
+                code: await this.newCode(tx, body.slug || body.name),
                 created_at: new Date(),
               },
             })
-          : await tx.subscription_plans.update({ where: { id: BigInt(id) }, data }).catch(() => {
-              throw apiError(404, "not_found", "Không tìm thấy gói dịch vụ.");
-            });
+          : await tx.subscription_plans
+              .update({
+                where: { id: BigInt(id) },
+                data: { ...data, ...(body.slug && { code: body.slug }) },
+              })
+              .catch((error: unknown) => {
+                if (
+                  error instanceof Prisma.PrismaClientKnownRequestError &&
+                  error.code === "P2002"
+                ) {
+                  throw apiError(409, "slug_taken", "Slug này đã được gói khác dùng.");
+                }
+                throw apiError(404, "not_found", "Không tìm thấy gói dịch vụ.");
+              });
       // Chỉ một gói mặc định
       if (body.isDefault) {
         await tx.subscription_plans.updateMany({
