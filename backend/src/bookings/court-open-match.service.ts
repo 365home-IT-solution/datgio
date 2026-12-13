@@ -5,7 +5,7 @@ import { apiError } from "../common/errors.js";
 import type { Env } from "../config/env.js";
 import { SKILL_LEVELS, type SkillLevel } from "../customers/skill-levels.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zId, zPage } from "../rooms/values.js";
+import { zId, zPage } from "../common/values.js";
 import { dateValue, slotInstant } from "./bookings.service.js";
 
 const skill = z.enum(SKILL_LEVELS);

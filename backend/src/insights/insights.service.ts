@@ -4,7 +4,7 @@ import { z } from "zod";
 import { allowedCourtIds } from "../access/court-scope.js";
 import { apiError } from "../common/errors.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zPage } from "../rooms/values.js";
+import { zPage } from "../common/values.js";
 
 export const listQuery = zPage.extend({
   search: z.string().trim().max(100).optional(),

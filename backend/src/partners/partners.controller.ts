@@ -5,7 +5,7 @@ import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId } from "../rooms/values.js";
+import { zId } from "../common/values.js";
 import {
   approveBody,
   PartnerSignupsService,

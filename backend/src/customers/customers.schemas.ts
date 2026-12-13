@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zPage } from "../rooms/values.js";
+import { zPage } from "../common/values.js";
 
 /** Danh sách khách: tìm theo tên hoặc SĐT, lọc theo trạng thái hoặc đang bị chặn ở chi nhánh nào đó */
 export const customerListQuery = zPage.extend({

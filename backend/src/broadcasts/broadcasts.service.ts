@@ -7,7 +7,7 @@ import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zId, zPage } from "../rooms/values.js";
+import { zId, zPage } from "../common/values.js";
 
 const MAX_PHONES = 500;
 const BATCH = 500;

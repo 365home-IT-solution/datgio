@@ -20,10 +20,6 @@ import type {
   TimeSlotOption,
   BankAccount,
   BankAccountInput,
-  Amenity,
-  AmenityInput,
-  Branch,
-  BranchInput,
   Court,
   CourtAmenity,
   CourtAmenityInput,
@@ -111,21 +107,9 @@ import type {
   CourtServiceInput,
   SportCategory,
   SportCategoryInput,
-  Room,
-  RoomInput,
-  RoomList,
   RevenueOverview,
   CustomerHit,
-  OrderDetail,
-  OrderInput,
-  OrderPatch,
-  RoomCalendar,
-  ServiceOption,
-  OrderList,
-  RoomStats,
   TodayOverview,
-  RoomType,
-  RoomTypeInput,
   MediaBulkResult,
   MediaFolder,
   MediaFolderBulkResult,
@@ -213,29 +197,6 @@ const query = (params: Record<string, string | number | undefined>) => {
  * Mỗi hàm nhận access token lấy từ `getBackendAccessToken()`.
  */
 export const adminApi = {
-  roomTypes: (token: string) =>
-    backendFetch<RoomType[]>("/admin/room-types", { method: "GET", accessToken: token }),
-  createRoomType: (token: string, body: RoomTypeInput) =>
-    backendFetch<RoomType>("/admin/room-types", { body, accessToken: token }),
-  updateRoomType: (token: string, id: number, body: Partial<RoomTypeInput>) =>
-    backendFetch<RoomType>(`/admin/room-types/${id}`, {
-      method: "PATCH",
-      body,
-      accessToken: token,
-    }),
-
-  amenities: (token: string) =>
-    backendFetch<Amenity[]>("/admin/amenities", { method: "GET", accessToken: token }),
-  createAmenity: (token: string, body: AmenityInput) =>
-    backendFetch<Amenity>("/admin/amenities", { body, accessToken: token }),
-  updateAmenity: (token: string, id: number, body: Partial<AmenityInput>) =>
-    backendFetch<Amenity>(`/admin/amenities/${id}`, {
-      method: "PATCH",
-      body,
-      accessToken: token,
-    }),
-
-  /* Sân thể thao (`backend/src/courts/courts.controller.ts`) */
   sportCategories: (token: string) =>
     backendFetch<SportCategory[]>("/admin/sport-categories", {
       method: "GET",
@@ -295,18 +256,6 @@ export const adminApi = {
       accessToken: token,
     }),
 
-  branches: (token: string) =>
-    backendFetch<Branch[]>("/admin/branches", { method: "GET", accessToken: token }),
-  branch: (token: string, id: number) =>
-    backendFetch<Branch>(`/admin/branches/${id}`, { method: "GET", accessToken: token }),
-  createBranch: (token: string, body: BranchInput) =>
-    backendFetch<Branch>("/admin/branches", { body, accessToken: token }),
-  updateBranch: (token: string, id: number, body: Partial<BranchInput>) =>
-    backendFetch<Branch>(`/admin/branches/${id}`, { method: "PATCH", body, accessToken: token }),
-
-  rooms: (token: string, params: RoomQuery = {}) =>
-    backendFetch<RoomList>(`/admin/rooms${query(params)}`, { method: "GET", accessToken: token }),
-  /** Thư viện ảnh (`backend/src/media/media.controller.ts`) */
   mediaList: (token: string, params: MediaQuery = {}) =>
     backendFetch<MediaPage>(
       `/media${query({ ...params, direct: params.direct ? 1 : undefined })}`,
@@ -374,57 +323,6 @@ export const adminApi = {
       method: "GET",
       accessToken: token,
     }),
-  courtStats: (token: string) =>
-    backendFetch<CourtStats>("/admin/court-stats", { method: "GET", accessToken: token }),
-  roomStats: (token: string) =>
-    backendFetch<RoomStats>("/admin/rooms/stats", { method: "GET", accessToken: token }),
-  orders: (
-    token: string,
-    params: {
-      stage?: string;
-      q?: string;
-      branchId?: number;
-      payment?: string;
-      page?: number;
-      limit?: number;
-    } = {},
-  ) =>
-    backendFetch<OrderList>(`/admin/orders${query(params)}`, { method: "GET", accessToken: token }),
-  createOrder: (token: string, body: OrderInput) =>
-    backendFetch<{ id: string; orderCode: string }>("/admin/orders", { body, accessToken: token }),
-  services: (token: string, branchId?: number) =>
-    backendFetch<ServiceOption[]>(`/admin/services${query({ branchId })}`, {
-      method: "GET",
-      accessToken: token,
-    }),
-  roomCalendar: (token: string, id: string, days = 14) =>
-    backendFetch<RoomCalendar>(
-      `/admin/rooms/${encodeURIComponent(id)}/calendar${query({ days })}`,
-      {
-        method: "GET",
-        accessToken: token,
-      },
-    ),
-  customers: (token: string, q: string) =>
-    backendFetch<CustomerHit[]>(`/admin/customers${query({ q })}`, {
-      method: "GET",
-      accessToken: token,
-    }),
-  order: (token: string, id: string) =>
-    backendFetch<OrderDetail>(`/admin/orders/${encodeURIComponent(id)}`, {
-      method: "GET",
-      accessToken: token,
-    }),
-  updateOrder: (token: string, id: string, body: OrderPatch) =>
-    backendFetch<OrderDetail>(`/admin/orders/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body,
-      accessToken: token,
-    }),
-  cancelOrder: (token: string, id: string) =>
-    backendFetch<OrderDetail>(`/admin/orders/${encodeURIComponent(id)}/cancel`, {
-      accessToken: token,
-    }),
   today: (token: string) =>
     backendFetch<TodayOverview>("/admin/today", { method: "GET", accessToken: token }),
   revenue: (token: string, range: RevenueRangeKey) =>
@@ -432,21 +330,13 @@ export const adminApi = {
       method: "GET",
       accessToken: token,
     }),
-  room: (token: string, id: string) =>
-    backendFetch<Room>(`/admin/rooms/${encodeURIComponent(id)}`, {
+  courtStats: (token: string) =>
+    backendFetch<CourtStats>("/admin/court-stats", { method: "GET", accessToken: token }),
+  customers: (token: string, q: string) =>
+    backendFetch<CustomerHit[]>(`/admin/customers${query({ q })}`, {
       method: "GET",
       accessToken: token,
     }),
-  createRoom: (token: string, body: RoomInput) =>
-    backendFetch<Room>("/admin/rooms", { body, accessToken: token }),
-  updateRoom: (token: string, id: string, body: Partial<RoomInput>) =>
-    backendFetch<Room>(`/admin/rooms/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body,
-      accessToken: token,
-    }),
-
-  /* Đặt sân (`backend/src/bookings/bookings.controller.ts`) */
   courtBookings: (token: string, params: CourtBookingQuery = {}) =>
     backendFetch<CourtBookingList>(`/admin/court-bookings${query(params)}`, {
       method: "GET",

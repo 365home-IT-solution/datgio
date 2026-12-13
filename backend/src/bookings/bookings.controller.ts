@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
-import { zId, zPage } from "../rooms/values.js";
+import { zId, zPage } from "../common/values.js";
 import {
   adminCancelBody,
   adminCollectBody,

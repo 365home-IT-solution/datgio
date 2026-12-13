@@ -4,7 +4,7 @@ import { normalizePhone } from "../auth/credentials.js";
 import { apiError } from "../common/errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zPage } from "../rooms/values.js";
+import { zPage } from "../common/values.js";
 
 type TeamRow = Prisma.teamsGetPayload<object>;
 type MemberRow = Prisma.team_membersGetPayload<object>;

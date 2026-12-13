@@ -4,7 +4,7 @@ import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import { RateLimiter } from "../common/rate-limiter.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { newUlid, zPage } from "../rooms/values.js";
+import { newUlid, zPage } from "../common/values.js";
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 

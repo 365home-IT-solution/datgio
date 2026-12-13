@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { REVENUE_RANGES, vnDate, windowOf } from "../rooms/revenue.service.js";
+import { REVENUE_RANGES, vnDate, windowOf } from "../overview/revenue.service.js";
 
 export const reportQuery = z.object({ range: z.enum(REVENUE_RANGES).default("7d") });
 export type ReportQuery = z.infer<typeof reportQuery>;

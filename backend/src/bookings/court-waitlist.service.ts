@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { apiError } from "../common/errors.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { zId } from "../rooms/values.js";
+import { zId } from "../common/values.js";
 import { zDate } from "./bookings.schemas.js";
 
 export const waitlistBody = z.object({
