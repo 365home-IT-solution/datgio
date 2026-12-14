@@ -38,6 +38,7 @@ export class CourtsAdminController {
     private readonly priceLogs: PriceLogsService,
   ) {}
 
+  @Kinds("admin", "partner")
   @Get("court-time-slots")
   @ApiOperation({
     summary:
@@ -47,6 +48,7 @@ export class CourtsAdminController {
     return this.courts.timeSlots();
   }
 
+  @Kinds("admin", "partner")
   @Get("partners")
   @ApiOperation({ summary: "Đối tác cho ô chọn đối tác (đã xác nhận hoặc đang sở hữu sân)" })
   partners() {
@@ -124,6 +126,7 @@ export class CourtsAdminController {
 
   /* ---------- Sân ---------- */
 
+  @Kinds("admin", "partner")
   @Get("courts")
   @ApiOperation({
     summary: "Danh sách sân: tìm theo tên, lọc danh mục / chi nhánh / trạng thái, phân trang",
@@ -132,6 +135,7 @@ export class CourtsAdminController {
     return this.courts.list(query);
   }
 
+  @Kinds("admin", "partner")
   @Get("courts/:id")
   court(@Param("id", new ZodBody(zId)) id: number) {
     return this.courts.get(id);

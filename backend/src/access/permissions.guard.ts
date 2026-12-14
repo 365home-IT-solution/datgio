@@ -2,7 +2,13 @@ import { type CanActivate, type ExecutionContext, Injectable } from "@nestjs/com
 import type { Request } from "express";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
-import { requiredPermission } from "./permissions.js";
+import {
+  isPartnerRole,
+  PARTNER_MODULES,
+  permissionName,
+  ACTIONS,
+  requiredPermission,
+} from "./permissions.js";
 import { PermissionsService } from "./permissions.service.js";
 
 /**
@@ -17,12 +23,40 @@ export class PermissionsGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<Request & { user?: AuthUser }>();
     const user = request.user;
     const path = request.path;
+    // Nhân viên đối tác (tài khoản đối tác có vai trò): chỉ dùng các mô-đun vai trò cho phép và cổng đặt sân của đối tác
+    if (user?.kind === "partner" && user.roles.some(isPartnerRole)) {
+      return this.partnerStaff(user, path, request.method);
+    }
     if (!user || user.kind !== "admin" || !path.startsWith("/admin/")) return true;
     if (path.split("/")[2] === "me") return true;
     const grants = await this.permissions.of(user);
     if (grants.full) return true;
     const needed = requiredPermission(path, request.method);
     if (needed && grants.permissions.includes(needed)) return true;
+    throw apiError(403, "forbidden", "Vai trò của bạn không có quyền thực hiện thao tác này.");
+  }
+
+  private async partnerStaff(user: AuthUser, path: string, method: string) {
+    if (path.startsWith("/partner/")) {
+      // Cổng đặt sân (xem, nhận và trả sân) cho nhân viên; sửa sân, gói dịch vụ, thanh toán, đối soát chỉ chủ đối tác
+      const portal = path.startsWith("/partner/portal/");
+      if (
+        portal &&
+        !(method.toUpperCase() === "PATCH" && /^\/partner\/portal\/courts\//.test(path))
+      ) {
+        return true;
+      }
+      throw apiError(403, "forbidden", "Chỉ chủ đối tác mới thực hiện được thao tác này.");
+    }
+    if (!path.startsWith("/admin/") || path.split("/")[2] === "me") return true;
+    const allowed = new Set(
+      PARTNER_MODULES.flatMap((module) =>
+        ACTIONS.map((action) => permissionName(action.key, module)),
+      ),
+    );
+    const { permissions } = await this.permissions.of(user);
+    const needed = requiredPermission(path, method);
+    if (needed && allowed.has(needed) && permissions.includes(needed)) return true;
     throw apiError(403, "forbidden", "Vai trò của bạn không có quyền thực hiện thao tác này.");
   }
 }

@@ -416,6 +416,583 @@ async function main() {
     show(todayOverview),
   );
 
+  /* ---------- 6a2. Đối tác tự quản mã giảm giá và khuyến mãi của sân mình ---------- */
+  t.section("6a2. Đối tác dùng API quản lý mã giảm giá, chỉ trong các sân của mình");
+  const coupon = (suffix, extra) => ({
+    code: `E2E${stamp}${suffix}`,
+    name: `E2E ma ${suffix}`,
+    type: "percentage",
+    value: 5,
+    startAt: new Date(Date.now() - 86_400_000).toISOString(),
+    isActive: true,
+    ...extra,
+  });
+  const ownCoupon = await call(
+    "POST",
+    "/admin/court-coupons",
+    A.token,
+    coupon("A", { applyType: "specific_court", courtId: idA }),
+  );
+  t.check("đối tác A tạo mã cho sân của mình: 201", ownCoupon.status === 201, show(ownCoupon));
+  const foreignCoupon = await call(
+    "POST",
+    "/admin/court-coupons",
+    A.token,
+    coupon("X", { applyType: "specific_court", courtId: idB }),
+  );
+  t.check("đối tác A tạo mã cho sân của B: 403", foreignCoupon.status === 403, show(foreignCoupon));
+  const allCoupon = await call(
+    "POST",
+    "/admin/court-coupons",
+    A.token,
+    coupon("Y", { applyType: "all_courts" }),
+  );
+  t.check("đối tác không tạo được mã áp mọi sân (403)", allCoupon.status === 403, show(allCoupon));
+  const bCoupon = await call(
+    "POST",
+    "/admin/court-coupons",
+    B.token,
+    coupon("B", { applyType: "specific_court", courtId: idB }),
+  );
+  const couponListA = await call("GET", "/admin/court-coupons", A.token);
+  const couponCodesA = (couponListA.json?.items ?? []).map((item) => item.code);
+  t.check(
+    "danh sách của A có mã của A, không có mã của B",
+    couponListA.status === 200 &&
+      couponCodesA.includes(`E2E${stamp}A`) &&
+      !couponCodesA.includes(`E2E${stamp}B`),
+    show(couponListA),
+  );
+  const readForeign = await call("GET", `/admin/court-coupons/${bCoupon.json?.id}`, A.token);
+  const editForeign = await call("PATCH", `/admin/court-coupons/${bCoupon.json?.id}`, A.token, {
+    ...coupon("B", { applyType: "specific_court", courtId: idA }),
+  });
+  const delForeign = await call("DELETE", `/admin/court-coupons/${bCoupon.json?.id}`, A.token);
+  t.check(
+    "A không xem, sửa, xoá được mã của B (403)",
+    readForeign.status === 403 && editForeign.status === 403 && delForeign.status === 403,
+    `${readForeign.status}/${editForeign.status}/${delForeign.status}`,
+  );
+  const courtsOfA = await call("GET", "/admin/courts?limit=100", A.token);
+  const ownCourts = courtsOfA.json?.items ?? [];
+  t.check(
+    "danh sách sân của A chỉ có sân của A",
+    courtsOfA.status === 200 &&
+      ownCourts.length > 0 &&
+      ownCourts.every((item) => item.partner?.id === A.partnerId),
+    show(courtsOfA).slice(0, 300),
+  );
+  const promoList = await call("GET", "/admin/court-promotions", A.token);
+  t.check("đối tác xem được danh sách khuyến mãi (200)", promoList.status === 200, show(promoList));
+  const closed = await Promise.all([
+    call("GET", "/admin/court-bookings", A.token),
+    call("GET", "/admin/customers", A.token),
+    call("GET", "/admin/court-refunds", A.token),
+    call("POST", "/admin/courts", A.token, courtBody("E2E San Z", A.partnerId)),
+  ]);
+  t.check(
+    "API admin khác vẫn đóng với đối tác (403)",
+    closed.every((r) => r.status === 403),
+    closed.map((r) => r.status).join("/"),
+  );
+  const myPerms = await call("GET", "/admin/me/permissions", A.token);
+  t.check(
+    "quyền của đối tác chỉ gồm mã giảm giá và khuyến mãi",
+    myPerms.status === 200 &&
+      myPerms.json?.permissions?.includes("view_any_court_coupons") &&
+      !myPerms.json?.permissions?.includes("view_any_court_bookings"),
+    show(myPerms),
+  );
+  const lockedC = await call("GET", "/admin/court-coupons", C.token);
+  t.check("gói hết hạn thì bị khoá (402)", lockedC.status === 402, show(lockedC));
+
+  /* ---------- 6a3. Đối tác tự quản camera của sân mình ---------- */
+  t.section("6a3. Đối tác quản camera, chỉ trong các sân của mình");
+  const cam = (courtId, suffix) => ({
+    courtId,
+    name: `E2E Camera ${suffix}`,
+    streamKey: `e2e-${stamp}-${suffix}`,
+    isActive: true,
+    alertEnabled: false,
+  });
+  const camA = await call("POST", "/admin/cameras", A.token, cam(idA, "A"));
+  t.check("đối tác A thêm camera cho sân của mình: 201", camA.status === 201, show(camA));
+  const camForeign = await call("POST", "/admin/cameras", A.token, cam(idB, "X"));
+  t.check("A thêm camera cho sân của B: 403", camForeign.status === 403, show(camForeign));
+  const camB = await call("POST", "/admin/cameras", B.token, cam(idB, "B"));
+  const camList = await call("GET", "/admin/cameras", A.token);
+  const camNames = (camList.json?.items ?? []).map((item) => item.name);
+  t.check(
+    "danh sách camera của A chỉ có camera của A",
+    camList.status === 200 &&
+      camNames.includes("E2E Camera A") &&
+      !camNames.includes("E2E Camera B"),
+    show(camList),
+  );
+  const camEditForeign = await call(
+    "PUT",
+    `/admin/cameras/${camB.json?.id}`,
+    A.token,
+    cam(idA, "B"),
+  );
+  const camLiveForeign = await call("GET", `/admin/cameras/${camB.json?.id}/live`, A.token);
+  const camDelForeign = await call("DELETE", `/admin/cameras/${camB.json?.id}`, A.token);
+  t.check(
+    "A không sửa, xem trực tiếp, xoá được camera của B (403)",
+    camEditForeign.status === 403 && camLiveForeign.status === 403 && camDelForeign.status === 403,
+    `${camEditForeign.status}/${camLiveForeign.status}/${camDelForeign.status}`,
+  );
+  const camClosed = await Promise.all([
+    call("GET", "/admin/camera-settings", A.token),
+    call("GET", "/admin/camera-alerts", A.token),
+  ]);
+  t.check(
+    "cấu hình Frigate và cảnh báo vẫn đóng với đối tác (403)",
+    camClosed.every((r) => r.status === 403),
+    camClosed.map((r) => r.status).join("/"),
+  );
+
+  /* ---------- 6a4. Đối tác tự quản bảng giá nâng cao của mình ---------- */
+  t.section("6a4. Đối tác quản bảng giá nâng cao, chỉ trong các sân của mình");
+  const board = (suffix, extra) => ({
+    name: `E2E Bang gia ${suffix}`,
+    scope: "courts",
+    courtIds: [],
+    unitIds: [],
+    isActive: false,
+    priority: 5,
+    type: "percentage",
+    value: 10,
+    ...extra,
+  });
+  const boardA = await call(
+    "POST",
+    "/admin/court-price-boards",
+    A.token,
+    board("A", { courtIds: [idA] }),
+  );
+  t.check("A tạo bảng giá cho sân của mình: 201", boardA.status === 201, show(boardA));
+  const boardUnitA = await call(
+    "POST",
+    "/admin/court-price-boards",
+    A.token,
+    board("UA", { scope: "units", unitIds: [unitA] }),
+  );
+  const boardPartnerA = await call(
+    "POST",
+    "/admin/court-price-boards",
+    A.token,
+    board("PA", { scope: "partner", partnerId: A.partnerId }),
+  );
+  t.check(
+    "A tạo bảng giá theo sân chơi và theo đối tác của mình: 201",
+    boardUnitA.status === 201 && boardPartnerA.status === 201,
+    `${boardUnitA.status}/${boardPartnerA.status}`,
+  );
+  const foreignBoards = await Promise.all([
+    call("POST", "/admin/court-price-boards", A.token, board("X1", { courtIds: [idB] })),
+    call(
+      "POST",
+      "/admin/court-price-boards",
+      A.token,
+      board("X2", { scope: "units", unitIds: [unitB] }),
+    ),
+    call(
+      "POST",
+      "/admin/court-price-boards",
+      A.token,
+      board("X3", { scope: "partner", partnerId: B.partnerId }),
+    ),
+    call("POST", "/admin/court-price-boards", A.token, board("X4", { courtIds: [idA, idB] })),
+  ]);
+  t.check(
+    "A không tạo được bảng giá nhắm vào sân, sân chơi, đối tác của B (403)",
+    foreignBoards.every((r) => r.status === 403),
+    foreignBoards.map((r) => r.status).join("/"),
+  );
+  const boardB = await call(
+    "POST",
+    "/admin/court-price-boards",
+    B.token,
+    board("B", { courtIds: [idB] }),
+  );
+  const boardListA = await call("GET", "/admin/court-price-boards?limit=100", A.token);
+  const boardNames = (boardListA.json?.items ?? []).map((item) => item.name);
+  t.check(
+    "danh sách của A có bảng của A, không có bảng của B",
+    boardListA.status === 200 &&
+      boardNames.includes("E2E Bang gia A") &&
+      !boardNames.includes("E2E Bang gia B"),
+    show(boardListA).slice(0, 300),
+  );
+  const bId = boardB.json?.id;
+  const boardForeign = await Promise.all([
+    call("GET", `/admin/court-price-boards/${bId}`, A.token),
+    call("PATCH", `/admin/court-price-boards/${bId}`, A.token, board("B", { courtIds: [idA] })),
+    call("POST", `/admin/court-price-boards/${bId}/duplicate`, A.token),
+    call("DELETE", `/admin/court-price-boards/${bId}`, A.token),
+  ]);
+  t.check(
+    "A không xem, sửa, nhân bản, xoá được bảng giá của B (404)",
+    boardForeign.every((r) => r.status === 404),
+    boardForeign.map((r) => r.status).join("/"),
+  );
+  const previewForeign = await call("POST", "/admin/court-price-boards/preview", A.token, {
+    spec: board("P", { courtIds: [idB] }),
+  });
+  t.check(
+    "xem trước bảng giá cho sân của B: 403",
+    previewForeign.status === 403,
+    show(previewForeign),
+  );
+  const fromTemplate = await call("POST", "/admin/court-price-boards/from-template/1", A.token, {});
+  t.check("tạo từ mẫu giá vẫn chỉ admin (403)", fromTemplate.status === 403, show(fromTemplate));
+  const partnersOfA = await call("GET", "/admin/partners", A.token);
+  t.check(
+    "danh sách đối tác của A chỉ có chính A",
+    partnersOfA.status === 200 &&
+      partnersOfA.json?.length === 1 &&
+      partnersOfA.json[0].id === A.partnerId,
+    show(partnersOfA),
+  );
+  const courtOfB = await call("GET", `/admin/courts/${idB}`, A.token);
+  const courtOfA = await call("GET", `/admin/courts/${idA}`, A.token);
+  t.check(
+    "chi tiết sân: sân của A 200, sân của B 403",
+    courtOfA.status === 200 && courtOfB.status === 403,
+    `${courtOfA.status}/${courtOfB.status}`,
+  );
+
+  /* ---------- 6a5. Đối tác xem nhật ký thao tác của chính mình ---------- */
+  t.section("6a5. Đối tác chỉ xem nhật ký thao tác của đối tác mình");
+  await sleep(1500);
+  const logsA = await call("GET", "/admin/audit-logs?limit=100", A.token);
+  const logsB = await call("GET", "/admin/audit-logs?limit=100", B.token);
+  const itemsA = logsA.json?.items ?? [];
+  const itemsB = logsB.json?.items ?? [];
+  t.check(
+    "nhật ký của A có thao tác của A và toàn bộ là của A",
+    logsA.status === 200 && itemsA.length > 0 && itemsA.every((item) => item.userId === A.userId),
+    show(logsA).slice(0, 300),
+  );
+  t.check(
+    "nhật ký của B không lẫn thao tác của A",
+    logsB.status === 200 && itemsB.every((item) => item.userId === B.userId),
+    show(logsB).slice(0, 300),
+  );
+
+  /* ---------- 6a6. Đối tác tự quản kho riêng ---------- */
+  t.section("6a6. Đối tác quản kho riêng: vật tư, phiếu nhập, xuất, kiểm kê");
+  const whUnit = await call("POST", "/admin/warehouse-units", admin.token, {
+    name: `E2E don vi kho ${stamp}`,
+  });
+  const itemBody = (name, sku) => ({
+    name,
+    sku,
+    unitId: whUnit.json?.id,
+    quantity: 5,
+    quantityInUse: 0,
+    minQuantity: 0,
+    unitPrice: 10000,
+  });
+  const whA = await call(
+    "POST",
+    "/admin/warehouse-items",
+    A.token,
+    itemBody("E2E Vat tu A", `SKU${stamp}`),
+  );
+  const whB = await call(
+    "POST",
+    "/admin/warehouse-items",
+    B.token,
+    itemBody("E2E Vat tu B", `SKU${stamp}`),
+  );
+  t.check(
+    "A và B cùng dùng một mã SKU cho vật tư của mình: 201 cả hai",
+    whA.status === 201 && whB.status === 201,
+    `${show(whA)} | ${show(whB)}`,
+  );
+  const whDup = await call(
+    "POST",
+    "/admin/warehouse-items",
+    A.token,
+    itemBody("E2E Vat tu A2", `SKU${stamp}`),
+  );
+  t.check("A trùng SKU trong kho của mình: 409", whDup.status === 409, show(whDup));
+  const whListA = await call("GET", "/admin/warehouse-items", A.token);
+  const whNames = (whListA.json ?? []).map((item) => item.name);
+  t.check(
+    "danh sách vật tư của A chỉ có vật tư của A",
+    whListA.status === 200 && whNames.includes("E2E Vat tu A") && !whNames.includes("E2E Vat tu B"),
+    show(whListA).slice(0, 300),
+  );
+  const bItem = whB.json?.id;
+  const whForeign = await Promise.all([
+    call("GET", `/admin/warehouse-items/${bItem}`, A.token),
+    call(
+      "PUT",
+      `/admin/warehouse-items/${bItem}`,
+      A.token,
+      itemBody("E2E Vat tu B", `SKU${stamp}x`),
+    ),
+    call("GET", `/admin/warehouse-items/${bItem}/movements`, A.token),
+    call("GET", `/admin/warehouse-items/${bItem}/qr`, A.token),
+    call("DELETE", `/admin/warehouse-items/${bItem}`, A.token),
+  ]);
+  t.check(
+    "A không xem, sửa, xem lịch sử, QR, xoá được vật tư của B (404)",
+    whForeign.every((r) => r.status === 404),
+    whForeign.map((r) => r.status).join("/"),
+  );
+  const inA = await call("POST", "/admin/warehouse-stock-ins", A.token, {
+    items: [{ itemId: whA.json?.id, quantity: 3, unitPrice: 10000 }],
+  });
+  const afterIn = await call("GET", `/admin/warehouse-items/${whA.json?.id}`, A.token);
+  t.check(
+    "A lập phiếu nhập cho vật tư của mình: 201, tồn tăng 5 lên 8",
+    inA.status === 201 && afterIn.json?.quantity === 8,
+    `${show(inA).slice(0, 200)} | ${afterIn.json?.quantity}`,
+  );
+  const inForeignItem = await call("POST", "/admin/warehouse-stock-ins", A.token, {
+    items: [{ itemId: bItem, quantity: 1, unitPrice: 1 }],
+  });
+  t.check("A nhập kho bằng vật tư của B: 400", inForeignItem.status === 400, show(inForeignItem));
+  const outA = await call("POST", "/admin/warehouse-stock-outs", A.token, {
+    items: [{ itemId: whA.json?.id, quantity: 2, reason: "damaged" }],
+  });
+  const checkA = await call("POST", "/admin/warehouse-stock-checks", A.token, {
+    items: [{ itemId: whA.json?.id, actualQuantity: 6 }],
+  });
+  t.check(
+    "A lập phiếu xuất và phiếu kiểm kê: 201",
+    outA.status === 201 && checkA.status === 201,
+    `${show(outA).slice(0, 200)} | ${show(checkA).slice(0, 200)}`,
+  );
+  const docsB = await Promise.all([
+    call("GET", `/admin/warehouse-stock-ins/${inA.json?.id}`, B.token),
+    call("GET", `/admin/warehouse-stock-outs/${outA.json?.id}`, B.token),
+    call("GET", `/admin/warehouse-stock-checks/${checkA.json?.id}`, B.token),
+    call("DELETE", `/admin/warehouse-stock-ins/${inA.json?.id}`, B.token),
+  ]);
+  t.check(
+    "B không xem, xoá được phiếu của A (404)",
+    docsB.every((r) => r.status === 404),
+    docsB.map((r) => r.status).join("/"),
+  );
+  const docsListB = await Promise.all([
+    call("GET", "/admin/warehouse-stock-ins", B.token),
+    call("GET", "/admin/warehouse-stock-outs", B.token),
+    call("GET", "/admin/warehouse-stock-checks", B.token),
+  ]);
+  t.check(
+    "danh sách phiếu của B không có phiếu của A",
+    docsListB.every((r) => r.status === 200 && (r.json ?? []).length === 0),
+    docsListB.map((r) => `${r.status}:${(r.json ?? []).length}`).join("/"),
+  );
+  const whSummary = await call("GET", "/admin/warehouse-summary", A.token);
+  t.check(
+    "tổng quan kho của A chỉ tính vật tư của A",
+    whSummary.json?.itemCount === 1,
+    show(whSummary),
+  );
+  const whOptions = await call("GET", "/admin/warehouse-options", A.token);
+  t.check(
+    "ô chọn của A không có chi nhánh và nhân viên chung",
+    whOptions.status === 200 &&
+      whOptions.json?.branches?.length === 0 &&
+      whOptions.json?.employees?.length === 0 &&
+      whOptions.json?.units?.length > 0,
+    show(whOptions).slice(0, 200),
+  );
+  const whClosed = await Promise.all([
+    call("POST", "/admin/warehouse-units", A.token, { name: "E2E khong duoc" }),
+    call("GET", "/admin/warehouse-rentals", A.token),
+  ]);
+  t.check(
+    "tạo đơn vị tính và xem lượt thuê vẫn chỉ admin (403)",
+    whClosed.every((r) => r.status === 403),
+    whClosed.map((r) => r.status).join("/"),
+  );
+
+  /* ---------- 6a7. Chủ đối tác tạo vai trò và nhân viên riêng ---------- */
+  t.section("6a7. Vai trò và nhân viên của đối tác: cách ly, nhân viên bị kiểm quyền");
+  const roleOwn = await call("POST", "/admin/roles", A.token, {
+    name: `e2e-letan-${stamp}`,
+    permissions: ["view_any_court_coupons", "view_court_coupons"],
+  });
+  t.check("chủ A tạo vai trò cho nhân viên: 201", roleOwn.status === 201, show(roleOwn));
+  const roleBad = await call("POST", "/admin/roles", A.token, {
+    name: `e2e-sai-${stamp}`,
+    permissions: ["view_any_roles"],
+  });
+  const roleBad2 = await call("POST", "/admin/roles", A.token, {
+    name: `e2e-sai2-${stamp}`,
+    permissions: ["view_any_court_bookings"],
+  });
+  t.check(
+    "vai trò của đối tác không tick được quyền vai trò, nhân viên, đơn đặt sân (400)",
+    roleBad.status === 400 && roleBad2.status === 400,
+    `${roleBad.status}/${roleBad2.status}`,
+  );
+  const rolesA = await call("GET", "/admin/roles", A.token);
+  const rolesB = await call("GET", "/admin/roles", B.token);
+  const rolesAdmin = await call("GET", "/admin/roles", admin.token);
+  t.check(
+    "vai trò chỉ hiện đúng phía: A thấy của A (tên không tiền tố), B không thấy, admin không thấy",
+    (rolesA.json ?? []).some((r) => r.name === `e2e-letan-${stamp}`) &&
+      (rolesB.json ?? []).length === 0 &&
+      !(rolesAdmin.json ?? []).some((r) => String(r.name).includes("e2e-letan")),
+    `${show(rolesA).slice(0, 150)} | ${show(rolesB).slice(0, 80)}`,
+  );
+  const crossRole = await call("PUT", `/admin/roles/${roleOwn.json?.id}`, B.token, {
+    name: "chiem",
+    permissions: [],
+  });
+  const crossDel = await call("DELETE", `/admin/roles/${roleOwn.json?.id}`, B.token);
+  t.check(
+    "B không sửa, xoá được vai trò của A (404)",
+    crossRole.status === 404 && crossDel.status === 404,
+    `${crossRole.status}/${crossDel.status}`,
+  );
+  const staffEmail = `e2e-staff-${stamp}@datgio.test`;
+  const staffPass = "E2e-pass-12345";
+  const noRole = await call("POST", "/admin/staff-users", A.token, {
+    fullName: "E2E Nhan vien A",
+    email: staffEmail,
+    password: staffPass,
+    roles: [],
+  });
+  const adminRoleForStaff = await call("POST", "/admin/staff-users", A.token, {
+    fullName: "E2E Nhan vien A",
+    email: staffEmail,
+    password: staffPass,
+    roles: ["super_admin"],
+  });
+  t.check(
+    "nhân viên đối tác phải có vai trò của đối tác (400)",
+    noRole.status === 400 && adminRoleForStaff.status === 400,
+    `${noRole.status}/${adminRoleForStaff.status}`,
+  );
+  const staffA = await call("POST", "/admin/staff-users", A.token, {
+    fullName: "E2E Nhan vien A",
+    email: staffEmail,
+    password: staffPass,
+    roles: [`e2e-letan-${stamp}`],
+  });
+  t.check("chủ A tạo nhân viên có vai trò: 201", staffA.status === 201, show(staffA));
+  const staffLoginRes = await call("POST", "/auth/staff/login", null, {
+    login: staffEmail,
+    password: staffPass,
+  });
+  const staffTok = staffLoginRes.json?.accessToken ?? staffLoginRes.json?.tokens?.accessToken;
+  t.check(
+    "nhân viên đăng nhập được, loại tài khoản partner",
+    Boolean(staffTok) && staffLoginRes.json?.user?.kind === "partner",
+    show(staffLoginRes).slice(0, 200),
+  );
+  const staffView = await call("GET", "/admin/court-coupons", staffTok);
+  const staffOpen = await call("GET", `/admin/court-coupons/${ownCoupon.json?.id}`, staffTok);
+  const staffCreate = await call(
+    "POST",
+    "/admin/court-coupons",
+    staffTok,
+    coupon("S", { applyType: "specific_court", courtId: idA }),
+  );
+  t.check(
+    "nhân viên xem danh sách và chi tiết mã (200), không tạo được vì thiếu quyền (403)",
+    staffView.status === 200 && staffOpen.status === 200 && staffCreate.status === 403,
+    `${staffView.status}/${staffOpen.status}/${staffCreate.status}`,
+  );
+  const staffClosed = await Promise.all([
+    call("GET", "/admin/cameras", staffTok),
+    call("GET", "/admin/roles", staffTok),
+    call("GET", "/admin/staff-users", staffTok),
+    call("POST", "/admin/staff-users", staffTok, {
+      fullName: "x",
+      email: `e2e-x-${stamp}@datgio.test`,
+      password: staffPass,
+      roles: [`e2e-letan-${stamp}`],
+    }),
+    call("PATCH", `/partner/portal/courts/${idA}`, staffTok, {}),
+    call("GET", "/partner/subscription", staffTok),
+  ]);
+  t.check(
+    "nhân viên không vào được camera, vai trò, nhân viên, sửa sân, gói dịch vụ (403)",
+    staffClosed.every((r) => r.status === 403),
+    staffClosed.map((r) => r.status).join("/"),
+  );
+  const staffPortal = await call("GET", `${P}/overview`, staffTok);
+  t.check(
+    "nhân viên vẫn xem được cổng đặt sân (200)",
+    staffPortal.status === 200,
+    show(staffPortal),
+  );
+  const staffPerms = await call("GET", "/admin/me/permissions", staffTok);
+  t.check(
+    "quyền của nhân viên chỉ gồm phần vai trò cho phép",
+    staffPerms.json?.permissions?.includes("view_any_court_coupons") &&
+      !staffPerms.json?.permissions?.includes("create_court_coupons") &&
+      !staffPerms.json?.permissions?.includes("view_any_roles"),
+    show(staffPerms),
+  );
+  const staffListA = await call("GET", "/admin/staff-users", A.token);
+  const staffListB = await call("GET", "/admin/staff-users", B.token);
+  const staffListAdmin = await call("GET", "/admin/staff-users", admin.token);
+  t.check(
+    "danh sách nhân viên: A thấy nhân viên của A (không thấy chủ), B và admin không thấy",
+    (staffListA.json ?? []).length === 1 &&
+      staffListA.json[0].email === staffEmail &&
+      (staffListB.json ?? []).length === 0 &&
+      !(staffListAdmin.json ?? []).some((u) => u.email === staffEmail),
+    `${(staffListA.json ?? []).length}/${(staffListB.json ?? []).length}`,
+  );
+  const sid = staffA.json?.id;
+  const crossStaff = await Promise.all([
+    call("PUT", `/admin/staff-users/${sid}/suspended`, B.token, { suspended: true }),
+    call("PUT", `/admin/staff-users/${sid}/roles`, B.token, { roles: [`e2e-letan-${stamp}`] }),
+    call("DELETE", `/admin/staff-users/${sid}`, B.token),
+    call("GET", `/admin/staff-users/${sid}/scope`, B.token),
+  ]);
+  t.check(
+    "B không ngưng, đổi vai trò, xoá, xem phạm vi nhân viên của A (404)",
+    crossStaff.every((r) => r.status === 404),
+    crossStaff.map((r) => r.status).join("/"),
+  );
+  const ownerTouch = await Promise.all([
+    call("PUT", `/admin/staff-users/${A.userId}/suspended`, A.token, { suspended: true }),
+    call("PUT", `/admin/staff-users/${sid}/roles`, A.token, { roles: [] }),
+  ]);
+  t.check(
+    "chủ không thao tác lên chính mình (409/404) và không bỏ trống vai trò nhân viên (400)",
+    [404, 409].includes(ownerTouch[0].status) && ownerTouch[1].status === 400,
+    ownerTouch.map((r) => r.status).join("/"),
+  );
+  const scopeForeign = await call("PUT", `/admin/staff-users/${sid}/scope`, A.token, {
+    courtIds: [idB],
+    onlyOwnBookings: false,
+  });
+  const scopeOwn = await call("PUT", `/admin/staff-users/${sid}/scope`, A.token, {
+    courtIds: [idA],
+    onlyOwnBookings: false,
+  });
+  t.check(
+    "chủ A chỉ gán được sân của A cho nhân viên (sân của B bị 400)",
+    scopeForeign.status === 400 && scopeOwn.status === 200,
+    `${scopeForeign.status}/${scopeOwn.status}`,
+  );
+  const suspend = await call("PUT", `/admin/staff-users/${sid}/suspended`, A.token, {
+    suspended: true,
+  });
+  const relogin = await call("POST", "/auth/staff/login", null, {
+    login: staffEmail,
+    password: staffPass,
+  });
+  t.check(
+    "chủ tạm ngưng nhân viên thì nhân viên không đăng nhập được",
+    suspend.status === 200 && relogin.status >= 400,
+    `${suspend.status}/${relogin.status}`,
+  );
+
   /* ---------- 6b. Cách thu tiền của đối tác ---------- */
   t.section("6b. Cách thu tiền và hạn giữ chỗ");
   await sleep(61_000);
@@ -913,14 +1490,70 @@ try {
     "delete from court_service_assigns where service_id in (select id from court_services where name like 'E2E %')",
   );
   await step("dịch vụ", "delete from court_services where name like 'E2E %'");
+  await step(
+    "phiếu kiểm kê",
+    "delete from warehouse_stock_check_items where warehouse_stock_check_id in (select id from warehouse_stock_checks where partner_id = any($1))",
+    [partnerIds],
+  );
+  await step(
+    "phiếu kiểm kê (đầu phiếu)",
+    "delete from warehouse_stock_checks where partner_id = any($1)",
+    [partnerIds],
+  );
+  await step(
+    "phiếu xuất",
+    "delete from warehouse_stock_out_items where warehouse_stock_out_id in (select id from warehouse_stock_outs where partner_id = any($1))",
+    [partnerIds],
+  );
+  await step(
+    "phiếu xuất (đầu phiếu)",
+    "delete from warehouse_stock_outs where partner_id = any($1)",
+    [partnerIds],
+  );
+  await step(
+    "phiếu nhập",
+    "delete from warehouse_stock_in_items where warehouse_stock_in_id in (select id from warehouse_stock_ins where partner_id = any($1))",
+    [partnerIds],
+  );
+  await step(
+    "phiếu nhập (đầu phiếu)",
+    "delete from warehouse_stock_ins where partner_id = any($1)",
+    [partnerIds],
+  );
+  await step(
+    "điều chỉnh tồn",
+    "delete from warehouse_item_adjustments where warehouse_item_id in (select id from warehouse_items where name like 'E2E %')",
+  );
   await step("vật tư", "delete from warehouse_items where name like 'E2E %'");
   await step("đơn vị tính", "delete from warehouse_units where name like 'E2E %'");
+  await step("bảng giá nâng cao", "delete from court_price_boards where name like 'E2E %'");
+  await step("camera", "delete from court_cameras where name like 'E2E %'");
+  await step("mã giảm giá", "delete from court_coupons where name like 'E2E %'");
   await step("sân", "delete from courts where name like 'E2E %'");
   await step(
     "tài khoản nhận tiền",
     "delete from partner_sepay_accounts where partner_id = any($1)",
     [partnerIds],
   );
+  await step(
+    "nhân viên đối tác",
+    "delete from staff_court_access where user_id in (select id from users where email like 'e2e-staff-%')",
+  );
+  await step(
+    "vai trò nhân viên",
+    "delete from model_has_roles where model_id in (select id from users where email like 'e2e-staff-%')",
+  );
+  await step(
+    "nhật ký nhân viên",
+    "delete from audit_logs where user_id in (select id from users where email like 'e2e-staff-%')",
+  );
+  await step("tài khoản nhân viên", "delete from users where email like 'e2e-staff-%'");
+  await step(
+    "quyền của vai trò đối tác",
+    "delete from role_has_permissions where role_id in (select id from roles where name like 'p:%e2e-%')",
+  );
+  await step("vai trò đối tác", "delete from roles where name like 'p:%e2e-%'");
+  await step("nhật ký thao tác", "delete from audit_logs where user_id = any($1)", [userIds]);
   await step("tài khoản đối tác", "delete from users where id = any($1)", [userIds]);
   await step("gói đã đăng ký", "delete from partner_subscriptions where partner_id = any($1)", [
     partnerIds,

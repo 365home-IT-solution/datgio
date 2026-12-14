@@ -2,6 +2,7 @@ import { type CanActivate, type ExecutionContext, Injectable } from "@nestjs/com
 import type { Request } from "express";
 import type { AuthUser } from "../common/access.js";
 import { apiError } from "../common/errors.js";
+import { isPartnerRole } from "./permissions.js";
 import { setCourtScope } from "./court-scope.js";
 import { CourtScopeService } from "./court-scope.service.js";
 import { PermissionsService } from "./permissions.service.js";
@@ -24,9 +25,19 @@ export class CourtScopeGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<Request & { user?: AuthUser }>();
     const user = request.user;
     const path = request.path;
-    if (!user || user.kind !== "admin" || !path.startsWith("/admin/")) return true;
-    if ((await this.permissions.of(user)).full) return true;
-    const scope = await this.scopes.of(user);
+    if (!user || !path.startsWith("/admin/")) return true;
+    // Đối tác dùng một số API admin: luôn bị giới hạn trong các sân của chính đối tác đó
+    if (user.kind === "partner") {
+      if (!user.partnerId) throw apiError(403, "forbidden", "Tài khoản đối tác chưa gắn đối tác.");
+    } else if (user.kind !== "admin") return true;
+    else if ((await this.permissions.of(user)).full) return true;
+    const scope =
+      user.kind === "partner" && user.partnerId
+        ? await this.scopes.ofPartner(
+            user.partnerId,
+            user.roles.some(isPartnerRole) ? user.id : null,
+          )
+        : await this.scopes.of(user);
     setCourtScope(scope);
     if (scope.courtIds === null && scope.ownOnly === null) return true;
 

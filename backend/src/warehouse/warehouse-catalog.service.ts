@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { scopedPartnerId } from "../access/court-scope.js";
 import { apiError } from "../common/errors.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
@@ -79,15 +80,18 @@ export class WarehouseCatalogService {
 
   /** Dữ liệu cho ô chọn ở form: đơn vị, nhóm, chi nhánh, nhân viên */
   async options() {
+    // Chi nhánh và nhân viên là dữ liệu quản trị chung, không đưa cho đối tác
+    const partner = scopedPartnerId() !== null;
     const [units, categories, branches, employees] = await Promise.all([
       this.prisma.warehouse_units.findMany({ orderBy: { name: "asc" } }),
       this.prisma.warehouse_categories.findMany({ orderBy: { name: "asc" } }),
       this.prisma.branches.findMany({
-        where: { deleted_at: null },
+        where: { deleted_at: null, ...(partner && { id: -1n }) },
         orderBy: { name: "asc" },
         select: { id: true, name: true },
       }),
       this.prisma.employees.findMany({
+        ...(partner && { where: { id: -1n } }),
         orderBy: { name: "asc" },
         select: { id: true, name: true },
         take: 500,

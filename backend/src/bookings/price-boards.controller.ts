@@ -27,7 +27,7 @@ const presetCode = z.enum(["weekend", "holiday", "low_hours", "opening"]);
  */
 @ApiTags("admin")
 @ApiBearerAuth()
-@Kinds("admin")
+@Kinds("admin", "partner")
 @Controller("admin/court-price-boards")
 export class PriceBoardsAdminController {
   constructor(private readonly boards: PriceBoardsService) {}
@@ -56,6 +56,7 @@ export class PriceBoardsAdminController {
     return this.boards.preview(body.spec, body.boardId);
   }
 
+  @Kinds("admin")
   @Post("from-template/:templateId")
   @ApiBody(doc(boardFromTemplateBody))
   @ApiOperation({
@@ -72,6 +73,7 @@ export class PriceBoardsAdminController {
     return this.boards.createFromTemplate(user, templateId, body);
   }
 
+  @Kinds("admin")
   @Post("presets/:code/use")
   @ApiBody(doc(boardPresetUseBody))
   @ApiOperation({

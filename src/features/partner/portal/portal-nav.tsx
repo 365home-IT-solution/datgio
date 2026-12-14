@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, CircleUserRound, House, ListChecks, Store } from "lucide-react";
+import { CalendarDays, CircleUserRound, House, ListChecks, Store, Tag } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { routes } from "@/constants/routes";
@@ -11,6 +11,7 @@ const NAV = [
   { href: routes.partnerCalendar, label: "Lịch sân", icon: CalendarDays },
   { href: routes.partnerBookings, label: "Đơn đặt", icon: ListChecks },
   { href: routes.partnerCourts, label: "Sân của tôi", icon: Store },
+  { href: routes.adminCourtCoupons, label: "Khuyến mãi", icon: Tag },
   { href: routes.partnerAccount, label: "Tài khoản", icon: CircleUserRound },
 ];
 

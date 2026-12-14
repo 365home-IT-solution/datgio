@@ -16,11 +16,12 @@ import {
 /** Vai trò, quyền và gán vai trò cho nhân viên (quyền theo mô-đun `role`) */
 @ApiTags("admin")
 @ApiBearerAuth()
-@Kinds("admin")
+@Kinds("admin", "partner")
 @Controller("admin")
 export class RolesController {
   constructor(private readonly roles: RolesService) {}
 
+  @Kinds("admin", "partner")
   @Get("me/permissions")
   @ApiOperation({ summary: "Quyền của tôi (full = toàn quyền), để ẩn menu và nút" })
   me(@CurrentUser() user: AuthUser) {
@@ -29,14 +30,14 @@ export class RolesController {
 
   @Get("roles/catalog")
   @ApiOperation({ summary: "Danh mục mô-đun và hành động để tick quyền" })
-  catalog() {
-    return this.roles.catalog();
+  catalog(@CurrentUser() user: AuthUser) {
+    return this.roles.catalog(user);
   }
 
   @Get("roles")
   @ApiOperation({ summary: "Danh sách vai trò kèm quyền" })
-  list() {
-    return this.roles.list();
+  list(@CurrentUser() user: AuthUser) {
+    return this.roles.list(user);
   }
 
   @Post("roles")
@@ -66,8 +67,8 @@ export class RolesController {
 
   @Get("staff-users")
   @ApiOperation({ summary: "Nhân viên kèm vai trò" })
-  staff() {
-    return this.roles.staff();
+  staff(@CurrentUser() user: AuthUser) {
+    return this.roles.staff(user);
   }
 
   @Post("staff-users")
@@ -82,10 +83,11 @@ export class RolesController {
   @Put("staff-users/:id")
   @ApiOperation({ summary: "Sửa tài khoản nhân viên" })
   updateStaff(
+    @CurrentUser() user: AuthUser,
     @Param("id") id: string,
     @Body(new ZodBody(staffUpdateBody)) body: z.infer<typeof staffUpdateBody>,
   ) {
-    return this.roles.updateStaff(id, body);
+    return this.roles.updateStaff(user, id, body);
   }
 
   @Put("staff-users/:id/suspended")
@@ -106,8 +108,8 @@ export class RolesController {
 
   @Get("staff-users/:id/scope")
   @ApiOperation({ summary: "Phạm vi dữ liệu của nhân viên: cơ sở được xem, chỉ xem đơn của mình" })
-  scope(@Param("id") id: string) {
-    return this.roles.scopes.view(id);
+  scope(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.roles.scopes.view(id, user);
   }
 
   @Put("staff-users/:id/scope")

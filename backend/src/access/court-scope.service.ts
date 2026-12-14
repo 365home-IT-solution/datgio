@@ -45,8 +45,41 @@ export class CourtScopeService {
     return scope;
   }
 
-  async view(userId: string) {
-    await this.assertStaff(userId);
+  /**
+   * Phạm vi của tài khoản đối tác: chỉ các sân của đối tác đó (chưa có sân thì không thấy gì). Nhân viên đối tác
+   * (`staffId`) còn bị thu hẹp theo cơ sở và cờ "chỉ xem đơn của mình" mà chủ đã gán.
+   */
+  async ofPartner(partnerId: string, staffId: string | null = null): Promise<CourtScope> {
+    const key = `partner:${partnerId}:${staffId ?? ""}`;
+    const hit = this.cache.get(key);
+    if (hit && Date.now() - hit.at < TTL_MS) return hit.scope;
+    const rows = await this.prisma.courts.findMany({
+      where: { partner_id: partnerId, deleted_at: null },
+      select: { id: true },
+    });
+    let courtIds = rows.map((row) => row.id);
+    let ownOnly: string | null = null;
+    if (staffId) {
+      const [access, own] = await Promise.all([
+        this.prisma.staff_court_access.findMany({
+          where: { user_id: staffId },
+          select: { court_id: true },
+        }),
+        this.prisma.staff_data_scopes.findUnique({ where: { user_id: staffId } }),
+      ]);
+      if (access.length > 0) {
+        const allowed = new Set(access.map((row) => row.court_id));
+        courtIds = courtIds.filter((id) => allowed.has(id));
+      }
+      ownOnly = own?.only_own_bookings ? staffId : null;
+    }
+    const scope: CourtScope = { courtIds, ownOnly, partnerId };
+    this.cache.set(key, { at: Date.now(), scope });
+    return scope;
+  }
+
+  async view(userId: string, actor?: AuthUser) {
+    await this.assertStaff(userId, actor);
     const [rows, own] = await Promise.all([
       this.prisma.staff_court_access.findMany({
         where: { user_id: userId },
@@ -60,20 +93,30 @@ export class CourtScopeService {
     };
   }
 
-  private async assertStaff(userId: string) {
+  /** Nhân viên phải thuộc cùng phía với người gọi: admin → nhân viên không thuộc đối tác; đối tác → nhân viên của đối tác đó */
+  private async assertStaff(userId: string, actor?: AuthUser) {
+    const partnerId = actor?.kind === "partner" ? (actor.partnerId ?? "none") : null;
     const user = await this.prisma.users.findFirst({
-      where: { id: userId, deleted_at: null, partner_id: null },
+      where: { id: userId, deleted_at: null, partner_id: partnerId },
       select: { id: true },
     });
     if (!user) throw apiError(404, "user_not_found", "Không tìm thấy nhân viên.");
+    if (partnerId !== null && actor?.roles.some((name) => name.startsWith("p:"))) {
+      throw apiError(403, "forbidden", "Chỉ chủ đối tác mới đổi phạm vi nhân viên.");
+    }
   }
 
   async save(actor: AuthUser, userId: string, body: z.infer<typeof scopeBody>) {
-    await this.assertStaff(userId);
+    await this.assertStaff(userId, actor);
     const ids = [...new Set(body.courtIds)];
     if (ids.length > 0) {
       const found = await this.prisma.courts.count({
-        where: { id: { in: ids.map(BigInt) }, deleted_at: null },
+        where: {
+          id: { in: ids.map(BigInt) },
+          deleted_at: null,
+          // Chủ đối tác chỉ gán được sân của chính đối tác
+          ...(actor.kind === "partner" && { partner_id: actor.partnerId ?? "none" }),
+        },
       });
       if (found !== ids.length) throw apiError(400, "court_not_found", "Có cơ sở không tồn tại.");
     }
@@ -90,7 +133,7 @@ export class CourtScopeService {
       }),
     ]);
     this.clear();
-    return this.view(userId);
+    return this.view(userId, actor);
   }
 
   /** Số cơ sở được gán và cờ chỉ xem đơn của mình, cho từng nhân viên ở danh sách */
