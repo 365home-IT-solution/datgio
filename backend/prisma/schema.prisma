@@ -6134,3 +6134,11 @@ model warehouse_item_rentals {
   @@index([booking_extra_id], map: "warehouse_item_rentals_extra_idx")
   @@index([warehouse_item_id], map: "warehouse_item_rentals_item_idx")
 }
+
+/// Bố cục trang của website khách do admin cấu hình (hiện chỉ `home`): `sections` là mảng `{ key, enabled }` theo thứ tự hiển thị
+model site_layouts {
+  page       String   @id @db.VarChar(50)
+  sections   Json
+  updated_by String?  @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}

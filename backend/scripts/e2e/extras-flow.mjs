@@ -1891,6 +1891,96 @@ async function main() {
   await db.query("delete from court_customer_packages where id = $1", [soldId]);
   await db.query("delete from court_package_plans where id = $1", [soldPlanRow.json?.id]);
 
+  /* ---------- 1x. Bố cục trang chủ do admin kéo thả ---------- */
+  t.section("1x. Bố cục trang chủ: thứ tự, ẩn hiện khối, khối không ẩn được, đặt lại mặc định");
+  const defaultKeys = [
+    "deals",
+    "sports",
+    "booking_board",
+    "venue_grid",
+    "vouchers",
+    "areas",
+    "how_to_book",
+    "faq",
+  ];
+  await db.query("delete from site_layouts where page = 'home'");
+  const layoutAdmin = await call("GET", "/admin/site-layouts/home", admin.token);
+  const layoutPublic = await call("GET", "/public/site-layouts/home");
+  t.check(
+    "chưa cấu hình: danh mục 8 khối, thứ tự mặc định, công khai trả đủ 8 khối đúng thứ tự",
+    layoutAdmin.status === 200 &&
+      layoutAdmin.json?.catalog?.length === 8 &&
+      layoutAdmin.json?.customized === false &&
+      JSON.stringify(layoutPublic.json?.sections) === JSON.stringify(defaultKeys),
+    `${layoutAdmin.status}/${JSON.stringify(layoutPublic.json)}`,
+  );
+  const reordered = [
+    { key: "faq", enabled: true },
+    { key: "deals", enabled: false },
+    { key: "sports", enabled: true },
+    { key: "booking_board", enabled: true },
+    { key: "venue_grid", enabled: true },
+    { key: "vouchers", enabled: false },
+    { key: "areas", enabled: true },
+    { key: "how_to_book", enabled: true },
+  ];
+  const layoutSave = await call("PUT", "/admin/site-layouts/home", admin.token, {
+    sections: reordered,
+  });
+  const layoutPublic2 = await call("GET", "/public/site-layouts/home");
+  t.check(
+    "lưu đổi chỗ và ẩn 2 khối: công khai chỉ còn 6 khối đang bật, đúng thứ tự mới",
+    [200, 201].includes(layoutSave.status) &&
+      layoutSave.json?.customized === true &&
+      JSON.stringify(layoutPublic2.json?.sections) ===
+        JSON.stringify(["faq", "sports", "booking_board", "venue_grid", "areas", "how_to_book"]),
+    `${layoutSave.status}/${JSON.stringify(layoutPublic2.json)}`,
+  );
+  const hideLocked = await call("PUT", "/admin/site-layouts/home", admin.token, {
+    sections: reordered.map((item) => (item.key === "sports" ? { ...item, enabled: false } : item)),
+  });
+  const duplicated = await call("PUT", "/admin/site-layouts/home", admin.token, {
+    sections: reordered.map((item, index) => (index === 1 ? { ...item, key: "faq" } : item)),
+  });
+  const unknownKey = await call("PUT", "/admin/site-layouts/home", admin.token, {
+    sections: reordered.map((item, index) => (index === 0 ? { ...item, key: "khong-co" } : item)),
+  });
+  const tooFew = await call("PUT", "/admin/site-layouts/home", admin.token, {
+    sections: reordered.slice(0, 3),
+  });
+  t.check(
+    "ẩn khối chứa tiêu đề chính 422; trùng khối, khối lạ, thiếu khối đều 400",
+    hideLocked.status === 422 &&
+      duplicated.status === 400 &&
+      unknownKey.status === 400 &&
+      tooFew.status === 400,
+    `${hideLocked.status}/${duplicated.status}/${unknownKey.status}/${tooFew.status}`,
+  );
+  const layoutAfterBad = await call("GET", "/public/site-layouts/home");
+  t.check(
+    "các lần lưu sai không làm đổi bố cục đã lưu",
+    JSON.stringify(layoutAfterBad.json?.sections) === JSON.stringify(layoutPublic2.json?.sections),
+    JSON.stringify(layoutAfterBad.json),
+  );
+  const layoutCustomer = await call("GET", "/admin/site-layouts/home", A.token);
+  const layoutPutCustomer = await call("PUT", "/admin/site-layouts/home", A.token, {
+    sections: reordered,
+  });
+  t.check(
+    "khách không xem hay sửa được bố cục qua API admin (403)",
+    layoutCustomer.status === 403 && layoutPutCustomer.status === 403,
+    `${layoutCustomer.status}/${layoutPutCustomer.status}`,
+  );
+  const layoutReset = await call("DELETE", "/admin/site-layouts/home", admin.token);
+  const layoutPublic3 = await call("GET", "/public/site-layouts/home");
+  t.check(
+    "đặt lại mặc định: công khai trở về đủ 8 khối theo thứ tự gốc",
+    [200, 204].includes(layoutReset.status) &&
+      layoutReset.json?.customized === false &&
+      JSON.stringify(layoutPublic3.json?.sections) === JSON.stringify(defaultKeys),
+    `${layoutReset.status}/${JSON.stringify(layoutPublic3.json)}`,
+  );
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {
@@ -2271,6 +2361,7 @@ try {
   ]) {
     await db.query(sql, sql.includes("$1") ? [[phoneA, phoneB]] : []).catch(() => {});
   }
+  await db.query("delete from site_layouts where page = 'home'").catch(() => {});
   await cleanup(db, { phones: [phoneA, phoneB], adminIds });
   await db.end();
 }

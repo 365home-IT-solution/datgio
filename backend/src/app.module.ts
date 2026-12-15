@@ -9,6 +9,7 @@ import { courtScopeStorage } from "./access/court-scope.js";
 import { PermissionsGuard } from "./access/permissions.guard.js";
 import { AuditModule } from "./audit/audit.module.js";
 import { NotificationsModule } from "./notifications/notifications.module.js";
+import { SiteLayoutModule } from "./site-layout/site-layout.module.js";
 import { AuthModule } from "./auth/auth.module.js";
 import { AppContentModule } from "./app-content/app-content.module.js";
 import { AppNoticesModule } from "./app-notices/app-notices.module.js";
@@ -49,6 +50,7 @@ import { OverviewModule } from "./overview/overview.module.js";
     AuthModule,
     AuditModule,
     NotificationsModule,
+    SiteLayoutModule,
     OverviewModule,
     CourtsModule,
     BookingsModule,

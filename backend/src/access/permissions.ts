@@ -92,6 +92,7 @@ const SCREENS: { label: string; segments: string[]; key?: string }[] = [
   { label: "Đối tác", segments: ["partners"] },
   { label: "Ký quỹ đối tác", segments: ["partner-escrow"] },
   { label: "Yêu cầu hoàn tiền đối tác", segments: ["partner-refund-claims"] },
+  { label: "Bố cục trang chủ", segments: ["site-layouts"] },
   { label: "Website: menu", segments: ["cms-menus"] },
   { label: "Website: trang", segments: ["cms-pages"] },
   { label: "Website: biểu mẫu", segments: ["cms-forms"] },

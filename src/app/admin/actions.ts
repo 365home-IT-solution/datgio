@@ -20,6 +20,7 @@ import type {
   ChatThread,
   AdminRole,
   CourtBookingPayosLink,
+  HomeLayoutAdmin,
   MembershipTier,
   PackageRedemption,
   NotificationFeed,
@@ -292,6 +293,28 @@ export async function deleteCourt(id: number): Promise<ActionResult<{ id: number
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.deleteCourt(token, id));
+}
+
+/** Lưu bố cục trang chủ (thứ tự và bật tắt các khối), rồi làm mới cache trang chủ để khách thấy ngay */
+export async function saveHomeLayout(input: unknown): Promise<ActionResult<HomeLayoutAdmin>> {
+  await requireAdmin();
+  const body = z
+    .array(z.object({ key: z.string().min(1).max(50), enabled: z.boolean() }))
+    .min(1)
+    .max(50)
+    .safeParse(input);
+  if (!body.success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.saveHomeLayout(token, body.data));
+  if (result.ok) updateTag("home-layout");
+  return result;
+}
+
+/** Đặt lại bố cục trang chủ về thứ tự mặc định */
+export async function resetHomeLayout(): Promise<ActionResult<HomeLayoutAdmin>> {
+  await requireAdmin();
+  const result = await run((token) => adminApi.resetHomeLayout(token));
+  if (result.ok) updateTag("home-layout");
+  return result;
 }
 
 /** Chuông thông báo: đọc 30 thông báo mới nhất (không làm mới trang) */

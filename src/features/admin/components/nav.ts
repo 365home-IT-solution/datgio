@@ -232,6 +232,7 @@ export const adminNavTree: AdminNavNode[] = [
         title: "Giao diện website",
         heading: true,
         items: [
+          { href: routes.adminSiteLayouts, title: "Bố cục trang chủ", icon: LayoutTemplate },
           { href: routes.adminCmsMenus, title: "Menu", icon: Menu },
           { href: routes.adminCmsFooters, title: "Chân trang", icon: PanelBottom },
           { href: routes.adminComments, title: "Bình luận", icon: MessagesSquare },
