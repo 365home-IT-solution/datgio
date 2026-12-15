@@ -1612,6 +1612,81 @@ async function main() {
   );
   await db.query("delete from court_ratings where id = $1", [ratingRow.id]);
 
+  /* ---------- 1u. Thông báo nhóm và chat ---------- */
+  t.section("1u. Nhóm: xin vào, duyệt, tin nhắn nhóm; chat: admin trả lời khách");
+  const feedOf = async (token) =>
+    JSON.stringify((await call("GET", "/court-notifications", token)).json ?? "");
+  const team = await call("POST", "/teams", A.token, {
+    name: `E2E Doi bong ${stamp}`,
+    description: "Nhóm đá giao hữu cuối tuần",
+  });
+  t.check(
+    "khách A tạo nhóm: thành công",
+    [200, 201].includes(team.status),
+    show(team).slice(0, 200),
+  );
+  const teamCode = team.json?.code;
+  const joinReq = await call("POST", `/teams/${teamCode}/join`, B.token);
+  t.check("khách B xin vào nhóm: thành công", [200, 201].includes(joinReq.status), show(joinReq));
+  t.check(
+    'trưởng nhóm nhận "Có người xin vào nhóm"',
+    (await feedOf(A.token)).includes("Có người xin vào nhóm"),
+  );
+  const memberRow = (
+    await db.query(
+      `select m.id from team_members m join teams t on t.id = m.team_id where t.code = $1 and m.status = 'pending'`,
+      [teamCode],
+    )
+  ).rows[0];
+  const decided = await call(
+    "POST",
+    `/teams/${teamCode}/members/${memberRow?.id}/decide`,
+    A.token,
+    {
+      decision: "approved",
+    },
+  );
+  t.check("trưởng nhóm duyệt: thành công", [200, 201].includes(decided.status), show(decided));
+  t.check('khách B nhận "Đã vào nhóm"', (await feedOf(B.token)).includes("Đã vào nhóm"));
+  const teamMsg = await call("POST", `/teams/${teamCode}/messages`, B.token, {
+    body: "Chiều thứ bảy mình đá sân 7 nhé mọi người",
+  });
+  t.check(
+    "khách B nhắn vào nhóm: thành công",
+    [200, 201].includes(teamMsg.status),
+    show(teamMsg).slice(0, 200),
+  );
+  const leaderFeed = await feedOf(A.token);
+  t.check(
+    "trưởng nhóm nhận tin nhắn nhóm (tiêu đề tên nhóm và người gửi)",
+    leaderFeed.includes(`E2E Doi bong ${stamp}: E2E Khach B`) &&
+      leaderFeed.includes("Chiều thứ bảy"),
+    leaderFeed.slice(0, 200),
+  );
+  const chatIn = await call("POST", "/chat/messages", A.token, {
+    body: "Cho mình hỏi giờ mở cửa của sân ạ",
+  });
+  t.check(
+    "khách A nhắn chat: thành công",
+    [200, 201].includes(chatIn.status),
+    show(chatIn).slice(0, 200),
+  );
+  const convs = await call("GET", "/admin/customer-chat", admin.token);
+  const conv = (convs.json?.items ?? []).find((item) => item.customer?.phone === phoneA);
+  const chatOut = await call("POST", `/admin/customer-chat/${conv?.id}/messages`, admin.token, {
+    body: "Chào bạn, sân mở cửa từ 5h đến 22h mỗi ngày ạ.",
+  });
+  t.check(
+    "admin trả lời chat: thành công",
+    [200, 201].includes(chatOut.status),
+    show(chatOut).slice(0, 200),
+  );
+  t.check(
+    'khách A nhận "Tin nhắn từ Quản trị viên" kèm nội dung',
+    (await feedOf(A.token)).includes("Tin nhắn từ Quản trị viên") &&
+      (await feedOf(A.token)).includes("sân mở cửa từ 5h"),
+  );
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {
@@ -1983,6 +2058,15 @@ try {
       startedAt,
     ])
     .catch(() => {});
+  for (const sql of [
+    "delete from team_messages where team_id in (select id from teams where name like 'E2E %')",
+    "delete from team_members where team_id in (select id from teams where name like 'E2E %')",
+    "delete from teams where name like 'E2E %'",
+    "delete from chat_messages where conversation_id in (select id from chat_conversations where customer_id in (select id from customers where phone = any($1)))",
+    "delete from chat_conversations where customer_id in (select id from customers where phone = any($1))",
+  ]) {
+    await db.query(sql, sql.includes("$1") ? [[phoneA, phoneB]] : []).catch(() => {});
+  }
   await cleanup(db, { phones: [phoneA, phoneB], adminIds });
   await db.end();
 }

@@ -107,6 +107,102 @@ export class NotificationsService {
     }
   }
 
+  /** Admin trả lời chat: báo khách kèm 100 ký tự đầu của tin (như `ChatController` của 365sport) */
+  async adminChatReplied(customerId: string, text: string) {
+    await this.toCustomer(
+      customerId,
+      "chat_reply",
+      "Tin nhắn từ Quản trị viên",
+      text.replace(/\s+/g, " ").trim().slice(0, 100),
+    );
+  }
+
+  /**
+   * Thông báo của nhóm (như `TeamController` và `TeamChatController` của 365sport): xin vào, lời mời, bị từ chối, được
+   * duyệt, thành viên mới và tin nhắn nhóm. `targetId` là người nhận khi không phải trưởng nhóm.
+   */
+  async teamEvent(
+    teamId: bigint | number,
+    event:
+      | "join_request"
+      | "invite"
+      | "request_rejected"
+      | "member_joined"
+      | "request_approved"
+      | "message",
+    actorId: string,
+    options: { targetId?: string; text?: string } = {},
+  ) {
+    try {
+      const team = await this.prisma.teams.findUnique({
+        where: { id: BigInt(teamId) },
+        select: { id: true, name: true, leader_customer_id: true },
+      });
+      if (!team) return;
+      const actor = await this.prisma.customers.findUnique({
+        where: { id: actorId },
+        select: { full_name: true },
+      });
+      const name = actor?.full_name?.trim() || "Thành viên";
+      const quoted = `"${team.name}"`;
+      const to = (id: string | undefined, kind: string, title: string, body: string) =>
+        id ? this.toCustomer(id, kind, title, body) : undefined;
+      if (event === "join_request") {
+        await to(
+          team.leader_customer_id,
+          "team_join_request",
+          "Có người xin vào nhóm",
+          `${name} xin tham gia nhóm ${quoted}.`,
+        );
+      } else if (event === "invite") {
+        await to(
+          options.targetId,
+          "team_invite",
+          "Lời mời vào nhóm",
+          `${name} mời bạn vào nhóm ${quoted}.`,
+        );
+      } else if (event === "request_rejected") {
+        await to(
+          options.targetId,
+          "team_rejected",
+          "Yêu cầu vào nhóm bị từ chối",
+          `Trưởng nhóm ${quoted} đã từ chối yêu cầu của bạn.`,
+        );
+      } else if (event === "member_joined") {
+        await to(
+          team.leader_customer_id,
+          "team_member_joined",
+          "Thành viên mới",
+          `${name} đã tham gia nhóm ${quoted}.`,
+        );
+      } else if (event === "request_approved") {
+        await to(
+          options.targetId,
+          "team_approved",
+          "Đã vào nhóm",
+          `Bạn đã được duyệt vào nhóm ${quoted}.`,
+        );
+      } else {
+        const members = await this.prisma.team_members.findMany({
+          where: { team_id: team.id, status: "approved" },
+          select: { customer_id: true },
+        });
+        const ids = new Set([team.leader_customer_id, ...members.map((row) => row.customer_id)]);
+        ids.delete(actorId);
+        for (const id of ids) {
+          await this.toCustomer(
+            id,
+            "team_message",
+            `${team.name}: ${name}`,
+            (options.text ?? "").replace(/\s+/g, " ").trim().slice(0, 100),
+          );
+        }
+      }
+    } catch (error) {
+      this.logger.warn(`Không tạo được thông báo nhóm: ${String(error)}`);
+    }
+  }
+
   private async write(userIds: string[], type: string, data: Record<string, unknown>) {
     if (userIds.length === 0) return;
     const now = new Date();
