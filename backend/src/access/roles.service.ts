@@ -1,3 +1,5 @@
+import { ConfigService } from "@nestjs/config";
+import type { Env } from "../config/env.js";
 import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
@@ -101,6 +103,7 @@ export class RolesService {
     private readonly prisma: PrismaService,
     private readonly permissions: PermissionsService,
     readonly scopes: CourtScopeService,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   /** Mã đối tác khi người gọi là tài khoản đối tác (chủ hoặc nhân viên), null với admin */
@@ -147,10 +150,14 @@ export class RolesService {
 
   /** Danh mục quyền để dựng bảng tick quyền */
   catalog(actor?: AuthUser) {
+    // Kèo ghép (Tìm bạn chơi) đang tắt thì không hiện dòng quyền của nó (bật lại cùng FEATURE_OPEN_MATCH)
+    const visible = this.config.get("FEATURE_OPEN_MATCH", { infer: true })
+      ? MODULES
+      : MODULES.filter((module) => module.key !== "open_matches");
     const modules =
       actor?.kind === "partner"
-        ? MODULES.filter((module) => PARTNER_MODULES.includes(module.key))
-        : MODULES;
+        ? visible.filter((module) => PARTNER_MODULES.includes(module.key))
+        : visible;
     return {
       actions: ACTIONS.map(({ key, label }) => ({ key, label })),
       modules: modules.map(({ key, label }) => ({ key, label })),
