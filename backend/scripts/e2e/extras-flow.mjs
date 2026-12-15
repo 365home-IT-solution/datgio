@@ -1514,6 +1514,68 @@ async function main() {
   );
   await db.query("delete from court_package_orders where code=$1", [packageCode]);
 
+  /* ---------- 1r. Nhắc sắp hết giờ chơi và đã hết giờ ---------- */
+  t.section("1r. Nhắc sắp hết giờ sân (còn 15 phút) và đã hết giờ sân");
+  const vnNow = new Date(Date.now() + 7 * 3600_000);
+  const vnDay = vnNow.toISOString().slice(0, 10);
+  const vnMinute = vnNow.getUTCHours() * 60 + vnNow.getUTCMinutes();
+  const target = (
+    await db.query(
+      `select b.id, b.code, s.id slot_id from court_bookings b
+         join court_booking_slots s on s.booking_id = b.id and s.status = 'active'
+        where b.buyer_phone = $1 order by b.id desc limit 1`,
+      [phoneA],
+    )
+  ).rows[0];
+  if (!target || vnMinute < 40 || vnMinute > 1380) {
+    console.log("  bỏ qua: không có đơn của khách A hoặc đang quá gần nửa đêm");
+  } else {
+    const kindsOf = async () =>
+      (
+        await db.query("select kind from court_booking_notifications where booking_id = $1", [
+          target.id,
+        ])
+      ).rows.map((row) => row.kind);
+    const waitKind = async (kind) => {
+      for (let i = 0; i < 20; i++) {
+        if ((await kindsOf()).includes(kind)) return true;
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+      }
+      return false;
+    };
+    // Đơn đã thanh toán, khung giờ kết thúc sau 10 phút nữa
+    await db.query(
+      "update court_bookings set status = 'confirmed', no_show_at = null where id = $1",
+      [target.id],
+    );
+    await db.query(
+      "update court_booking_slots set slot_date = $2, start_minute = $3, end_minute = $4 where id = $1",
+      [target.slot_id, vnDay, vnMinute - 50, vnMinute + 10],
+    );
+    t.check(
+      'còn 10 phút là hết giờ: khách nhận "Sắp hết giờ sân" (ending_soon)',
+      await waitKind("ending_soon"),
+      (await kindsOf()).join(","),
+    );
+    // Giờ kết thúc vừa qua 1 phút
+    await db.query(
+      "update court_booking_slots set end_minute = $2, start_minute = $3 where id = $1",
+      [target.slot_id, vnMinute - 1, vnMinute - 61],
+    );
+    t.check(
+      'vừa hết giờ: khách nhận "Đã hết giờ sân" (ended)',
+      await waitKind("ended"),
+      (await kindsOf()).join(","),
+    );
+    const feed = await call("GET", "/court-notifications", A.token);
+    t.check(
+      "hai thông báo hiện trong danh sách thông báo của khách",
+      JSON.stringify(feed.json ?? "").includes("Sắp hết giờ sân") &&
+        JSON.stringify(feed.json ?? "").includes("Đã hết giờ sân"),
+      show(feed).slice(0, 300),
+    );
+  }
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {
