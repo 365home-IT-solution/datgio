@@ -354,22 +354,23 @@ VPS vẫn cần chuẩn bị một lần (Node 24 bằng nvm, PM2) như mục tr
 
 ## Biến môi trường
 
-| Biến                               | Bắt buộc | Mô tả                                                          |
-| ---------------------------------- | -------- | -------------------------------------------------------------- |
-| `NEXT_PUBLIC_SITE_URL`             | ✓        | Domain frontend (canonical, sitemap, OG)                       |
-| `WORDPRESS_URL`                    | ✓        | Gốc WordPress, không có `/` cuối                               |
-| `WORDPRESS_SEO_PROVIDER`           |          | `yoast` (mặc định) \| `rankmath`                               |
-| `WORDPRESS_IMAGE_HOSTS`            |          | Host CDN ảnh, cách nhau dấu phẩy                               |
-| `NEXT_IMAGE_ALLOW_LOCAL_IP`        |          | `true` chỉ khi WordPress chạy trên máy lúc dev                 |
-| `WORDPRESS_PROXY_UPLOADS`          |          | `false` để tắt phục vụ uploads qua domain chính (mặc định bật) |
-| `WORDPRESS_REVALIDATE_SECRET`      | ✓        | Secret webhook revalidate                                      |
-| `WORDPRESS_PREVIEW_SECRET`         | ✓        | Secret Draft Mode                                              |
-| `WORDPRESS_APP_USER` / `_PASSWORD` |          | Application Password để đọc bản nháp                           |
-| `WORDPRESS_API_KEY`                | nên có   | Khoá gửi kèm mọi request tới REST API (header `X-Nextjs-Key`)  |
-| `BACKEND_URL`                      | ✓        | Gốc API backend NestJS, mặc định `http://localhost:4000`       |
-| `NEXTAUTH_URL`                     | ✓        | URL công khai của site (NextAuth tạo link callback, cookie)    |
-| `NEXTAUTH_SECRET`                  | ✓        | ≥ 32 ký tự, mã hoá cookie phiên NextAuth                       |
-| `NEXT_PUBLIC_JWPLAYER_LIBRARY_URL` |          | `https://cdn.jwplayer.com/libraries/<id>.js` (gắn license JW)  |
+| Biến                               | Bắt buộc | Mô tả                                                            |
+| ---------------------------------- | -------- | ---------------------------------------------------------------- |
+| `NEXT_PUBLIC_SITE_URL`             | ✓        | Domain frontend (canonical, sitemap, OG)                         |
+| `WORDPRESS_URL`                    | ✓        | Gốc WordPress, không có `/` cuối                                 |
+| `FEATURE_OPEN_MATCH`               |          | `true` để bật trang kèo (Tìm bạn chơi); cùng giá trị với backend |
+| `WORDPRESS_SEO_PROVIDER`           |          | `yoast` (mặc định) \| `rankmath`                                 |
+| `WORDPRESS_IMAGE_HOSTS`            |          | Host CDN ảnh, cách nhau dấu phẩy                                 |
+| `NEXT_IMAGE_ALLOW_LOCAL_IP`        |          | `true` chỉ khi WordPress chạy trên máy lúc dev                   |
+| `WORDPRESS_PROXY_UPLOADS`          |          | `false` để tắt phục vụ uploads qua domain chính (mặc định bật)   |
+| `WORDPRESS_REVALIDATE_SECRET`      | ✓        | Secret webhook revalidate                                        |
+| `WORDPRESS_PREVIEW_SECRET`         | ✓        | Secret Draft Mode                                                |
+| `WORDPRESS_APP_USER` / `_PASSWORD` |          | Application Password để đọc bản nháp                             |
+| `WORDPRESS_API_KEY`                | nên có   | Khoá gửi kèm mọi request tới REST API (header `X-Nextjs-Key`)    |
+| `BACKEND_URL`                      | ✓        | Gốc API backend NestJS, mặc định `http://localhost:4000`         |
+| `NEXTAUTH_URL`                     | ✓        | URL công khai của site (NextAuth tạo link callback, cookie)      |
+| `NEXTAUTH_SECRET`                  | ✓        | ≥ 32 ký tự, mã hoá cookie phiên NextAuth                         |
+| `NEXT_PUBLIC_JWPLAYER_LIBRARY_URL` |          | `https://cdn.jwplayer.com/libraries/<id>.js` (gắn license JW)    |
 
 Sinh secret ngẫu nhiên:
 

@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { env } from "@/config/env";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -18,6 +20,8 @@ const INPUT = "h-10 rounded-xl border bg-background px-3 text-sm";
 
 /** Kèo đang mở của người chơi khác để xin ghép (như `GET /open-matches` của 365sport) */
 export default function OpenMatchesPage({ searchParams }: PageProps<"/open-matches">) {
+  // Tính năng kèo đang tắt: trang không tồn tại
+  if (!env.openMatchEnabled) notFound();
   return (
     <PageFrame
       trail={[{ name: "Tìm bạn chơi", path: routes.openMatches }]}
