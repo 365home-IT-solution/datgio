@@ -1546,6 +1546,15 @@ export type CourtCustomerPackage = {
   valid: boolean;
 };
 
+/** Một lượt trừ buổi của gói đã bán (`GET /admin/court-packages/sold/:id/redemptions`) */
+export type PackageRedemption = {
+  id: number;
+  redeemedAt: string;
+  refunded: boolean;
+  bookingCode: string;
+  slot: { date: string; label: string } | null;
+};
+
 export type CourtCustomerPackageList = {
   items: CourtCustomerPackage[];
   total: number;
