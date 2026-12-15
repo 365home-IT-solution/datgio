@@ -4,6 +4,10 @@ import { dateText, dateValue, slotInstant, vietnamNow } from "./bookings.service
 
 /** Khách đã đăng nhập được nhắc nhận sân trước giờ chơi 2 giờ, khách vãng lai 5 phút (như `NotifyCheckinReminder` của 365sport) */
 export const CHECKIN_REMINDER_MINUTES = { customer: 120, guest: 5 };
+/** Nhắc "sắp hết giờ chơi": khách đăng nhập khi còn 15 phút, khách vãng lai 5 phút (như `NotifyBookingExpiryCommand` của 365sport) */
+export const ENDING_REMINDER_MINUTES = { customer: 15, guest: 5 };
+/** Báo "đã hết giờ" cho khách đăng nhập trong chừng này phút sau giờ kết thúc (quá lâu thì không báo nữa) */
+export const ENDED_NOTICE_WINDOW_MINUTES = 5;
 /** Nhắc sắp hết hạn thanh toán khi còn tối đa chừng này phút */
 export const EXPIRY_REMINDER_MINUTES = 10;
 
@@ -30,7 +34,11 @@ export class BookingRemindersService {
 
   /** Một lượt: trả về số thông báo mới tạo */
   async run(now = new Date()): Promise<number> {
-    return (await this.checkinReminders(now)) + (await this.expiryReminders(now));
+    return (
+      (await this.checkinReminders(now)) +
+      (await this.expiryReminders(now)) +
+      (await this.endingReminders(now))
+    );
   }
 
   private async insert(data: NewNotification[]): Promise<number> {
@@ -86,6 +94,70 @@ export class BookingRemindersService {
         title: "Sắp đến giờ nhận sân",
         body: `Đơn ${row.code} tại ${row.courts.name} bắt đầu lúc ${fmt(first.start_minute)}. Vui lòng đến đúng giờ và quét mã QR để nhận sân.`,
       });
+    }
+    return this.insert(data);
+  }
+
+  /**
+   * Nhắc theo giờ kết thúc của đơn (khung giờ cuối cùng còn hiệu lực): "Sắp hết giờ sân" khi còn 15 phút (khách vãng lai 5
+   * phút) và "Đã hết giờ sân" trong 5 phút sau đó (chỉ khách đăng nhập), như `lock:notify-expiry` của 365sport.
+   */
+  private async endingReminders(now: Date): Promise<number> {
+    const today = vietnamNow(now).date;
+    const yesterday = dateText(new Date(dateValue(today).getTime() - 86_400_000));
+    const rows = await this.prisma.court_bookings.findMany({
+      where: {
+        // Đơn hoàn thành vẫn được báo "đã hết giờ" vì hệ thống tự trả sân ngay sau giờ kết thúc
+        status: { in: ["confirmed", "completed"] },
+        no_show_at: null,
+        court_booking_slots: {
+          some: { status: "active", slot_date: { in: [dateValue(yesterday), dateValue(today)] } },
+        },
+      },
+      select: {
+        id: true,
+        code: true,
+        customer_id: true,
+        buyer_phone: true,
+        status: true,
+        courts: { select: { name: true } },
+        court_booking_slots: {
+          where: { status: "active" },
+          orderBy: [{ slot_date: "desc" }, { end_minute: "desc" }],
+          take: 1,
+          select: { slot_date: true, end_minute: true },
+        },
+      },
+    });
+    const data: NewNotification[] = [];
+    for (const row of rows) {
+      const last = row.court_booking_slots[0];
+      if (!last) continue;
+      const end = slotInstant(dateText(last.slot_date), last.end_minute).getTime();
+      const left = (end - now.getTime()) / 60_000;
+      const base = {
+        booking_id: row.id,
+        customer_id: row.customer_id,
+        buyer_phone: row.buyer_phone,
+      };
+      const window = row.customer_id
+        ? ENDING_REMINDER_MINUTES.customer
+        : ENDING_REMINDER_MINUTES.guest;
+      if (row.status === "confirmed" && left > 0 && left <= window) {
+        data.push({
+          ...base,
+          kind: "ending_soon",
+          title: "Sắp hết giờ sân",
+          body: `Sân ${row.courts.name} (đơn ${row.code}) sẽ hết giờ lúc ${fmt(last.end_minute)}, còn khoảng ${Math.ceil(left)} phút. Vui lòng thu dọn và trả sân đúng giờ.`,
+        });
+      } else if (row.customer_id && left <= 0 && left >= -ENDED_NOTICE_WINDOW_MINUTES) {
+        data.push({
+          ...base,
+          kind: "ended",
+          title: "Đã hết giờ sân",
+          body: `Đơn ${row.code} tại ${row.courts.name} đã hết giờ lúc ${fmt(last.end_minute)}. Cảm ơn bạn đã chơi, hẹn gặp lại!`,
+        });
+      }
     }
     return this.insert(data);
   }
