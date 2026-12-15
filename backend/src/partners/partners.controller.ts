@@ -154,7 +154,7 @@ export class SubscriptionPlansAdminController {
     @Param("id", new ZodBody(zId)) id: number,
     @Body(new ZodBody(confirmBody)) body: z.infer<typeof confirmBody>,
   ) {
-    return this.subscriptions.adminConfirm(id, body.amount);
+    return this.subscriptions.adminConfirm(id, body.amount, body.reference);
   }
 
   @Put("partners/:partnerId")

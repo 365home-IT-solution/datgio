@@ -1564,6 +1564,68 @@ async function main() {
     show(bellClosed),
   );
 
+  t.section("6g. Xác nhận thanh toán gói: bắt buộc mã giao dịch ngân hàng, mỗi mã một lần");
+  const payPlan = (await db.query("select id from subscription_plans order by id limit 1")).rows[0];
+  const newPayment = async (status, suffix) =>
+    (
+      await db.query(
+        `insert into subscription_payments(partner_id, plan_id, transaction_code, amount_vnd, months, status, source, created_at, updated_at)
+         values($1, $2, $3, 100000, 1, $4, 'bank_transfer', now(), now()) returning id`,
+        [A.partnerId, payPlan.id, `E2E${stamp}${suffix}`.slice(0, 20).toUpperCase(), status],
+      )
+    ).rows[0].id;
+  const payOne = await newPayment("pending", "P1");
+  const payTwo = await newPayment("pending", "P2");
+  const payExpired = await newPayment("expired", "P3");
+  const confirmUrl = (id) => `/admin/subscription-plans/payments/${id}/confirm`;
+  const noRef = await call("POST", confirmUrl(payOne), admin.token, { amount: 100000 });
+  t.check("không có mã giao dịch ngân hàng: 400", noRef.status === 400, show(noRef));
+  const blankRef = await call("POST", confirmUrl(payOne), admin.token, {
+    amount: 100000,
+    reference: "   ",
+  });
+  t.check("mã giao dịch trống: 400", blankRef.status === 400, show(blankRef));
+  const okConfirm = await call("POST", confirmUrl(payOne), admin.token, {
+    amount: 100000,
+    reference: `E2EREF${stamp}`,
+  });
+  const savedPay = (
+    await db.query("select status, bank_reference from subscription_payments where id = $1", [
+      payOne,
+    ])
+  ).rows[0];
+  t.check(
+    "có mã giao dịch và đủ tiền: xác nhận, lưu đúng bank_reference",
+    [200, 201].includes(okConfirm.status) &&
+      savedPay.status === "paid" &&
+      savedPay.bank_reference === `E2EREF${stamp}`,
+    `${show(okConfirm).slice(0, 150)} | ${JSON.stringify(savedPay)}`,
+  );
+  const dupRef = await call("POST", confirmUrl(payTwo), admin.token, {
+    amount: 100000,
+    reference: `E2EREF${stamp}`,
+  });
+  t.check("dùng lại mã giao dịch của giao dịch khác: 409", dupRef.status === 409, show(dupRef));
+  const expiredConfirm = await call("POST", confirmUrl(payExpired), admin.token, {
+    amount: 100000,
+    reference: `E2EREF${stamp}X`,
+  });
+  t.check(
+    "giao dịch đã hết hạn không xác nhận tay được: 409",
+    expiredConfirm.status === 409,
+    show(expiredConfirm),
+  );
+  const payAgain = await call("POST", confirmUrl(payOne), admin.token, {
+    amount: 100000,
+    reference: `E2EREF${stamp}Y`,
+  });
+  t.check("giao dịch đã thanh toán xác nhận lại: 409", payAgain.status === 409, show(payAgain));
+  const lowAmount = await call("POST", confirmUrl(payTwo), admin.token, {
+    amount: 50000,
+    reference: `E2EREF${stamp}Z`,
+  });
+  t.check("số tiền thấp hơn giao dịch: 422", lowAmount.status === 422, show(lowAmount));
+
   t.section("7. Gói dịch vụ hết hạn bị khoá");
   const locked = await call("GET", `${P}/overview`, C.token);
   t.check(
@@ -1683,6 +1745,11 @@ try {
   );
   await step("nhật ký thao tác", "delete from audit_logs where user_id = any($1)", [userIds]);
   await step("tài khoản đối tác", "delete from users where id = any($1)", [userIds]);
+  await step(
+    "giao dịch gói dịch vụ",
+    "delete from subscription_payments where partner_id = any($1)",
+    [partnerIds],
+  );
   await step("gói đã đăng ký", "delete from partner_subscriptions where partner_id = any($1)", [
     partnerIds,
   ]);

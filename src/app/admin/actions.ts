@@ -2767,12 +2767,19 @@ export async function rejectPartnerSignup(
 export async function confirmSubscriptionPayment(
   id: number,
   amount: number,
+  reference: string,
 ): Promise<ActionResult<SubscriptionPayment>> {
   await requireAdmin();
-  if (!numericId.safeParse(id).success || !numericId.safeParse(amount).success) {
+  const ref = reference.trim();
+  if (
+    !numericId.safeParse(id).success ||
+    !numericId.safeParse(amount).success ||
+    ref.length === 0 ||
+    ref.length > 120
+  ) {
     return { ok: false, message: INVALID };
   }
-  return run((token) => adminApi.confirmSubscriptionPayment(token, id, amount));
+  return run((token) => adminApi.confirmSubscriptionPayment(token, id, amount, ref));
 }
 
 /** Kiểm duyệt bình luận: ẩn, ghim, trả lời, xoá bình luận hoặc phản hồi */

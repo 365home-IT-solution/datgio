@@ -42,7 +42,11 @@ export const paymentQuery = zPage.extend({
   status: z.enum(["pending", "paid", "cancelled", "expired"]).optional(),
   partnerId: z.string().uuid().optional(),
 });
-export const confirmBody = z.object({ amount: z.number().int().min(1).max(10_000_000_000) });
+export const confirmBody = z.object({
+  amount: z.number().int().min(1).max(10_000_000_000),
+  /** Mã giao dịch ngân hàng của khoản tiền đã nhận (bắt buộc như `SubscriptionPaymentResource` của 365sport), mỗi mã chỉ dùng một lần */
+  reference: z.string().trim().min(1, "Nhập mã giao dịch ngân hàng.").max(120),
+});
 
 type SubRow = Prisma.partner_subscriptionsGetPayload<{
   include: { subscription_plans: true };
@@ -572,11 +576,25 @@ export class PartnerSubscriptionsService {
   }
 
   /** Admin xác nhận đã nhận tiền (yêu cầu gói chưa có phí, hoặc tiền về nhưng webhook không khớp) */
-  async adminConfirm(id: number, amount: number) {
+  async adminConfirm(id: number, amount: number, reference: string) {
     const found = await this.prisma.subscription_payments.findUnique({ where: { id: BigInt(id) } });
     if (!found) throw apiError(404, "not_found", "Không tìm thấy giao dịch.");
     if (found.status === "paid") throw apiError(409, "already_paid", "Giao dịch đã ghi nhận.");
-    const done = await this.markPaid(found.id, amount, `admin:${id}:${Date.now()}`);
+    // Như 365sport: chỉ xác nhận tay giao dịch đang chờ (tiền về muộn cho giao dịch hết hạn do webhook tự khớp)
+    if (found.status !== "pending") {
+      throw apiError(409, "not_pending", "Chỉ xác nhận được giao dịch đang chờ thanh toán.");
+    }
+    const used = await this.prisma.subscription_payments.count({
+      where: { bank_reference: reference, id: { not: found.id } },
+    });
+    if (used > 0) {
+      throw apiError(
+        409,
+        "reference_used",
+        "Mã giao dịch ngân hàng này đã được dùng cho một giao dịch khác.",
+      );
+    }
+    const done = await this.markPaid(found.id, amount, reference);
     if (!done) {
       throw apiError(
         422,

@@ -207,6 +207,7 @@ export function SignupActions({
 export function PaymentConfirmButton({ payment }: { payment: SubscriptionPayment }) {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(String(payment.amount || ""));
+  const [reference, setReference] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -215,9 +216,15 @@ export function PaymentConfirmButton({ payment }: { payment: SubscriptionPayment
   const submit = async () => {
     setPending(true);
     setError("");
-    const result = await confirmSubscriptionPayment(payment.id, Number(amount) || 0).catch(
-      () => null,
-    );
+    if (!reference.trim()) {
+      setPending(false);
+      return setError("Nhập mã giao dịch ngân hàng của khoản tiền đã nhận.");
+    }
+    const result = await confirmSubscriptionPayment(
+      payment.id,
+      Number(amount) || 0,
+      reference.trim(),
+    ).catch(() => null);
     setPending(false);
     if (!result) return setError("Không thực hiện được. Vui lòng thử lại.");
     if (!result.ok) return setError(result.message);
@@ -251,6 +258,13 @@ export function PaymentConfirmButton({ payment }: { payment: SubscriptionPayment
               inputMode="numeric"
               value={amount}
               onChange={(next) => setAmount(next.replace(/\D/g, ""))}
+            />
+            <TextField
+              label="Mã giao dịch ngân hàng"
+              value={reference}
+              onChange={setReference}
+              maxLength={120}
+              hint="Mã ghi trên sao kê hoặc tin nhắn ngân hàng. Mỗi mã chỉ dùng được một lần."
             />
             {error && (
               <p role="alert" className="text-sm text-destructive">
