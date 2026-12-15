@@ -468,6 +468,7 @@ export const adminApi = {
     params: {
       q?: string;
       status?: "all" | "active" | "inactive";
+      trashed?: "without" | "with" | "only";
       page?: number;
       limit?: number;
     } = {},
@@ -508,6 +509,10 @@ export const adminApi = {
   deleteCustomer: (token: string, id: string) =>
     backendFetch<{ ok: true }>(`/admin/customer-accounts/${id}`, {
       method: "DELETE",
+      accessToken: token,
+    }),
+  restoreCustomer: (token: string, id: string) =>
+    backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}/restore`, {
       accessToken: token,
     }),
   setCustomerStatus: (token: string, id: string, status: "active" | "inactive") =>

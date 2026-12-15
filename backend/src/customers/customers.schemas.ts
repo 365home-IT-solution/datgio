@@ -5,6 +5,8 @@ import { zPage } from "../common/values.js";
 export const customerListQuery = zPage.extend({
   q: z.string().trim().max(100).optional(),
   status: z.enum(["all", "active", "inactive", "blocked"]).default("all"),
+  /** Như `TrashedFilter` của 365sport: bỏ qua khách đã xoá (mặc định), lẫn cả hai, hoặc chỉ khách đã xoá */
+  trashed: z.enum(["without", "with", "only"]).default("without"),
 });
 
 /** Khoá (`inactive`) hoặc mở lại (`active`) tài khoản khách */

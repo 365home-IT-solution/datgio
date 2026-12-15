@@ -76,6 +76,12 @@ export class CustomersAdminController {
     return this.customers.update(id, body);
   }
 
+  @Post(":id/restore")
+  @ApiOperation({ summary: "Khôi phục khách đã xoá (xoá mềm)" })
+  restore(@Param("id", new ZodBody(zCustomerId)) id: string) {
+    return this.customers.restore(id);
+  }
+
   @Delete(":id")
   @ApiOperation({ summary: "Xoá khách (xoá mềm, giải phóng số điện thoại)" })
   remove(@Param("id", new ZodBody(zCustomerId)) id: string) {
