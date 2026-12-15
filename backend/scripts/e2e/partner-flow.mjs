@@ -923,10 +923,85 @@ async function main() {
   );
   const staffPortal = await call("GET", `${P}/overview`, staffTok);
   t.check(
-    "nhân viên vẫn xem được cổng đặt sân (200)",
-    staffPortal.status === 200,
+    "nhân viên không có quyền cổng đặt sân thì không vào được cổng (403)",
+    staffPortal.status === 403,
     show(staffPortal),
   );
+  const portalRole = await call("POST", "/admin/roles", A.token, {
+    name: `e2e-cong-${stamp}`,
+    permissions: ["view_any_partner_portal", "create_partner_portal"],
+  });
+  const portalEmail = `e2e-staff-cong-${stamp}@datgio.test`;
+  const portalStaff = await call("POST", "/admin/staff-users", A.token, {
+    fullName: "E2E Nhan vien cong",
+    email: portalEmail,
+    password: staffPass,
+    roles: [`e2e-cong-${stamp}`],
+  });
+  const courtA2 = await call(
+    "POST",
+    "/admin/courts",
+    admin.token,
+    courtBody("E2E San A2", A.partnerId),
+  );
+  const idA2 = courtA2.json?.id;
+  const scopeA = await call("PUT", `/admin/staff-users/${portalStaff.json?.id}/scope`, A.token, {
+    courtIds: [idA],
+    onlyOwnBookings: false,
+  });
+  const portalLogin = await call("POST", "/auth/staff/login", null, {
+    login: portalEmail,
+    password: staffPass,
+  });
+  const portalTok = portalLogin.json?.accessToken ?? portalLogin.json?.tokens?.accessToken;
+  t.check(
+    "chuẩn bị: vai trò cổng, nhân viên giới hạn sân A, sân thứ hai của A",
+    portalRole.status === 201 &&
+      portalStaff.status === 201 &&
+      courtA2.status === 201 &&
+      scopeA.status === 200 &&
+      Boolean(portalTok),
+    `${portalRole.status}/${portalStaff.status}/${courtA2.status}/${scopeA.status}`,
+  );
+  const ownerCourts = await call("GET", `${P}/courts`, A.token);
+  const scopedCourts = await call("GET", `${P}/courts`, portalTok);
+  t.check(
+    "chủ thấy cả hai sân; nhân viên giới hạn chỉ thấy sân được gán",
+    (ownerCourts.json?.items ?? []).length === 2 &&
+      (scopedCourts.json?.items ?? []).length === 1 &&
+      scopedCourts.json.items[0].id === idA,
+    `${(ownerCourts.json?.items ?? []).length}/${show(scopedCourts).slice(0, 200)}`,
+  );
+  const scopedOther = await Promise.all([
+    call("GET", `${P}/courts/${idA2}`, portalTok),
+    call("GET", `${P}/calendar?courtId=${idA2}&date=${vnDate(1)}`, portalTok),
+    call("POST", `${P}/bookings/preview`, portalTok, {
+      courtId: idA2,
+      slots: [
+        { unitId: courtA2.json?.units?.[0]?.id, date: day, startMinute: 360, endMinute: 420 },
+      ],
+      buyer: { name: "E2E Khach", phone: "0912345678" },
+    }),
+  ]);
+  t.check(
+    "nhân viên không xem, xem lịch, tạo đơn ở sân ngoài phạm vi (403 hoặc 404)",
+    scopedOther.every((r) => r.status === 403 || r.status === 404),
+    scopedOther.map((r) => r.status).join("/"),
+  );
+  const scopedOverview = await call("GET", `${P}/overview`, portalTok);
+  t.check(
+    "nhân viên có quyền cổng xem tổng quan chỉ trong phạm vi sân (courtCount = 1)",
+    scopedOverview.status === 200 && scopedOverview.json?.courtCount === 1,
+    show(scopedOverview).slice(0, 200),
+  );
+  const portalWrite = await call("PATCH", `/partner/portal/courts/${idA}`, portalTok, {});
+  t.check(
+    "nhân viên không sửa được sân qua cổng (403)",
+    portalWrite.status === 403,
+    show(portalWrite),
+  );
+  if (idA2) await call("DELETE", `/admin/courts/${idA2}`, admin.token);
+
   const staffPerms = await call("GET", "/admin/me/permissions", staffTok);
   t.check(
     "quyền của nhân viên chỉ gồm phần vai trò cho phép",
@@ -940,8 +1015,8 @@ async function main() {
   const staffListAdmin = await call("GET", "/admin/staff-users", admin.token);
   t.check(
     "danh sách nhân viên: A thấy nhân viên của A (không thấy chủ), B và admin không thấy",
-    (staffListA.json ?? []).length === 1 &&
-      staffListA.json[0].email === staffEmail &&
+    (staffListA.json ?? []).length === 2 &&
+      (staffListA.json ?? []).some((u) => u.email === staffEmail) &&
       (staffListB.json ?? []).length === 0 &&
       !(staffListAdmin.json ?? []).some((u) => u.email === staffEmail),
     `${(staffListA.json ?? []).length}/${(staffListB.json ?? []).length}`,

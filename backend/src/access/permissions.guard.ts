@@ -40,11 +40,12 @@ export class PermissionsGuard implements CanActivate {
     if (path.startsWith("/partner/")) {
       // Cổng đặt sân (xem, nhận và trả sân) cho nhân viên; sửa sân, gói dịch vụ, thanh toán, đối soát chỉ chủ đối tác
       const portal = path.startsWith("/partner/portal/");
-      if (
-        portal &&
-        !(method.toUpperCase() === "PATCH" && /^\/partner\/portal\/courts\//.test(path))
-      ) {
-        return true;
+      const verb = method.toUpperCase();
+      if (portal && verb !== "PATCH") {
+        const { permissions } = await this.permissions.of(user);
+        const needed = permissionName(verb === "GET" ? "view_any" : "create", "partner_portal");
+        if (permissions.includes(needed)) return true;
+        throw apiError(403, "forbidden", "Vai trò của bạn không có quyền thực hiện thao tác này.");
       }
       throw apiError(403, "forbidden", "Chỉ chủ đối tác mới thực hiện được thao tác này.");
     }
