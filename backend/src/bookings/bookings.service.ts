@@ -1,3 +1,4 @@
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { bookingScope } from "../access/court-scope.js";
 import { WarehouseRentalsService } from "../warehouse/warehouse-rentals.service.js";
 import { MembershipService } from "../customers/membership.service.js";
@@ -299,6 +300,7 @@ export class BookingsService {
     private readonly corporate: CorporateService,
     private readonly coach: CourtCoachService,
     private readonly rentals: WarehouseRentalsService,
+    private readonly notify: NotificationsService,
   ) {}
 
   /* ---------- Bảng giá và dọn dẹp ---------- */
@@ -386,6 +388,7 @@ export class BookingsService {
       if (done) {
         cancelled += 1;
         released.push(row.id);
+        await this.notify.bookingEvent(row.id, "expired");
       }
     }
     // Khung giờ của đơn hết hạn được nhả: báo người đang chờ
@@ -1346,6 +1349,8 @@ export class BookingsService {
         }
         return booking.id;
       });
+      // Đơn do khách (đăng nhập hoặc vãng lai) tự đặt: báo khách và chủ sân; đơn nhân viên lập tại quầy thì không
+      if (!args.createdBy) await this.notify.bookingEvent(id, "created");
       return this.byId(id);
     } catch (error) {
       if (isOverlapError(error)) {
@@ -1606,6 +1611,7 @@ export class BookingsService {
     }
     // Khung giờ cũ của đơn vừa đổi giờ được nhả: báo người đang chờ
     await this.waitlist.notifyFreed(await this.waitlist.freedByBookings([bookingId]));
+    if (actor === "admin") await this.notify.bookingEvent(bookingId, "rescheduled");
     return { dryRun: false as const, ...summary, booking: await this.byId(bookingId) };
   }
 
@@ -2914,6 +2920,10 @@ export class BookingsService {
     await this.membership.onBookingCancelled(row.id);
     // Khung giờ của đơn huỷ được nhả: báo người đang chờ
     await this.waitlist.notifyFreed(await this.waitlist.freedByBookings([row.id]));
+    await this.notify.bookingEvent(row.id, "cancelled", {
+      reason: options.reason,
+      amount: options.refundAmount,
+    });
     return { ...(await this.byId(row.id)), refundDue: options.refundAmount };
   }
 
@@ -2997,6 +3007,7 @@ export class BookingsService {
         updated_at: now,
       },
     });
+    await this.notify.bookingEvent(row.id, "cancel_requested", { reason: input.reason ?? null });
     return { ...(await this.byId(row.id)), refundDue: 0, requested: true };
   }
 
@@ -3080,6 +3091,7 @@ export class BookingsService {
     if (done.count === 0) {
       throw apiError(409, "no_cancel_request", "Đơn này không có yêu cầu huỷ nào đang chờ duyệt.");
     }
+    await this.notify.bookingEvent(id, "cancel_rejected", { reason: note });
     return this.byId(BigInt(id));
   }
 
@@ -3179,6 +3191,7 @@ export class BookingsService {
     if (done.count === 0) {
       throw apiError(409, "refund_already_done", "Khoản hoàn tiền này đã được xử lý trước đó.");
     }
+    await this.notify.bookingEvent(row.booking_id, "refunded", { amount: Number(row.amount) });
     return { id, status: "paid" as const, method: input.method, paidAt: now.toISOString() };
   }
 
@@ -3748,7 +3761,10 @@ export class BookingsService {
         },
       }),
     ]);
-    if (confirm) await this.membership.onBookingPaid(row.id);
+    if (confirm) {
+      await this.membership.onBookingPaid(row.id);
+      await this.notify.bookingEvent(row.id, "paid");
+    }
     return this.byId(row.id);
   }
 }

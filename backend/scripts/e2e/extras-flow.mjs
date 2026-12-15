@@ -29,6 +29,8 @@ const phoneB = `09171${stamp.slice(-5)}`;
 const adminIds = [];
 const code = `E2ECP${stamp}`;
 
+const startedAt = new Date(Date.now() - 5000);
+
 async function main() {
   const health = await call("GET", "/health").catch(() => null);
   if (!health || health.status !== 200) {
@@ -1200,6 +1202,16 @@ async function main() {
       .catch(() => undefined);
     await db.query("delete from partners where id=$1", [signId]).catch(() => undefined);
   }
+  /* ---------- 1j2. Quản trị toàn quyền nhận thông báo khi có đăng ký đối tác mới ---------- */
+  t.section("1j2. Chuông thông báo của quản trị: đăng ký đối tác mới");
+  const adminBell = await call("GET", "/admin/me/notifications", admin.token);
+  t.check(
+    'quản trị toàn quyền nhận "Đối tác đăng ký mới chờ duyệt" ở chuông',
+    adminBell.status === 200 &&
+      (adminBell.json?.items ?? []).some((item) => item.title === "Đối tác đăng ký mới chờ duyệt"),
+    show(adminBell).slice(0, 300),
+  );
+
   /* ---------- 1l. Bình luận bài viết ---------- */
   t.section("1l. Bình luận bài viết: gửi, xem, ghim, ẩn, phản hồi, giới hạn");
   const postSlug = `e2e-bai-viet-${stamp}`;
@@ -1868,6 +1880,11 @@ try {
   t.fail(`Dừng giữa chừng: ${error.message}`);
   console.log(`\nLỖI: ${error.message}`);
 } finally {
+  await db
+    .query("delete from notifications where created_at >= $1 and type in ('booking', 'system')", [
+      startedAt,
+    ])
+    .catch(() => {});
   await cleanup(db, { phones: [phoneA, phoneB], adminIds });
   await db.end();
 }

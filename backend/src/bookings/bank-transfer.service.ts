@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { MembershipService } from "../customers/membership.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { PartnerSubscriptionsService } from "../partners/partner-subscriptions.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { BookingsService } from "./bookings.service.js";
@@ -57,6 +58,7 @@ export class BankTransferService {
     private readonly packageOrders: CourtPackageOrdersService,
     private readonly membership: MembershipService,
     private readonly subscriptions: PartnerSubscriptionsService,
+    private readonly notify: NotificationsService,
   ) {}
 
   async receive(tx: BankTransaction): Promise<TransferResult> {
@@ -185,7 +187,10 @@ export class BankTransferService {
       });
       return confirm ? "confirmed" : "partial";
     });
-    if (result === "confirmed") await this.membership.onBookingPaid(bookingId);
+    if (result === "confirmed") {
+      await this.membership.onBookingPaid(bookingId);
+      await this.notify.bookingEvent(bookingId, "paid");
+    }
     return result;
   }
 

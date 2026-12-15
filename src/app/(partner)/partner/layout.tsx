@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { siteConfig } from "@/config/site";
 import { routes } from "@/constants/routes";
+import { NotificationBell } from "@/features/admin/components/notification-bell";
 import { PortalNav } from "@/features/partner/portal/portal-nav";
 
 /** Khu đối tác của chủ sân: dữ liệu riêng, không index. Từng trang tự kiểm tra đăng nhập. */
@@ -33,7 +34,10 @@ export default function PartnerDashboardLayout({ children }: LayoutProps<"/partn
           <Suspense fallback={null}>
             <PortalNav variant="top" />
           </Suspense>
-          <span className="text-sm font-medium text-muted-foreground">Khu đối tác</span>
+          <span className="flex items-center gap-3">
+            <NotificationBell />
+            <span className="text-sm font-medium text-muted-foreground">Khu đối tác</span>
+          </span>
         </div>
       </header>
       {children}

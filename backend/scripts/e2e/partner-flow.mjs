@@ -70,6 +70,8 @@ const minutesNowVn = () => {
   return Number(parts[0].value) * 60 + Number(parts[2].value);
 };
 
+const startedAt = new Date(Date.now() - 5000);
+
 async function main() {
   const health = await call("GET", "/health").catch(() => null);
   if (!health || health.status !== 200) {
@@ -1516,6 +1518,52 @@ async function main() {
   t.check("sau khi thuê: vật tư hết, báo còn 0", stockLeft?.stock === 0, JSON.stringify(stockLeft));
 
   /* ---------- 7. Gói dịch vụ hết hạn ---------- */
+  t.section("6f. Thông báo: khách nhận theo mốc đơn, chủ sân nhận đơn mới, chuông đọc được");
+  const kinds = (
+    await db.query(
+      `select distinct n.kind from court_booking_notifications n
+         join court_bookings b on b.id = n.booking_id
+         join courts c on c.id = b.court_id where c.name like 'E2E %'`,
+    )
+  ).rows.map((row) => row.kind);
+  t.check(
+    "khách vãng lai đặt sân nhận thông báo chờ thanh toán (booking_created)",
+    kinds.includes("booking_created"),
+    kinds.join(","),
+  );
+  const bellA = await call("GET", "/admin/me/notifications", A.token);
+  const bellB = await call("GET", "/admin/me/notifications", B.token);
+  const titlesA = (bellA.json?.items ?? []).map((item) => item.title);
+  t.check(
+    'chuông của chủ sân A có "Đơn đặt sân mới" và số chưa đọc',
+    bellA.status === 200 && titlesA.includes("Đơn đặt sân mới") && bellA.json.unread > 0,
+    show(bellA).slice(0, 300),
+  );
+  t.check(
+    "chuông của đối tác B không lẫn đơn của sân A",
+    bellB.status === 200 && !(bellB.json?.items ?? []).some((item) => /E2E San A/.test(item.body)),
+    show(bellB).slice(0, 200),
+  );
+  const firstId = bellA.json?.items?.find((item) => !item.read)?.id;
+  const readOne = await call("POST", `/admin/me/notifications/${firstId}/read`, A.token);
+  const readOther = await call("POST", `/admin/me/notifications/${firstId}/read`, B.token);
+  t.check(
+    "đánh dấu một thông báo đã đọc giảm số chưa đọc; đối tác khác không đọc hộ được",
+    readOne.status === 201 || readOne.status === 200
+      ? readOne.json?.unread === bellA.json.unread - 1 &&
+          readOther.json?.unread === bellB.json.unread
+      : false,
+    `${readOne.status}:${readOne.json?.unread}/${bellA.json?.unread} ${readOther.status}:${readOther.json?.unread}/${bellB.json?.unread}`,
+  );
+  const readAll = await call("POST", "/admin/me/notifications/read-all", A.token);
+  t.check("đọc tất cả: số chưa đọc về 0", readAll.json?.unread === 0, show(readAll).slice(0, 200));
+  const bellClosed = await call("GET", "/admin/me/notifications", customer.token);
+  t.check(
+    "khách không dùng được chuông của quản lý (403)",
+    bellClosed.status === 403,
+    show(bellClosed),
+  );
+
   t.section("7. Gói dịch vụ hết hạn bị khoá");
   const locked = await call("GET", `${P}/overview`, C.token);
   t.check(
@@ -1628,6 +1676,11 @@ try {
     "delete from role_has_permissions where role_id in (select id from roles where name like 'p:%e2e-%')",
   );
   await step("vai trò đối tác", "delete from roles where name like 'p:%e2e-%'");
+  await step(
+    "thông báo trong ứng dụng",
+    "delete from notifications where created_at >= $1 and type in ('booking', 'system')",
+    [startedAt],
+  );
   await step("nhật ký thao tác", "delete from audit_logs where user_id = any($1)", [userIds]);
   await step("tài khoản đối tác", "delete from users where id = any($1)", [userIds]);
   await step("gói đã đăng ký", "delete from partner_subscriptions where partner_id = any($1)", [
