@@ -1576,6 +1576,42 @@ async function main() {
     );
   }
 
+  /* ---------- 1t. Thông báo khi chủ sân trả lời đánh giá ---------- */
+  t.section("1t. Chủ sân trả lời đánh giá: khách nhận thông báo kèm nội dung phản hồi");
+  const ratingCustomer = (await db.query("select id from customers where phone = $1", [phoneA]))
+    .rows[0];
+  const ratingRow = (
+    await db.query(
+      `insert into court_ratings(customer_id, court_id, star, comment, is_hidden, created_at, updated_at)
+       values($1, $2, 4, 'Sân đẹp, nhân viên thân thiện', false, now(), now()) returning id`,
+      [ratingCustomer.id, COURT],
+    )
+  ).rows[0];
+  const replyText = "Cảm ơn bạn đã ủng hộ, hẹn gặp lại bạn ở những buổi chơi tới!";
+  const ratingReplied = await call(
+    "POST",
+    `/admin/court-ratings/${ratingRow.id}/reply`,
+    admin.token,
+    {
+      reply: replyText,
+    },
+  );
+  t.check(
+    "chủ sân trả lời đánh giá: thành công",
+    [200, 201].includes(ratingReplied.status),
+    show(ratingReplied).slice(0, 200),
+  );
+  const ratingFeed = JSON.stringify(
+    (await call("GET", "/court-notifications", A.token)).json ?? "",
+  );
+  t.check(
+    'khách nhận "Chủ sân đã trả lời đánh giá của bạn" kèm nội dung phản hồi',
+    ratingFeed.includes("Chủ sân đã trả lời đánh giá của bạn") &&
+      ratingFeed.includes("Cảm ơn bạn đã ủng hộ"),
+    ratingFeed.slice(0, 300),
+  );
+  await db.query("delete from court_ratings where id = $1", [ratingRow.id]);
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {

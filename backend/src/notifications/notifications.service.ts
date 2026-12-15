@@ -63,6 +63,50 @@ export class NotificationsService {
     }
   }
 
+  /**
+   * Thông báo cho một khách đã đăng nhập không gắn với đơn nào (vd phản hồi đánh giá): không dùng ràng buộc (đơn, loại)
+   * nên một khách nhận được nhiều thông báo cùng loại.
+   */
+  async toCustomer(customerId: string, kind: string, title: string, body: string) {
+    try {
+      const customer = await this.prisma.customers.findUnique({
+        where: { id: customerId },
+        select: { id: true, phone: true },
+      });
+      if (!customer) return;
+      await this.prisma.court_booking_notifications.create({
+        data: {
+          customer_id: customer.id,
+          buyer_phone: customer.phone.slice(0, 20),
+          kind,
+          title,
+          body,
+        },
+      });
+    } catch (error) {
+      this.logger.warn(`Không ghi được thông báo cho khách: ${String(error)}`);
+    }
+  }
+
+  /** Chủ sân trả lời đánh giá: báo khách đã viết đánh giá, kèm 120 ký tự đầu của phản hồi (như `RatingAdminController` của 365sport) */
+  async ratingReplied(ratingId: bigint | number) {
+    try {
+      const rating = await this.prisma.court_ratings.findUnique({
+        where: { id: BigInt(ratingId) },
+        select: { customer_id: true, reply: true, courts: { select: { name: true } } },
+      });
+      if (!rating?.reply) return;
+      await this.toCustomer(
+        rating.customer_id,
+        "rating_replied",
+        "Chủ sân đã trả lời đánh giá của bạn",
+        `${rating.courts?.name ? `${rating.courts.name}: ` : ""}${rating.reply.slice(0, 120)}`,
+      );
+    } catch (error) {
+      this.logger.warn(`Không tạo được thông báo trả lời đánh giá: ${String(error)}`);
+    }
+  }
+
   private async write(userIds: string[], type: string, data: Record<string, unknown>) {
     if (userIds.length === 0) return;
     const now = new Date();
