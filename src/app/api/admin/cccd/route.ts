@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { adminTokenOrNull } from "@/features/admin/admin-api";
+import { adminTokenOrNull, staffTokenOrNull } from "@/features/admin/admin-api";
 import { BackendError } from "@/services/backend/client";
 import { CCCD_PATH, MAX_DOCUMENT_BYTES, privateFilesApi } from "@/services/backend/media";
 
@@ -32,9 +32,9 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/** Xem ảnh CCCD (`?path=`): chỉ admin đã đăng nhập, không cho trình duyệt hay proxy lưu lại. */
+/** Xem ảnh riêng tư (`?path=`): admin, hoặc chủ sân với biên lai của đơn thuộc sân mình (backend kiểm tra), không cho trình duyệt hay proxy lưu lại. */
 export async function GET(request: NextRequest) {
-  const token = await adminTokenOrNull();
+  const token = await staffTokenOrNull();
   if (!token) return error(401, "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
 
   const path = request.nextUrl.searchParams.get("path") ?? "";

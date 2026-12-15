@@ -82,6 +82,11 @@ const SCREENS: { label: string; segments: string[]; key?: string }[] = [
   { label: "Trang ứng dụng", segments: ["app-pages"] },
   { label: "Popup", segments: ["popups"] },
   { label: "Camera", segments: ["cameras"] },
+  {
+    label: "Cổng đặt sân của đối tác (đơn, lịch, nhận và trả sân)",
+    key: "partner_portal",
+    segments: ["partner-portal"],
+  },
   { label: "Cảnh báo camera", segments: ["camera-alerts"] },
   { label: "Cài đặt camera", segments: ["camera-settings"] },
   { label: "Đối tác", segments: ["partners"] },
@@ -111,6 +116,10 @@ export const MODULES: PermissionModule[] = SCREENS.map((screen) => ({
 
 /** Màn hình đối tác chủ sân tự quản trong khu admin (thêm mô-đun mới thì thêm vào đây và `@Kinds("admin", "partner")` ở controller) */
 export const PARTNER_MODULES = [
+  "partner_portal",
+  "court_bookings",
+  "court_refunds",
+  "court_payments",
   "court_coupons",
   "court_promotions",
   "cameras",

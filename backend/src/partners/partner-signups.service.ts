@@ -1,3 +1,4 @@
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
@@ -66,6 +67,7 @@ export class PartnerSignupsService {
     private readonly prisma: PrismaService,
     private readonly plans: SubscriptionPlansService,
     private readonly subscriptions: PartnerSubscriptionsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Mã tra cứu trạng thái đăng ký: chỉ lưu bản băm (khách giữ mã gốc), như `onboarding_token` của 365sport */
@@ -125,6 +127,12 @@ export class PartnerSignupsService {
         updated_at: now,
       },
     });
+    await this.notifications.toSuperAdmins(
+      "Đối tác đăng ký mới chờ duyệt",
+      `${body.name} (${body.representativeName}, ${phone}) vừa gửi đăng ký hợp tác.`,
+      "info",
+      "/admin/partner-signups/",
+    );
     return { ok: true, token };
   }
 

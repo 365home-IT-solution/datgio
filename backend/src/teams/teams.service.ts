@@ -1,3 +1,4 @@
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { normalizePhone } from "../auth/credentials.js";
@@ -65,7 +66,10 @@ const nameOf = (customer?: { full_name: string | null; phone: string } | null) =
  */
 @Injectable()
 export class TeamsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notify: NotificationsService,
+  ) {}
 
   /* ---------- Đọc ---------- */
 
@@ -328,7 +332,7 @@ export class TeamsService {
   }
 
   /** Chốt một dòng thành viên thành approved, có khoá nhóm để hai người cuối vào cùng lúc không vượt trần */
-  private async approve(team: TeamRow, row: MemberRow) {
+  private async approve(team: TeamRow, row: MemberRow, actor: "member" | "leader") {
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`select id from teams where id = ${team.id} for update`;
       if ((await this.size(tx, team.id)) >= MAX_MEMBERS) {
@@ -339,6 +343,14 @@ export class TeamsService {
         data: { status: "approved", decided_at: new Date(), updated_at: new Date() },
       });
     });
+    // Như 365sport: người tự vào (nhận lời mời hoặc vào thẳng) thì báo trưởng nhóm; trưởng nhóm duyệt hoặc mời thì báo người được vào
+    if (actor === "member") {
+      await this.notify.teamEvent(team.id, "member_joined", row.customer_id);
+    } else {
+      await this.notify.teamEvent(team.id, "request_approved", team.leader_customer_id, {
+        targetId: row.customer_id,
+      });
+    }
     return { status: "approved" as const };
   }
 
@@ -361,7 +373,7 @@ export class TeamsService {
     if (row?.status === "rejected") {
       throw apiError(422, "request_rejected", "Trưởng nhóm đã từ chối yêu cầu trước đó của bạn.");
     }
-    if (row?.status === "invited") return this.approve(team, row);
+    if (row?.status === "invited") return this.approve(team, row, "member");
     if (row?.status === "pending") return { status: "pending" as const };
     if ((await this.size(this.prisma, team.id)) >= MAX_MEMBERS) {
       throw apiError(422, "team_full", "Nhóm đã đủ thành viên.");
@@ -383,6 +395,7 @@ export class TeamsService {
         updated_at: now,
       },
     });
+    await this.notify.teamEvent(team.id, "join_request", me);
     return { status: "pending" as const };
   }
 
@@ -410,7 +423,7 @@ export class TeamsService {
       });
       return { status: "declined" as const };
     }
-    return this.approve(team, row);
+    return this.approve(team, row, "member");
   }
 
   /** Trưởng nhóm mời một khách theo số điện thoại; người đã xin vào mà được mời thì vào luôn */
@@ -438,7 +451,7 @@ export class TeamsService {
     if ((await this.size(this.prisma, team.id)) >= MAX_MEMBERS) {
       throw apiError(422, "team_full", "Nhóm đã đủ thành viên.");
     }
-    if (row?.status === "pending") return this.approve(team, row);
+    if (row?.status === "pending") return this.approve(team, row, "leader");
     const now = new Date();
     await this.prisma.team_members.upsert({
       where: { team_id_customer_id: { team_id: team.id, customer_id: target.id } },
@@ -457,6 +470,7 @@ export class TeamsService {
         updated_at: now,
       },
     });
+    await this.notify.teamEvent(team.id, "invite", me, { targetId: target.id });
     return { status: "invited" as const };
   }
 
@@ -476,9 +490,10 @@ export class TeamsService {
         where: { id: row.id },
         data: { status: "rejected", decided_at: new Date(), updated_at: new Date() },
       });
+      await this.notify.teamEvent(team.id, "request_rejected", me, { targetId: row.customer_id });
       return { status: "rejected" as const };
     }
-    return this.approve(team, row);
+    return this.approve(team, row, "leader");
   }
 
   /** Trưởng nhóm xoá thành viên, thu hồi lời mời hoặc bỏ yêu cầu */
@@ -573,6 +588,7 @@ export class TeamsService {
     const row = await this.prisma.team_messages.create({
       data: { team_id: team.id, customer_id: me, body },
     });
+    await this.notify.teamEvent(team.id, "message", me, { text: body });
     return (await this.presentMessages([row], me))[0];
   }
 

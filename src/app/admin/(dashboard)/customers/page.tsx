@@ -29,18 +29,22 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
   const params = await searchParams;
   const status = STATUSES.find((item) => item.value === one(params.status))?.value ?? "all";
   const q = one(params.q)?.trim() || undefined;
+  const trashed = one(params.trashed) === "only" ? "only" : "without";
   const page = Math.max(1, Number(one(params.page)) || 1);
 
   const [list, coupons] = await Promise.all([
-    loadAdmin((api, token) => api.customerList(token, { status, q, page, limit: PAGE_SIZE })),
+    loadAdmin((api, token) =>
+      api.customerList(token, { status, trashed, q, page, limit: PAGE_SIZE }),
+    ),
     loadAdmin((api, token) => api.courtCoupons(token, {})),
   ]);
   const pages = Math.max(1, Math.ceil(list.total / PAGE_SIZE));
 
-  const href = (changes: { status?: string; page?: number }) => {
+  const href = (changes: { status?: string; page?: number; trashed?: boolean }) => {
     const next = { status, ...changes };
     const search = new URLSearchParams();
     if (next.status !== "all") search.set("status", next.status);
+    if (changes.trashed ?? trashed === "only") search.set("trashed", "only");
     if (q) search.set("q", q);
     if (changes.page && changes.page > 1) search.set("page", String(changes.page));
     const text = search.toString();
@@ -54,15 +58,22 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
           {
             label: "Tất cả khách",
             value: list.counts.all,
-            href: href({ status: "all", page: 1 }),
-            active: status === "all",
+            href: href({ status: "all", page: 1, trashed: false }),
+            active: status === "all" && trashed !== "only",
           },
           {
             label: "Bị khoá",
             value: list.counts.inactive,
             hint: list.counts.inactive > 0 ? "Không đăng nhập được" : "Không có",
-            href: href({ status: "inactive", page: 1 }),
-            active: status === "inactive",
+            href: href({ status: "inactive", page: 1, trashed: false }),
+            active: status === "inactive" && trashed !== "only",
+          },
+          {
+            label: "Đã xoá",
+            value: list.counts.deleted,
+            hint: list.counts.deleted > 0 ? "Có thể khôi phục" : "Không có",
+            href: href({ status: "all", page: 1, trashed: true }),
+            active: trashed === "only",
           },
         ]}
       />
@@ -73,6 +84,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
           <>
             <form action={routes.adminCustomers} role="search" className="relative w-full md:w-72">
               {status !== "all" && <input type="hidden" name="status" value={status} />}
+              {trashed === "only" && <input type="hidden" name="trashed" value="only" />}
               <Search
                 aria-hidden
                 className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
@@ -96,8 +108,8 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
               label="Trạng thái"
               options={STATUSES.map((item) => ({
                 label: item.label,
-                href: href({ status: item.value, page: 1 }),
-                active: item.value === status,
+                href: href({ status: item.value, page: 1, trashed: false }),
+                active: item.value === status && trashed !== "only",
               }))}
             />
           </>
@@ -105,9 +117,11 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
       >
         {list.items.length === 0 ? (
           <EmptyRows>
-            {q || status !== "all"
-              ? "Không có khách nào khớp bộ lọc."
-              : "Chưa có khách hàng nào đăng ký."}
+            {trashed === "only" && !q
+              ? "Chưa có khách nào bị xoá."
+              : q || status !== "all" || trashed === "only"
+                ? "Không có khách nào khớp bộ lọc."
+                : "Chưa có khách hàng nào đăng ký."}
           </EmptyRows>
         ) : (
           <CustomerList

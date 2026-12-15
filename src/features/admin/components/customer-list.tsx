@@ -4,7 +4,7 @@ import { LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { assignCouponToCustomers } from "@/app/admin/actions";
+import { assignCouponToCustomers, restoreCustomer } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -118,6 +118,7 @@ export function CustomerList({
 
       {customers.map((customer) => {
         const active = customer.status === "active";
+        const deleted = customer.deletedAt !== null;
         return (
           <div key={customer.id} className={cn(ROW, COLS, "hover:bg-muted/70")}>
             <Checkbox
@@ -128,7 +129,13 @@ export function CustomerList({
             <Link
               prefetch={false}
               href={routes.adminCustomer(customer.id)}
-              className="flex min-w-0 items-center gap-3 after:absolute after:inset-0 md:after:left-12"
+              // Khách đã xoá không có hồ sơ để mở: chỉ khôi phục được
+              className={cn(
+                "flex min-w-0 items-center gap-3 after:absolute after:inset-0 md:after:left-12",
+                deleted && "pointer-events-none after:hidden",
+              )}
+              aria-disabled={deleted || undefined}
+              tabIndex={deleted ? -1 : undefined}
             >
               <Initial name={customer.name ?? customer.phone} />
               <span className="min-w-0">
@@ -150,9 +157,16 @@ export function CustomerList({
               {formatDateTime(customer.createdAt)}
             </span>
             <span className="flex flex-wrap items-center justify-end gap-1.5 md:justify-start">
-              <StatusPill tone={active ? "good" : "bad"}>
-                {active ? "Hoạt động" : "Bị khoá"}
-              </StatusPill>
+              {deleted ? (
+                <>
+                  <StatusPill tone="bad">Đã xoá</StatusPill>
+                  <RestoreButton customer={customer} />
+                </>
+              ) : (
+                <StatusPill tone={active ? "good" : "bad"}>
+                  {active ? "Hoạt động" : "Bị khoá"}
+                </StatusPill>
+              )}
             </span>
           </div>
         );
@@ -195,5 +209,40 @@ export function CustomerList({
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** Khôi phục một khách đã xoá (bỏ dấu xoá mềm, giữ nguyên hồ sơ, điểm, hạng và đơn) */
+function RestoreButton({ customer }: { customer: AdminCustomer }) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const restore = async () => {
+    setPending(true);
+    setError("");
+    const result = await restoreCustomer(customer.id).catch(() => null);
+    setPending(false);
+    if (!result) return setError("Không khôi phục được. Vui lòng thử lại.");
+    if (!result.ok) return setError(result.message);
+    router.refresh();
+  };
+  return (
+    <span className="relative z-10 flex items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        className="h-8 rounded-full px-3 text-xs"
+        disabled={pending}
+        onClick={() => void restore()}
+        aria-label={`Khôi phục ${customer.name ?? customer.phone}`}
+      >
+        Khôi phục
+      </Button>
+      {error && (
+        <span role="alert" className="text-xs text-destructive">
+          {error}
+        </span>
+      )}
+    </span>
   );
 }

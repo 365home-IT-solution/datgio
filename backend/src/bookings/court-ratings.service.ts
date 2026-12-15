@@ -1,3 +1,4 @@
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { apiError } from "../common/errors.js";
@@ -50,7 +51,10 @@ type AdminRow = Prisma.court_ratingsGetPayload<{
  */
 @Injectable()
 export class CourtRatingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notify: NotificationsService,
+  ) {}
 
   private async court(courtId: number) {
     const court = await this.prisma.courts.findFirst({
@@ -248,6 +252,7 @@ export class CourtRatingsService {
       where: { id: row.id },
       data: { reply: input.reply, replied_at: now, replied_by: adminId, updated_at: now },
     });
+    await this.notify.ratingReplied(row.id);
     return this.adminDto(await this.adminRow(id));
   }
 

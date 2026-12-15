@@ -25,7 +25,7 @@ export class CourtScopeGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<Request & { user?: AuthUser }>();
     const user = request.user;
     const path = request.path;
-    if (!user || !path.startsWith("/admin/")) return true;
+    if (!user || !(path.startsWith("/admin/") || path.startsWith("/partner/portal/"))) return true;
     // Đối tác dùng một số API admin: luôn bị giới hạn trong các sân của chính đối tác đó
     if (user.kind === "partner") {
       if (!user.partnerId) throw apiError(403, "forbidden", "Tài khoản đối tác chưa gắn đối tác.");
@@ -50,6 +50,7 @@ export class CourtScopeGuard implements CanActivate {
     }
     const courtId =
       id(path.match(/^\/admin\/courts\/(\d+)/)) ??
+      id(path.match(/^\/admin\/court-services\/(\d+)/)) ??
       id(path.match(/^\/admin\/court-dashboard\/courts\/(\d+)/)) ??
       id(path.match(/^\/admin\/court-bookings\/holds\/(\d+)/));
     if (courtId !== null) this.scopes.assertCourt(scope, courtId);
@@ -69,7 +70,10 @@ export class CourtScopeGuard implements CanActivate {
 
     // Tạo hoặc xem trước đơn, khoá khung giờ, đặt định kỳ gửi `courtId` trong nội dung
     const body = request.body as { courtId?: unknown } | undefined;
-    if (body && typeof body.courtId === "number") this.scopes.assertCourt(scope, body.courtId);
+    // Cổng đối tác tự trả 404 cho sân ngoài phạm vi (không lộ sân có tồn tại hay không)
+    if (!path.startsWith("/partner/portal/") && body && typeof body.courtId === "number") {
+      this.scopes.assertCourt(scope, body.courtId);
+    }
     return true;
   }
 }

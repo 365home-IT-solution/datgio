@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import type { AuthUser } from "../common/access.js";
+import { bookingScope, courtScope } from "../access/court-scope.js";
 import { apiError } from "../common/errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -100,7 +101,7 @@ export class PartnerPortalService {
 
   private async ownCourt(user: AuthUser, courtId: number) {
     const court = await this.prisma.courts.findFirst({
-      where: { id: BigInt(courtId), partner_id: this.partnerOf(user) },
+      where: { id: BigInt(courtId), partner_id: this.partnerOf(user), AND: [courtScope()] },
       select: { id: true },
     });
     if (!court) throw apiError(404, "court_not_found", "Không tìm thấy sân.");
@@ -109,7 +110,11 @@ export class PartnerPortalService {
 
   private async ownBooking(user: AuthUser, id: number) {
     const booking = await this.prisma.court_bookings.findFirst({
-      where: { id: BigInt(id), courts: { partner_id: this.partnerOf(user) } },
+      where: {
+        id: BigInt(id),
+        courts: { partner_id: this.partnerOf(user) },
+        AND: [bookingScope()],
+      },
       select: { id: true },
     });
     if (!booking) throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
@@ -117,7 +122,7 @@ export class PartnerPortalService {
 
   async courts(user: AuthUser) {
     const rows = await this.prisma.courts.findMany({
-      where: { partner_id: this.partnerOf(user) },
+      where: { partner_id: this.partnerOf(user), AND: [courtScope()] },
       orderBy: { name: "asc" },
       include: { _count: { select: { court_units: true } } },
     });
@@ -138,9 +143,9 @@ export class PartnerPortalService {
     const partnerId = this.partnerOf(user);
     const today = todayVietnam();
     const monthStart = new Date(`${today.slice(0, 7)}-01T00:00:00+07:00`);
-    const own = { courts: { partner_id: partnerId } };
+    const own = { courts: { partner_id: partnerId }, AND: [bookingScope()] };
     const [courtCount, rows, monthBookings, pending, collected] = await Promise.all([
-      this.prisma.courts.count({ where: { partner_id: partnerId } }),
+      this.prisma.courts.count({ where: { partner_id: partnerId, AND: [courtScope()] } }),
       this.prisma.court_bookings.findMany({
         where: {
           ...own,
@@ -193,6 +198,7 @@ export class PartnerPortalService {
         : null;
     const where: Prisma.court_bookingsWhereInput = {
       courts: { partner_id: this.partnerOf(user) },
+      AND: [bookingScope()],
       ...(query.courtId && { court_id: BigInt(query.courtId) }),
       ...(query.status && { status: query.status }),
       ...(range && { court_booking_slots: { some: { status: "active", ...range } } }),

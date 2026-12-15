@@ -973,6 +973,8 @@ export type AdminCustomer = {
   noShowCount: number;
   bookingCount: number;
   createdAt: string | null;
+  /** Có giá trị khi khách đã bị xoá (chỉ thấy ở bộ lọc "Đã xoá") */
+  deletedAt: string | null;
 };
 
 export type AdminCustomerList = {
@@ -980,7 +982,7 @@ export type AdminCustomerList = {
   total: number;
   page: number;
   limit: number;
-  counts: { all: number; inactive: number };
+  counts: { all: number; inactive: number; deleted: number };
 };
 
 /** Hồ sơ một khách (`GET /admin/customer-accounts/:id`); không có ảnh CCCD, chỉ cho biết đã có giấy tờ hay chưa */
@@ -1580,6 +1582,18 @@ export type StaffUser = {
     address: string | null;
   };
 };
+/** Chuông thông báo của admin, đối tác, nhân viên (`GET /admin/me/notifications`) */
+export type AdminNotification = {
+  id: string;
+  title: string;
+  body: string;
+  level: "info" | "success" | "warning" | "danger";
+  url: string | null;
+  read: boolean;
+  createdAt: string | null;
+};
+export type NotificationFeed = { unread: number; items: AdminNotification[] };
+
 /** Quyền của tài khoản admin đang đăng nhập; `full` là toàn quyền */
 export type MyPermissions = { full: boolean; permissions: string[] };
 

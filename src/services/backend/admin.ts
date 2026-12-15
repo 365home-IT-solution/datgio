@@ -15,6 +15,7 @@ import type {
   CourtPackageOrder,
   CourtPackageOrderList,
   MyPermissions,
+  NotificationFeed,
   PermissionCatalog,
   StaffUser,
   TimeSlotOption,
@@ -467,6 +468,7 @@ export const adminApi = {
     params: {
       q?: string;
       status?: "all" | "active" | "inactive";
+      trashed?: "without" | "with" | "only";
       page?: number;
       limit?: number;
     } = {},
@@ -507,6 +509,10 @@ export const adminApi = {
   deleteCustomer: (token: string, id: string) =>
     backendFetch<{ ok: true }>(`/admin/customer-accounts/${id}`, {
       method: "DELETE",
+      accessToken: token,
+    }),
+  restoreCustomer: (token: string, id: string) =>
+    backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}/restore`, {
       accessToken: token,
     }),
   setCustomerStatus: (token: string, id: string, status: "active" | "inactive") =>
@@ -773,9 +779,9 @@ export const adminApi = {
       method: "GET",
       accessToken: token,
     }),
-  confirmSubscriptionPayment: (token: string, id: number, amount: number) =>
+  confirmSubscriptionPayment: (token: string, id: number, amount: number, reference: string) =>
     backendFetch<SubscriptionPayment>(`/admin/subscription-plans/payments/${id}/confirm`, {
-      body: { amount },
+      body: { amount, reference },
       accessToken: token,
     }),
   /* Giới thiệu bạn bè (`backend/src/customers/referral.controller.ts`) */
@@ -1265,6 +1271,18 @@ export const adminApi = {
       method: "DELETE",
       accessToken: token,
     }),
+  notifications: (token: string) =>
+    backendFetch<NotificationFeed>("/admin/me/notifications", {
+      method: "GET",
+      accessToken: token,
+    }),
+  readNotification: (token: string, id: string | null) =>
+    backendFetch<NotificationFeed>(
+      id
+        ? `/admin/me/notifications/${encodeURIComponent(id)}/read`
+        : "/admin/me/notifications/read-all",
+      { accessToken: token },
+    ),
   myPermissions: (token: string) =>
     backendFetch<MyPermissions>("/admin/me/permissions", { method: "GET", accessToken: token }),
   permissionCatalog: (token: string) =>

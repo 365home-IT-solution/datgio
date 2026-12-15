@@ -29,6 +29,8 @@ const phoneB = `09171${stamp.slice(-5)}`;
 const adminIds = [];
 const code = `E2ECP${stamp}`;
 
+const startedAt = new Date(Date.now() - 5000);
+
 async function main() {
   const health = await call("GET", "/health").catch(() => null);
   if (!health || health.status !== 200) {
@@ -1200,6 +1202,16 @@ async function main() {
       .catch(() => undefined);
     await db.query("delete from partners where id=$1", [signId]).catch(() => undefined);
   }
+  /* ---------- 1j2. Quản trị toàn quyền nhận thông báo khi có đăng ký đối tác mới ---------- */
+  t.section("1j2. Chuông thông báo của quản trị: đăng ký đối tác mới");
+  const adminBell = await call("GET", "/admin/me/notifications", admin.token);
+  t.check(
+    'quản trị toàn quyền nhận "Đối tác đăng ký mới chờ duyệt" ở chuông',
+    adminBell.status === 200 &&
+      (adminBell.json?.items ?? []).some((item) => item.title === "Đối tác đăng ký mới chờ duyệt"),
+    show(adminBell).slice(0, 300),
+  );
+
   /* ---------- 1l. Bình luận bài viết ---------- */
   t.section("1l. Bình luận bài viết: gửi, xem, ghim, ẩn, phản hồi, giới hạn");
   const postSlug = `e2e-bai-viet-${stamp}`;
@@ -1501,6 +1513,246 @@ async function main() {
     JSON.stringify(revPending.json?.total),
   );
   await db.query("delete from court_package_orders where code=$1", [packageCode]);
+
+  /* ---------- 1r. Nhắc sắp hết giờ chơi và đã hết giờ ---------- */
+  t.section("1r. Nhắc sắp hết giờ sân (còn 15 phút) và đã hết giờ sân");
+  const vnNow = new Date(Date.now() + 7 * 3600_000);
+  const vnDay = vnNow.toISOString().slice(0, 10);
+  const vnMinute = vnNow.getUTCHours() * 60 + vnNow.getUTCMinutes();
+  const target = (
+    await db.query(
+      `select b.id, b.code, s.id slot_id from court_bookings b
+         join court_booking_slots s on s.booking_id = b.id and s.status = 'active'
+        where b.buyer_phone = $1 order by b.id desc limit 1`,
+      [phoneA],
+    )
+  ).rows[0];
+  if (!target || vnMinute < 40 || vnMinute > 1380) {
+    console.log("  bỏ qua: không có đơn của khách A hoặc đang quá gần nửa đêm");
+  } else {
+    const kindsOf = async () =>
+      (
+        await db.query("select kind from court_booking_notifications where booking_id = $1", [
+          target.id,
+        ])
+      ).rows.map((row) => row.kind);
+    const waitKind = async (kind) => {
+      for (let i = 0; i < 20; i++) {
+        if ((await kindsOf()).includes(kind)) return true;
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+      }
+      return false;
+    };
+    // Đơn đã thanh toán, khung giờ kết thúc sau 10 phút nữa
+    await db.query(
+      "update court_bookings set status = 'confirmed', no_show_at = null where id = $1",
+      [target.id],
+    );
+    await db.query(
+      "update court_booking_slots set slot_date = $2, start_minute = $3, end_minute = $4 where id = $1",
+      [target.slot_id, vnDay, vnMinute - 50, vnMinute + 10],
+    );
+    t.check(
+      'còn 10 phút là hết giờ: khách nhận "Sắp hết giờ sân" (ending_soon)',
+      await waitKind("ending_soon"),
+      (await kindsOf()).join(","),
+    );
+    // Giờ kết thúc vừa qua 1 phút
+    await db.query(
+      "update court_booking_slots set end_minute = $2, start_minute = $3 where id = $1",
+      [target.slot_id, vnMinute - 1, vnMinute - 61],
+    );
+    t.check(
+      'vừa hết giờ: khách nhận "Đã hết giờ sân" (ended)',
+      await waitKind("ended"),
+      (await kindsOf()).join(","),
+    );
+    const feed = await call("GET", "/court-notifications", A.token);
+    t.check(
+      "hai thông báo hiện trong danh sách thông báo của khách",
+      JSON.stringify(feed.json ?? "").includes("Sắp hết giờ sân") &&
+        JSON.stringify(feed.json ?? "").includes("Đã hết giờ sân"),
+      show(feed).slice(0, 300),
+    );
+  }
+
+  /* ---------- 1t. Thông báo khi chủ sân trả lời đánh giá ---------- */
+  t.section("1t. Chủ sân trả lời đánh giá: khách nhận thông báo kèm nội dung phản hồi");
+  const ratingCustomer = (await db.query("select id from customers where phone = $1", [phoneA]))
+    .rows[0];
+  const ratingRow = (
+    await db.query(
+      `insert into court_ratings(customer_id, court_id, star, comment, is_hidden, created_at, updated_at)
+       values($1, $2, 4, 'Sân đẹp, nhân viên thân thiện', false, now(), now()) returning id`,
+      [ratingCustomer.id, COURT],
+    )
+  ).rows[0];
+  const replyText = "Cảm ơn bạn đã ủng hộ, hẹn gặp lại bạn ở những buổi chơi tới!";
+  const ratingReplied = await call(
+    "POST",
+    `/admin/court-ratings/${ratingRow.id}/reply`,
+    admin.token,
+    {
+      reply: replyText,
+    },
+  );
+  t.check(
+    "chủ sân trả lời đánh giá: thành công",
+    [200, 201].includes(ratingReplied.status),
+    show(ratingReplied).slice(0, 200),
+  );
+  const ratingFeed = JSON.stringify(
+    (await call("GET", "/court-notifications", A.token)).json ?? "",
+  );
+  t.check(
+    'khách nhận "Chủ sân đã trả lời đánh giá của bạn" kèm nội dung phản hồi',
+    ratingFeed.includes("Chủ sân đã trả lời đánh giá của bạn") &&
+      ratingFeed.includes("Cảm ơn bạn đã ủng hộ"),
+    ratingFeed.slice(0, 300),
+  );
+  await db.query("delete from court_ratings where id = $1", [ratingRow.id]);
+
+  /* ---------- 1u. Thông báo nhóm và chat ---------- */
+  t.section("1u. Nhóm: xin vào, duyệt, tin nhắn nhóm; chat: admin trả lời khách");
+  const feedOf = async (token) =>
+    JSON.stringify((await call("GET", "/court-notifications", token)).json ?? "");
+  const team = await call("POST", "/teams", A.token, {
+    name: `E2E Doi bong ${stamp}`,
+    description: "Nhóm đá giao hữu cuối tuần",
+  });
+  t.check(
+    "khách A tạo nhóm: thành công",
+    [200, 201].includes(team.status),
+    show(team).slice(0, 200),
+  );
+  const teamCode = team.json?.code;
+  const joinReq = await call("POST", `/teams/${teamCode}/join`, B.token);
+  t.check("khách B xin vào nhóm: thành công", [200, 201].includes(joinReq.status), show(joinReq));
+  t.check(
+    'trưởng nhóm nhận "Có người xin vào nhóm"',
+    (await feedOf(A.token)).includes("Có người xin vào nhóm"),
+  );
+  const memberRow = (
+    await db.query(
+      `select m.id from team_members m join teams t on t.id = m.team_id where t.code = $1 and m.status = 'pending'`,
+      [teamCode],
+    )
+  ).rows[0];
+  const decided = await call(
+    "POST",
+    `/teams/${teamCode}/members/${memberRow?.id}/decide`,
+    A.token,
+    {
+      decision: "approved",
+    },
+  );
+  t.check("trưởng nhóm duyệt: thành công", [200, 201].includes(decided.status), show(decided));
+  t.check('khách B nhận "Đã vào nhóm"', (await feedOf(B.token)).includes("Đã vào nhóm"));
+  const teamMsg = await call("POST", `/teams/${teamCode}/messages`, B.token, {
+    body: "Chiều thứ bảy mình đá sân 7 nhé mọi người",
+  });
+  t.check(
+    "khách B nhắn vào nhóm: thành công",
+    [200, 201].includes(teamMsg.status),
+    show(teamMsg).slice(0, 200),
+  );
+  const leaderFeed = await feedOf(A.token);
+  t.check(
+    "trưởng nhóm nhận tin nhắn nhóm (tiêu đề tên nhóm và người gửi)",
+    leaderFeed.includes(`E2E Doi bong ${stamp}: E2E Khach B`) &&
+      leaderFeed.includes("Chiều thứ bảy"),
+    leaderFeed.slice(0, 200),
+  );
+  const chatIn = await call("POST", "/chat/messages", A.token, {
+    body: "Cho mình hỏi giờ mở cửa của sân ạ",
+  });
+  t.check(
+    "khách A nhắn chat: thành công",
+    [200, 201].includes(chatIn.status),
+    show(chatIn).slice(0, 200),
+  );
+  const convs = await call("GET", "/admin/customer-chat", admin.token);
+  const conv = (convs.json?.items ?? []).find((item) => item.customer?.phone === phoneA);
+  const chatOut = await call("POST", `/admin/customer-chat/${conv?.id}/messages`, admin.token, {
+    body: "Chào bạn, sân mở cửa từ 5h đến 22h mỗi ngày ạ.",
+  });
+  t.check(
+    "admin trả lời chat: thành công",
+    [200, 201].includes(chatOut.status),
+    show(chatOut).slice(0, 200),
+  );
+  t.check(
+    'khách A nhận "Tin nhắn từ Quản trị viên" kèm nội dung',
+    (await feedOf(A.token)).includes("Tin nhắn từ Quản trị viên") &&
+      (await feedOf(A.token)).includes("sân mở cửa từ 5h"),
+  );
+
+  /* ---------- 1v. Khôi phục khách đã xoá ---------- */
+  t.section('1v. Khách đã xoá: lọc "đã xoá", khôi phục, số điện thoại vẫn không bị trùng');
+  const restorePhone = `09177${stamp.slice(-5)}`;
+  const madeCustomer = await call("POST", "/admin/customer-accounts", admin.token, {
+    fullName: "E2E Khach Khoi Phuc",
+    phone: restorePhone,
+  });
+  const restoreId = madeCustomer.json?.id;
+  t.check(
+    "admin tạo khách: thành công",
+    [200, 201].includes(madeCustomer.status),
+    show(madeCustomer).slice(0, 200),
+  );
+  const removed = await call("DELETE", `/admin/customer-accounts/${restoreId}`, admin.token);
+  t.check("xoá khách (xoá mềm): thành công", removed.status === 200, show(removed));
+  const activeList = await call("GET", `/admin/customer-accounts?q=${restorePhone}`, admin.token);
+  const trashedList = await call(
+    "GET",
+    `/admin/customer-accounts?q=${restorePhone}&trashed=only`,
+    admin.token,
+  );
+  t.check(
+    'danh sách thường không thấy khách đã xoá; lọc "chỉ đã xoá" thấy kèm deletedAt và đếm số đã xoá',
+    (activeList.json?.items ?? []).length === 0 &&
+      (trashedList.json?.items ?? []).length === 1 &&
+      trashedList.json.items[0].deletedAt !== null &&
+      trashedList.json.counts.deleted >= 1,
+    `${(activeList.json?.items ?? []).length}/${JSON.stringify(trashedList.json?.items?.[0])}`,
+  );
+  const recreate = await call("POST", "/admin/customer-accounts", admin.token, {
+    fullName: "E2E Khach Trung",
+    phone: restorePhone,
+  });
+  t.check(
+    "tạo lại bằng số của khách đã xoá vẫn bị chặn (409)",
+    recreate.status === 409,
+    show(recreate),
+  );
+  const restoreNone = await call(
+    "POST",
+    `/admin/customer-accounts/${A.id ?? restoreId}/restore`,
+    admin.token,
+  );
+  t.check(
+    "khôi phục khách không ở trạng thái đã xoá: 404",
+    restoreNone.status === 404 || restoreNone.status === 400,
+    show(restoreNone),
+  );
+  const restored = await call("POST", `/admin/customer-accounts/${restoreId}/restore`, admin.token);
+  t.check(
+    "khôi phục khách đã xoá: thành công, trả lại hồ sơ",
+    [200, 201].includes(restored.status) && restored.json?.phone === restorePhone,
+    show(restored).slice(0, 200),
+  );
+  const backList = await call("GET", `/admin/customer-accounts?q=${restorePhone}`, admin.token);
+  const stillTrashed = await call(
+    "GET",
+    `/admin/customer-accounts?q=${restorePhone}&trashed=only`,
+    admin.token,
+  );
+  t.check(
+    "sau khôi phục khách hiện lại ở danh sách thường, không còn ở bộ lọc đã xoá",
+    (backList.json?.items ?? []).length === 1 && (stillTrashed.json?.items ?? []).length === 0,
+    `${(backList.json?.items ?? []).length}/${(stillTrashed.json?.items ?? []).length}`,
+  );
+  await db.query("delete from customers where phone = $1", [restorePhone]);
 
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
@@ -1868,6 +2120,20 @@ try {
   t.fail(`Dừng giữa chừng: ${error.message}`);
   console.log(`\nLỖI: ${error.message}`);
 } finally {
+  await db
+    .query("delete from notifications where created_at >= $1 and type in ('booking', 'system')", [
+      startedAt,
+    ])
+    .catch(() => {});
+  for (const sql of [
+    "delete from team_messages where team_id in (select id from teams where name like 'E2E %')",
+    "delete from team_members where team_id in (select id from teams where name like 'E2E %')",
+    "delete from teams where name like 'E2E %'",
+    "delete from chat_messages where conversation_id in (select id from chat_conversations where customer_id in (select id from customers where phone = any($1)))",
+    "delete from chat_conversations where customer_id in (select id from customers where phone = any($1))",
+  ]) {
+    await db.query(sql, sql.includes("$1") ? [[phoneA, phoneB]] : []).catch(() => {});
+  }
   await cleanup(db, { phones: [phoneA, phoneB], adminIds });
   await db.end();
 }

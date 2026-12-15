@@ -1,3 +1,4 @@
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import type { AuthUser } from "../common/access.js";
@@ -45,7 +46,10 @@ export class ChatService {
   /** Khách gửi tối đa 30 tin mỗi phút, chống gửi dồn */
   private readonly customerLimit = new RateLimiter(30, 60_000);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notify: NotificationsService,
+  ) {}
 
   private message(
     row: {
@@ -274,6 +278,7 @@ export class ChatService {
       });
       return created;
     });
+    await this.notify.adminChatReplied(conv.customer_id, body.body);
     return this.message(row, await this.namesOf([row], null));
   }
 

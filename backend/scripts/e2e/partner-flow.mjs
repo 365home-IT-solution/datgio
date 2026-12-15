@@ -70,6 +70,8 @@ const minutesNowVn = () => {
   return Number(parts[0].value) * 60 + Number(parts[2].value);
 };
 
+const startedAt = new Date(Date.now() - 5000);
+
 async function main() {
   const health = await call("GET", "/health").catch(() => null);
   if (!health || health.status !== 200) {
@@ -485,9 +487,9 @@ async function main() {
   const promoList = await call("GET", "/admin/court-promotions", A.token);
   t.check("đối tác xem được danh sách khuyến mãi (200)", promoList.status === 200, show(promoList));
   const closed = await Promise.all([
-    call("GET", "/admin/court-bookings", A.token),
+    call("GET", "/admin/court-invoices", A.token),
     call("GET", "/admin/customers", A.token),
-    call("GET", "/admin/court-refunds", A.token),
+    call("GET", "/admin/court-corporate", A.token),
     call("POST", "/admin/courts", A.token, courtBody("E2E San Z", A.partnerId)),
   ]);
   t.check(
@@ -497,10 +499,11 @@ async function main() {
   );
   const myPerms = await call("GET", "/admin/me/permissions", A.token);
   t.check(
-    "quyền của đối tác chỉ gồm mã giảm giá và khuyến mãi",
+    "quyền của đối tác gồm mã giảm giá, đơn đặt sân; không gồm hoá đơn",
     myPerms.status === 200 &&
       myPerms.json?.permissions?.includes("view_any_court_coupons") &&
-      !myPerms.json?.permissions?.includes("view_any_court_bookings"),
+      myPerms.json?.permissions?.includes("view_any_court_bookings") &&
+      !myPerms.json?.permissions?.includes("view_any_court_invoices"),
     show(myPerms),
   );
   const lockedC = await call("GET", "/admin/court-coupons", C.token);
@@ -827,10 +830,10 @@ async function main() {
   });
   const roleBad2 = await call("POST", "/admin/roles", A.token, {
     name: `e2e-sai2-${stamp}`,
-    permissions: ["view_any_court_bookings"],
+    permissions: ["view_any_court_invoices"],
   });
   t.check(
-    "vai trò của đối tác không tick được quyền vai trò, nhân viên, đơn đặt sân (400)",
+    "vai trò của đối tác không tick được quyền vai trò, nhân viên, hoá đơn (400)",
     roleBad.status === 400 && roleBad2.status === 400,
     `${roleBad.status}/${roleBad2.status}`,
   );
@@ -923,10 +926,85 @@ async function main() {
   );
   const staffPortal = await call("GET", `${P}/overview`, staffTok);
   t.check(
-    "nhân viên vẫn xem được cổng đặt sân (200)",
-    staffPortal.status === 200,
+    "nhân viên không có quyền cổng đặt sân thì không vào được cổng (403)",
+    staffPortal.status === 403,
     show(staffPortal),
   );
+  const portalRole = await call("POST", "/admin/roles", A.token, {
+    name: `e2e-cong-${stamp}`,
+    permissions: ["view_any_partner_portal", "create_partner_portal"],
+  });
+  const portalEmail = `e2e-staff-cong-${stamp}@datgio.test`;
+  const portalStaff = await call("POST", "/admin/staff-users", A.token, {
+    fullName: "E2E Nhan vien cong",
+    email: portalEmail,
+    password: staffPass,
+    roles: [`e2e-cong-${stamp}`],
+  });
+  const courtA2 = await call(
+    "POST",
+    "/admin/courts",
+    admin.token,
+    courtBody("E2E San A2", A.partnerId),
+  );
+  const idA2 = courtA2.json?.id;
+  const scopeA = await call("PUT", `/admin/staff-users/${portalStaff.json?.id}/scope`, A.token, {
+    courtIds: [idA],
+    onlyOwnBookings: false,
+  });
+  const portalLogin = await call("POST", "/auth/staff/login", null, {
+    login: portalEmail,
+    password: staffPass,
+  });
+  const portalTok = portalLogin.json?.accessToken ?? portalLogin.json?.tokens?.accessToken;
+  t.check(
+    "chuẩn bị: vai trò cổng, nhân viên giới hạn sân A, sân thứ hai của A",
+    portalRole.status === 201 &&
+      portalStaff.status === 201 &&
+      courtA2.status === 201 &&
+      scopeA.status === 200 &&
+      Boolean(portalTok),
+    `${portalRole.status}/${portalStaff.status}/${courtA2.status}/${scopeA.status}`,
+  );
+  const ownerCourts = await call("GET", `${P}/courts`, A.token);
+  const scopedCourts = await call("GET", `${P}/courts`, portalTok);
+  t.check(
+    "chủ thấy cả hai sân; nhân viên giới hạn chỉ thấy sân được gán",
+    (ownerCourts.json?.items ?? []).length === 2 &&
+      (scopedCourts.json?.items ?? []).length === 1 &&
+      scopedCourts.json.items[0].id === idA,
+    `${(ownerCourts.json?.items ?? []).length}/${show(scopedCourts).slice(0, 200)}`,
+  );
+  const scopedOther = await Promise.all([
+    call("GET", `${P}/courts/${idA2}`, portalTok),
+    call("GET", `${P}/calendar?courtId=${idA2}&date=${vnDate(1)}`, portalTok),
+    call("POST", `${P}/bookings/preview`, portalTok, {
+      courtId: idA2,
+      slots: [
+        { unitId: courtA2.json?.units?.[0]?.id, date: day, startMinute: 360, endMinute: 420 },
+      ],
+      buyer: { name: "E2E Khach", phone: "0912345678" },
+    }),
+  ]);
+  t.check(
+    "nhân viên không xem, xem lịch, tạo đơn ở sân ngoài phạm vi (403 hoặc 404)",
+    scopedOther.every((r) => r.status === 403 || r.status === 404),
+    scopedOther.map((r) => r.status).join("/"),
+  );
+  const scopedOverview = await call("GET", `${P}/overview`, portalTok);
+  t.check(
+    "nhân viên có quyền cổng xem tổng quan chỉ trong phạm vi sân (courtCount = 1)",
+    scopedOverview.status === 200 && scopedOverview.json?.courtCount === 1,
+    show(scopedOverview).slice(0, 200),
+  );
+  const portalWrite = await call("PATCH", `/partner/portal/courts/${idA}`, portalTok, {});
+  t.check(
+    "nhân viên không sửa được sân qua cổng (403)",
+    portalWrite.status === 403,
+    show(portalWrite),
+  );
+  if (idA2) await call("DELETE", `/admin/courts/${idA2}`, admin.token);
+
   const staffPerms = await call("GET", "/admin/me/permissions", staffTok);
   t.check(
     "quyền của nhân viên chỉ gồm phần vai trò cho phép",
@@ -940,8 +1018,8 @@ async function main() {
   const staffListAdmin = await call("GET", "/admin/staff-users", admin.token);
   t.check(
     "danh sách nhân viên: A thấy nhân viên của A (không thấy chủ), B và admin không thấy",
-    (staffListA.json ?? []).length === 1 &&
-      staffListA.json[0].email === staffEmail &&
+    (staffListA.json ?? []).length === 2 &&
+      (staffListA.json ?? []).some((u) => u.email === staffEmail) &&
       (staffListB.json ?? []).length === 0 &&
       !(staffListAdmin.json ?? []).some((u) => u.email === staffEmail),
     `${(staffListA.json ?? []).length}/${(staffListB.json ?? []).length}`,
@@ -1441,6 +1519,214 @@ async function main() {
   t.check("sau khi thuê: vật tư hết, báo còn 0", stockLeft?.stock === 0, JSON.stringify(stockLeft));
 
   /* ---------- 7. Gói dịch vụ hết hạn ---------- */
+  t.section("6f. Thông báo: khách nhận theo mốc đơn, chủ sân nhận đơn mới, chuông đọc được");
+  const kinds = (
+    await db.query(
+      `select distinct n.kind from court_booking_notifications n
+         join court_bookings b on b.id = n.booking_id
+         join courts c on c.id = b.court_id where c.name like 'E2E %'`,
+    )
+  ).rows.map((row) => row.kind);
+  t.check(
+    "khách vãng lai đặt sân nhận thông báo chờ thanh toán (booking_created)",
+    kinds.includes("booking_created"),
+    kinds.join(","),
+  );
+  const bellA = await call("GET", "/admin/me/notifications", A.token);
+  const bellB = await call("GET", "/admin/me/notifications", B.token);
+  const titlesA = (bellA.json?.items ?? []).map((item) => item.title);
+  t.check(
+    'chuông của chủ sân A có "Đơn đặt sân mới" và số chưa đọc',
+    bellA.status === 200 && titlesA.includes("Đơn đặt sân mới") && bellA.json.unread > 0,
+    show(bellA).slice(0, 300),
+  );
+  t.check(
+    "chuông của đối tác B không lẫn đơn của sân A",
+    bellB.status === 200 && !(bellB.json?.items ?? []).some((item) => /E2E San A/.test(item.body)),
+    show(bellB).slice(0, 200),
+  );
+  const firstId = bellA.json?.items?.find((item) => !item.read)?.id;
+  const readOne = await call("POST", `/admin/me/notifications/${firstId}/read`, A.token);
+  const readOther = await call("POST", `/admin/me/notifications/${firstId}/read`, B.token);
+  t.check(
+    "đánh dấu một thông báo đã đọc giảm số chưa đọc; đối tác khác không đọc hộ được",
+    readOne.status === 201 || readOne.status === 200
+      ? readOne.json?.unread === bellA.json.unread - 1 &&
+          readOther.json?.unread === bellB.json.unread
+      : false,
+    `${readOne.status}:${readOne.json?.unread}/${bellA.json?.unread} ${readOther.status}:${readOther.json?.unread}/${bellB.json?.unread}`,
+  );
+  const readAll = await call("POST", "/admin/me/notifications/read-all", A.token);
+  t.check("đọc tất cả: số chưa đọc về 0", readAll.json?.unread === 0, show(readAll).slice(0, 200));
+  const bellClosed = await call("GET", "/admin/me/notifications", customer.token);
+  t.check(
+    "khách không dùng được chuông của quản lý (403)",
+    bellClosed.status === 403,
+    show(bellClosed),
+  );
+
+  t.section("6g. Xác nhận thanh toán gói: bắt buộc mã giao dịch ngân hàng, mỗi mã một lần");
+  const payPlan = (await db.query("select id from subscription_plans order by id limit 1")).rows[0];
+  const newPayment = async (status, suffix) =>
+    (
+      await db.query(
+        `insert into subscription_payments(partner_id, plan_id, transaction_code, amount_vnd, months, status, source, created_at, updated_at)
+         values($1, $2, $3, 100000, 1, $4, 'bank_transfer', now(), now()) returning id`,
+        [A.partnerId, payPlan.id, `E2E${stamp}${suffix}`.slice(0, 20).toUpperCase(), status],
+      )
+    ).rows[0].id;
+  const payOne = await newPayment("pending", "P1");
+  const payTwo = await newPayment("pending", "P2");
+  const payExpired = await newPayment("expired", "P3");
+  const confirmUrl = (id) => `/admin/subscription-plans/payments/${id}/confirm`;
+  const noRef = await call("POST", confirmUrl(payOne), admin.token, { amount: 100000 });
+  t.check("không có mã giao dịch ngân hàng: 400", noRef.status === 400, show(noRef));
+  const blankRef = await call("POST", confirmUrl(payOne), admin.token, {
+    amount: 100000,
+    reference: "   ",
+  });
+  t.check("mã giao dịch trống: 400", blankRef.status === 400, show(blankRef));
+  const okConfirm = await call("POST", confirmUrl(payOne), admin.token, {
+    amount: 100000,
+    reference: `E2EREF${stamp}`,
+  });
+  const savedPay = (
+    await db.query("select status, bank_reference from subscription_payments where id = $1", [
+      payOne,
+    ])
+  ).rows[0];
+  t.check(
+    "có mã giao dịch và đủ tiền: xác nhận, lưu đúng bank_reference",
+    [200, 201].includes(okConfirm.status) &&
+      savedPay.status === "paid" &&
+      savedPay.bank_reference === `E2EREF${stamp}`,
+    `${show(okConfirm).slice(0, 150)} | ${JSON.stringify(savedPay)}`,
+  );
+  const dupRef = await call("POST", confirmUrl(payTwo), admin.token, {
+    amount: 100000,
+    reference: `E2EREF${stamp}`,
+  });
+  t.check("dùng lại mã giao dịch của giao dịch khác: 409", dupRef.status === 409, show(dupRef));
+  const expiredConfirm = await call("POST", confirmUrl(payExpired), admin.token, {
+    amount: 100000,
+    reference: `E2EREF${stamp}X`,
+  });
+  t.check(
+    "giao dịch đã hết hạn không xác nhận tay được: 409",
+    expiredConfirm.status === 409,
+    show(expiredConfirm),
+  );
+  const payAgain = await call("POST", confirmUrl(payOne), admin.token, {
+    amount: 100000,
+    reference: `E2EREF${stamp}Y`,
+  });
+  t.check("giao dịch đã thanh toán xác nhận lại: 409", payAgain.status === 409, show(payAgain));
+  const lowAmount = await call("POST", confirmUrl(payTwo), admin.token, {
+    amount: 50000,
+    reference: `E2EREF${stamp}Z`,
+  });
+  t.check("số tiền thấp hơn giao dịch: 422", lowAmount.status === 422, show(lowAmount));
+
+  t.section(
+    "6h. Đối tác xử lý vòng đời đơn: huỷ, hoàn tiền, biên lai; không đụng đơn của đối tác khác",
+  );
+  const lifeBuyer = { name: "E2E Khach Hoan", phone: "0912345671" };
+  const lifeSlot = { unitId: unitA, date: vnDate(50), startMinute: 360, endMinute: 420 };
+  const lifeBooking = await call("POST", `${P}/bookings`, A.token, {
+    courtId: idA,
+    slots: [lifeSlot],
+    buyer: lifeBuyer,
+    status: "confirmed",
+    paidAmount: 100000,
+    paymentMethod: "cash",
+  });
+  const lifeId = lifeBooking.json?.id;
+  t.check(
+    "A tạo đơn đã thu tiền để thử huỷ và hoàn",
+    lifeBooking.status === 201,
+    show(lifeBooking).slice(0, 200),
+  );
+  const listOwn = await call("GET", "/admin/court-bookings?limit=100", A.token);
+  const listOther = await call("GET", "/admin/court-bookings?limit=100", B.token);
+  t.check(
+    "danh sách đơn: A thấy đơn của mình, B không thấy",
+    listOwn.status === 200 &&
+      JSON.stringify(listOwn.json).includes(lifeBooking.json?.code) &&
+      listOther.status === 200 &&
+      !JSON.stringify(listOther.json).includes(lifeBooking.json?.code),
+    `${listOwn.status}/${listOther.status}`,
+  );
+  const detailOwn = await call("GET", `/admin/court-bookings/${lifeId}`, A.token);
+  const detailOther = await Promise.all([
+    call("GET", `/admin/court-bookings/${lifeId}`, B.token),
+    call("POST", `/admin/court-bookings/${lifeId}/cancel`, B.token, { reason: "x" }),
+    call("POST", `/admin/court-bookings/${lifeId}/collect`, B.token, { amount: 1, method: "cash" }),
+    call("POST", `/admin/court-bookings/${lifeId}/approve-transfer`, B.token),
+  ]);
+  t.check(
+    "A xem được chi tiết; B xem, huỷ, thu tiền, duyệt biên lai đơn của A đều bị chặn",
+    detailOwn.status === 200 && detailOther.every((r) => r.status === 403 || r.status === 404),
+    `${detailOwn.status} | ${detailOther.map((r) => r.status).join("/")}`,
+  );
+  const noProof = await call("POST", `/admin/court-bookings/${lifeId}/approve-transfer`, A.token);
+  t.check(
+    "A duyệt biên lai khi đơn chưa có biên lai: 422 (đã qua kiểm quyền)",
+    noProof.status === 422,
+    show(noProof),
+  );
+  const deleteDenied = await call("DELETE", `/admin/court-bookings/${lifeId}`, A.token);
+  t.check("đối tác không xoá hẳn được đơn (403)", deleteDenied.status === 403, show(deleteDenied));
+  const cancelled = await call("POST", `/admin/court-bookings/${lifeId}/cancel`, A.token, {
+    reason: "Khách báo bận",
+    refundAmount: 100000,
+  });
+  t.check(
+    "A huỷ đơn đã thu tiền kèm hoàn 100000: thành công",
+    [200, 201].includes(cancelled.status),
+    show(cancelled).slice(0, 200),
+  );
+  const refundsA = await call("GET", "/admin/court-refunds?status=pending&limit=100", A.token);
+  const refundsB = await call("GET", "/admin/court-refunds?status=pending&limit=100", B.token);
+  const refund = (refundsA.json?.items ?? []).find((item) => item.code === lifeBooking.json?.code);
+  t.check(
+    "khoản hoàn chờ xử lý hiện ở A, không hiện ở B",
+    Boolean(refund) && !JSON.stringify(refundsB.json).includes(lifeBooking.json?.code),
+    `${JSON.stringify(refundsA.json).slice(0, 200)}`,
+  );
+  const refundByB = await call("POST", `/admin/court-refunds/${refund?.id}/complete`, B.token, {
+    method: "cash",
+  });
+  t.check("B không hoàn tiền hộ khoản của A (404)", refundByB.status === 404, show(refundByB));
+  const refundByA = await call("POST", `/admin/court-refunds/${refund?.id}/complete`, A.token, {
+    method: "cash",
+  });
+  t.check(
+    "A hoàn tiền khoản của mình: thành công",
+    [200, 201].includes(refundByA.status),
+    show(refundByA),
+  );
+  const paymentsA = await call("GET", "/admin/court-payments", A.token);
+  t.check(
+    "A xem được danh sách giao dịch thanh toán của mình (200)",
+    paymentsA.status === 200,
+    show(paymentsA).slice(0, 150),
+  );
+  const randomProof = await call(
+    "GET",
+    `/media/private?path=proof/2026/12/${"0".repeat(8)}-0000-0000-0000-${"0".repeat(12)}.jpg`,
+    A.token,
+  );
+  const cccdFile = await call(
+    "GET",
+    `/media/private?path=cccd/2026/12/${"0".repeat(8)}-0000-0000-0000-${"0".repeat(12)}.jpg`,
+    A.token,
+  );
+  t.check(
+    "đối tác không đọc được tệp riêng tư không phải biên lai của đơn mình (404)",
+    randomProof.status === 404 && cccdFile.status === 404,
+    `${randomProof.status}/${cccdFile.status}`,
+  );
+
   t.section("7. Gói dịch vụ hết hạn bị khoá");
   const locked = await call("GET", `${P}/overview`, C.token);
   t.check(
@@ -1553,8 +1839,18 @@ try {
     "delete from role_has_permissions where role_id in (select id from roles where name like 'p:%e2e-%')",
   );
   await step("vai trò đối tác", "delete from roles where name like 'p:%e2e-%'");
+  await step(
+    "thông báo trong ứng dụng",
+    "delete from notifications where created_at >= $1 and type in ('booking', 'system')",
+    [startedAt],
+  );
   await step("nhật ký thao tác", "delete from audit_logs where user_id = any($1)", [userIds]);
   await step("tài khoản đối tác", "delete from users where id = any($1)", [userIds]);
+  await step(
+    "giao dịch gói dịch vụ",
+    "delete from subscription_payments where partner_id = any($1)",
+    [partnerIds],
+  );
   await step("gói đã đăng ký", "delete from partner_subscriptions where partner_id = any($1)", [
     partnerIds,
   ]);

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
+import { NotificationBell } from "./notification-bell";
 
 const LIST_TITLES: Record<string, string> = {
   [routes.adminCourtBookings]: "Đặt sân",
@@ -97,6 +98,7 @@ export function AdminTopbar({
         </form>
       )}
 
+      <NotificationBell />
       {account}
 
       {!onRefunds && !partner && (

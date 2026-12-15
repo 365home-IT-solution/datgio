@@ -21,6 +21,7 @@ import type {
   AdminRole,
   CourtBookingPayosLink,
   MembershipTier,
+  NotificationFeed,
   ReferralSettings,
   AppBanner,
   AppPage,
@@ -290,6 +291,29 @@ export async function deleteCourt(id: number): Promise<ActionResult<{ id: number
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
   return run((token) => adminApi.deleteCourt(token, id));
+}
+
+/** Chuông thông báo: đọc 30 thông báo mới nhất (không làm mới trang) */
+export async function loadNotifications(): Promise<NotificationFeed | null> {
+  const token = await adminToken();
+  try {
+    return await adminApi.notifications(token);
+  } catch (error) {
+    if (error instanceof BackendError) return null;
+    throw error;
+  }
+}
+
+/** Đánh dấu một thông báo (hoặc tất cả khi `id` rỗng) đã đọc */
+export async function readNotification(id: string | null): Promise<NotificationFeed | null> {
+  const token = await adminToken();
+  if (id !== null && !z.string().uuid().safeParse(id).success) return null;
+  try {
+    return await adminApi.readNotification(token, id);
+  } catch (error) {
+    if (error instanceof BackendError) return null;
+    throw error;
+  }
 }
 
 /** Tìm thành viên theo tên hoặc số điện thoại cho ô "Thành viên" (chỉ đọc, không làm mới trang) */
@@ -897,6 +921,13 @@ export async function updateCustomer(
   return run((token) =>
     adminApi.updateCustomer(token, id, { ...rest, dateOfBirth: dateOfBirth || null }),
   );
+}
+
+/** Khôi phục khách đã xoá */
+export async function restoreCustomer(id: string): Promise<ActionResult<AdminCustomerDetail>> {
+  await requireAdmin();
+  if (!customerId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.restoreCustomer(token, id));
 }
 
 /** Xoá khách (xoá mềm) */
@@ -2743,12 +2774,19 @@ export async function rejectPartnerSignup(
 export async function confirmSubscriptionPayment(
   id: number,
   amount: number,
+  reference: string,
 ): Promise<ActionResult<SubscriptionPayment>> {
   await requireAdmin();
-  if (!numericId.safeParse(id).success || !numericId.safeParse(amount).success) {
+  const ref = reference.trim();
+  if (
+    !numericId.safeParse(id).success ||
+    !numericId.safeParse(amount).success ||
+    ref.length === 0 ||
+    ref.length > 120
+  ) {
     return { ok: false, message: INVALID };
   }
-  return run((token) => adminApi.confirmSubscriptionPayment(token, id, amount));
+  return run((token) => adminApi.confirmSubscriptionPayment(token, id, amount, ref));
 }
 
 /** Kiểm duyệt bình luận: ẩn, ghim, trả lời, xoá bình luận hoặc phản hồi */
