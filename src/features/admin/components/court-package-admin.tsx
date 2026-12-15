@@ -1,10 +1,12 @@
 "use client";
 
-import { LoaderCircle, Pencil, Plus } from "lucide-react";
+import { History, LoaderCircle, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import {
   deleteCourtPackagePlan,
+  loadPackageRedemptions,
   saveCourtPackagePlan,
+  saveSoldCourtPackage,
   sellCourtPackage,
 } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
@@ -19,7 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { brandFont } from "@/config/fonts";
-import type { CourtPackagePlan } from "@/types/admin";
+import type { CourtCustomerPackage, CourtPackagePlan, PackageRedemption } from "@/types/admin";
 import { SelectField, SwitchRow, TextField } from "./form-fields";
 
 type CourtOption = { id: number; name: string; units: { id: number; name: string }[] };
@@ -309,5 +311,161 @@ export function SellPackageDialog({ plans }: { plans: CourtPackagePlan[] }) {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** Giờ Việt Nam dạng `YYYY-MM-DDTHH:mm` cho ô nhập ngày giờ */
+const toLocalInput = (iso: string | null) =>
+  iso ? new Date(new Date(iso).getTime() + 7 * 3600_000).toISOString().slice(0, 16) : "";
+
+/**
+ * Sửa tay gói đã bán và xem lịch sử dùng (như `CustomerPackageResource` của 365sport): bù hoặc trừ buổi khi hệ thống trừ
+ * nhầm hay khách dùng ngoài hệ thống, đổi hạn, sửa tên và số điện thoại. Trừ buổi khi đặt sân không cần sửa ở đây.
+ */
+export function SoldPackageActions({ pack }: { pack: CourtCustomerPackage }) {
+  const [editOpen, setEditOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [name, setName] = useState(pack.buyerName);
+  const [phone, setPhone] = useState(pack.buyerPhone);
+  const [remaining, setRemaining] = useState(String(pack.sessionsRemaining));
+  const [expires, setExpires] = useState(toLocalInput(pack.expiresAt));
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [history, setHistory] = useState<PackageRedemption[] | null | undefined>(undefined);
+
+  const save = async () => {
+    const left = num(remaining);
+    if (!name.trim() || !phone.trim()) return setError("Nhập họ tên và số điện thoại.");
+    if (left === null) return setError("Số buổi còn lại là số nguyên từ 0 trở lên.");
+    setPending(true);
+    setError("");
+    const result = await saveSoldCourtPackage(pack.id, {
+      buyerName: name.trim(),
+      buyerPhone: phone.trim(),
+      sessionsRemaining: left,
+      expiresAt: expires ? new Date(`${expires}:00+07:00`).toISOString() : null,
+    }).catch(() => null);
+    setPending(false);
+    if (!result) return setError("Không lưu được. Vui lòng thử lại.");
+    if (!result.ok) return setError(result.message);
+    setEditOpen(false);
+  };
+
+  const openHistory = () => {
+    setHistoryOpen(true);
+    setHistory(undefined);
+    void loadPackageRedemptions(pack.id).then(setHistory);
+  };
+
+  return (
+    <span className="flex items-center gap-1.5">
+      <button
+        type="button"
+        aria-label={`Sửa gói của ${pack.buyerName}`}
+        onClick={() => setEditOpen(true)}
+        className="flex size-8 items-center justify-center rounded-full border hover:bg-muted"
+      >
+        <Pencil aria-hidden className="size-4" />
+      </button>
+      <button
+        type="button"
+        aria-label={`Lịch sử dùng gói của ${pack.buyerName}`}
+        onClick={openHistory}
+        className="flex size-8 items-center justify-center rounded-full border hover:bg-muted"
+      >
+        <History aria-hidden className="size-4" />
+      </button>
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className={`${brandFont.className} rounded-3xl`}>
+          <DialogHeader>
+            <DialogTitle>Sửa gói đã bán</DialogTitle>
+            <DialogDescription>
+              {pack.name} · {pack.courtName} · tổng {pack.sessionsTotal} buổi. Chỉ sửa số buổi khi
+              cần bù hoặc trừ tay; dùng gói khi đặt sân tự trừ buổi.
+            </DialogDescription>
+          </DialogHeader>
+          <TextField label="Tên khách hàng" value={name} onChange={setName} maxLength={150} />
+          <TextField label="Số điện thoại" inputMode="tel" value={phone} onChange={setPhone} />
+          <TextField
+            label="Số buổi còn lại"
+            inputMode="numeric"
+            value={remaining}
+            onChange={setRemaining}
+            hint={`Từ 0 đến ${pack.sessionsTotal} (không vượt tổng số buổi của gói).`}
+          />
+          <TextField
+            label="Hạn dùng"
+            type="datetime-local"
+            value={expires}
+            onChange={setExpires}
+            hint="Để trống là không hết hạn."
+          />
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" className="h-11 rounded-full">
+                Đóng
+              </Button>
+            </DialogClose>
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={() => void save()}
+              className="h-11 rounded-full bg-foreground text-background hover:bg-foreground/90"
+            >
+              {pending && <LoaderCircle aria-hidden className="animate-spin" />}
+              Lưu
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent
+          className={`${brandFont.className} max-h-[85dvh] overflow-y-auto rounded-3xl`}
+        >
+          <DialogHeader>
+            <DialogTitle>Lịch sử dùng gói</DialogTitle>
+            <DialogDescription>
+              {pack.buyerName} · {pack.name} · còn {pack.sessionsRemaining}/{pack.sessionsTotal}{" "}
+              buổi
+            </DialogDescription>
+          </DialogHeader>
+          {history === undefined ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Đang tải...</p>
+          ) : history === null ? (
+            <p className="py-6 text-center text-sm text-destructive">Không tải được lịch sử.</p>
+          ) : history.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              Gói này chưa được dùng lượt nào.
+            </p>
+          ) : (
+            <ul className="divide-y rounded-2xl border">
+              {history.map((item) => (
+                <li key={item.id} className="flex flex-col gap-0.5 px-4 py-3 text-sm">
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="font-medium">Đơn {item.bookingCode}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {new Date(item.redeemedAt).toLocaleString("vi-VN")}
+                    </span>
+                  </span>
+                  <span className="text-muted-foreground">
+                    {item.slot ? `${item.slot.label} · ${item.slot.date}` : "Không rõ khung giờ"}
+                  </span>
+                  {item.refunded && (
+                    <span className="text-xs font-medium text-primary">Đã hoàn buổi</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </DialogContent>
+      </Dialog>
+    </span>
   );
 }

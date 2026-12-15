@@ -1754,6 +1754,143 @@ async function main() {
   );
   await db.query("delete from customers where phone = $1", [restorePhone]);
 
+  /* ---------- 1w. Gói đã bán: sửa tay, lịch sử dùng, lọc kênh bán ---------- */
+  t.section("1w. Gói đã bán: sửa tay (tên, SĐT, số buổi, hạn), lịch sử dùng, lọc theo kênh bán");
+  const soldPlanRow = await call("POST", "/admin/court-packages/plans", admin.token, {
+    courtId: COURT,
+    name: `E2E Goi sua tay ${stamp}`,
+    sessionsCount: 5,
+    price: 500000,
+    validityDays: 90,
+    isActive: true,
+    unitIds: [],
+  });
+  const soldRow = await call("POST", "/admin/court-packages/sell", admin.token, {
+    planId: soldPlanRow.json?.id,
+    buyerName: "E2E Khach Sua Goi",
+    buyerPhone: `09178${stamp.slice(-5)}`,
+  });
+  t.check(
+    "bán gói tay cho khách: thành công",
+    [200, 201].includes(soldRow.status),
+    show(soldRow).slice(0, 200),
+  );
+  const soldId = soldRow.json?.id;
+  const soldNewExpiry = new Date(Date.now() + 200 * 86_400_000).toISOString();
+  const soldEdited = await call("PATCH", `/admin/court-packages/sold/${soldId}`, admin.token, {
+    buyerName: "E2E Khach Da Sua",
+    buyerPhone: `0978${stamp.slice(-6)}`,
+    sessionsRemaining: 4,
+    expiresAt: soldNewExpiry,
+  });
+  t.check(
+    "sửa tên, số điện thoại, số buổi còn lại (bù lên 4 trên tổng 5), hạn dùng",
+    soldEdited.status === 200 &&
+      soldEdited.json?.buyerName === "E2E Khach Da Sua" &&
+      soldEdited.json?.sessionsRemaining === 4 &&
+      soldEdited.json?.sessionsTotal === 5 &&
+      soldEdited.json?.expiresAt === soldNewExpiry,
+    show(soldEdited).slice(0, 250),
+  );
+  const soldNoExpiry = await call("PATCH", `/admin/court-packages/sold/${soldId}`, admin.token, {
+    buyerName: "E2E Khach Da Sua",
+    buyerPhone: `0978${stamp.slice(-6)}`,
+    sessionsRemaining: 3,
+    expiresAt: null,
+  });
+  t.check(
+    "bỏ hạn dùng (không hết hạn) và trừ tay còn 3 buổi",
+    soldNoExpiry.json?.expiresAt === null && soldNoExpiry.json?.sessionsRemaining === 3,
+    show(soldNoExpiry).slice(0, 200),
+  );
+  const soldBadPhone = await call("PATCH", `/admin/court-packages/sold/${soldId}`, admin.token, {
+    buyerName: "x",
+    buyerPhone: "123",
+    sessionsRemaining: 1,
+    expiresAt: null,
+  });
+  const soldNegative = await call("PATCH", `/admin/court-packages/sold/${soldId}`, admin.token, {
+    buyerName: "x",
+    buyerPhone: `0978${stamp.slice(-6)}`,
+    sessionsRemaining: -1,
+    expiresAt: null,
+  });
+  const soldOver = await call("PATCH", `/admin/court-packages/sold/${soldId}`, admin.token, {
+    buyerName: "x",
+    buyerPhone: `0978${stamp.slice(-6)}`,
+    sessionsRemaining: 6,
+    expiresAt: null,
+  });
+  t.check(
+    "số buổi còn lại vượt tổng số buổi của gói: 422",
+    soldOver.status === 422,
+    show(soldOver),
+  );
+  const soldMissing = await call("PATCH", "/admin/court-packages/sold/999999999", admin.token, {
+    buyerName: "x",
+    buyerPhone: `0978${stamp.slice(-6)}`,
+    sessionsRemaining: 1,
+    expiresAt: null,
+  });
+  t.check(
+    "số điện thoại sai 400, số buổi âm 400, gói không tồn tại 404",
+    soldBadPhone.status === 400 && soldNegative.status === 400 && soldMissing.status === 404,
+    `${soldBadPhone.status}/${soldNegative.status}/${soldMissing.status}`,
+  );
+  const soldEmptyHistory = await call(
+    "GET",
+    `/admin/court-packages/sold/${soldId}/redemptions`,
+    admin.token,
+  );
+  t.check(
+    "gói chưa dùng: lịch sử rỗng",
+    soldEmptyHistory.status === 200 && (soldEmptyHistory.json?.items ?? []).length === 0,
+    show(soldEmptyHistory),
+  );
+  const soldUseBooking = (
+    await db.query(
+      "select id from court_bookings where buyer_phone = $1 order by id desc limit 1",
+      [phoneA],
+    )
+  ).rows[0];
+  if (soldUseBooking) {
+    await db.query(
+      "insert into court_package_redemptions(package_id, booking_id, redeemed_at) values($1, $2, now())",
+      [soldId, soldUseBooking.id],
+    );
+    const soldHistory = await call(
+      "GET",
+      `/admin/court-packages/sold/${soldId}/redemptions`,
+      admin.token,
+    );
+    t.check(
+      "có lượt dùng: lịch sử hiện mã đơn và chưa hoàn",
+      soldHistory.status === 200 &&
+        soldHistory.json?.items?.length === 1 &&
+        typeof soldHistory.json.items[0].bookingCode === "string" &&
+        soldHistory.json.items[0].refunded === false,
+      show(soldHistory).slice(0, 250),
+    );
+  }
+  const soldAdminChannel = await call(
+    "GET",
+    `/admin/court-packages/sold?status=all&channel=admin&q=E2E Khach Da Sua`,
+    admin.token,
+  );
+  const soldOnlineChannel = await call(
+    "GET",
+    `/admin/court-packages/sold?status=all&channel=online&q=E2E Khach Da Sua`,
+    admin.token,
+  );
+  t.check(
+    "lọc kênh bán: admin bán tay thấy gói, khách tự mua không thấy",
+    (soldAdminChannel.json?.items ?? []).length === 1 &&
+      (soldOnlineChannel.json?.items ?? []).length === 0,
+    `${(soldAdminChannel.json?.items ?? []).length}/${(soldOnlineChannel.json?.items ?? []).length}`,
+  );
+  await db.query("delete from court_customer_packages where id = $1", [soldId]);
+  await db.query("delete from court_package_plans where id = $1", [soldPlanRow.json?.id]);
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {

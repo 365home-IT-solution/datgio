@@ -21,6 +21,7 @@ import type {
   AdminRole,
   CourtBookingPayosLink,
   MembershipTier,
+  PackageRedemption,
   NotificationFeed,
   ReferralSettings,
   AppBanner,
@@ -1542,6 +1543,38 @@ export async function sellCourtPackage(
   const result = await run((token) => adminApi.sellCourtPackage(token, body.data));
   if (result.ok) refresh();
   return result;
+}
+
+/** Sửa tay gói đã bán: tên, số điện thoại, số buổi còn lại, hạn dùng (null là không hết hạn) */
+export async function saveSoldCourtPackage(
+  id: number,
+  input: unknown,
+): Promise<ActionResult<CourtCustomerPackage>> {
+  await requireAdmin();
+  const body = z
+    .object({
+      buyerName: z.string().trim().min(1).max(150),
+      buyerPhone: z.string().trim().min(8).max(20),
+      sessionsRemaining: z.number().int().min(0).max(1000),
+      expiresAt: z.string().datetime({ offset: true }).nullable(),
+    })
+    .safeParse(input);
+  if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
+  const result = await run((token) => adminApi.editSoldCourtPackage(token, id, body.data));
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Lịch sử dùng của một gói đã bán (chỉ đọc, không làm mới trang) */
+export async function loadPackageRedemptions(id: number): Promise<PackageRedemption[] | null> {
+  const token = await adminToken();
+  if (!numericId.safeParse(id).success) return null;
+  try {
+    return (await adminApi.soldCourtPackageRedemptions(token, id)).items;
+  } catch (error) {
+    if (error instanceof BackendError) return null;
+    throw error;
+  }
 }
 
 /** Gói nhiều buổi còn dùng được của khách (theo số điện thoại) cho một sân, để chọn "dùng gói" khi tạo đơn */

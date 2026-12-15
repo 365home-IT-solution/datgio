@@ -15,6 +15,7 @@ import type {
   CourtPackageOrder,
   CourtPackageOrderList,
   MyPermissions,
+  PackageRedemption,
   NotificationFeed,
   PermissionCatalog,
   StaffUser,
@@ -1081,7 +1082,21 @@ export const adminApi = {
         accessToken: token,
       },
     ),
-  soldCourtPackages: (token: string, params: { status?: string; q?: string; page?: number } = {}) =>
+  editSoldCourtPackage: (token: string, id: number, body: unknown) =>
+    backendFetch<CourtCustomerPackage>(`/admin/court-packages/sold/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+  soldCourtPackageRedemptions: (token: string, id: number) =>
+    backendFetch<{ items: PackageRedemption[] }>(`/admin/court-packages/sold/${id}/redemptions`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  soldCourtPackages: (
+    token: string,
+    params: { status?: string; channel?: string; q?: string; page?: number } = {},
+  ) =>
     backendFetch<CourtCustomerPackageList>(`/admin/court-packages/sold${query(params)}`, {
       method: "GET",
       accessToken: token,

@@ -9,6 +9,7 @@ import {
   planBody,
   planQuery,
   sellBody,
+  soldEditBody,
   soldQuery,
 } from "./court-packages.service.js";
 
@@ -101,6 +102,22 @@ export class CourtPackagesAdminController {
   @ApiOperation({ summary: "Bán gói cho khách (đã đăng ký hoặc nhập họ tên và số điện thoại)" })
   sell(@CurrentUser() user: AuthUser, @Body(new ZodBody(sellBody)) body: z.infer<typeof sellBody>) {
     return this.packages.sell(user, body);
+  }
+
+  @Patch("sold/:id")
+  @ApiBody(doc(soldEditBody))
+  @ApiOperation({ summary: "Sửa tay gói đã bán: tên, số điện thoại, số buổi còn lại, hạn dùng" })
+  editSold(
+    @Param("id", new ZodBody(zId)) id: number,
+    @Body(new ZodBody(soldEditBody)) body: z.infer<typeof soldEditBody>,
+  ) {
+    return this.packages.editSold(id, body);
+  }
+
+  @Get("sold/:id/redemptions")
+  @ApiOperation({ summary: "Lịch sử dùng của một gói đã bán" })
+  redemptions(@Param("id", new ZodBody(zId)) id: number) {
+    return this.packages.redemptionsOf(id);
   }
 
   @Get("sold")
