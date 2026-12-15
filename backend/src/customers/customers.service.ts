@@ -27,7 +27,8 @@ export class CustomersService {
   async list(query: CustomerListQuery) {
     const keyword = query.q?.trim();
     const where: Prisma.customersWhereInput = {
-      deleted_at: null,
+      ...(query.trashed === "without" && { deleted_at: null }),
+      ...(query.trashed === "only" && { deleted_at: { not: null } }),
       ...(query.status === "active" && { status: "active" }),
       ...(query.status === "inactive" && { status: { not: "active" } }),
       ...(keyword && {
@@ -37,7 +38,7 @@ export class CustomersService {
         ],
       }),
     };
-    const [rows, total, all, inactive] = await Promise.all([
+    const [rows, total, all, inactive, deleted] = await Promise.all([
       this.prisma.customers.findMany({
         where,
         select: {
@@ -48,6 +49,7 @@ export class CustomersService {
           total_spending: true,
           no_show_count: true,
           created_at: true,
+          deleted_at: true,
           _count: { select: { court_bookings: true } },
         },
         orderBy: [{ created_at: { sort: "desc", nulls: "last" } }, { id: "asc" }],
@@ -57,6 +59,7 @@ export class CustomersService {
       this.prisma.customers.count({ where }),
       this.prisma.customers.count({ where: { deleted_at: null } }),
       this.prisma.customers.count({ where: { deleted_at: null, status: { not: "active" } } }),
+      this.prisma.customers.count({ where: { deleted_at: { not: null } } }),
     ]);
     return {
       items: rows.map((row) => ({
@@ -68,11 +71,12 @@ export class CustomersService {
         noShowCount: row.no_show_count,
         bookingCount: row._count.court_bookings,
         createdAt: row.created_at?.toISOString() ?? null,
+        deletedAt: row.deleted_at?.toISOString() ?? null,
       })),
       total,
       page: query.page,
       limit: query.limit,
-      counts: { all, inactive },
+      counts: { all, inactive, deleted },
     };
   }
 
@@ -278,6 +282,23 @@ export class CustomersService {
       },
     });
     return { ok: true as const };
+  }
+
+  /**
+   * Khôi phục khách đã xoá (như `RestoreAction` của 365sport): bỏ dấu xoá mềm, giữ nguyên hồ sơ, điểm, hạng và đơn. Số điện
+   * thoại vẫn nằm ở dòng này nên không xung đột với tài khoản nào khác.
+   */
+  async restore(id: string) {
+    const found = await this.prisma.customers.findFirst({
+      where: { id, deleted_at: { not: null } },
+      select: { id: true },
+    });
+    if (!found) throw apiError(404, "not_found", "Không tìm thấy khách đã xoá.");
+    await this.prisma.customers.update({
+      where: { id },
+      data: { deleted_at: null, updated_at: new Date() },
+    });
+    return this.detail(id);
   }
 
   private async mustExist(id: string) {

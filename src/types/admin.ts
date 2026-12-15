@@ -973,6 +973,8 @@ export type AdminCustomer = {
   noShowCount: number;
   bookingCount: number;
   createdAt: string | null;
+  /** Có giá trị khi khách đã bị xoá (chỉ thấy ở bộ lọc "Đã xoá") */
+  deletedAt: string | null;
 };
 
 export type AdminCustomerList = {
@@ -980,7 +982,7 @@ export type AdminCustomerList = {
   total: number;
   page: number;
   limit: number;
-  counts: { all: number; inactive: number };
+  counts: { all: number; inactive: number; deleted: number };
 };
 
 /** Hồ sơ một khách (`GET /admin/customer-accounts/:id`); không có ảnh CCCD, chỉ cho biết đã có giấy tờ hay chưa */

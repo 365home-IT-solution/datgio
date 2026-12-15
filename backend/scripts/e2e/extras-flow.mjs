@@ -1687,6 +1687,73 @@ async function main() {
       (await feedOf(A.token)).includes("sân mở cửa từ 5h"),
   );
 
+  /* ---------- 1v. Khôi phục khách đã xoá ---------- */
+  t.section('1v. Khách đã xoá: lọc "đã xoá", khôi phục, số điện thoại vẫn không bị trùng');
+  const restorePhone = `09177${stamp.slice(-5)}`;
+  const madeCustomer = await call("POST", "/admin/customer-accounts", admin.token, {
+    fullName: "E2E Khach Khoi Phuc",
+    phone: restorePhone,
+  });
+  const restoreId = madeCustomer.json?.id;
+  t.check(
+    "admin tạo khách: thành công",
+    [200, 201].includes(madeCustomer.status),
+    show(madeCustomer).slice(0, 200),
+  );
+  const removed = await call("DELETE", `/admin/customer-accounts/${restoreId}`, admin.token);
+  t.check("xoá khách (xoá mềm): thành công", removed.status === 200, show(removed));
+  const activeList = await call("GET", `/admin/customer-accounts?q=${restorePhone}`, admin.token);
+  const trashedList = await call(
+    "GET",
+    `/admin/customer-accounts?q=${restorePhone}&trashed=only`,
+    admin.token,
+  );
+  t.check(
+    'danh sách thường không thấy khách đã xoá; lọc "chỉ đã xoá" thấy kèm deletedAt và đếm số đã xoá',
+    (activeList.json?.items ?? []).length === 0 &&
+      (trashedList.json?.items ?? []).length === 1 &&
+      trashedList.json.items[0].deletedAt !== null &&
+      trashedList.json.counts.deleted >= 1,
+    `${(activeList.json?.items ?? []).length}/${JSON.stringify(trashedList.json?.items?.[0])}`,
+  );
+  const recreate = await call("POST", "/admin/customer-accounts", admin.token, {
+    fullName: "E2E Khach Trung",
+    phone: restorePhone,
+  });
+  t.check(
+    "tạo lại bằng số của khách đã xoá vẫn bị chặn (409)",
+    recreate.status === 409,
+    show(recreate),
+  );
+  const restoreNone = await call(
+    "POST",
+    `/admin/customer-accounts/${A.id ?? restoreId}/restore`,
+    admin.token,
+  );
+  t.check(
+    "khôi phục khách không ở trạng thái đã xoá: 404",
+    restoreNone.status === 404 || restoreNone.status === 400,
+    show(restoreNone),
+  );
+  const restored = await call("POST", `/admin/customer-accounts/${restoreId}/restore`, admin.token);
+  t.check(
+    "khôi phục khách đã xoá: thành công, trả lại hồ sơ",
+    [200, 201].includes(restored.status) && restored.json?.phone === restorePhone,
+    show(restored).slice(0, 200),
+  );
+  const backList = await call("GET", `/admin/customer-accounts?q=${restorePhone}`, admin.token);
+  const stillTrashed = await call(
+    "GET",
+    `/admin/customer-accounts?q=${restorePhone}&trashed=only`,
+    admin.token,
+  );
+  t.check(
+    "sau khôi phục khách hiện lại ở danh sách thường, không còn ở bộ lọc đã xoá",
+    (backList.json?.items ?? []).length === 1 && (stillTrashed.json?.items ?? []).length === 0,
+    `${(backList.json?.items ?? []).length}/${(stillTrashed.json?.items ?? []).length}`,
+  );
+  await db.query("delete from customers where phone = $1", [restorePhone]);
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {

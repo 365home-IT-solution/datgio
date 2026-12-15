@@ -923,6 +923,13 @@ export async function updateCustomer(
   );
 }
 
+/** Khôi phục khách đã xoá */
+export async function restoreCustomer(id: string): Promise<ActionResult<AdminCustomerDetail>> {
+  await requireAdmin();
+  if (!customerId.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.restoreCustomer(token, id));
+}
+
 /** Xoá khách (xoá mềm) */
 export async function deleteCustomer(id: string): Promise<ActionResult<{ ok: true }>> {
   await requireAdmin();
