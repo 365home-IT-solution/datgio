@@ -19,6 +19,7 @@ import {
   runner,
   show,
   slotOf,
+  vnDate,
 } from "./lib.mjs";
 
 const db = await connectDb();
@@ -1576,6 +1577,57 @@ async function main() {
     );
   }
 
+  /* ---------- 1s. Thông báo kèo: có người vào, rời, chủ kèo huỷ ---------- */
+  t.section(
+    "1s. Kèo ghép: chủ kèo được báo khi có người vào hoặc rời, người tham gia được báo khi kèo huỷ",
+  );
+  const matchStatus = await call("GET", "/open-matches/status", A.token);
+  if (!target || matchStatus.status !== 200 || matchStatus.json?.enabled === false) {
+    console.log("  bỏ qua: tính năng kèo đang tắt (đặt FEATURE_OPEN_MATCH=true để kiểm thử)");
+  } else {
+    await db.query(
+      "update court_booking_slots set slot_date = $2, start_minute = 600, end_minute = 660 where id = $1",
+      [target.slot_id, vnDate(200)],
+    );
+    await db.query("update court_bookings set status = 'confirmed' where id = $1", [target.id]);
+    const match = await call("POST", "/open-matches", A.token, {
+      bookingId: target.id,
+      playersNeeded: 2,
+      note: "Cần thêm 2 người chơi trình trung bình",
+    });
+    t.check("khách A mở kèo cho đơn đã thanh toán: 201", match.status === 201, show(match));
+    const feedOf = async (token) =>
+      JSON.stringify((await call("GET", "/court-notifications", token)).json ?? "");
+    const joinB = await call("POST", `/open-matches/${match.json?.id}/join`, B.token);
+    t.check(
+      "khách B vào kèo: thành công",
+      [200, 201].includes(joinB.status),
+      show(joinB).slice(0, 200),
+    );
+    t.check(
+      'chủ kèo nhận "Có người ghép kèo!"',
+      (await feedOf(A.token)).includes("Có người ghép kèo!"),
+    );
+    const leaveB = await call("POST", `/open-matches/${match.json?.id}/leave`, B.token);
+    t.check("khách B rời kèo: thành công", [200, 201].includes(leaveB.status), show(leaveB));
+    t.check(
+      'chủ kèo nhận "Có người rời kèo"',
+      (await feedOf(A.token)).includes("Có người rời kèo"),
+    );
+    await call("POST", `/open-matches/${match.json?.id}/join`, B.token);
+    const cancel = await call("DELETE", `/open-matches/${match.json?.id}`, A.token);
+    t.check("chủ kèo huỷ kèo: thành công", [200, 201].includes(cancel.status), show(cancel));
+    t.check(
+      'người đang tham gia nhận "Kèo đã bị huỷ"',
+      (await feedOf(B.token)).includes("Kèo đã bị huỷ"),
+    );
+    // Trả khung giờ đã dời để các phần sau không bị trùng
+    await db.query("update court_booking_slots set status = 'cancelled' where id = $1", [
+      target.slot_id,
+    ]);
+    await db.query("update court_bookings set status = 'cancelled' where id = $1", [target.id]);
+  }
+
   /* ---------- 2. Mã giảm giá ---------- */
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {
@@ -1946,6 +1998,20 @@ try {
     .query("delete from notifications where created_at >= $1 and type in ('booking', 'system')", [
       startedAt,
     ])
+    .catch(() => {});
+  await db
+    .query(
+      `delete from court_open_match_participants where open_match_id in (
+         select m.id from court_open_matches m join customers c on c.id = m.host_customer_id
+          where c.phone = any($1))`,
+      [[phoneA, phoneB]],
+    )
+    .catch(() => {});
+  await db
+    .query(
+      "delete from court_open_matches where host_customer_id in (select id from customers where phone = any($1))",
+      [[phoneA, phoneB]],
+    )
     .catch(() => {});
   await cleanup(db, { phones: [phoneA, phoneB], adminIds });
   await db.end();

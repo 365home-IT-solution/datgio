@@ -63,6 +63,84 @@ export class NotificationsService {
     }
   }
 
+  /**
+   * Thông báo cho một khách đã đăng nhập không gắn với đơn nào (vd kèo ghép): không dùng ràng buộc (đơn, loại) nên một khách
+   * nhận được nhiều thông báo cùng loại.
+   */
+  async toCustomer(customerId: string, kind: string, title: string, body: string) {
+    try {
+      const customer = await this.prisma.customers.findUnique({
+        where: { id: customerId },
+        select: { id: true, phone: true },
+      });
+      if (!customer) return;
+      await this.prisma.court_booking_notifications.create({
+        data: {
+          customer_id: customer.id,
+          buyer_phone: customer.phone.slice(0, 20),
+          kind,
+          title,
+          body,
+        },
+      });
+    } catch (error) {
+      this.logger.warn(`Không ghi được thông báo cho khách: ${String(error)}`);
+    }
+  }
+
+  /**
+   * Thông báo của kèo ghép (như `OpenMatchController` của 365sport): người vào hoặc rời kèo thì báo chủ kèo; chủ kèo huỷ
+   * thì báo mọi người đang tham gia.
+   */
+  async openMatchEvent(
+    matchId: bigint | number,
+    event: "joined" | "left" | "cancelled",
+    actorId: string,
+  ) {
+    try {
+      const match = await this.prisma.court_open_matches.findUnique({
+        where: { id: BigInt(matchId) },
+        select: { id: true, host_customer_id: true },
+      });
+      if (!match) return;
+      const actor = await this.prisma.customers.findUnique({
+        where: { id: actorId },
+        select: { full_name: true },
+      });
+      const name = actor?.full_name?.trim() || "Một người chơi";
+      if (event === "joined") {
+        await this.toCustomer(
+          match.host_customer_id,
+          "open_match_joined",
+          "Có người ghép kèo!",
+          `${name} vừa tham gia kèo của bạn.`,
+        );
+      } else if (event === "left") {
+        await this.toCustomer(
+          match.host_customer_id,
+          "open_match_left",
+          "Có người rời kèo",
+          `${name} vừa rời kèo của bạn.`,
+        );
+      } else {
+        const participants = await this.prisma.court_open_match_participants.findMany({
+          where: { open_match_id: match.id, status: "joined" },
+          select: { customer_id: true },
+        });
+        for (const participant of participants) {
+          await this.toCustomer(
+            participant.customer_id,
+            "open_match_cancelled",
+            "Kèo đã bị huỷ",
+            `Kèo của ${name} vừa bị huỷ.`,
+          );
+        }
+      }
+    } catch (error) {
+      this.logger.warn(`Không tạo được thông báo kèo: ${String(error)}`);
+    }
+  }
+
   private async write(userIds: string[], type: string, data: Record<string, unknown>) {
     if (userIds.length === 0) return;
     const now = new Date();

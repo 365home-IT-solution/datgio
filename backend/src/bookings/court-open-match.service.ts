@@ -1,3 +1,4 @@
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { z } from "zod";
@@ -77,6 +78,7 @@ export class CourtOpenMatchService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
+    private readonly notify: NotificationsService,
   ) {}
 
   isEnabled() {
@@ -316,6 +318,7 @@ export class CourtOpenMatchService {
     if (!ok) {
       throw apiError(409, "just_full", "Kèo này vừa đủ người. Vui lòng chọn kèo khác.");
     }
+    await this.notify.openMatchEvent(id, "joined", userId);
     return this.detail(await this.row(id));
   }
 
@@ -346,6 +349,7 @@ export class CourtOpenMatchService {
         },
       });
     });
+    await this.notify.openMatchEvent(match.id, "left", userId);
     return { ok: true };
   }
 
@@ -363,6 +367,7 @@ export class CourtOpenMatchService {
       where: { id: match.id },
       data: { status: "cancelled", updated_at: new Date() },
     });
+    await this.notify.openMatchEvent(match.id, "cancelled", userId);
     return { ok: true };
   }
 
