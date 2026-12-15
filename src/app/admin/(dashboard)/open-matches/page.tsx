@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { env } from "@/config/env";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { routes } from "@/constants/routes";
@@ -21,6 +23,8 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 /** Kèo "Tìm bạn chơi" do khách tự mở (như OpenMatchResource của 365sport): admin chỉ xem và huỷ khi cần can thiệp */
 export default async function OpenMatchesPage({ searchParams }: PageProps<"/admin/open-matches">) {
+  // Tính năng kèo đang tắt: trang không tồn tại
+  if (!env.openMatchEnabled) notFound();
   const params = await searchParams;
   const raw = one(params.status);
   const status = STATUSES.find((item) => item === raw);

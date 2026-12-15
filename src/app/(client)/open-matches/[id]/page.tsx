@@ -1,3 +1,4 @@
+import { env } from "@/config/env";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -15,6 +16,8 @@ export const metadata: Metadata = {
 
 /** Chi tiết một kèo: thông tin, người đã ghép, nút vào, rời hoặc huỷ kèo */
 export default function OpenMatchPage({ params }: PageProps<"/open-matches/[id]">) {
+  // Tính năng kèo đang tắt: trang không tồn tại
+  if (!env.openMatchEnabled) notFound();
   return (
     <PageFrame
       trail={[

@@ -1,3 +1,4 @@
+import { env } from "@/config/env";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AdminPageHeader } from "@/features/admin/components/page-header";
@@ -12,6 +13,8 @@ export const metadata: Metadata = { title: "Chi tiết kèo" };
 export default async function OpenMatchDetailPage({
   params,
 }: PageProps<"/admin/open-matches/[id]">) {
+  // Tính năng kèo đang tắt: trang không tồn tại
+  if (!env.openMatchEnabled) notFound();
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
   const match = await loadAdminOpenMatch((api, token) => api.adminGet(token, id));

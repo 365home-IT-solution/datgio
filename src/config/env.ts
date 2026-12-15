@@ -18,6 +18,8 @@ export const env = {
   apiKey: process.env.WORDPRESS_API_KEY ?? "",
   /** Gốc API backend NestJS (đăng nhập, dữ liệu nghiệp vụ), không có `/` cuối. */
   backendUrl: trimSlash(process.env.BACKEND_URL || "http://localhost:4000"),
+  /** Bật tính năng kèo (Tìm bạn chơi): cùng giá trị với `FEATURE_OPEN_MATCH` của backend, tắt thì các trang kèo trả 404. */
+  openMatchEnabled: process.env.FEATURE_OPEN_MATCH === "true",
   /** Khoá mã hoá cookie phiên NextAuth (>= 32 ký tự). */
   authSecret: process.env.NEXTAUTH_SECRET ?? "",
 };
