@@ -774,9 +774,9 @@ export const adminApi = {
       method: "GET",
       accessToken: token,
     }),
-  confirmSubscriptionPayment: (token: string, id: number, amount: number) =>
+  confirmSubscriptionPayment: (token: string, id: number, amount: number, reference: string) =>
     backendFetch<SubscriptionPayment>(`/admin/subscription-plans/payments/${id}/confirm`, {
-      body: { amount },
+      body: { amount, reference },
       accessToken: token,
     }),
   /* Giới thiệu bạn bè (`backend/src/customers/referral.controller.ts`) */
