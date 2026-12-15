@@ -2941,7 +2941,8 @@ export class BookingsService {
       where: key.code ? { code: key.code } : { id: BigInt(key.id ?? 0) },
       include: BOOKING_INCLUDE,
     });
-    const isAdmin = user.kind === "admin";
+    // Admin và chủ sân (đối tác, phạm vi sân đã giới hạn ở CourtScopeGuard) huỷ đơn trực tiếp; khách chỉ gửi yêu cầu
+    const isAdmin = user.kind === "admin" || user.kind === "partner";
     if (!row || (!isAdmin && row.customer_id !== user.id)) {
       throw apiError(404, "booking_not_found", "Không tìm thấy đơn đặt sân.");
     }
@@ -3171,7 +3172,10 @@ export class BookingsService {
     id: number,
     input: { method: "cash" | "bank_transfer"; note?: string | null },
   ) {
-    const row = await this.prisma.court_booking_payments.findUnique({ where: { id: BigInt(id) } });
+    // Khoản hoàn của đơn ngoài phạm vi (đối tác khác, cơ sở không được gán) coi như không tồn tại
+    const row = await this.prisma.court_booking_payments.findFirst({
+      where: { id: BigInt(id), court_bookings: bookingScope() },
+    });
     if (!row || row.kind !== "refund") {
       throw apiError(404, "refund_not_found", "Không tìm thấy khoản hoàn tiền.");
     }

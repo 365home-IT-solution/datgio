@@ -265,6 +265,7 @@ export class CourtBookingsController {
 export class CourtBookingsAdminController {
   constructor(private readonly bookings: BookingsService) {}
 
+  @Kinds("admin", "partner")
   @Post("holds/:courtId")
   @ApiBody(doc(slotBody))
   @ApiOperation({
@@ -280,6 +281,7 @@ export class CourtBookingsAdminController {
     return this.bookings.hold(user, courtId, body, ADMIN_HOLD_MINUTES);
   }
 
+  @Kinds("admin", "partner")
   @Delete("holds/:holdId")
   @ApiOperation({ summary: "Admin bỏ giữ chỗ của chính mình" })
   release(@CurrentUser() user: AuthUser, @Param("holdId", new ZodBody(zId)) holdId: number) {
@@ -302,12 +304,14 @@ export class CourtBookingsAdminController {
     return this.bookings.deleteBookings([id]);
   }
 
+  @Kinds("admin", "partner")
   @Get()
   @ApiOperation({ summary: "Danh sách đơn đặt sân, kèm số đơn theo trạng thái" })
   list(@Query(new ZodBody(adminListQuery)) query: z.infer<typeof adminListQuery>) {
     return this.bookings.adminList(query);
   }
 
+  @Kinds("admin", "partner")
   @Get("export")
   @ApiOperation({
     summary: "Xuất đơn đặt sân ra CSV (mở được bằng Excel) theo bộ lọc của danh sách",
@@ -318,6 +322,7 @@ export class CourtBookingsAdminController {
     return this.bookings.adminExport(query);
   }
 
+  @Kinds("admin", "partner")
   @Post("preview")
   @ApiBody(doc(adminPricingBody))
   @ApiOperation({
@@ -327,6 +332,7 @@ export class CourtBookingsAdminController {
     return this.bookings.previewForAdmin(body);
   }
 
+  @Kinds("admin", "partner")
   @Post()
   @ApiBody(doc(adminCreateBookingBody))
   @ApiOperation({
@@ -340,6 +346,7 @@ export class CourtBookingsAdminController {
     return this.bookings.createForAdmin(user, body);
   }
 
+  @Kinds("admin", "partner")
   @Post("check-in-scan")
   @ApiBody(doc(checkInScanBody))
   @ApiOperation({ summary: "Nhận sân bằng nội dung mã QR của khách (luôn phải trong khung giờ)" })
@@ -350,6 +357,7 @@ export class CourtBookingsAdminController {
     return this.bookings.checkInScan(user, body.payload);
   }
 
+  @Kinds("admin", "partner")
   @Post(":id/check-in")
   @ApiBody(doc(checkInBody))
   @ApiOperation({
@@ -365,12 +373,14 @@ export class CourtBookingsAdminController {
     return this.bookings.checkIn(user, { id }, body);
   }
 
+  @Kinds("admin", "partner")
   @Post(":id/check-out")
   @ApiOperation({ summary: "Trả sân (phải nhận sân trước); đơn chuyển sang hoàn thành" })
   checkOut(@CurrentUser() user: AuthUser, @Param("id", new ZodBody(zId)) id: number) {
     return this.bookings.checkOut(user, id);
   }
 
+  @Kinds("admin", "partner")
   @Get(":id/transfer")
   @ApiOperation({
     summary:
@@ -381,17 +391,20 @@ export class CourtBookingsAdminController {
     return this.bookings.adminTransfer(BigInt(id));
   }
 
+  @Kinds("admin", "partner")
   @Post(":id/payos")
   @ApiOperation({ summary: "Tạo link thanh toán PayOS cho đơn để gửi khách" })
   payos(@Param("id", new ZodBody(zId)) id: number) {
     return this.bookings.adminPayos(BigInt(id));
   }
 
+  @Kinds("admin", "partner")
   @Get(":id")
   detail(@Param("id", new ZodBody(zId)) id: number) {
     return this.bookings.adminDetail(id);
   }
 
+  @Kinds("admin", "partner")
   @Patch(":id")
   @ApiBody(doc(adminUpdateBody))
   @ApiOperation({
@@ -405,6 +418,7 @@ export class CourtBookingsAdminController {
     return this.bookings.adminUpdate(id, body);
   }
 
+  @Kinds("admin", "partner")
   @Post(":id/collect")
   @ApiBody(doc(adminCollectBody))
   @ApiOperation({ summary: "Ghi nhận thu tiền tại quầy" })
@@ -416,6 +430,7 @@ export class CourtBookingsAdminController {
     return this.bookings.adminCollect(user, id, body);
   }
 
+  @Kinds("admin", "partner")
   @Post(":id/cancel-request/approve")
   @ApiBody(doc(reviewBody))
   @ApiOperation({ summary: "Duyệt yêu cầu huỷ: huỷ thật, hoàn theo chính sách tại lúc duyệt" })
@@ -427,6 +442,7 @@ export class CourtBookingsAdminController {
     return this.bookings.approveCancelRequest(user, id, body.note ?? null);
   }
 
+  @Kinds("admin", "partner")
   @Post(":id/cancel-request/reject")
   @ApiBody(doc(rejectReviewBody))
   @ApiOperation({
@@ -440,6 +456,7 @@ export class CourtBookingsAdminController {
     return this.bookings.rejectCancelRequest(user, id, body.note);
   }
 
+  @Kinds("admin", "partner")
   @Post(":id/cancel")
   @ApiBody(doc(adminCancelBody))
   @ApiOperation({
@@ -455,6 +472,7 @@ export class CourtBookingsAdminController {
     return this.bookings.cancel(user, { id }, body);
   }
 
+  @Kinds("admin", "partner")
   @Get(":id/weather")
   @ApiOperation({
     summary: "Đơn có áp dụng được chính sách thời tiết không, lý do nếu không và số tiền hoàn 100%",
@@ -465,6 +483,7 @@ export class CourtBookingsAdminController {
     return this.bookings.weatherStatusOf(id);
   }
 
+  @Kinds("admin", "partner")
   @Post(":id/weather-refund")
   @ApiOperation({
     summary: "Hoàn tiền 100% do thời tiết xấu cho một đơn đủ điều kiện",
@@ -474,6 +493,7 @@ export class CourtBookingsAdminController {
     return this.bookings.weatherRefund(user, id);
   }
 
+  @Kinds("admin", "partner")
   @Post(":id/weather-reschedule")
   @ApiBody(doc(weatherRescheduleBody))
   @ApiOperation({
@@ -489,6 +509,7 @@ export class CourtBookingsAdminController {
     return this.bookings.weatherReschedule(user, id, body);
   }
 
+  @Kinds("admin", "partner")
   @Post(":id/reschedule")
   @ApiBody(doc(rescheduleBody))
   @ApiOperation({
@@ -513,12 +534,14 @@ export class CourtBookingsAdminController {
 export class CourtRefundsAdminController {
   constructor(private readonly bookings: BookingsService) {}
 
+  @Kinds("admin", "partner")
   @Get()
   @ApiOperation({ summary: "Các khoản hoàn tiền (mặc định chờ xử lý), kèm tổng chờ hoàn" })
   list(@Query(new ZodBody(refundListQuery)) query: z.infer<typeof refundListQuery>) {
     return this.bookings.refunds(query);
   }
 
+  @Kinds("admin", "partner")
   @Post(":id/complete")
   @ApiBody(doc(completeRefundBody))
   @ApiOperation({ summary: "Xác nhận đã hoàn tiền cho khách (tiền mặt hoặc chuyển khoản)" })
@@ -539,6 +562,7 @@ export class CourtRefundsAdminController {
 export class CourtPaymentsAdminController {
   constructor(private readonly bookings: BookingsService) {}
 
+  @Kinds("admin", "partner")
   @Get()
   @ApiOperation({
     summary: "Danh sách giao dịch (thu và hoàn), lọc theo loại, trạng thái, phương thức",

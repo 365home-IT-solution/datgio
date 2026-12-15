@@ -487,9 +487,9 @@ async function main() {
   const promoList = await call("GET", "/admin/court-promotions", A.token);
   t.check("đối tác xem được danh sách khuyến mãi (200)", promoList.status === 200, show(promoList));
   const closed = await Promise.all([
-    call("GET", "/admin/court-bookings", A.token),
+    call("GET", "/admin/court-invoices", A.token),
     call("GET", "/admin/customers", A.token),
-    call("GET", "/admin/court-refunds", A.token),
+    call("GET", "/admin/court-corporate", A.token),
     call("POST", "/admin/courts", A.token, courtBody("E2E San Z", A.partnerId)),
   ]);
   t.check(
@@ -499,10 +499,11 @@ async function main() {
   );
   const myPerms = await call("GET", "/admin/me/permissions", A.token);
   t.check(
-    "quyền của đối tác chỉ gồm mã giảm giá và khuyến mãi",
+    "quyền của đối tác gồm mã giảm giá, đơn đặt sân; không gồm hoá đơn",
     myPerms.status === 200 &&
       myPerms.json?.permissions?.includes("view_any_court_coupons") &&
-      !myPerms.json?.permissions?.includes("view_any_court_bookings"),
+      myPerms.json?.permissions?.includes("view_any_court_bookings") &&
+      !myPerms.json?.permissions?.includes("view_any_court_invoices"),
     show(myPerms),
   );
   const lockedC = await call("GET", "/admin/court-coupons", C.token);
@@ -829,10 +830,10 @@ async function main() {
   });
   const roleBad2 = await call("POST", "/admin/roles", A.token, {
     name: `e2e-sai2-${stamp}`,
-    permissions: ["view_any_court_bookings"],
+    permissions: ["view_any_court_invoices"],
   });
   t.check(
-    "vai trò của đối tác không tick được quyền vai trò, nhân viên, đơn đặt sân (400)",
+    "vai trò của đối tác không tick được quyền vai trò, nhân viên, hoá đơn (400)",
     roleBad.status === 400 && roleBad2.status === 400,
     `${roleBad.status}/${roleBad2.status}`,
   );
@@ -1625,6 +1626,106 @@ async function main() {
     reference: `E2EREF${stamp}Z`,
   });
   t.check("số tiền thấp hơn giao dịch: 422", lowAmount.status === 422, show(lowAmount));
+
+  t.section(
+    "6h. Đối tác xử lý vòng đời đơn: huỷ, hoàn tiền, biên lai; không đụng đơn của đối tác khác",
+  );
+  const lifeBuyer = { name: "E2E Khach Hoan", phone: "0912345671" };
+  const lifeSlot = { unitId: unitA, date: vnDate(50), startMinute: 360, endMinute: 420 };
+  const lifeBooking = await call("POST", `${P}/bookings`, A.token, {
+    courtId: idA,
+    slots: [lifeSlot],
+    buyer: lifeBuyer,
+    status: "confirmed",
+    paidAmount: 100000,
+    paymentMethod: "cash",
+  });
+  const lifeId = lifeBooking.json?.id;
+  t.check(
+    "A tạo đơn đã thu tiền để thử huỷ và hoàn",
+    lifeBooking.status === 201,
+    show(lifeBooking).slice(0, 200),
+  );
+  const listOwn = await call("GET", "/admin/court-bookings?limit=100", A.token);
+  const listOther = await call("GET", "/admin/court-bookings?limit=100", B.token);
+  t.check(
+    "danh sách đơn: A thấy đơn của mình, B không thấy",
+    listOwn.status === 200 &&
+      JSON.stringify(listOwn.json).includes(lifeBooking.json?.code) &&
+      listOther.status === 200 &&
+      !JSON.stringify(listOther.json).includes(lifeBooking.json?.code),
+    `${listOwn.status}/${listOther.status}`,
+  );
+  const detailOwn = await call("GET", `/admin/court-bookings/${lifeId}`, A.token);
+  const detailOther = await Promise.all([
+    call("GET", `/admin/court-bookings/${lifeId}`, B.token),
+    call("POST", `/admin/court-bookings/${lifeId}/cancel`, B.token, { reason: "x" }),
+    call("POST", `/admin/court-bookings/${lifeId}/collect`, B.token, { amount: 1, method: "cash" }),
+    call("POST", `/admin/court-bookings/${lifeId}/approve-transfer`, B.token),
+  ]);
+  t.check(
+    "A xem được chi tiết; B xem, huỷ, thu tiền, duyệt biên lai đơn của A đều bị chặn",
+    detailOwn.status === 200 && detailOther.every((r) => r.status === 403 || r.status === 404),
+    `${detailOwn.status} | ${detailOther.map((r) => r.status).join("/")}`,
+  );
+  const noProof = await call("POST", `/admin/court-bookings/${lifeId}/approve-transfer`, A.token);
+  t.check(
+    "A duyệt biên lai khi đơn chưa có biên lai: 422 (đã qua kiểm quyền)",
+    noProof.status === 422,
+    show(noProof),
+  );
+  const deleteDenied = await call("DELETE", `/admin/court-bookings/${lifeId}`, A.token);
+  t.check("đối tác không xoá hẳn được đơn (403)", deleteDenied.status === 403, show(deleteDenied));
+  const cancelled = await call("POST", `/admin/court-bookings/${lifeId}/cancel`, A.token, {
+    reason: "Khách báo bận",
+    refundAmount: 100000,
+  });
+  t.check(
+    "A huỷ đơn đã thu tiền kèm hoàn 100000: thành công",
+    [200, 201].includes(cancelled.status),
+    show(cancelled).slice(0, 200),
+  );
+  const refundsA = await call("GET", "/admin/court-refunds?status=pending&limit=100", A.token);
+  const refundsB = await call("GET", "/admin/court-refunds?status=pending&limit=100", B.token);
+  const refund = (refundsA.json?.items ?? []).find((item) => item.code === lifeBooking.json?.code);
+  t.check(
+    "khoản hoàn chờ xử lý hiện ở A, không hiện ở B",
+    Boolean(refund) && !JSON.stringify(refundsB.json).includes(lifeBooking.json?.code),
+    `${JSON.stringify(refundsA.json).slice(0, 200)}`,
+  );
+  const refundByB = await call("POST", `/admin/court-refunds/${refund?.id}/complete`, B.token, {
+    method: "cash",
+  });
+  t.check("B không hoàn tiền hộ khoản của A (404)", refundByB.status === 404, show(refundByB));
+  const refundByA = await call("POST", `/admin/court-refunds/${refund?.id}/complete`, A.token, {
+    method: "cash",
+  });
+  t.check(
+    "A hoàn tiền khoản của mình: thành công",
+    [200, 201].includes(refundByA.status),
+    show(refundByA),
+  );
+  const paymentsA = await call("GET", "/admin/court-payments", A.token);
+  t.check(
+    "A xem được danh sách giao dịch thanh toán của mình (200)",
+    paymentsA.status === 200,
+    show(paymentsA).slice(0, 150),
+  );
+  const randomProof = await call(
+    "GET",
+    `/media/private?path=proof/2026/12/${"0".repeat(8)}-0000-0000-0000-${"0".repeat(12)}.jpg`,
+    A.token,
+  );
+  const cccdFile = await call(
+    "GET",
+    `/media/private?path=cccd/2026/12/${"0".repeat(8)}-0000-0000-0000-${"0".repeat(12)}.jpg`,
+    A.token,
+  );
+  t.check(
+    "đối tác không đọc được tệp riêng tư không phải biên lai của đơn mình (404)",
+    randomProof.status === 404 && cccdFile.status === 404,
+    `${randomProof.status}/${cccdFile.status}`,
+  );
 
   t.section("7. Gói dịch vụ hết hạn bị khoá");
   const locked = await call("GET", `${P}/overview`, C.token);

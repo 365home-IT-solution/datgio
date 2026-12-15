@@ -95,7 +95,7 @@ export class GuestProofsController {
 /** Duyệt hoặc từ chối biên lai chuyển khoản (chỉ admin) */
 @ApiTags("admin")
 @ApiBearerAuth()
-@Kinds("admin")
+@Kinds("admin", "partner")
 @Controller("admin/court-bookings")
 export class CourtProofsAdminController {
   constructor(private readonly proofs: CourtProofsService) {}

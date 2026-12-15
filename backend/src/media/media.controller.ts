@@ -290,12 +290,16 @@ export class MediaController {
     return this.privateFiles.saveInvoice(file);
   }
 
+  @Kinds("admin", "partner")
   @Get("private")
   @ApiOperation({ summary: "Xem ảnh riêng tư (CCCD) theo đường dẫn, chỉ admin" })
   async privateFile(
     @Query(new ZodBody(privateQuery)) query: z.infer<typeof privateQuery>,
+    @CurrentUser() user: AuthUser,
     @Res({ passthrough: true }) res: Response,
   ) {
+    // Chủ sân (đối tác) chỉ xem được biên lai chuyển khoản của đơn thuộc sân của mình (xem trong phạm vi sân đã giới hạn)
+    if (user.kind === "partner") await this.privateFiles.assertPartnerProof(query.path, user);
     const { buffer, mime } = await this.privateFiles.read(query.path);
     res.set({ "Content-Type": mime, "Cache-Control": "private, no-store" });
     return new StreamableFile(buffer);
