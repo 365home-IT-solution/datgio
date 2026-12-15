@@ -117,6 +117,9 @@ export const MODULES: PermissionModule[] = SCREENS.map((screen) => ({
 /** Màn hình đối tác chủ sân tự quản trong khu admin (thêm mô-đun mới thì thêm vào đây và `@Kinds("admin", "partner")` ở controller) */
 export const PARTNER_MODULES = [
   "partner_portal",
+  "court_bookings",
+  "court_refunds",
+  "court_payments",
   "court_coupons",
   "court_promotions",
   "cameras",

@@ -50,6 +50,7 @@ export class CourtScopeGuard implements CanActivate {
     }
     const courtId =
       id(path.match(/^\/admin\/courts\/(\d+)/)) ??
+      id(path.match(/^\/admin\/court-services\/(\d+)/)) ??
       id(path.match(/^\/admin\/court-dashboard\/courts\/(\d+)/)) ??
       id(path.match(/^\/admin\/court-bookings\/holds\/(\d+)/));
     if (courtId !== null) this.scopes.assertCourt(scope, courtId);

@@ -77,7 +77,7 @@ function Delta({ value, inverse }: { value: number | null; inverse?: boolean }) 
  */
 export default async function AdminDashboardPage({ searchParams }: PageProps<"/admin">) {
   const account = await requireAdmin();
-  if (account.kind === "partner") redirect(routes.adminCourtCoupons);
+  if (account.kind === "partner") redirect(routes.adminCourtBookings);
   const params = await searchParams;
   const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
   const range = parseRange(one(params.range));

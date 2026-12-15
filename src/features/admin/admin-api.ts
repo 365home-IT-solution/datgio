@@ -23,6 +23,13 @@ export async function adminTokenOrNull(): Promise<string | null> {
   return getBackendAccessToken();
 }
 
+/** Như `adminTokenOrNull` nhưng nhận cả chủ sân và nhân viên đối tác (chỉ dùng cho route chỉ-đọc backend đã giới hạn theo sân) */
+export async function staffTokenOrNull(): Promise<string | null> {
+  const account = await getAccount();
+  if (account?.kind !== "admin" && account?.kind !== "partner") return null;
+  return getBackendAccessToken();
+}
+
 /**
  * Đọc dữ liệu cho trang admin (Server Component): kiểm tra quyền, gọi API quản trị của backend.
  * Không tìm thấy (404) → trang 404; hết phiên (401) → đăng nhập lại.

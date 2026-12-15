@@ -5,6 +5,7 @@ import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { apiError } from "../common/errors.js";
 import type { Env } from "../config/env.js";
+import { PrismaService } from "../prisma/prisma.service.js";
 import { storageDirsOf } from "./media.constants.js";
 
 /** Giấy tờ khách (CCCD): giữ nguyên ảnh, tối đa 8 MB */
@@ -39,7 +40,42 @@ function sniff(buffer: Buffer): keyof typeof TYPES | null {
  */
 @Injectable()
 export class PrivateFilesService {
-  constructor(private readonly config: ConfigService<Env, true>) {}
+  constructor(
+    private readonly config: ConfigService<Env, true>,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  /**
+   * Chủ sân và nhân viên đối tác chỉ xem được biên lai chuyển khoản của đơn thuộc sân của mình (nhân viên còn bị giới hạn
+   * theo cơ sở được gán). Tệp khác (CCCD, hoá đơn, biểu mẫu) và biên lai của đối tác khác trả 404 như không tồn tại.
+   */
+  async assertPartnerProof(
+    path: string,
+    user: { id: string; partnerId: string | null; roles: string[] },
+  ) {
+    const denied = () => apiError(404, "not_found", "Không tìm thấy tệp.");
+    if (!path.startsWith("proof/") || !user.partnerId) throw denied();
+    const courts = await this.prisma.courts.findMany({
+      where: { partner_id: user.partnerId },
+      select: { id: true },
+    });
+    let ids = courts.map((court) => court.id);
+    if (user.roles.some((name) => name.startsWith("p:"))) {
+      const access = await this.prisma.staff_court_access.findMany({
+        where: { user_id: user.id },
+        select: { court_id: true },
+      });
+      if (access.length > 0) {
+        const allowed = new Set(access.map((row) => row.court_id));
+        ids = ids.filter((id) => allowed.has(id));
+      }
+    }
+    const booking = await this.prisma.court_bookings.findFirst({
+      where: { payment_proof: path, court_id: { in: ids } },
+      select: { id: true },
+    });
+    if (!booking) throw denied();
+  }
 
   private get root() {
     return storageDirsOf(this.config).private;

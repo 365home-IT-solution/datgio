@@ -16,7 +16,7 @@ const doc = (schema: z.ZodType) => ({
 /** Đặt thêm vào đơn đã đặt (chỉ admin): dịch vụ, phụ thu, giảm giá, khung giờ */
 @ApiTags("admin")
 @ApiBearerAuth()
-@Kinds("admin")
+@Kinds("admin", "partner")
 @Controller("admin/court-bookings/:id")
 export class BookingExtrasAdminController {
   constructor(private readonly extras: BookingExtrasService) {}
@@ -85,6 +85,7 @@ export class BookingExtrasAdminController {
 export class CourtServicesAdminController {
   constructor(private readonly extras: BookingExtrasService) {}
 
+  @Kinds("admin", "partner")
   @Get(":courtId")
   @ApiOperation({ summary: "Dịch vụ đang bật của sân thể thao, kèm giá áp dụng" })
   list(@Param("courtId", new ZodBody(zId)) courtId: number) {
