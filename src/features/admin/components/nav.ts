@@ -57,7 +57,6 @@ import {
   ScrollText,
   ShieldCheck,
   UserCog,
-  UserPlus,
   Users,
   Menu,
   FileStack,
@@ -168,7 +167,7 @@ export const adminNavTree: AdminNavNode[] = [
           { href: routes.adminTournaments, title: "Giải đấu", icon: Trophy },
           { href: routes.adminTeams, title: "Đội nhóm", icon: UsersRound },
           { href: routes.adminFunds, title: "Quỹ nhóm", icon: PiggyBank },
-          { href: routes.adminOpenMatches, title: "Tìm bạn chơi", icon: UserPlus },
+          // Tạm ẩn mục "Tìm bạn chơi" (kèo ghép): bật lại cùng FEATURE_OPEN_MATCH ở backend
           { href: routes.adminCoaches, title: "Huấn luyện viên", icon: GraduationCap },
         ],
       },
