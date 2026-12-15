@@ -1,3 +1,4 @@
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { randomInt, randomUUID } from "node:crypto";
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -111,7 +112,17 @@ export class PartnerSubscriptionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /** Tên đối tác cho nội dung thông báo gửi quản trị */
+  private async partnerName(partnerId: string) {
+    const partner = await this.prisma.partners.findUnique({
+      where: { id: partnerId },
+      select: { name: true },
+    });
+    return partner?.name ?? "Đối tác";
+  }
 
   flushGate() {
     this.gate.clear();
@@ -407,6 +418,15 @@ export class PartnerSubscriptionsService {
         include: PAYMENT_INCLUDE,
       });
     });
+    // Gói chưa có phí: yêu cầu của đối tác cần công ty báo giá và xác nhận
+    if (free) {
+      await this.notifications.toSuperAdmins(
+        "Đối tác yêu cầu gói dịch vụ",
+        `${await this.partnerName(partnerId)} yêu cầu gói ${plan.name} (${months} tháng), cần báo số tiền và xác nhận.`,
+        "info",
+        "/admin/subscription-plans/",
+      );
+    }
     return this.paymentDto(row, account);
   }
 
@@ -429,6 +449,9 @@ export class PartnerSubscriptionsService {
    * ghi một lần; số tiền thiếu thì không kích hoạt, ghi chú để xử lý thủ công. Trả null nếu bỏ qua.
    */
   async markPaid(paymentId: bigint, paidVnd: number, reference: string) {
+    const flags: { short: { partnerId: string; expected: number; code: string } | null } = {
+      short: null,
+    };
     const done = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`subpay:${paymentId}`}))`;
       const payment = await tx.subscription_payments.findUniqueOrThrow({
@@ -450,6 +473,11 @@ export class PartnerSubscriptionsService {
             updated_at: new Date(),
           },
         });
+        flags.short = {
+          partnerId: payment.partner_id,
+          expected: Number(payment.amount_vnd),
+          code: payment.transaction_code,
+        };
         return null;
       }
       const expiresAt = await this.extend(tx, payment.partner_id, payment.plan_id, payment.months);
@@ -468,7 +496,22 @@ export class PartnerSubscriptionsService {
       });
       return paid;
     });
+    const short = flags.short;
+    if (short) {
+      await this.notifications.toSuperAdmins(
+        "Đối tác chuyển thiếu tiền gói dịch vụ",
+        `${await this.partnerName(short.partnerId)} chuyển ${paidVnd.toLocaleString("vi-VN")}đ, thiếu so với ${short.expected.toLocaleString("vi-VN")}đ (mã ${short.code}). Cần xử lý thủ công.`,
+        "warning",
+        "/admin/subscription-plans/",
+      );
+    }
     if (done) {
+      await this.notifications.toSuperAdmins(
+        "Đối tác đã thanh toán gói dịch vụ",
+        `${await this.partnerName(done.partner_id)} thanh toán gói ${done.subscription_plans.name} (mã ${done.transaction_code}).`,
+        "success",
+        "/admin/subscription-plans/",
+      );
       await this.notifyPartner(
         done.partner_id,
         "Thanh toán gói dịch vụ thành công",
@@ -613,6 +656,12 @@ export class PartnerSubscriptionsService {
             "Gói dịch vụ đã hết hạn",
             "Tài khoản bị khoá các tính năng. Vui lòng thanh toán phí để tiếp tục sử dụng.",
             "danger",
+          );
+          await this.notifications.toSuperAdmins(
+            "Gói dịch vụ của đối tác đã hết hạn",
+            `${await this.partnerName(sub.partner_id)} hết hạn gói ${sub.subscription_plans.name}, các tính năng đang bị khoá.`,
+            "warning",
+            "/admin/subscription-plans/",
           );
           stats.expiredNotified++;
         }
