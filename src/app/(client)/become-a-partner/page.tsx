@@ -12,6 +12,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { siteConfig } from "@/config/site";
 import { routes } from "@/constants/routes";
+import { cn } from "@/lib/utils";
+import { getPageSections, type SectionKey } from "@/services/backend/site-layout";
 import { CourtSignupForm } from "@/features/partner/components/court-signup-form";
 import { PartnerPlans } from "@/features/partner/components/partner-plans";
 import { partnerSubscriptionApi } from "@/services/backend/partner-subscription";
@@ -80,10 +82,18 @@ async function Plans() {
 }
 
 /** Trang "Làm đối tác" cho chủ sân: giới thiệu, tính năng, quy trình, gói dịch vụ và biểu mẫu đăng ký. */
-export default function BecomeAPartnerPage() {
-  return (
-    <>
-      <section className="bg-primary px-4 py-14 text-center text-primary-foreground sm:py-20">
+export default async function BecomeAPartnerPage() {
+  const sections = await getPageSections("partner_signup");
+  const blocks: Record<SectionKey<"partner_signup">, React.ReactNode> = {
+    hero: (
+      <section
+        key="hero"
+        className={cn(
+          "bg-primary px-4 py-14 text-center text-primary-foreground sm:py-20",
+          // Đổi chỗ xuống giữa trang thì cách khối phía trên
+          sections[0] !== "hero" && "mt-12 sm:mt-16",
+        )}
+      >
         <div className="mx-auto max-w-3xl">
           <p className="inline-block rounded-full bg-white/15 px-4 py-1.5 text-xs font-semibold tracking-wide uppercase">
             Dành cho chủ sân thể thao
@@ -112,8 +122,13 @@ export default function BecomeAPartnerPage() {
           </div>
         </div>
       </section>
-
-      <section aria-labelledby="partner-features" className={`${CONTAINER} pt-12 sm:pt-16`}>
+    ),
+    features: (
+      <section
+        key="features"
+        aria-labelledby="partner-features"
+        className={`${CONTAINER} pt-12 sm:pt-16`}
+      >
         <h2 id="partner-features" className="text-center text-2xl font-semibold sm:text-3xl">
           Sân của bạn được gì
         </h2>
@@ -129,8 +144,13 @@ export default function BecomeAPartnerPage() {
           ))}
         </ul>
       </section>
-
-      <section aria-labelledby="partner-steps" className={`${CONTAINER} pt-12 sm:pt-16`}>
+    ),
+    steps: (
+      <section
+        key="steps"
+        aria-labelledby="partner-steps"
+        className={`${CONTAINER} pt-12 sm:pt-16`}
+      >
         <h2 id="partner-steps" className="text-center text-2xl font-semibold sm:text-3xl">
           Quy trình hợp tác
         </h2>
@@ -146,12 +166,15 @@ export default function BecomeAPartnerPage() {
           ))}
         </ol>
       </section>
-
-      <Suspense fallback={null}>
+    ),
+    plans: (
+      <Suspense key="plans" fallback={null}>
         <Plans />
       </Suspense>
-
+    ),
+    signup_form: (
       <section
+        key="signup_form"
         id="dang-ky"
         aria-labelledby="partner-signup"
         className="mx-auto max-w-xl scroll-mt-28 px-4 py-12 sm:py-16"
@@ -165,6 +188,13 @@ export default function BecomeAPartnerPage() {
         </p>
         <CourtSignupForm />
       </section>
-    </>
+    ),
+  };
+  const last = sections.at(-1);
+  return (
+    // Chỉ biểu mẫu có đệm dưới: khối khác nằm cuối thì thêm đệm để không dính chân trang
+    <div className={last === "signup_form" || last === "hero" ? undefined : "pb-12 sm:pb-16"}>
+      {sections.map((key) => blocks[key])}
+    </div>
   );
 }

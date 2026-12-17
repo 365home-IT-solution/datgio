@@ -13,6 +13,7 @@ import { WishlistButton } from "@/features/court/components/wishlist-button";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { SlotPriceList } from "@/features/court/components/slot-price-list";
 import { getAllCourtSlugs, getPublicCourt } from "@/services/backend/catalog";
+import { getPageSections, type SectionKey } from "@/services/backend/site-layout";
 
 const PLACEHOLDER = "__placeholder__";
 
@@ -64,6 +65,202 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
   const place = [court.address, court.wardName, court.provinceName].filter(Boolean).join(", ");
   const cover = court.photos[0];
   const rest = court.photos.slice(1, 5);
+  const sections = await getPageSections("court_detail");
+
+  const blocks: Record<SectionKey<"court_detail">, React.ReactNode> = {
+    gallery: cover && (
+      <div key="gallery" className="mt-6 grid gap-2 sm:grid-cols-4 sm:grid-rows-2">
+        <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-muted sm:col-span-2 sm:row-span-2 sm:aspect-auto">
+          {cover.urls.large && (
+            <Image
+              src={cover.urls.large}
+              alt={cover.altText ?? `Ảnh ${court.name}`}
+              fill
+              unoptimized
+              priority
+              sizes="(min-width: 640px) 50vw, 100vw"
+              className="object-cover"
+            />
+          )}
+        </div>
+        {rest.map((photo) => (
+          <div
+            key={photo.id}
+            className="relative hidden aspect-[4/3] overflow-hidden rounded-2xl bg-muted sm:block"
+          >
+            {photo.urls.medium && (
+              <Image
+                src={photo.urls.medium}
+                alt={photo.altText ?? `Ảnh ${court.name}`}
+                fill
+                unoptimized
+                sizes="25vw"
+                className="object-cover"
+              />
+            )}
+          </div>
+        ))}
+      </div>
+    ),
+    booking: (
+      <div key="booking" className="mt-8">
+        {court.priceFrom !== null && (
+          <p className="mb-3 text-sm text-muted-foreground">
+            Giá từ{" "}
+            <span className="text-xl font-semibold text-foreground">{money(court.priceFrom)}</span>
+          </p>
+        )}
+        <LazyBookingBoard
+          single
+          courts={[
+            {
+              id: court.id,
+              name: court.name,
+              slug: court.slug,
+              unitCount: court.units.length,
+              provinceName: court.provinceName,
+            },
+          ]}
+        />
+        <p className="mt-3 text-center text-sm text-muted-foreground">
+          Cần hỗ trợ?{" "}
+          <Link href={routes.howToBook} className="underline">
+            Hướng dẫn đặt sân
+          </Link>{" "}
+          ·{" "}
+          <Link href={routes.contact} className="underline">
+            Liên hệ
+          </Link>
+        </p>
+      </div>
+    ),
+    description: court.description && (
+      <section key="description" className="mt-10">
+        <h2 className="text-xl font-semibold">Giới thiệu</h2>
+        <p className="mt-3 whitespace-pre-line text-muted-foreground">{court.description}</p>
+      </section>
+    ),
+    contact_info: (court.wifi || court.hotline || court.mapUrl || court.video) && (
+      <section key="contact_info" className="mt-10">
+        <h2 className="text-xl font-semibold">Thông tin liên hệ</h2>
+        <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-[8rem_1fr]">
+          {court.hotline && (
+            <>
+              <dt className="text-muted-foreground">Hotline</dt>
+              <dd className="font-medium">{court.hotline}</dd>
+            </>
+          )}
+          {court.wifi && (
+            <>
+              <dt className="text-muted-foreground">Wifi</dt>
+              <dd className="font-medium">{court.wifi}</dd>
+            </>
+          )}
+          {court.mapUrl && (
+            <>
+              <dt className="text-muted-foreground">Bản đồ</dt>
+              <dd>
+                <a
+                  href={court.mapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium underline"
+                >
+                  Xem trên bản đồ
+                </a>
+              </dd>
+            </>
+          )}
+          {court.video && (
+            <>
+              <dt className="text-muted-foreground">Video</dt>
+              <dd>
+                <a
+                  href={court.video.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium underline"
+                >
+                  {court.video.title || "Xem video giới thiệu"}
+                </a>
+              </dd>
+            </>
+          )}
+        </dl>
+      </section>
+    ),
+    price_table: court.units.some((unit) => unit.slots.length > 0) && (
+      <section key="price_table" className="mt-10">
+        <h2 className="text-xl font-semibold">Khung giờ và giá</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Đơn vị: đồng cho cả khung giờ.</p>
+        {court.units.map((unit) => (
+          <div key={unit.id} className="mt-4">
+            <h3 className="mb-2 font-medium">{unit.name}</h3>
+            <SlotPriceList slots={unit.slots} />
+          </div>
+        ))}
+      </section>
+    ),
+    units: court.units.length > 0 && (
+      <section key="units" className="mt-10">
+        <h2 className="text-xl font-semibold">Sân chơi ({court.units.length})</h2>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {court.units.map((unit) => (
+            <li key={unit.id} className="rounded-full border px-3 py-1 text-sm">
+              {unit.name}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ),
+    amenities: court.amenities.length > 0 && (
+      <section key="amenities" className="mt-10">
+        <h2 className="text-xl font-semibold">Tiện ích</h2>
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+          {court.amenities.map((item) => (
+            <li key={item.id} className="text-muted-foreground">
+              {item.name}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ),
+    services: court.services.length > 0 && (
+      <section key="services" className="mt-10">
+        <h2 className="text-xl font-semibold">Dịch vụ thêm</h2>
+        <ul className="mt-3 divide-y rounded-2xl border">
+          {court.services.map((item) => (
+            <li key={item.id} className="flex justify-between gap-3 px-4 py-3 text-sm">
+              <span>{item.name}</span>
+              <span className="font-medium tabular-nums">
+                {item.price > 0 ? money(item.price) : "Miễn phí"}
+                {item.unit && item.price > 0 ? ` / ${item.unit}` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ),
+    ratings: (
+      <div key="ratings" className="mt-10">
+        <CourtRatingsSection courtId={court.id} />
+      </div>
+    ),
+    cancellation: court.cancellationTiers && (
+      <section key="cancellation" className="mt-10">
+        <h2 className="text-xl font-semibold">Chính sách huỷ</h2>
+        <ul className="mt-3 list-disc pl-5 text-muted-foreground">
+          {[...court.cancellationTiers]
+            .sort((a, b) => b.hoursBefore - a.hoursBefore)
+            .map((tier) => (
+              <li key={tier.hoursBefore}>
+                Huỷ trước {tier.hoursBefore} giờ: hoàn {tier.refundPercent}% tiền đã trả.
+              </li>
+            ))}
+        </ul>
+      </section>
+    ),
+  };
 
   return (
     <PageFrame
@@ -111,205 +308,7 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
         <WishlistButton courtId={court.id} />
       </div>
 
-      {cover && (
-        <div className="mt-6 grid gap-2 sm:grid-cols-4 sm:grid-rows-2">
-          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-muted sm:col-span-2 sm:row-span-2 sm:aspect-auto">
-            {cover.urls.large && (
-              <Image
-                src={cover.urls.large}
-                alt={cover.altText ?? `Ảnh ${court.name}`}
-                fill
-                unoptimized
-                priority
-                sizes="(min-width: 640px) 50vw, 100vw"
-                className="object-cover"
-              />
-            )}
-          </div>
-          {rest.map((photo) => (
-            <div
-              key={photo.id}
-              className="relative hidden aspect-[4/3] overflow-hidden rounded-2xl bg-muted sm:block"
-            >
-              {photo.urls.medium && (
-                <Image
-                  src={photo.urls.medium}
-                  alt={photo.altText ?? `Ảnh ${court.name}`}
-                  fill
-                  unoptimized
-                  sizes="25vw"
-                  className="object-cover"
-                />
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-8">
-        {court.priceFrom !== null && (
-          <p className="mb-3 text-sm text-muted-foreground">
-            Giá từ{" "}
-            <span className="text-xl font-semibold text-foreground">{money(court.priceFrom)}</span>
-          </p>
-        )}
-        <LazyBookingBoard
-          single
-          courts={[
-            {
-              id: court.id,
-              name: court.name,
-              slug: court.slug,
-              unitCount: court.units.length,
-              provinceName: court.provinceName,
-            },
-          ]}
-        />
-        <p className="mt-3 text-center text-sm text-muted-foreground">
-          Cần hỗ trợ?{" "}
-          <Link href={routes.howToBook} className="underline">
-            Hướng dẫn đặt sân
-          </Link>{" "}
-          ·{" "}
-          <Link href={routes.contact} className="underline">
-            Liên hệ
-          </Link>
-        </p>
-      </div>
-
-      <div className="mt-10">
-        <div className="flex min-w-0 flex-col gap-10">
-          {court.description && (
-            <section>
-              <h2 className="text-xl font-semibold">Giới thiệu</h2>
-              <p className="mt-3 whitespace-pre-line text-muted-foreground">{court.description}</p>
-            </section>
-          )}
-
-          {(court.wifi || court.hotline || court.mapUrl || court.video) && (
-            <section>
-              <h2 className="text-xl font-semibold">Thông tin liên hệ</h2>
-              <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-[8rem_1fr]">
-                {court.hotline && (
-                  <>
-                    <dt className="text-muted-foreground">Hotline</dt>
-                    <dd className="font-medium">{court.hotline}</dd>
-                  </>
-                )}
-                {court.wifi && (
-                  <>
-                    <dt className="text-muted-foreground">Wifi</dt>
-                    <dd className="font-medium">{court.wifi}</dd>
-                  </>
-                )}
-                {court.mapUrl && (
-                  <>
-                    <dt className="text-muted-foreground">Bản đồ</dt>
-                    <dd>
-                      <a
-                        href={court.mapUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-medium underline"
-                      >
-                        Xem trên bản đồ
-                      </a>
-                    </dd>
-                  </>
-                )}
-                {court.video && (
-                  <>
-                    <dt className="text-muted-foreground">Video</dt>
-                    <dd>
-                      <a
-                        href={court.video.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-medium underline"
-                      >
-                        {court.video.title || "Xem video giới thiệu"}
-                      </a>
-                    </dd>
-                  </>
-                )}
-              </dl>
-            </section>
-          )}
-
-          {court.units.some((unit) => unit.slots.length > 0) && (
-            <section>
-              <h2 className="text-xl font-semibold">Khung giờ và giá</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Đơn vị: đồng cho cả khung giờ.</p>
-              {court.units.map((unit) => (
-                <div key={unit.id} className="mt-4">
-                  <h3 className="mb-2 font-medium">{unit.name}</h3>
-                  <SlotPriceList slots={unit.slots} />
-                </div>
-              ))}
-            </section>
-          )}
-
-          {court.units.length > 0 && (
-            <section>
-              <h2 className="text-xl font-semibold">Sân chơi ({court.units.length})</h2>
-              <ul className="mt-3 flex flex-wrap gap-2">
-                {court.units.map((unit) => (
-                  <li key={unit.id} className="rounded-full border px-3 py-1 text-sm">
-                    {unit.name}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {court.amenities.length > 0 && (
-            <section>
-              <h2 className="text-xl font-semibold">Tiện ích</h2>
-              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-                {court.amenities.map((item) => (
-                  <li key={item.id} className="text-muted-foreground">
-                    {item.name}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {court.services.length > 0 && (
-            <section>
-              <h2 className="text-xl font-semibold">Dịch vụ thêm</h2>
-              <ul className="mt-3 divide-y rounded-2xl border">
-                {court.services.map((item) => (
-                  <li key={item.id} className="flex justify-between gap-3 px-4 py-3 text-sm">
-                    <span>{item.name}</span>
-                    <span className="font-medium tabular-nums">
-                      {item.price > 0 ? money(item.price) : "Miễn phí"}
-                      {item.unit && item.price > 0 ? ` / ${item.unit}` : ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <CourtRatingsSection courtId={court.id} />
-
-          {court.cancellationTiers && (
-            <section>
-              <h2 className="text-xl font-semibold">Chính sách huỷ</h2>
-              <ul className="mt-3 list-disc pl-5 text-muted-foreground">
-                {[...court.cancellationTiers]
-                  .sort((a, b) => b.hoursBefore - a.hoursBefore)
-                  .map((tier) => (
-                    <li key={tier.hoursBefore}>
-                      Huỷ trước {tier.hoursBefore} giờ: hoàn {tier.refundPercent}% tiền đã trả.
-                    </li>
-                  ))}
-              </ul>
-            </section>
-          )}
-        </div>
-      </div>
+      {sections.map((key) => blocks[key])}
     </PageFrame>
   );
 }

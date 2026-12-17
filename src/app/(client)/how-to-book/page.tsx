@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
+import { getPageSections, type SectionKey } from "@/services/backend/site-layout";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { pageMetadata } from "@/services/wordpress/seo-pages";
 
@@ -53,7 +54,45 @@ const FAQ = [
 ];
 
 /** Hướng dẫn các bước đặt sân và câu hỏi thường gặp. */
-export default function HowToBookPage() {
+export default async function HowToBookPage() {
+  const sections = await getPageSections("how_to_book");
+  const blocks: Record<SectionKey<"how_to_book">, React.ReactNode> = {
+    steps: (
+      <ol key="steps" className="mt-8 flex max-w-3xl flex-col gap-4">
+        {STEPS.map((step, index) => (
+          <li key={step.title} className="flex gap-4 rounded-2xl border p-5">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
+              {index + 1}
+            </span>
+            <div>
+              <h2 className="font-semibold">{step.title}</h2>
+              <p className="mt-1 text-muted-foreground">{step.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    ),
+    faq: (
+      <section key="faq" className="mt-12 max-w-3xl">
+        <h2 className="text-xl font-semibold">Câu hỏi thường gặp</h2>
+        <dl className="mt-4 divide-y rounded-2xl border">
+          {FAQ.map((item) => (
+            <div key={item.q} className="px-5 py-4">
+              <dt className="font-medium">{item.q}</dt>
+              <dd className="mt-1 text-muted-foreground">{item.a}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    ),
+    cta: (
+      <div key="cta" className="mt-10">
+        <Button asChild className="h-12 rounded-xl px-6">
+          <Link href={routes.sports}>Chọn sân ngay</Link>
+        </Button>
+      </div>
+    ),
+  };
   return (
     <PageFrame
       trail={[{ name: "Hướng dẫn đặt sân", path: routes.howToBook }]}
@@ -71,48 +110,23 @@ export default function HowToBookPage() {
             text: step.text,
           })),
         },
-        {
-          "@context": "https://schema.org",
-          "@type": "FAQPage",
-          mainEntity: FAQ.map((item) => ({
-            "@type": "Question",
-            name: item.q,
-            acceptedAnswer: { "@type": "Answer", text: item.a },
-          })),
-        },
+        // Dữ liệu cấu trúc phải khớp nội dung đang hiện: ẩn khối câu hỏi thì bỏ luôn FAQPage
+        ...(sections.includes("faq")
+          ? [
+              {
+                "@context": "https://schema.org",
+                "@type": "FAQPage",
+                mainEntity: FAQ.map((item) => ({
+                  "@type": "Question",
+                  name: item.q,
+                  acceptedAnswer: { "@type": "Answer", text: item.a },
+                })),
+              },
+            ]
+          : []),
       ]}
     >
-      <ol className="mt-8 flex max-w-3xl flex-col gap-4">
-        {STEPS.map((step, index) => (
-          <li key={step.title} className="flex gap-4 rounded-2xl border p-5">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground">
-              {index + 1}
-            </span>
-            <div>
-              <h2 className="font-semibold">{step.title}</h2>
-              <p className="mt-1 text-muted-foreground">{step.text}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-
-      <section className="mt-12 max-w-3xl">
-        <h2 className="text-xl font-semibold">Câu hỏi thường gặp</h2>
-        <dl className="mt-4 divide-y rounded-2xl border">
-          {FAQ.map((item) => (
-            <div key={item.q} className="px-5 py-4">
-              <dt className="font-medium">{item.q}</dt>
-              <dd className="mt-1 text-muted-foreground">{item.a}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <div className="mt-10">
-        <Button asChild className="h-12 rounded-xl px-6">
-          <Link href={routes.sports}>Chọn sân ngay</Link>
-        </Button>
-      </div>
+      {sections.map((key) => blocks[key])}
     </PageFrame>
   );
 }

@@ -1591,11 +1591,14 @@ export type StaffUser = {
     address: string | null;
   };
 };
-/** Bố cục trang chủ website (`GET /admin/site-layouts/home`) */
-export type HomeLayoutSection = { key: string; enabled: boolean };
-export type HomeLayoutAdmin = {
+/** Bố cục kéo thả của một trang website (`GET /admin/site-layouts/:page`) */
+export type LayoutSection = { key: string; enabled: boolean };
+export type LayoutAdmin = {
+  page: string;
+  label: string;
+  pages: { key: string; label: string }[];
   catalog: { key: string; label: string; description: string; canHide: boolean }[];
-  sections: HomeLayoutSection[];
+  sections: LayoutSection[];
   /** Admin đã lưu cấu hình (false là đang dùng thứ tự mặc định) */
   customized: boolean;
   updatedAt: string | null;

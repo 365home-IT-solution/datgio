@@ -20,22 +20,28 @@ import { CSS } from "@dnd-kit/utilities";
 import { ExternalLink, GripVertical, LoaderCircle, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { resetHomeLayout, saveHomeLayout } from "@/app/admin/actions";
+import { resetPageLayout, savePageLayout } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { routes } from "@/constants/routes";
 import { cn } from "@/lib/utils";
-import type { HomeLayoutAdmin, HomeLayoutSection } from "@/types/admin";
+import type { LayoutAdmin, LayoutSection } from "@/types/admin";
 
-type Catalog = HomeLayoutAdmin["catalog"][number];
+type Catalog = LayoutAdmin["catalog"][number];
 
 /**
- * Kéo thả bố cục trang chủ: tay cầm bên trái mỗi khối (chuột, cảm ứng, hoặc bàn phím: Tab tới tay cầm, Space nhấc lên,
- * phím mũi tên di chuyển, Space thả), công tắc bên phải để ẩn hoặc hiện. Khối chứa tiêu đề chính của trang không ẩn được.
+ * Kéo thả bố cục một trang: tay cầm bên trái mỗi khối (chuột, cảm ứng, hoặc bàn phím: Tab tới tay cầm, Space nhấc lên,
+ * phím mũi tên di chuyển, Space thả), công tắc bên phải để ẩn hoặc hiện. Khối bắt buộc của trang không ẩn được.
  */
-export function HomeLayoutEditor({ layout }: { layout: HomeLayoutAdmin }) {
-  const [sections, setSections] = useState<HomeLayoutSection[]>(layout.sections);
-  const [saved, setSaved] = useState<HomeLayoutSection[]>(layout.sections);
+export function LayoutEditor({
+  layout,
+  previewPath,
+}: {
+  layout: LayoutAdmin;
+  /** Đường dẫn trang công khai để xem thử; null khi chưa có trang nào (vd chưa có sân) */
+  previewPath: string | null;
+}) {
+  const [sections, setSections] = useState<LayoutSection[]>(layout.sections);
+  const [saved, setSaved] = useState<LayoutSection[]>(layout.sections);
   const [customized, setCustomized] = useState(layout.customized);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -67,20 +73,20 @@ export function HomeLayoutEditor({ layout }: { layout: HomeLayoutAdmin }) {
   const save = async () => {
     setPending(true);
     setMessage(null);
-    const result = await saveHomeLayout(sections).catch(() => null);
+    const result = await savePageLayout(layout.page, sections).catch(() => null);
     setPending(false);
     if (!result) return setMessage({ ok: false, text: "Không lưu được. Vui lòng thử lại." });
     if (!result.ok) return setMessage({ ok: false, text: result.message });
     setSaved(result.data.sections);
     setSections(result.data.sections);
     setCustomized(result.data.customized);
-    setMessage({ ok: true, text: "Đã lưu. Khách thấy bố cục mới ngay trên trang chủ." });
+    setMessage({ ok: true, text: "Đã lưu. Khách thấy bố cục mới ngay." });
   };
 
   const reset = async () => {
     setPending(true);
     setMessage(null);
-    const result = await resetHomeLayout().catch(() => null);
+    const result = await resetPageLayout(layout.page).catch(() => null);
     setPending(false);
     if (!result) return setMessage({ ok: false, text: "Không đặt lại được. Vui lòng thử lại." });
     if (!result.ok) return setMessage({ ok: false, text: result.message });
@@ -93,7 +99,7 @@ export function HomeLayoutEditor({ layout }: { layout: HomeLayoutAdmin }) {
   return (
     <section className="flex flex-col gap-4 rounded-3xl bg-background p-5">
       <DndContext
-        id="home-layout-sections"
+        id="page-layout-sections"
         sensors={sensors}
         collisionDetection={closestCenter}
         onDragEnd={onDragEnd}
@@ -170,15 +176,17 @@ export function HomeLayoutEditor({ layout }: { layout: HomeLayoutAdmin }) {
             Đặt lại mặc định
           </Button>
         )}
-        <Link
-          prefetch={false}
-          href={routes.home}
-          target="_blank"
-          className="ml-auto inline-flex items-center gap-1.5 text-sm underline underline-offset-4"
-        >
-          Xem trang chủ
-          <ExternalLink aria-hidden className="size-4" />
-        </Link>
+        {previewPath && (
+          <Link
+            prefetch={false}
+            href={previewPath}
+            target="_blank"
+            className="ml-auto inline-flex items-center gap-1.5 text-sm underline underline-offset-4"
+          >
+            Xem trang
+            <ExternalLink aria-hidden className="size-4" />
+          </Link>
+        )}
       </div>
     </section>
   );
@@ -191,7 +199,7 @@ function LayoutRow({
   onToggle,
 }: {
   index: number;
-  section: HomeLayoutSection;
+  section: LayoutSection;
   info: Catalog;
   onToggle: (enabled: boolean) => void;
 }) {
