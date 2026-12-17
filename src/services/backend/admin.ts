@@ -14,8 +14,8 @@ import type {
   AdminRole,
   CourtPackageOrder,
   CourtPackageOrderList,
-  HomeLayoutAdmin,
-  HomeLayoutSection,
+  LayoutAdmin,
+  LayoutSection,
   MyPermissions,
   PackageRedemption,
   NotificationFeed,
@@ -1288,19 +1288,19 @@ export const adminApi = {
       method: "DELETE",
       accessToken: token,
     }),
-  homeLayout: (token: string) =>
-    backendFetch<HomeLayoutAdmin>("/admin/site-layouts/home", {
+  pageLayout: (token: string, page: string) =>
+    backendFetch<LayoutAdmin>(`/admin/site-layouts/${encodeURIComponent(page)}`, {
       method: "GET",
       accessToken: token,
     }),
-  saveHomeLayout: (token: string, sections: HomeLayoutSection[]) =>
-    backendFetch<HomeLayoutAdmin>("/admin/site-layouts/home", {
+  savePageLayout: (token: string, page: string, sections: LayoutSection[]) =>
+    backendFetch<LayoutAdmin>(`/admin/site-layouts/${encodeURIComponent(page)}`, {
       method: "PUT",
       body: { sections },
       accessToken: token,
     }),
-  resetHomeLayout: (token: string) =>
-    backendFetch<HomeLayoutAdmin>("/admin/site-layouts/home", {
+  resetPageLayout: (token: string, page: string) =>
+    backendFetch<LayoutAdmin>(`/admin/site-layouts/${encodeURIComponent(page)}`, {
       method: "DELETE",
       accessToken: token,
     }),

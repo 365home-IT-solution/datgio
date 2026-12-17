@@ -12,7 +12,7 @@ import { HomeVouchers } from "@/features/court/components/home-vouchers";
 import { PageSchema } from "@/components/seo/page-schema";
 import { routes } from "@/constants/routes";
 import { siteConfig } from "@/config/site";
-import { getHomeSections, type HomeSectionKey } from "@/services/backend/site-layout";
+import { getPageSections, type SectionKey } from "@/services/backend/site-layout";
 import { getSiteConfig } from "@/services/backend/site-config";
 import { pageMetadata } from "@/services/wordpress/seo-pages";
 import { HomeBanners } from "./home-banners";
@@ -30,7 +30,7 @@ export async function generateMetadata() {
 }
 
 /** Từng khối của trang chủ. Thứ tự và việc bật hoặc tắt do admin kéo thả ở Cấu hình web > Bố cục trang chủ. */
-const SECTIONS: Record<HomeSectionKey, () => React.ReactNode> = {
+const SECTIONS: Record<SectionKey<"home">, () => React.ReactNode> = {
   deals: () => (
     <section
       key="deals"
@@ -94,12 +94,15 @@ const SECTIONS: Record<HomeSectionKey, () => React.ReactNode> = {
 };
 
 export default async function HomePage() {
-  const sections = await getHomeSections();
+  const sections = await getPageSections("home");
   return (
     <>
       {/* Organization/WebSite toàn site nằm ở SiteSchema (layout) */}
       <PageSchema path={routes.home} />
-      {sections.map((key) => SECTIONS[key]())}
+      {/* Chỉ khối câu hỏi có đệm dưới: khối khác nằm cuối thì thêm đệm để không dính chân trang */}
+      <div className={sections.at(-1) === "faq" ? undefined : "pb-8 sm:pb-12"}>
+        {sections.map((key) => SECTIONS[key]())}
+      </div>
     </>
   );
 }

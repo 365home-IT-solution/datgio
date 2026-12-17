@@ -5,7 +5,7 @@ const MODULES: Record<string, string> = {
   "audit-logs": "Nhật ký thao tác",
   "bank-accounts": "Tài khoản ngân hàng",
   banners: "Banner",
-  "site-layouts": "Bố cục trang chủ",
+  "site-layouts": "Bố cục trang website",
   "booking-notifications": "Thông báo đặt sân",
   broadcasts: "Thông báo hàng loạt",
   "camera-alerts": "Cảnh báo camera",

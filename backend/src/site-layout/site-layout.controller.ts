@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Put } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Put } from "@nestjs/common";
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import { type AuthUser, CurrentUser, Kinds, Public } from "../common/access.js";
@@ -10,24 +10,24 @@ const doc = (schema: z.ZodType) => ({
   schema: z.toJSONSchema(schema, { io: "input" }) as BodySchema,
 });
 
-/** Bố cục trang chủ cho website (không cần đăng nhập): chỉ các khối đang bật, theo thứ tự hiển thị */
+/** Bố cục các trang cho website (không cần đăng nhập): chỉ các khối đang bật, theo thứ tự hiển thị */
 @ApiTags("public")
 @Public()
 @Controller("public/site-layouts")
 export class SiteLayoutPublicController {
   constructor(private readonly layouts: SiteLayoutService) {}
 
-  @Get("home")
-  @ApiOperation({ summary: "Các khối đang bật của trang chủ theo thứ tự hiển thị" })
-  async home() {
-    const sections = await this.layouts.home();
+  @Get(":page")
+  @ApiOperation({ summary: "Các khối đang bật của một trang theo thứ tự hiển thị" })
+  async page(@Param("page") page: string) {
+    const sections = await this.layouts.sections(page);
     return {
       sections: sections.filter((section) => section.enabled).map((section) => section.key),
     };
   }
 }
 
-/** Admin kéo thả bố cục trang chủ */
+/** Admin kéo thả bố cục các trang */
 @ApiTags("admin")
 @ApiBearerAuth()
 @Kinds("admin")
@@ -35,25 +35,26 @@ export class SiteLayoutPublicController {
 export class SiteLayoutAdminController {
   constructor(private readonly layouts: SiteLayoutService) {}
 
-  @Get("home")
-  @ApiOperation({ summary: "Danh mục khối và cấu hình hiện tại của trang chủ" })
-  home() {
-    return this.layouts.adminHome();
+  @Get(":page")
+  @ApiOperation({ summary: "Danh mục khối và cấu hình hiện tại của một trang" })
+  page(@Param("page") page: string) {
+    return this.layouts.admin(page);
   }
 
-  @Put("home")
+  @Put(":page")
   @ApiBody(doc(layoutBody))
-  @ApiOperation({ summary: "Lưu thứ tự và trạng thái bật hoặc tắt các khối trang chủ" })
+  @ApiOperation({ summary: "Lưu thứ tự và trạng thái bật hoặc tắt các khối" })
   save(
+    @Param("page") page: string,
     @CurrentUser() user: AuthUser,
     @Body(new ZodBody(layoutBody)) body: z.infer<typeof layoutBody>,
   ) {
-    return this.layouts.saveHome(user.id, body);
+    return this.layouts.save(page, user.id, body);
   }
 
-  @Delete("home")
-  @ApiOperation({ summary: "Đặt lại bố cục trang chủ về mặc định" })
-  reset() {
-    return this.layouts.resetHome();
+  @Delete(":page")
+  @ApiOperation({ summary: "Đặt lại bố cục của trang về mặc định" })
+  reset(@Param("page") page: string) {
+    return this.layouts.reset(page);
   }
 }

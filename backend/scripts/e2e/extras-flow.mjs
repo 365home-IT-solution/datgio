@@ -31,6 +31,9 @@ const code = `E2ECP${stamp}`;
 
 const startedAt = new Date(Date.now() - 5000);
 
+/** Bố cục trang có sẵn trong database, trả lại sau khi kiểm thử (null là chưa đụng tới) */
+let savedLayouts = null;
+
 async function main() {
   const health = await call("GET", "/health").catch(() => null);
   if (!health || health.status !== 200) {
@@ -1903,7 +1906,9 @@ async function main() {
     "how_to_book",
     "faq",
   ];
-  await db.query("delete from site_layouts where page = 'home'");
+  // Giữ lại bố cục đang có trong database để trả về như cũ sau khi kiểm thử
+  savedLayouts = (await db.query("select * from site_layouts")).rows;
+  await db.query("delete from site_layouts");
   const layoutAdmin = await call("GET", "/admin/site-layouts/home", admin.token);
   const layoutPublic = await call("GET", "/public/site-layouts/home");
   t.check(
@@ -1979,6 +1984,57 @@ async function main() {
       layoutReset.json?.customized === false &&
       JSON.stringify(layoutPublic3.json?.sections) === JSON.stringify(defaultKeys),
     `${layoutReset.status}/${JSON.stringify(layoutPublic3.json)}`,
+  );
+
+  /* ---------- 1y. Bố cục các trang khác ---------- */
+  t.section("1y. Bố cục chi tiết sân, đăng ký đối tác, hướng dẫn đặt sân");
+  const otherPages = [
+    ["court_detail", 10, "booking", "gallery"],
+    ["partner_signup", 5, "hero", "plans"],
+    ["how_to_book", 3, "steps", "faq"],
+  ];
+  for (const [page, count, locked, optional] of otherPages) {
+    const info = await call("GET", `/admin/site-layouts/${page}`, admin.token);
+    const all = info.json?.sections ?? [];
+    const reversed = [...all].reverse().map((item) => ({
+      ...item,
+      enabled: item.key !== optional,
+    }));
+    const saved = await call("PUT", `/admin/site-layouts/${page}`, admin.token, {
+      sections: reversed,
+    });
+    const shown = await call("GET", `/public/site-layouts/${page}`);
+    t.check(
+      `${page}: đủ ${count} khối, đảo thứ tự và ẩn "${optional}" thì công khai đổi theo`,
+      all.length === count &&
+        [200, 201].includes(saved.status) &&
+        JSON.stringify(shown.json?.sections) ===
+          JSON.stringify(reversed.filter((item) => item.enabled).map((item) => item.key)),
+      `${info.status}/${saved.status}/${JSON.stringify(shown.json)}`,
+    );
+    const hidden = await call("PUT", `/admin/site-layouts/${page}`, admin.token, {
+      sections: all.map((item) => (item.key === locked ? { ...item, enabled: false } : item)),
+    });
+    t.check(
+      `${page}: không ẩn được khối bắt buộc "${locked}" (422)`,
+      hidden.status === 422,
+      show(hidden),
+    );
+    const back = await call("DELETE", `/admin/site-layouts/${page}`, admin.token);
+    t.check(`${page}: đặt lại mặc định`, back.json?.customized === false, show(back).slice(0, 150));
+  }
+  const homeStill = await call("GET", "/public/site-layouts/home");
+  t.check(
+    "sắp xếp trang khác không đổi bố cục trang chủ",
+    JSON.stringify(homeStill.json?.sections) === JSON.stringify(defaultKeys),
+    JSON.stringify(homeStill.json),
+  );
+  const noPage = await call("GET", "/public/site-layouts/khong-co");
+  const noPageAdmin = await call("GET", "/admin/site-layouts/constructor", admin.token);
+  t.check(
+    "trang không có bố cục: 404",
+    noPage.status === 404 && noPageAdmin.status === 404,
+    `${noPage.status}/${noPageAdmin.status}`,
   );
 
   /* ---------- 2. Mã giảm giá ---------- */
@@ -2361,7 +2417,17 @@ try {
   ]) {
     await db.query(sql, sql.includes("$1") ? [[phoneA, phoneB]] : []).catch(() => {});
   }
-  await db.query("delete from site_layouts where page = 'home'").catch(() => {});
+  if (savedLayouts) {
+    await db.query("delete from site_layouts").catch(() => {});
+    for (const row of savedLayouts) {
+      await db
+        .query(
+          "insert into site_layouts(page, sections, updated_by, updated_at) values($1, $2, $3, $4)",
+          [row.page, JSON.stringify(row.sections), row.updated_by, row.updated_at],
+        )
+        .catch((error) => console.log(`  (khôi phục bố cục: ${error.message})`));
+    }
+  }
   await cleanup(db, { phones: [phoneA, phoneB], adminIds });
   await db.end();
 }
