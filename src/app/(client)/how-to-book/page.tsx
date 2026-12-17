@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
+import { cn } from "@/lib/utils";
 import { getPageSections, type SectionKey } from "@/services/backend/site-layout";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { pageMetadata } from "@/services/wordpress/seo-pages";
@@ -73,7 +74,7 @@ export default async function HowToBookPage() {
       </ol>
     ),
     faq: (
-      <section key="faq" className="mt-12 max-w-3xl">
+      <section key="faq" className={cn("max-w-3xl", sections[0] === "faq" ? "mt-8" : "mt-12")}>
         <h2 className="text-xl font-semibold">Câu hỏi thường gặp</h2>
         <dl className="mt-4 divide-y rounded-2xl border">
           {FAQ.map((item) => (
@@ -86,7 +87,7 @@ export default async function HowToBookPage() {
       </section>
     ),
     cta: (
-      <div key="cta" className="mt-10">
+      <div key="cta" className={sections[0] === "cta" ? "mt-8" : "mt-10"}>
         <Button asChild className="h-12 rounded-xl px-6">
           <Link href={routes.sports}>Chọn sân ngay</Link>
         </Button>

@@ -6,8 +6,10 @@ import { siteConfig } from "@/config/site";
 import { routes } from "@/constants/routes";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { CmsForm } from "@/features/site-content/cms-form";
+import { cn } from "@/lib/utils";
 import { getPublicContact } from "@/services/backend/catalog";
 import { getCmsForm } from "@/services/backend/public-content";
+import { getPageSections, type SectionKey } from "@/services/backend/site-layout";
 import { pageMetadata } from "@/services/wordpress/seo-pages";
 
 /** SEO: WordPress → "SEO trang" có đường dẫn "/lien-he/". Thiếu thì dùng giá trị trong code. */
@@ -50,30 +52,32 @@ async function Channels() {
     },
   ].filter((item): item is { label: string; text: string; href: string } => Boolean(item));
 
-  const form = contact.formId ? await getCmsForm(contact.formId) : null;
+  const sections = await getPageSections("contact");
+  const formFirst = sections[0] === "form";
+  // Admin ẩn khối biểu mẫu thì coi như không có, để trang không nhắc tới nó
+  const form =
+    sections.includes("form") && contact.formId ? await getCmsForm(contact.formId) : null;
   const contactForm = form && (
-    <section aria-labelledby="contact-form" className="mt-10 max-w-xl">
+    <section
+      key="form"
+      aria-labelledby="contact-form"
+      className={cn("max-w-xl", formFirst ? "mt-8" : "mt-10")}
+    >
       <h2 id="contact-form" className="mb-4 text-xl font-semibold">
         {form.name}
       </h2>
       <CmsForm form={form} />
     </section>
   );
-  if (channels.length === 0) {
-    return (
-      <>
-        <p className="mt-8 text-muted-foreground">
-          {form
-            ? "Gửi thông tin cho chúng tôi bằng biểu mẫu dưới đây."
-            : "Thông tin liên hệ đang được cập nhật. Vui lòng quay lại sau."}
-        </p>
-        {contactForm}
-      </>
-    );
-  }
-  return (
-    <>
-      <ul className="mt-8 grid max-w-3xl gap-4 sm:grid-cols-3">
+  const channelList =
+    channels.length === 0 ? (
+      <p key="channels" className="mt-8 text-muted-foreground">
+        {form
+          ? `Gửi thông tin cho chúng tôi bằng biểu mẫu ${formFirst ? "ở trên" : "dưới đây"}.`
+          : "Thông tin liên hệ đang được cập nhật. Vui lòng quay lại sau."}
+      </p>
+    ) : (
+      <ul key="channels" className="mt-8 grid max-w-3xl gap-4 sm:grid-cols-3">
         {channels.map((channel) => (
           <li key={channel.label} className="flex flex-col gap-3 rounded-2xl border p-5">
             <h2 className="font-semibold">{channel.label}</h2>
@@ -86,7 +90,10 @@ async function Channels() {
           </li>
         ))}
       </ul>
-      {contactForm}
-    </>
-  );
+    );
+  const blocks: Record<SectionKey<"contact">, React.ReactNode> = {
+    channels: channelList,
+    form: contactForm,
+  };
+  return <>{sections.map((key) => blocks[key])}</>;
 }

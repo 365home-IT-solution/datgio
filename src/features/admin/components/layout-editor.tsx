@@ -98,6 +98,12 @@ export function LayoutEditor({
 
   return (
     <section className="flex flex-col gap-4 rounded-3xl bg-background p-5">
+      {!layout.sortable && (
+        <p className="text-sm text-muted-foreground">
+          Các thành phần của trang này nằm cố định trên bản đồ nên chỉ bật hoặc tắt, không đổi thứ
+          tự.
+        </p>
+      )}
       <DndContext
         id="page-layout-sections"
         sensors={sensors}
@@ -121,6 +127,7 @@ export function LayoutEditor({
                 <LayoutRow
                   key={section.key}
                   index={index + 1}
+                  sortable={layout.sortable}
                   section={section}
                   info={info}
                   onToggle={(enabled) => toggle(section.key, enabled)}
@@ -194,11 +201,13 @@ export function LayoutEditor({
 
 function LayoutRow({
   index,
+  sortable,
   section,
   info,
   onToggle,
 }: {
   index: number;
+  sortable: boolean;
   section: LayoutSection;
   info: Catalog;
   onToggle: (enabled: boolean) => void;
@@ -222,19 +231,23 @@ function LayoutRow({
         isDragging && "relative z-20 opacity-80 shadow-md",
       )}
     >
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        aria-label={`Kéo để sắp xếp: ${info.label}`}
-        className="flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical aria-hidden className="size-5" />
-      </button>
-      <span className="w-5 shrink-0 text-center text-sm text-muted-foreground tabular-nums">
-        {index}
-      </span>
+      {sortable && (
+        <>
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            aria-label={`Kéo để sắp xếp: ${info.label}`}
+            className="flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical aria-hidden className="size-5" />
+          </button>
+          <span className="w-5 shrink-0 text-center text-sm text-muted-foreground tabular-nums">
+            {index}
+          </span>
+        </>
+      )}
       <span className={cn("min-w-0 flex-1", !section.enabled && "text-muted-foreground")}>
         <span className="block truncate text-sm font-medium">{info.label}</span>
         <span className="block text-xs text-muted-foreground">{info.description}</span>
