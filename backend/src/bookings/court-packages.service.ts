@@ -40,7 +40,18 @@ export const sellBody = z
     path: ["buyerPhone"],
   });
 
+/** Sửa tay gói đã bán (như `CustomerPackageResource` của 365sport): tên, số điện thoại, số buổi còn lại, hạn dùng */
+export const soldEditBody = z.object({
+  buyerName: z.string().trim().min(1, "Nhập tên khách.").max(150),
+  buyerPhone: z.string().trim().min(1, "Nhập số điện thoại.").max(20),
+  sessionsRemaining: z.number().int().min(0).max(1000),
+  /** Null là không hết hạn */
+  expiresAt: z.string().datetime({ offset: true }).nullable(),
+});
+
 export const soldQuery = zPage.extend({
+  /** Kênh bán: khách tự mua (`online`) hoặc admin bán tay (`admin`) */
+  channel: z.enum(["online", "admin"]).optional(),
   status: z.enum(["valid", "used", "expired", "all"]).default("valid"),
   q: z.string().trim().max(100).optional(),
 });
@@ -257,6 +268,7 @@ export class CourtPackagesService {
   async listSold(query: z.infer<typeof soldQuery>) {
     const now = new Date();
     const where: Prisma.court_customer_packagesWhereInput = {
+      ...(query.channel && { sale_channel: query.channel }),
       ...(query.status === "valid" && {
         sessions_remaining: { gt: 0 },
         OR: [{ expires_at: null }, { expires_at: { gt: now } }],
@@ -289,6 +301,86 @@ export class CourtPackagesService {
       total,
       page: query.page,
       limit: query.limit,
+    };
+  }
+
+  /**
+   * Sửa tay gói đã bán: bù hoặc trừ buổi khi hệ thống trừ nhầm hay khách dùng ngoài hệ thống, đổi hạn, sửa tên và số điện
+   * thoại. Tổng số buổi và gói gốc giữ nguyên; trừ buổi khi đặt sân vẫn đi qua luồng đặt sân, không cần sửa ở đây.
+   */
+  async editSold(id: number, body: z.infer<typeof soldEditBody>) {
+    const found = await this.prisma.court_customer_packages.findUnique({
+      where: { id: BigInt(id) },
+      select: { id: true, sessions_total: true },
+    });
+    if (!found) throw apiError(404, "package_not_found", "Không tìm thấy gói đã bán.");
+    // Cột có ràng buộc 0 <= còn lại <= tổng: báo rõ thay vì để database từ chối
+    if (body.sessionsRemaining > found.sessions_total) {
+      throw apiError(
+        422,
+        "remaining_over_total",
+        `Số buổi còn lại không được vượt tổng số buổi của gói (${found.sessions_total}).`,
+      );
+    }
+    const phone = normalizePhone(body.buyerPhone);
+    if (!phone)
+      throw apiError(400, "invalid_phone", "Số điện thoại chưa đúng. Ví dụ: 0912 345 678");
+    const row = await this.prisma.court_customer_packages.update({
+      where: { id: found.id },
+      data: {
+        buyer_name: body.buyerName,
+        buyer_phone: phone,
+        sessions_remaining: body.sessionsRemaining,
+        expires_at: body.expiresAt ? new Date(body.expiresAt) : null,
+      },
+      include: { courts: { select: { name: true } } },
+    });
+    return this.packageDto(row);
+  }
+
+  /** Lịch sử từng lượt trừ buổi của một gói đã bán (chỉ xem): lúc dùng, đơn, khung giờ, đã hoàn buổi chưa */
+  async redemptionsOf(id: number) {
+    const found = await this.prisma.court_customer_packages.findUnique({
+      where: { id: BigInt(id) },
+      select: { id: true },
+    });
+    if (!found) throw apiError(404, "package_not_found", "Không tìm thấy gói đã bán.");
+    const rows = await this.prisma.court_package_redemptions.findMany({
+      where: { package_id: found.id },
+      orderBy: { redeemed_at: "desc" },
+      include: { court_bookings: { select: { code: true } } },
+    });
+    const slotIds = rows.flatMap((row) => (row.slot_id ? [row.slot_id] : []));
+    const slots = slotIds.length
+      ? await this.prisma.court_booking_slots.findMany({
+          where: { id: { in: slotIds } },
+          select: {
+            id: true,
+            slot_date: true,
+            start_minute: true,
+            end_minute: true,
+            court_units: { select: { name: true } },
+          },
+        })
+      : [];
+    const clock = (minute: number) =>
+      `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+    return {
+      items: rows.map((row) => {
+        const slot = slots.find((item) => item.id === row.slot_id);
+        return {
+          id: Number(row.id),
+          redeemedAt: row.redeemed_at.toISOString(),
+          refunded: row.refunded_at !== null,
+          bookingCode: row.court_bookings.code,
+          slot: slot
+            ? {
+                date: slot.slot_date.toISOString().slice(0, 10),
+                label: `${slot.court_units?.name ?? "Sân"} · ${clock(slot.start_minute)} đến ${clock(slot.end_minute)}`,
+              }
+            : null,
+        };
+      }),
     };
   }
 

@@ -7,6 +7,7 @@ import {
   EditIcon,
   PackagePlanDialog,
   SellPackageDialog,
+  SoldPackageActions,
 } from "@/features/admin/components/court-package-admin";
 import { FilterPill } from "@/features/admin/components/filter-pill";
 import {
@@ -22,12 +23,18 @@ import { loadBoardFormData } from "@/features/admin/price-board-data";
 export const metadata: Metadata = { title: "Gói nhiều buổi" };
 
 const PLAN_COLS = "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem_7rem_4rem]";
-const SOLD_COLS = "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_8rem_minmax(0,1fr)_7rem]";
+const SOLD_COLS = "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_8rem_minmax(0,1fr)_7rem_5rem]";
 const STATUSES = [
   { value: "valid", label: "Còn dùng" },
   { value: "used", label: "Hết buổi" },
   { value: "expired", label: "Hết hạn" },
   { value: "all", label: "Tất cả" },
+] as const;
+
+const CHANNELS = [
+  { value: "all", label: "Mọi kênh" },
+  { value: "online", label: "Khách tự mua" },
+  { value: "admin", label: "Admin bán tay" },
 ] as const;
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
@@ -41,15 +48,22 @@ export default async function CourtPackagesPage({
 }: PageProps<"/admin/court-packages">) {
   const params = await searchParams;
   const status = STATUSES.find((item) => item.value === one(params.status))?.value ?? "valid";
+  const channel = CHANNELS.find((item) => item.value === one(params.channel))?.value ?? "all";
   const page = Math.max(1, Number(one(params.page)) || 1);
   const [{ items: plans }, sold, { courts }] = await Promise.all([
     loadAdmin((api, token) => api.courtPackagePlans(token)),
-    loadAdmin((api, token) => api.soldCourtPackages(token, { status, page })),
+    loadAdmin((api, token) =>
+      api.soldCourtPackages(token, {
+        status,
+        page,
+        ...(channel !== "all" && { channel }),
+      }),
+    ),
     loadBoardFormData(),
   ]);
   const pages = Math.max(1, Math.ceil(sold.total / sold.limit));
-  const link = (nextStatus: string, nextPage = 1) =>
-    `${routes.adminCourtPackages}?status=${nextStatus}${nextPage > 1 ? `&page=${nextPage}` : ""}`;
+  const link = (nextStatus: string, nextPage = 1, nextChannel: string = channel) =>
+    `${routes.adminCourtPackages}?status=${nextStatus}${nextChannel !== "all" ? `&channel=${nextChannel}` : ""}${nextPage > 1 ? `&page=${nextPage}` : ""}`;
 
   return (
     <>
@@ -116,17 +130,30 @@ export default async function CourtPackagesPage({
       <ListCard
         label="Gói đã bán"
         toolbar={
-          <FilterPill
-            label="Gói đã bán"
-            options={STATUSES.map((item) => ({
-              label: item.label,
-              href: link(item.value),
-              active: item.value === status,
-            }))}
-          />
+          <>
+            <FilterPill
+              label="Gói đã bán"
+              options={STATUSES.map((item) => ({
+                label: item.label,
+                href: link(item.value),
+                active: item.value === status,
+              }))}
+            />
+            <FilterPill
+              label="Kênh bán"
+              options={CHANNELS.map((item) => ({
+                label: item.label,
+                href: link(status, 1, item.value),
+                active: item.value === channel,
+              }))}
+            />
+          </>
         }
       >
-        <TableHead cols={SOLD_COLS} labels={["Khách", "Gói", "Số buổi còn", "Hạn", "Trạng thái"]} />
+        <TableHead
+          cols={SOLD_COLS}
+          labels={["Khách", "Gói", "Số buổi còn", "Hạn", "Trạng thái", ""]}
+        />
         {sold.items.length === 0 ? (
           <EmptyRows>Chưa có gói nào khớp bộ lọc.</EmptyRows>
         ) : (
@@ -155,6 +182,7 @@ export default async function CourtPackagesPage({
                   {row.valid ? "Còn dùng" : row.sessionsRemaining === 0 ? "Hết buổi" : "Hết hạn"}
                 </StatusPill>
               </span>
+              <SoldPackageActions pack={row} />
             </TableRow>
           ))
         )}

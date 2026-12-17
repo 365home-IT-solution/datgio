@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { routes } from "@/constants/routes";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { getAreas } from "@/services/backend/catalog";
+import { getPageSections, type SectionKey } from "@/services/backend/site-layout";
 import { pageMetadata } from "@/services/wordpress/seo-pages";
 
 /** SEO: WordPress → "SEO trang" có đường dẫn "/khu-vuc/". Thiếu thì dùng giá trị trong code. */
@@ -37,10 +38,15 @@ async function AreaLists() {
   if (areas.length === 0) {
     return <p className="mt-8 text-muted-foreground">Chưa có sân nào. Vui lòng quay lại sau.</p>;
   }
-  const groups = [
-    { title: "Tỉnh, thành phố", items: areas.filter((area) => area.kind === "province") },
-    { title: "Phường, xã", items: areas.filter((area) => area.kind === "ward") },
-  ].filter((group) => group.items.length > 0);
+  const byKey: Record<SectionKey<"areas">, { title: string; items: typeof areas }> = {
+    provinces: {
+      title: "Tỉnh, thành phố",
+      items: areas.filter((area) => area.kind === "province"),
+    },
+    wards: { title: "Phường, xã", items: areas.filter((area) => area.kind === "ward") },
+  };
+  const sections = await getPageSections("areas");
+  const groups = sections.map((key) => byKey[key]).filter((group) => group.items.length > 0);
   return (
     <div className="mt-8 flex flex-col gap-10">
       {groups.map((group) => (

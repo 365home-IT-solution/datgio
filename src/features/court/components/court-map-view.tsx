@@ -63,12 +63,16 @@ export function CourtMapView({
   courts,
   tileKey,
   initialSearch = "",
+  parts,
 }: {
   courts: CourtWithCategory[];
   tileKey: string | null;
   /** Từ khoá có sẵn ở ô tìm kiếm (vd `?q=` của trang tìm sân `/s/`) */
   initialSearch?: string;
+  /** Thành phần admin đang bật ở "Bố cục trang" (trang `/ban-do/`); không truyền thì hiện đủ */
+  parts?: string[];
 }) {
+  const shows = (part: string) => !parts || parts.includes(part);
   const [search, setSearch] = useState(initialSearch);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [hoverId, setHoverId] = useState<number | null>(null);
@@ -214,7 +218,7 @@ export function CourtMapView({
 
   return (
     <div className="relative h-[calc(100dvh-9rem)] min-h-[34rem] w-full overflow-hidden lg:h-[calc(100dvh-8.5rem)]">
-      {!selected && (
+      {!selected && shows("branch_chips") && (
         <div
           className="absolute top-0 right-0 left-0 z-[500] px-3 py-2"
           style={{
@@ -241,7 +245,7 @@ export function CourtMapView({
           className={cn(
             "absolute inset-x-0 bottom-0 z-[400] flex h-[48dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-gray-200 bg-white shadow-[0_-8px_30px_rgba(0,0,0,0.14)]",
             "lg:inset-y-0 lg:right-auto lg:left-0 lg:h-auto lg:rounded-none lg:border-t-0 lg:border-r lg:shadow-lg",
-            !selected && "lg:pt-14",
+            !selected && shows("branch_chips") && "lg:pt-14",
           )}
           style={{ maxWidth: PANEL }}
         >
@@ -288,15 +292,17 @@ export function CourtMapView({
                     className="w-full border-0 bg-transparent p-0 text-sm text-gray-800 placeholder-gray-400 focus:outline-none"
                   />
                 </div>
-                <button
-                  type="button"
-                  disabled={locating}
-                  onClick={() => locate()}
-                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-primary disabled:opacity-60"
-                >
-                  <LocateFixed aria-hidden className="size-3.5" />
-                  {me ? "Cập nhật vị trí của tôi" : "Tìm sân gần đây"}
-                </button>
+                {shows("near_me") && (
+                  <button
+                    type="button"
+                    disabled={locating}
+                    onClick={() => locate()}
+                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-primary disabled:opacity-60"
+                  >
+                    <LocateFixed aria-hidden className="size-3.5" />
+                    {me ? "Cập nhật vị trí của tôi" : "Tìm sân gần đây"}
+                  </button>
+                )}
                 {geoError && (
                   <p role="alert" className="mt-1 text-xs text-red-500">
                     {geoError}
@@ -304,7 +310,7 @@ export function CourtMapView({
                 )}
               </div>
 
-              {me && (
+              {me && shows("near_me") && (
                 <div className="border-b border-gray-100 px-4 py-3">
                   <p className="mb-2 text-sm font-semibold text-gray-800">
                     Khoảng cách {maxKm >= 20 ? "(không giới hạn)" : `(${maxKm} km)`}
@@ -388,25 +394,32 @@ export function CourtMapView({
         </button>
       )}
 
-      <button
-        type="button"
-        onClick={() => setSatellite((value) => !value)}
-        aria-pressed={satellite}
-        aria-label="Đổi lớp bản đồ"
-        title={satellite ? "Bản đồ đường phố" : "Ảnh vệ tinh"}
-        className="absolute top-3 right-3 z-[450] flex size-10 items-center justify-center rounded-lg bg-white text-gray-700 shadow-md hover:bg-gray-50"
-      >
-        <Layers aria-hidden className="size-5" />
-      </button>
-      <button
-        type="button"
-        onClick={() => setShowAll((value) => value + 1)}
-        aria-label="Xem toàn Việt Nam"
-        title="Toàn Việt Nam, gồm Hoàng Sa và Trường Sa"
-        className="absolute top-[3.75rem] right-3 z-[450] flex size-10 items-center justify-center rounded-lg bg-white text-gray-700 shadow-md hover:bg-gray-50"
-      >
-        <Expand aria-hidden className="size-5" />
-      </button>
+      {shows("satellite") && (
+        <button
+          type="button"
+          onClick={() => setSatellite((value) => !value)}
+          aria-pressed={satellite}
+          aria-label="Đổi lớp bản đồ"
+          title={satellite ? "Bản đồ đường phố" : "Ảnh vệ tinh"}
+          className="absolute top-3 right-3 z-[450] flex size-10 items-center justify-center rounded-lg bg-white text-gray-700 shadow-md hover:bg-gray-50"
+        >
+          <Layers aria-hidden className="size-5" />
+        </button>
+      )}
+      {shows("overview") && (
+        <button
+          type="button"
+          onClick={() => setShowAll((value) => value + 1)}
+          aria-label="Xem toàn Việt Nam"
+          title="Toàn Việt Nam, gồm Hoàng Sa và Trường Sa"
+          className={cn(
+            "absolute right-3 z-[450] flex size-10 items-center justify-center rounded-lg bg-white text-gray-700 shadow-md hover:bg-gray-50",
+            shows("satellite") ? "top-[3.75rem]" : "top-3",
+          )}
+        >
+          <Expand aria-hidden className="size-5" />
+        </button>
+      )}
 
       <CourtMap
         courts={mapped}

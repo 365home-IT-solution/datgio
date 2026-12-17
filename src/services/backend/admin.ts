@@ -14,7 +14,10 @@ import type {
   AdminRole,
   CourtPackageOrder,
   CourtPackageOrderList,
+  LayoutAdmin,
+  LayoutSection,
   MyPermissions,
+  PackageRedemption,
   NotificationFeed,
   PermissionCatalog,
   StaffUser,
@@ -1081,7 +1084,21 @@ export const adminApi = {
         accessToken: token,
       },
     ),
-  soldCourtPackages: (token: string, params: { status?: string; q?: string; page?: number } = {}) =>
+  editSoldCourtPackage: (token: string, id: number, body: unknown) =>
+    backendFetch<CourtCustomerPackage>(`/admin/court-packages/sold/${id}`, {
+      method: "PATCH",
+      body,
+      accessToken: token,
+    }),
+  soldCourtPackageRedemptions: (token: string, id: number) =>
+    backendFetch<{ items: PackageRedemption[] }>(`/admin/court-packages/sold/${id}/redemptions`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  soldCourtPackages: (
+    token: string,
+    params: { status?: string; channel?: string; q?: string; page?: number } = {},
+  ) =>
     backendFetch<CourtCustomerPackageList>(`/admin/court-packages/sold${query(params)}`, {
       method: "GET",
       accessToken: token,
@@ -1268,6 +1285,22 @@ export const adminApi = {
     }),
   deleteBankAccount: (token: string, id: number) =>
     backendFetch<{ id: number }>(`/admin/bank-accounts/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  pageLayout: (token: string, page: string) =>
+    backendFetch<LayoutAdmin>(`/admin/site-layouts/${encodeURIComponent(page)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  savePageLayout: (token: string, page: string, sections: LayoutSection[]) =>
+    backendFetch<LayoutAdmin>(`/admin/site-layouts/${encodeURIComponent(page)}`, {
+      method: "PUT",
+      body: { sections },
+      accessToken: token,
+    }),
+  resetPageLayout: (token: string, page: string) =>
+    backendFetch<LayoutAdmin>(`/admin/site-layouts/${encodeURIComponent(page)}`, {
       method: "DELETE",
       accessToken: token,
     }),

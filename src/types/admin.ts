@@ -1546,6 +1546,15 @@ export type CourtCustomerPackage = {
   valid: boolean;
 };
 
+/** Một lượt trừ buổi của gói đã bán (`GET /admin/court-packages/sold/:id/redemptions`) */
+export type PackageRedemption = {
+  id: number;
+  redeemedAt: string;
+  refunded: boolean;
+  bookingCode: string;
+  slot: { date: string; label: string } | null;
+};
+
 export type CourtCustomerPackageList = {
   items: CourtCustomerPackage[];
   total: number;
@@ -1582,6 +1591,21 @@ export type StaffUser = {
     address: string | null;
   };
 };
+/** Bố cục kéo thả của một trang website (`GET /admin/site-layouts/:page`) */
+export type LayoutSection = { key: string; enabled: boolean };
+export type LayoutAdmin = {
+  page: string;
+  label: string;
+  pages: { key: string; label: string }[];
+  catalog: { key: string; label: string; description: string; canHide: boolean }[];
+  /** `false`: trang chỉ bật hoặc tắt thành phần, không kéo đổi thứ tự */
+  sortable: boolean;
+  sections: LayoutSection[];
+  /** Admin đã lưu cấu hình (false là đang dùng thứ tự mặc định) */
+  customized: boolean;
+  updatedAt: string | null;
+};
+
 /** Chuông thông báo của admin, đối tác, nhân viên (`GET /admin/me/notifications`) */
 export type AdminNotification = {
   id: string;
