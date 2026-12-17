@@ -16,7 +16,14 @@ const item = (key: string, label: string, description: string, canHide = true): 
  * Các trang của website có bố cục kéo thả, khối liệt kê theo thứ tự mặc định (đúng giao diện trước khi có cấu hình).
  * `canHide: false` là khối bắt buộc (tiêu đề chính hoặc chức năng chính của trang): chỉ đổi chỗ được, không ẩn được.
  */
-export const LAYOUT_PAGES: Record<string, { label: string; sections: SectionInfo[] }> = {
+type PageInfo = {
+  label: string;
+  sections: SectionInfo[];
+  /** `false`: các thành phần nằm cố định trên giao diện (vd nút đè lên bản đồ), chỉ bật hoặc tắt */
+  sortable?: boolean;
+};
+
+export const LAYOUT_PAGES: Record<string, PageInfo> = {
   home: {
     label: "Trang chủ",
     sections: [
@@ -104,6 +111,39 @@ export const LAYOUT_PAGES: Record<string, { label: string; sections: SectionInfo
       item("cta", "Nút chọn sân ngay", "Nút dẫn tới danh sách sân."),
     ],
   },
+  about: {
+    label: "Về chúng tôi",
+    sections: [
+      item("points", "Điểm nổi bật", "Ba thẻ giới thiệu nền tảng.", false),
+      item("owners", "Dành cho chủ sân", "Đoạn mời chủ sân đưa sân lên hệ thống."),
+      item("actions", "Nút Tìm sân và Liên hệ", "Hai nút dẫn tới danh sách sân và trang liên hệ."),
+    ],
+  },
+  contact: {
+    label: "Liên hệ",
+    sections: [
+      item("channels", "Kênh liên hệ", "Điện thoại, Zalo, Messenger.", false),
+      item("form", "Biểu mẫu liên hệ", "Biểu mẫu chọn trong cấu hình liên hệ (nếu có)."),
+    ],
+  },
+  map: {
+    label: "Bản đồ",
+    sortable: false,
+    sections: [
+      item("list", "Danh sách sân", "Ngăn tìm kiếm, danh sách và chi tiết sân.", false),
+      item("branch_chips", "Hàng tên sân", "Các nút tên sân nằm ngang phía trên bản đồ."),
+      item("near_me", "Tìm sân gần đây", "Nút lấy vị trí và thanh chọn khoảng cách."),
+      item("satellite", "Nút ảnh vệ tinh", "Đổi giữa bản đồ đường phố và ảnh vệ tinh."),
+      item("overview", "Nút xem toàn Việt Nam", "Thu bản đồ về toàn quốc."),
+    ],
+  },
+  areas: {
+    label: "Khu vực",
+    sections: [
+      item("provinces", "Tỉnh, thành phố", "Danh sách tỉnh, thành phố đang có sân.", false),
+      item("wards", "Phường, xã", "Danh sách phường, xã đang có sân."),
+    ],
+  },
 };
 
 export const layoutBody = z.object({
@@ -158,11 +198,12 @@ export class SiteLayoutService {
 
   /** Cho trang admin: danh sách trang, danh mục khối của trang đang chọn, cấu hình hiện tại và mốc cập nhật */
   async admin(page: string) {
-    const { label, sections } = pageOf(page);
+    const { label, sections, sortable = true } = pageOf(page);
     const row = await this.prisma.site_layouts.findUnique({ where: { page } });
     return {
       page,
       label,
+      sortable,
       pages: Object.entries(LAYOUT_PAGES).map(([key, value]) => ({ key, label: value.label })),
       catalog: sections,
       sections: row ? this.normalize(sections, row.sections) : defaultsOf(sections),

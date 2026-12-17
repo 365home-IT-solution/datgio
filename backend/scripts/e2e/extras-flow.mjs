@@ -1987,11 +1987,15 @@ async function main() {
   );
 
   /* ---------- 1y. Bố cục các trang khác ---------- */
-  t.section("1y. Bố cục chi tiết sân, đăng ký đối tác, hướng dẫn đặt sân");
+  t.section("1y. Bố cục các trang ngoài trang chủ");
   const otherPages = [
     ["court_detail", 10, "booking", "gallery"],
     ["partner_signup", 5, "hero", "plans"],
     ["how_to_book", 3, "steps", "faq"],
+    ["about", 3, "points", "owners"],
+    ["contact", 2, "channels", "form"],
+    ["areas", 2, "provinces", "wards"],
+    ["map", 5, "list", "satellite"],
   ];
   for (const [page, count, locked, optional] of otherPages) {
     const info = await call("GET", `/admin/site-layouts/${page}`, admin.token);

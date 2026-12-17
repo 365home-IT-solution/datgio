@@ -1598,6 +1598,8 @@ export type LayoutAdmin = {
   label: string;
   pages: { key: string; label: string }[];
   catalog: { key: string; label: string; description: string; canHide: boolean }[];
+  /** `false`: trang chỉ bật hoặc tắt thành phần, không kéo đổi thứ tự */
+  sortable: boolean;
   sections: LayoutSection[];
   /** Admin đã lưu cấu hình (false là đang dùng thứ tự mặc định) */
   customized: boolean;

@@ -28,6 +28,10 @@ export const DEFAULT_LAYOUTS = {
   ],
   partner_signup: ["hero", "features", "steps", "plans", "signup_form"],
   how_to_book: ["steps", "faq", "cta"],
+  about: ["points", "owners", "actions"],
+  contact: ["channels", "form"],
+  areas: ["provinces", "wards"],
+  map: ["list", "branch_chips", "near_me", "satellite", "overview"],
 } as const;
 
 export type LayoutPage = keyof typeof DEFAULT_LAYOUTS;

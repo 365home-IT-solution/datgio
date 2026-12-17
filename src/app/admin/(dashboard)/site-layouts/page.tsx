@@ -7,7 +7,16 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Bố cục trang" };
 
-const PAGES = ["home", "court_detail", "partner_signup", "how_to_book"] as const;
+const PAGES = [
+  "home",
+  "court_detail",
+  "partner_signup",
+  "how_to_book",
+  "about",
+  "contact",
+  "areas",
+  "map",
+] as const;
 
 /**
  * Bố cục các trang website: chọn trang, kéo thả để đổi thứ tự các khối và bật hoặc tắt từng khối. Khách thấy thay đổi
@@ -21,6 +30,10 @@ export default async function SiteLayoutsPage({ searchParams }: PageProps<"/admi
       home: routes.home,
       partner_signup: routes.partner,
       how_to_book: routes.howToBook,
+      about: routes.about,
+      contact: routes.contact,
+      areas: routes.areas,
+      map: routes.map,
     };
     // Trang chi tiết sân không có đường dẫn cố định: xem thử bằng một sân bất kỳ
     const preview =
