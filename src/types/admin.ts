@@ -1591,6 +1591,16 @@ export type StaffUser = {
     address: string | null;
   };
 };
+/** Bố cục trang chủ website (`GET /admin/site-layouts/home`) */
+export type HomeLayoutSection = { key: string; enabled: boolean };
+export type HomeLayoutAdmin = {
+  catalog: { key: string; label: string; description: string; canHide: boolean }[];
+  sections: HomeLayoutSection[];
+  /** Admin đã lưu cấu hình (false là đang dùng thứ tự mặc định) */
+  customized: boolean;
+  updatedAt: string | null;
+};
+
 /** Chuông thông báo của admin, đối tác, nhân viên (`GET /admin/me/notifications`) */
 export type AdminNotification = {
   id: string;

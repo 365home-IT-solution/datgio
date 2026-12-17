@@ -197,6 +197,7 @@ export const routes = {
   adminMediaPrivate: "/admin/media/private/",
   adminSeo: "/admin/seo/",
   adminSiteTree: "/admin/site-tree/",
+  adminSiteLayouts: "/admin/site-layouts/",
   adminAreas: "/admin/areas/",
   adminProvinces: "/admin/provinces/",
   adminWaitlists: "/admin/waitlists/",

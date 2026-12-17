@@ -14,6 +14,8 @@ import type {
   AdminRole,
   CourtPackageOrder,
   CourtPackageOrderList,
+  HomeLayoutAdmin,
+  HomeLayoutSection,
   MyPermissions,
   PackageRedemption,
   NotificationFeed,
@@ -1283,6 +1285,22 @@ export const adminApi = {
     }),
   deleteBankAccount: (token: string, id: number) =>
     backendFetch<{ id: number }>(`/admin/bank-accounts/${id}`, {
+      method: "DELETE",
+      accessToken: token,
+    }),
+  homeLayout: (token: string) =>
+    backendFetch<HomeLayoutAdmin>("/admin/site-layouts/home", {
+      method: "GET",
+      accessToken: token,
+    }),
+  saveHomeLayout: (token: string, sections: HomeLayoutSection[]) =>
+    backendFetch<HomeLayoutAdmin>("/admin/site-layouts/home", {
+      method: "PUT",
+      body: { sections },
+      accessToken: token,
+    }),
+  resetHomeLayout: (token: string) =>
+    backendFetch<HomeLayoutAdmin>("/admin/site-layouts/home", {
       method: "DELETE",
       accessToken: token,
     }),
