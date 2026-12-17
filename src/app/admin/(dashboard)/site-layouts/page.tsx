@@ -19,7 +19,7 @@ export default async function SiteLayoutsPage() {
           thì khách thấy ngay.
         </p>
       </section>
-      <HomeLayoutEditor key={layout.updatedAt ?? "default"} layout={layout} />
+      <HomeLayoutEditor layout={layout} />
     </>
   );
 }
