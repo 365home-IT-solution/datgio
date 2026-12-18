@@ -139,6 +139,11 @@ export function CourtMapView({
       list = list
         .filter((court) => maxKm >= 20 || dist(court) <= maxKm)
         .sort((a, b) => dist(a) - dist(b));
+    } else {
+      // Như 365sport: sân đang có khuyến mãi lên trước (sắp xếp ổn định nên giữ nguyên thứ tự còn lại)
+      list = [...list].sort(
+        (a, b) => Number(b.hasPromotion ?? false) - Number(a.hasPromotion ?? false),
+      );
     }
     return list;
   }, [courts, search, me, maxKm]);
@@ -361,6 +366,11 @@ export function CourtMapView({
                           {distance !== null && (
                             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-600">
                               {distance.toFixed(1)} km
+                            </span>
+                          )}
+                          {court.hasPromotion && (
+                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                              Đang giảm giá
                             </span>
                           )}
                           {court.priceFrom !== null && (

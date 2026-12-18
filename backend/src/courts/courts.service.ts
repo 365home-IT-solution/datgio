@@ -262,6 +262,28 @@ export class CourtsService {
     }));
   }
 
+  /**
+   * Sân đang có khuyến mãi giảm giá hiệu lực lúc này (như `has_promotion` của `SearchController` 365sport: chỉ loại giảm theo
+   * phần trăm hoặc số tiền, đang bật và trong thời hạn) để khách thấy và để xếp lên đầu.
+   */
+  private async promotedCourtIds(courtIds: bigint[]): Promise<Set<bigint>> {
+    if (courtIds.length === 0) return new Set();
+    const now = new Date();
+    const links = await this.prisma.court_promotion_slots.findMany({
+      where: {
+        court_units: { court_id: { in: courtIds }, is_active: true },
+        court_promotions: {
+          is_active: true,
+          type: { in: ["percentage", "fixed"] },
+          start_at: { lte: now },
+          end_at: { gte: now },
+        },
+      },
+      select: { court_units: { select: { court_id: true } } },
+    });
+    return new Set(links.map((link) => link.court_units.court_id));
+  }
+
   /** Sân đang hiển thị cho trang khách: tên, địa chỉ, số sân chơi, giá từ, ảnh bìa */
   async publicList(where: Prisma.courtsWhereInput = {}, take = 200) {
     const rows = await this.prisma.courts.findMany({
@@ -271,6 +293,7 @@ export class CourtsService {
       take,
     });
     const prices = await this.priceFrom(rows.map((row) => row.id));
+    const promoted = await this.promotedCourtIds(rows.map((row) => row.id));
     // Chỉ các trường dành cho khách: không lộ đối tác sở hữu, trạng thái hay số tiện ích
     return rows.map((row) => {
       const summary = this.toSummary(row, prices.get(row.id) ?? null);
@@ -285,6 +308,7 @@ export class CourtsService {
         address: summary.address,
         unitCount: summary.unitCount,
         priceFrom: summary.priceFrom,
+        hasPromotion: promoted.has(row.id),
         coverUrl: summary.coverUrl,
         latitude: row.latitude === null ? null : Number(row.latitude),
         longitude: row.longitude === null ? null : Number(row.longitude),
