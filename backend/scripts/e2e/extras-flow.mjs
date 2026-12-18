@@ -2123,6 +2123,46 @@ async function main() {
     show(report).slice(0, 200),
   );
 
+  t.section("1z2. Tổng quan: hoa hồng từ đối tác theo tháng");
+  const monthNow = vnDate(0).slice(0, 7);
+  const summary = await call(
+    "GET",
+    `/admin/court-settlements/summary?month=${monthNow}`,
+    admin.token,
+  );
+  const sRows = summary.json?.rows ?? [];
+  t.check(
+    "hoa hồng tháng này: có dòng đối tác, xếp theo hoa hồng giảm dần, tổng khớp từng dòng",
+    summary.status === 200 &&
+      summary.json?.month === monthNow &&
+      sRows.every((row, i) => i === 0 || sRows[i - 1].commission >= row.commission) &&
+      summary.json?.totalCommission === sRows.reduce((sum, row) => sum + row.commission, 0) &&
+      summary.json?.totalRevenue === sRows.reduce((sum, row) => sum + row.revenue, 0) &&
+      sRows.every(
+        (row) => row.revenue > 0 && row.commission === Math.round((row.revenue * row.rate) / 100),
+      ),
+    show(summary).slice(0, 300),
+  );
+  const summaryDefault = await call("GET", "/admin/court-settlements/summary", admin.token);
+  const summaryBad = await call(
+    "GET",
+    "/admin/court-settlements/summary?month=2026-13",
+    admin.token,
+  );
+  t.check(
+    "hoa hồng: bỏ trống tháng thì lấy tháng này, tháng sai bị từ chối (400)",
+    summaryDefault.status === 200 &&
+      summaryDefault.json?.month === monthNow &&
+      summaryBad.status === 400,
+    `${summaryDefault.status}/${summaryBad.status}`,
+  );
+  const summaryCustomer = await call("GET", "/admin/court-settlements/summary");
+  t.check(
+    "hoa hồng: không đăng nhập bị từ chối (401)",
+    summaryCustomer.status === 401,
+    String(summaryCustomer.status),
+  );
+
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {
     code,
