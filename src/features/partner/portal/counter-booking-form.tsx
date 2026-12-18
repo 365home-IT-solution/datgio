@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { routes } from "@/constants/routes";
 import { formatMinute } from "@/features/admin/court-booking";
 import { formatMoney } from "@/features/admin/format";
+import { DISCOUNT_BORDER } from "@/lib/slot-price";
 import { portalCreateBooking, portalPreviewBooking } from "@/features/partner/portal/actions";
 import type { PortalCalendar } from "@/services/backend/partner-portal";
 import { cn } from "@/lib/utils";
@@ -128,12 +129,23 @@ export function CounterBookingForm({
                       disabled={!free}
                       aria-pressed={on}
                       onClick={() => toggle(pick)}
-                      className={cn("w-full justify-between rounded-lg", !free && "bg-muted")}
+                      className={cn(
+                        "w-full justify-between rounded-lg",
+                        !free && "bg-muted",
+                        free && !on && (cell.discount ?? 0) > 0 && DISCOUNT_BORDER,
+                      )}
                     >
                       <span className="tabular-nums">
                         {formatMinute(cell.start)} - {formatMinute(cell.end)}
                       </span>
-                      <span>{free ? formatMoney(cell.price) : "Kín"}</span>
+                      <span className="flex items-center gap-2">
+                        {free ? formatMoney(Math.max(0, cell.price - (cell.discount ?? 0))) : "Kín"}
+                        {free && (cell.discount ?? 0) > 0 && (
+                          <s className="text-xs font-normal text-muted-foreground">
+                            {formatMoney(cell.price)}
+                          </s>
+                        )}
+                      </span>
                     </Button>
                   </li>
                 );

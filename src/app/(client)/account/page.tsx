@@ -138,7 +138,7 @@ async function AccountView({ searchParams }: Pick<PageProps<"/account">, "search
   const today = todayVietnam();
 
   return (
-    <div className="mt-8 grid gap-10 lg:grid-cols-[18rem_minmax(0,1fr)]">
+    <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[18rem_minmax(0,1fr)]">
       <section aria-labelledby="profile" className="h-fit rounded-2xl border p-5">
         <h2 id="profile" className="font-semibold">
           Thông tin

@@ -76,7 +76,7 @@ export function HandoverForm({ check }: { check: StockCheck }) {
           return (
             <li
               key={line.id}
-              className="grid gap-2 py-3 md:grid-cols-[minmax(0,1fr)_8rem_8rem_8rem] md:items-center"
+              className="grid grid-cols-[minmax(0,1fr)] gap-2 py-3 md:grid-cols-[minmax(0,1fr)_8rem_8rem_8rem] md:items-center"
             >
               <span className="min-w-0 truncate text-sm font-medium">{line.itemName}</span>
               <span className="text-sm text-muted-foreground">

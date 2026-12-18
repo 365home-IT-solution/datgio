@@ -39,10 +39,11 @@ import { OverviewModule } from "./overview/overview.module.js";
     // Đọc backend/.env (dev) + biến môi trường; sai thì dừng ngay khi khởi động
     ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnv }),
     loggerModule(),
-    // Giới hạn chung theo IP: 120 request / phút (route đăng nhập chặt hơn, xem AuthController)
-    // Trang admin (Next.js) gọi backend từ một địa chỉ duy nhất nên mọi lượt xem trang và hỏi trạng thái ảnh cộng dồn
-    // vào một IP: nới lên 300 / phút (route đăng nhập chặt hơn, xem AuthController)
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
+    // Giới hạn chung theo IP. Web (Next.js) gọi backend từ một địa chỉ duy nhất nên mọi lượt xem trang của MỌI người dùng
+    // (khách, đối tác, admin, kèm các lệnh hỏi quyền và làm mới trạng thái) cộng dồn vào một IP: 300 / phút đã bị vượt khi
+    // vài người cùng duyệt (trang trả lỗi 429), nên nới lên 1200 / phút. Route đăng nhập, OTP, đặt sân chặt hơn nhiều bằng
+    // `@Throttle` riêng (xem AuthController) nên việc nới này không mở thêm đường dò mật khẩu.
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 1200 }]),
     TerminusModule,
     PrismaModule,
     AccessModule,

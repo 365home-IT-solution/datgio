@@ -282,7 +282,7 @@ export function DocumentForm({
               return (
                 <div
                   key={line.key}
-                  className="grid gap-3 rounded-2xl border p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end"
+                  className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-2xl border p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end"
                 >
                   <SelectField
                     label="Vật tư"

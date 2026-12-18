@@ -26,6 +26,7 @@ export const partnerSubscriptionApi = {
     }),
   cancel: (token: string, id: number) =>
     backendFetch<{ ok: true }>(`/partner/subscription/payments/${id}/cancel`, {
+      method: "POST",
       accessToken: token,
     }),
   signup: (body: PartnerSignupInput, forwardedFor: string | null) =>

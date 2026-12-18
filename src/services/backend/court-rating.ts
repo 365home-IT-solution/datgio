@@ -55,6 +55,7 @@ export const ratingApi = {
     backendFetch<{ items: WishlistItem[] }>("/court-wishlist", { method: "GET", accessToken }),
   toggleWishlist: (accessToken: string, courtId: number) =>
     backendFetch<{ wishlisted: boolean }>(`/court-wishlist/${courtId}/toggle`, {
+      method: "POST",
       accessToken,
     }),
 };

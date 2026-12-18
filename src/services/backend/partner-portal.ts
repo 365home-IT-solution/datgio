@@ -43,7 +43,7 @@ export type PortalCalendar = {
   units: {
     id: number;
     name: string;
-    cells: { start: number; end: number; price: number; state: string }[];
+    cells: { start: number; end: number; price: number; discount?: number; state: string }[];
   }[];
   bookings: {
     unitId: number;
