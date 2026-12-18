@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { boardBlockSlots, boardGrid, holdCourtSlot, releaseCourtHold } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
+import { DISCOUNT_BORDER, shortMoney } from "@/lib/slot-price";
 import { cn } from "@/lib/utils";
 import { DragScrollRow } from "@/components/site/drag-scroll-row";
 import type { BoardCell, BoardCourt, BoardGrid } from "@/types/admin";
@@ -20,6 +21,8 @@ const PAGE_DAYS = 3;
 
 type GridUnit = BoardGrid["units"][number];
 
+const money = new Intl.NumberFormat("vi-VN");
+
 const CELL =
   "relative flex h-9 w-full items-center justify-center rounded-lg border text-[11px] font-medium transition-colors";
 
@@ -30,10 +33,6 @@ const LEGEND = [
   ["border border-dashed border-foreground/25 bg-background", "Còn trống"],
   ["bg-foreground/15", "Đã khoá"],
 ] as const;
-
-/** Viền nhiều màu cho ô trống của khung giờ đang có khuyến mãi */
-const DISCOUNT =
-  "border-2 border-transparent [background:linear-gradient(var(--color-background),var(--color-background))_padding-box,linear-gradient(120deg,var(--color-primary),var(--color-warning),var(--color-destructive))_border-box]";
 
 function ActionButton(props: React.ComponentProps<typeof Button>) {
   return (
@@ -157,12 +156,13 @@ export function CourtBoardCalendar({
     if (!row) return;
     setMessage("");
     if (cell?.kind === "held_mine") {
-      patch(unit.id, key, { kind: "free" });
+      patch(unit.id, key, { kind: "free", price: cell.price, discount: cell.discount });
       await releaseCourtHold(cell.holdId);
       return;
     }
     if (cell?.kind !== "free") return;
-    patch(unit.id, key, { kind: "held_mine", holdId: 0 });
+    const { price, discount } = cell;
+    patch(unit.id, key, { kind: "held_mine", holdId: 0, price, discount });
     const result = await holdCourtSlot(grid.court.id, {
       unitId: unit.id,
       date,
@@ -171,10 +171,10 @@ export function CourtBoardCalendar({
     }).catch(() => null);
     if (result?.ok) {
       touchRenew(mem.current);
-      patch(unit.id, key, { kind: "held_mine", holdId: result.data.id });
+      patch(unit.id, key, { kind: "held_mine", holdId: result.data.id, price, discount });
       return;
     }
-    patch(unit.id, key, { kind: "free" });
+    patch(unit.id, key, { kind: "free", price, discount });
     setMessage(result && !result.ok ? result.message : "Không giữ được ô này. Vui lòng thử lại.");
     setTick((value) => value + 1);
   };
@@ -299,7 +299,7 @@ export function CourtBoardCalendar({
             Có ghi chú
           </li>
           <li className="flex items-center gap-2">
-            <span aria-hidden className={cn("h-3.5 w-5 rounded", DISCOUNT)} />
+            <span aria-hidden className={cn("h-3.5 w-5 rounded", DISCOUNT_BORDER)} />
             Có giảm giá
           </li>
         </ul>
@@ -578,7 +578,6 @@ function RowCells({
           <div key={key}>
             <Cell
               cell={cell}
-              discounted={row.hasDiscount}
               marked={unlockKeys.includes(key)}
               onFree={() => onFree(row.id, date.iso)}
               onBlocked={() => onBlocked(key)}
@@ -593,14 +592,12 @@ function RowCells({
 
 function Cell({
   cell,
-  discounted,
   marked,
   onFree,
   onBlocked,
   onBooked,
 }: {
   cell: BoardCell;
-  discounted: boolean;
   marked: boolean;
   onFree: () => void;
   onBlocked: () => void;
@@ -676,19 +673,35 @@ function Cell({
           —
         </span>
       );
-    default:
+    default: {
+      const pay = Math.max(0, cell.price - cell.discount);
       return (
         <button
           type="button"
           onClick={onFree}
+          title={
+            cell.discount > 0
+              ? `Giá ${money.format(pay)}đ (gốc ${money.format(cell.price)}đ, đang giảm giá). Bấm để giữ chỗ`
+              : `Giá ${money.format(pay)}đ. Bấm để giữ chỗ`
+          }
+          aria-label={`Trống, ${shortMoney(pay)}${cell.discount > 0 ? ", đang giảm giá" : ""}`}
           className={cn(
             CELL,
-            "border-dashed border-foreground/25 text-muted-foreground hover:border-foreground hover:text-foreground",
-            discounted && DISCOUNT,
+            "flex-col gap-0 leading-none",
+            "border-dashed border-foreground/25 hover:border-foreground",
+            cell.discount > 0 && DISCOUNT_BORDER,
           )}
         >
-          Trống
+          <span className="text-xs font-semibold text-foreground tabular-nums">
+            {shortMoney(pay)}
+          </span>
+          {cell.discount > 0 && (
+            <span className="mt-0.5 text-[9px] font-normal text-muted-foreground line-through">
+              {shortMoney(cell.price)}
+            </span>
+          )}
         </button>
       );
+    }
   }
 }

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cellKey } from "@/features/admin/court-booking";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { DISCOUNT_BORDER, shortMoney } from "@/lib/slot-price";
 import { cn } from "@/lib/utils";
 import type { CourtCalendar, CourtCalendarCell } from "@/types/admin";
 
@@ -157,7 +158,9 @@ export function CourtSlotGrid({
                   aria-pressed={free ? on : undefined}
                   title={cell.label ?? undefined}
                   aria-label={`${WEEKDAY[day.weekday]} ${shortDate(day.date)} ${slot.label}${cell.label ? ` (${cell.label})` : ""}, ${
-                    free ? `${money.format(cell.price)} đồng` : STATE_LABEL[cell.state]
+                    free
+                      ? `${money.format(Math.max(0, cell.price - (cell.discount ?? 0)))} đồng${(cell.discount ?? 0) > 0 ? ", đang giảm giá" : ""}`
+                      : STATE_LABEL[cell.state]
                   }`}
                   onClick={() => onToggle(day.date, slot.start)}
                   className={cn(
@@ -165,6 +168,7 @@ export function CourtSlotGrid({
                     free &&
                       !on &&
                       "border-transparent bg-muted/60 text-primary shadow-[inset_0_1px_3px_rgb(0_0_0/0.08)] hover:border-primary",
+                    free && !on && (cell.discount ?? 0) > 0 && DISCOUNT_BORDER,
                     on &&
                       "border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
                     cell.state === "booked" &&
@@ -185,7 +189,19 @@ export function CourtSlotGrid({
                   ) : cell.state === "held" ? (
                     <span className="text-[11px]">Đang giữ</span>
                   ) : (
-                    <span>{money.format(cell.price)}đ</span>
+                    <span className="flex flex-col items-center leading-none">
+                      <span>{shortMoney(Math.max(0, cell.price - (cell.discount ?? 0)))}</span>
+                      {(cell.discount ?? 0) > 0 && (
+                        <span
+                          className={cn(
+                            "mt-0.5 text-[9px] font-normal line-through",
+                            on ? "text-primary-foreground/80" : "text-muted-foreground",
+                          )}
+                        >
+                          {shortMoney(cell.price)}
+                        </span>
+                      )}
+                    </span>
                   )}
                 </Button>
               );
@@ -198,6 +214,7 @@ export function CourtSlotGrid({
         {(
           [
             ["bg-muted/60 shadow-[inset_0_1px_3px_rgb(0_0_0/0.08)]", "Còn trống"],
+            [DISCOUNT_BORDER, "Đang giảm giá"],
             ["bg-primary", "Đã chọn"],
             ["bg-destructive/15", "Đã đặt"],
             ["bg-warning/30", "Đang giữ chỗ"],
