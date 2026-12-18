@@ -733,6 +733,18 @@ async function main() {
       }
       await pay(auto.account);
       check("đủ điều kiện và đúng tài khoản thì tự xác nhận", (await state()) === "confirmed");
+      // Tiền về sau khi đơn đã huỷ: ghi khoản hoàn chờ xử lý và báo khách (như `order_late_payment_refund` của 365sport)
+      await db.query("update court_bookings set status = 'cancelled' where code = $1", [code2]);
+      const late = await pay(auto.account);
+      const lateNote = await db.query(
+        "select title from court_booking_notifications n join court_bookings b on b.id = n.booking_id where b.code = $1 and n.kind like 'booking_late_payment%'",
+        [code2],
+      );
+      check(
+        "tiền về sau khi đơn đã huỷ: khách nhận thông báo cần hoàn tiền",
+        late.status === 200 && lateNote.rows.length === 1,
+        `${late.status} ${JSON.stringify(late.json)} ${lateNote.rows.length}`,
+      );
     }
   }
 
