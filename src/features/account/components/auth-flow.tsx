@@ -463,7 +463,7 @@ function RegisterStep({
             />
           </FieldGroup>
           <FieldErrors errors={[errors.name, errors.birthDate]} />
-          <p className={NOTE}>Ghi đúng họ tên trên CCCD để nhận phòng thuận lợi.</p>
+          <p className={NOTE}>Ghi đúng họ tên để sân đối chiếu thuận lợi khi bạn đến chơi.</p>
         </section>
 
         <section>

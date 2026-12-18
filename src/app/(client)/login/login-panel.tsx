@@ -28,7 +28,7 @@ export function LoginPanel() {
         </p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <Button asChild className="h-12 rounded-lg px-6 text-base font-semibold">
-            <Link href={routes.bookingLookup}>Xem đơn đặt phòng</Link>
+            <Link href={routes.bookingLookup}>Xem đơn đặt sân</Link>
           </Button>
           <Button
             type="button"

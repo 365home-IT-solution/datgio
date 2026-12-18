@@ -62,6 +62,7 @@ async function PromotionList() {
             <p className="line-clamp-3 text-sm text-muted-foreground">{item.description}</p>
           )}
           <dl className="mt-1 space-y-1 text-sm text-muted-foreground">
+            <div>Áp dụng: {item.courtName ?? "mọi sân"}</div>
             {item.minOrderValue !== null && <div>Đơn từ {money(item.minOrderValue)}</div>}
             {item.maxDiscount !== null && item.type === "percentage" && (
               <div>Giảm tối đa {money(item.maxDiscount)}</div>

@@ -155,6 +155,8 @@ export type PublicPromotion = {
   maxDiscount: number | null;
   startAt: string;
   endAt: string | null;
+  /** Tên sân khi mã chỉ áp cho một sân; null là mọi sân */
+  courtName: string | null;
 };
 
 /**

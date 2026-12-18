@@ -2175,6 +2175,24 @@ async function main() {
     isActive: true,
   });
   t.check("admin tạo mã giảm 10%, giới hạn 1 lượt", coupon.status === 201, show(coupon));
+  // Trang Khuyến mãi của khách đọc `court_coupons` (trước đây đọc nhầm bảng `coupons` của dự án cũ nên luôn trống)
+  const publicList = await call("GET", "/public/promotions");
+  const listedMine = (publicList.json ?? []).find((item) => item.code === code);
+  t.check(
+    "mã vừa tạo hiện ở danh sách khuyến mãi công khai, đúng mức giảm",
+    publicList.status === 200 &&
+      listedMine?.type === "percentage" &&
+      listedMine?.value === 10 &&
+      listedMine?.courtName === null,
+    show(publicList).slice(0, 200),
+  );
+  const adminPromos = await call("GET", "/admin/promotions", admin.token);
+  const mineAdmin = (adminPromos.json ?? []).find((item) => item.code === code);
+  t.check(
+    "trang admin Khuyến mãi thấy mã, đang chạy và hiện với khách",
+    adminPromos.status === 200 && mineAdmin?.status === "running" && mineAdmin?.listed === true,
+    show(adminPromos).slice(0, 200),
+  );
   const fixedCoupon = await call("POST", "/admin/court-coupons", admin.token, {
     code: `${code}F`,
     name: "E2E ma tien",

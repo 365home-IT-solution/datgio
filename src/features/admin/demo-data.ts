@@ -254,7 +254,7 @@ export function demoToday(now = new Date()): TodayOverview {
       {
         id: "m1",
         customer: "Nguyễn Minh Anh",
-        preview: "Cho mình hỏi có thể nhận phòng sớm lúc 9h không ạ?",
+        preview: "Cho mình hỏi có thể đổi sang khung giờ muộn hơn không ạ?",
         at: ago(4),
         unread: 2,
       },

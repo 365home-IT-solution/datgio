@@ -77,7 +77,7 @@ export default async function PartnersPage({ searchParams }: PageProps<"/admin/p
               <span className="min-w-0">
                 <span className="block truncate text-sm font-medium">{item.name}</span>
                 <span className="block truncate text-xs text-muted-foreground">
-                  {item.partnerType === "court" ? "Sân thể thao" : "Chỗ ở"}
+                  Sân thể thao
                   {item.taxCode ? ` · MST ${item.taxCode}` : ""}
                 </span>
               </span>
