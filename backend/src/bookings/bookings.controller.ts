@@ -13,6 +13,7 @@ import {
   adminListQuery,
   adminUpdateBody,
   availabilityQuery,
+  availableCourtsQuery,
   calendarQuery,
   cancelBody,
   checkInBody,
@@ -46,6 +47,24 @@ const mineQuery = zPage.extend({ courtId: z.coerce.number().int().positive().opt
 @Controller("courts")
 export class CourtAvailabilityController {
   constructor(private readonly bookings: BookingsService) {}
+
+  @Public()
+  @Get("available")
+  @ApiOperation({
+    summary: "Mã các sân còn khung giờ trống trong khoảng giờ của một ngày",
+    description:
+      "Khung giờ của sân chỉ cần giao với khoảng giờ tìm (như tìm sân theo giờ của 365sport); khung qua đêm, đã qua, đã đặt, đang giữ hoặc bị chặn không tính.",
+  })
+  async available(
+    @Query(new ZodBody(availableCourtsQuery)) query: z.infer<typeof availableCourtsQuery>,
+  ) {
+    return {
+      date: query.date,
+      timeFrom: query.timeFrom,
+      timeTo: query.timeTo,
+      courtIds: await this.bookings.availableCourtIds(query.date, query.fromMinute, query.toMinute),
+    };
+  }
 
   @Public()
   @Get(":id/availability")

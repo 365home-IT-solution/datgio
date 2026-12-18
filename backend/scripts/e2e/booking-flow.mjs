@@ -241,6 +241,39 @@ async function main() {
     typeof listed?.hasPromotion === "boolean" && (!promoToday || listed.hasPromotion === true),
     JSON.stringify({ listed: listed?.hasPromotion, promoToday }),
   );
+  // Tìm sân còn trống theo ngày và khoảng giờ (như `time_type=slot` của 365sport): khung giờ chỉ cần giao với khoảng tìm
+  const clock = (minute) =>
+    `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+  const findFree = (date, from, to) =>
+    call("GET", `/courts/available?date=${date}&timeFrom=${from}&timeTo=${to}`);
+  const exact = await findFree(day, clock(c1.start), clock(c1.end));
+  const overlap = await findFree(day, clock(Math.max(0, c1.start - 30)), clock(c1.start + 15));
+  const outside = await findFree(day, "00:00", "00:30");
+  {
+    check(
+      "tìm sân trống: đúng khung giờ trống thì có sân",
+      exact.status === 200 && exact.json?.courtIds?.includes(COURT),
+      show(exact),
+    );
+    check(
+      "tìm sân trống: khoảng giờ chỉ giao một phần khung giờ vẫn có sân (overlap, không cần nằm gọn)",
+      overlap.status === 200 && overlap.json?.courtIds?.includes(COURT),
+      show(overlap),
+    );
+    check(
+      "tìm sân trống: khoảng giờ không có khung nào thì không có sân",
+      outside.status === 200 && !outside.json?.courtIds?.includes(COURT),
+      show(outside),
+    );
+  }
+  const badOrder = await findFree(day, "20:00", "18:00");
+  const badClock = await findFree(day, "25:00", "26:00");
+  const noDate = await call("GET", "/courts/available?timeFrom=18:00&timeTo=20:00");
+  check(
+    "tìm sân trống: giờ ngược, giờ sai hoặc thiếu ngày bị từ chối (400)",
+    badOrder.status === 400 && badClock.status === 400 && noDate.status === 400,
+    `${badOrder.status}/${badClock.status}/${noDate.status}`,
+  );
   // Khoản giảm hiện trên ô phải đúng bằng khuyến mãi khi báo giá chính khung đó (nếu có ô đang giảm trong 10 ngày tới)
   let promoChecked = false;
   for (let offset = 0; offset < 10 && !promoChecked; offset++) {

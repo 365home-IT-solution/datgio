@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { getAllCourts } from "@/features/court/all-courts";
 import { CourtMapView } from "@/features/court/components/court-map-view";
-import { getArea } from "@/services/backend/catalog";
+import { getArea, getAvailableCourtIds } from "@/services/backend/catalog";
 import { getSiteConfig } from "@/services/backend/site-config";
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
@@ -42,8 +42,27 @@ async function Content({
 
   const inArea = area ? new Set(area.courts.map((court) => court.id)) : null;
   const type = one(query.type);
+  // Tìm sân còn trống theo ngày và khoảng giờ (`?date=&timeFrom=&timeTo=`), như `time_type=slot` của 365sport
+  const date = one(query.date);
+  const timeFrom = one(query.timeFrom);
+  const timeTo = one(query.timeTo);
+  const wantsFree =
+    date !== undefined &&
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    timeFrom !== undefined &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(timeFrom) &&
+    timeTo !== undefined &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(timeTo) &&
+    timeFrom < timeTo;
+  const freeIds = wantsFree ? await getAvailableCourtIds({ date, timeFrom, timeTo }) : null;
   const courts = all.courts.filter(
-    (court) => (!inArea || inArea.has(court.id)) && (!type || court.categorySlug === type),
+    (court) =>
+      (!inArea || inArea.has(court.id)) &&
+      (!type || court.categorySlug === type) &&
+      (!wantsFree || freeIds === null || freeIds.includes(court.id)),
+  );
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(
+    new Date(),
   );
   // Có khoá CARTO (Cài đặt > Bản đồ) thì dùng nền Voyager như 365sport, không thì nền Esri
   return (
@@ -51,6 +70,10 @@ async function Content({
       courts={courts}
       tileKey={config.CARTO_BASEMAPS_KEY || null}
       initialSearch={one(query.q)?.slice(0, 100) ?? ""}
+      freeFilter={{
+        today,
+        active: wantsFree ? { date, timeFrom, timeTo, failed: freeIds === null } : null,
+      }}
     />
   );
 }

@@ -16,6 +16,10 @@ import {
 } from "@/features/court/map-actions";
 import { fetchOsrmRoute } from "@/features/court/map-route";
 import { cn } from "@/lib/utils";
+import {
+  FreeSlotFilter,
+  type FreeSlotFilterState,
+} from "@/features/court/components/free-slot-filter";
 
 // Leaflet cần `window` → chỉ tải trên trình duyệt
 const CourtMap = dynamic(
@@ -64,6 +68,7 @@ export function CourtMapView({
   tileKey,
   initialSearch = "",
   parts,
+  freeFilter,
 }: {
   courts: CourtWithCategory[];
   tileKey: string | null;
@@ -71,6 +76,8 @@ export function CourtMapView({
   initialSearch?: string;
   /** Thành phần admin đang bật ở "Bố cục trang" (trang `/ban-do/`); không truyền thì hiện đủ */
   parts?: string[];
+  /** Bật ô "Tìm sân còn trống" (trang tìm sân `/s/`); không truyền thì không hiện */
+  freeFilter?: FreeSlotFilterState;
 }) {
   const shows = (part: string) => !parts || parts.includes(part);
   const [search, setSearch] = useState(initialSearch);
@@ -313,6 +320,7 @@ export function CourtMapView({
                     {geoError}
                   </p>
                 )}
+                {freeFilter && <FreeSlotFilter {...freeFilter} />}
               </div>
 
               {me && shows("near_me") && (
