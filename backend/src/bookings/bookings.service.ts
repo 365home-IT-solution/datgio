@@ -1135,7 +1135,11 @@ export class BookingsService {
       });
       packageUse = { id: pack.id, covered };
     }
-    const slotsTotal = slots.reduce((sum, slot) => sum + slot.price, 0);
+    const listTotal = slots.reduce((sum, slot) => sum + slot.price, 0);
+    // Như `OrderForm` của 365sport: đơn tạo tại quầy cũng được giảm theo khuyến mãi khung giờ, giảm cả ngày và giảm theo số
+    // khung (không có mã giảm giá và giảm giá khách quen), để giá khách thấy trên lưới giờ và tiền của đơn luôn khớp
+    const pricing = await this.price(input.courtId, slots, undefined, null, null);
+    const slotsTotal = listTotal - pricing.promotionDiscount - pricing.systemDiscount;
     const coach = input.coachId
       ? await this.coach.quote(input.courtId, input.coachId, slots)
       : null;
@@ -1177,9 +1181,11 @@ export class BookingsService {
     return {
       slots,
       extras,
+      listTotal,
       slotsTotal,
       extraTotal,
       total: slotsTotal + extraTotal,
+      pricing,
       packageUse,
       coach,
     };
@@ -1204,6 +1210,9 @@ export class BookingsService {
         unitPrice: extra.unit_price,
         amount: extra.amount,
       })),
+      listTotal: plan.listTotal,
+      promotionDiscount: plan.pricing.promotionDiscount,
+      systemDiscount: plan.pricing.systemDiscount,
       slotsTotal: plan.slotsTotal,
       extraTotal: plan.extraTotal,
       total: plan.total,
@@ -1297,6 +1306,7 @@ export class BookingsService {
         status: confirmed ? "confirmed" : "pending",
         total_amount: total,
         extra_amount: plan.extraTotal,
+        ...pricingFields(plan.pricing),
         deposit_amount: input.depositAmount,
         paid_amount: corporate ? total : input.paidAmount,
         note: input.note ?? null,

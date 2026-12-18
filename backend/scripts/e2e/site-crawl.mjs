@@ -325,6 +325,93 @@ try {
     jobs.push({ url, cookie: null });
   await pool(jobs, 4, ({ url, cookie }) => visit(url, cookie));
 
+  // Duyệt bằng trình duyệt thật (BROWSER=mobile hoặc desktop): đo tràn ngang, lỗi console và lỗi script của từng trang
+  if (process.env.BROWSER) {
+    const { chromium } = await import("playwright-core");
+    const mobile = process.env.BROWSER === "mobile";
+    const browser = await chromium.launch({
+      executablePath:
+        process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
+      headless: true,
+    });
+    const context = await browser.newContext({
+      viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      isMobile: mobile,
+      hasTouch: mobile,
+    });
+    const urlOf = (path) => new URL(path, WEB).href;
+    const cookiesOf = (header) =>
+      header
+        ? header.split("; ").map((pair) => {
+            const at = pair.indexOf("=");
+            return { name: pair.slice(0, at), value: pair.slice(at + 1), url: WEB };
+          })
+        : [];
+    let done = 0;
+    const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+    for (const { url, cookie } of jobs) {
+      if (OFF_FEATURES.some((prefix) => url.startsWith(prefix))) continue;
+      if (only && !only.test(url)) continue;
+      await context.clearCookies();
+      await context.addCookies(cookiesOf(cookie));
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(`script: ${error.message.slice(0, 120)}`));
+      page.on("console", (message) => {
+        if (message.type() === "error") errors.push(`console: ${message.text().slice(0, 120)}`);
+      });
+      try {
+        // Trang có luồng sự kiện (SSE) không bao giờ "yên mạng": chờ tải xong rồi đợi hydrate thay vì networkidle
+        await page.goto(urlOf(url), { waitUntil: "load", timeout: 30_000 });
+        await page.waitForTimeout(2500);
+      } catch (error) {
+        errors.push(`tải: ${error.message.slice(0, 100)}`);
+      }
+      const width = mobile ? 390 : 1440;
+      const overflow = await page
+        .evaluate(
+          ([limit, limitBad]) => {
+            const doc = document.documentElement;
+            if (doc.scrollWidth <= limit + 1) return null;
+            const clipped = (el) => {
+              for (let p = el.parentElement; p && p !== doc; p = p.parentElement) {
+                const o = getComputedStyle(p).overflowX;
+                if (["auto", "scroll", "hidden", "clip"].includes(o)) return true;
+              }
+              return false;
+            };
+            const bad = [];
+            for (const el of document.querySelectorAll("body *")) {
+              const r = el.getBoundingClientRect();
+              if (r.width > 0 && r.right > limit + 2 && !clipped(el)) {
+                bad.push(
+                  `${el.tagName.toLowerCase()}.${String(el.className).split(" ").slice(0, 2).join(".")} phải=${Math.round(r.right)}`,
+                );
+                if (bad.length >= Number(limitBad)) break;
+              }
+            }
+            return { scrollWidth: doc.scrollWidth, bad };
+          },
+          [width, process.env.OFFENDERS ?? 3],
+        )
+        .catch(() => null);
+      if (overflow) {
+        problems.push(
+          `${url} [${process.env.BROWSER}] tràn ngang: rộng ${overflow.scrollWidth}px > ${width}px (${overflow.bad.join("; ")})`,
+        );
+      }
+      // Bỏ qua tiếng ồn không phải lỗi của trang: tài nguyên bên thứ ba, bản đồ nền
+      for (const error of errors.filter(
+        (line) => !/tile|favicon|net::ERR_(BLOCKED|ABORTED)/i.test(line),
+      )) {
+        problems.push(`${url} [${process.env.BROWSER}] ${error}`);
+      }
+      await page.close();
+      if (++done % 25 === 0) console.log(`  ... ${done}/${jobs.length}`);
+    }
+    await browser.close();
+  }
+
   // Đường xuất tệp và API của khu admin: trả 200 (tệp) hoặc 4xx có chủ ý khi thiếu tham số, không bao giờ 5xx
   for (const url of [
     "/api/admin/court-bookings/export/",

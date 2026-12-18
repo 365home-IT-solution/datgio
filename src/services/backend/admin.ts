@@ -292,7 +292,7 @@ export const adminApi = {
   purgeMediaMany: (token: string, ids: number[]) =>
     backendFetch<MediaBulkResult>("/media/bulk-purge", { body: { ids }, accessToken: token }),
   emptyMediaTrash: (token: string) =>
-    backendFetch<MediaBulkResult>("/media/trash/empty", { accessToken: token }),
+    backendFetch<MediaBulkResult>("/media/trash/empty", { method: "POST", accessToken: token }),
   /** Cây thư mục ảnh (cha - con) */
   mediaFolders: (token: string) =>
     backendFetch<MediaFolder[]>("/media/folders", { method: "GET", accessToken: token }),
@@ -517,6 +517,7 @@ export const adminApi = {
     }),
   restoreCustomer: (token: string, id: string) =>
     backendFetch<AdminCustomerDetail>(`/admin/customer-accounts/${id}/restore`, {
+      method: "POST",
       accessToken: token,
     }),
   setCustomerStatus: (token: string, id: string, status: "active" | "inactive") =>
@@ -869,10 +870,14 @@ export const adminApi = {
     params: { scope?: "all" | "system" | "partner"; status?: "all" | "active" | "inactive" } = {},
   ) =>
     backendFetch<PriceTemplate[]>(`/admin/court-price-templates${query(params)}`, {
+      method: "GET",
       accessToken: token,
     }),
   priceTemplate: (token: string, id: number) =>
-    backendFetch<PriceTemplate>(`/admin/court-price-templates/${id}`, { accessToken: token }),
+    backendFetch<PriceTemplate>(`/admin/court-price-templates/${id}`, {
+      method: "GET",
+      accessToken: token,
+    }),
   createPriceTemplate: (token: string, body: PriceTemplateInput) =>
     backendFetch<PriceTemplate>("/admin/court-price-templates", { body, accessToken: token }),
   updatePriceTemplate: (token: string, id: number, body: PriceTemplateInput) =>
@@ -904,7 +909,10 @@ export const adminApi = {
     token: string,
     params: { courtId?: number; source?: PriceLogSource; page?: number; limit?: number } = {},
   ) =>
-    backendFetch<PriceLogList>(`/admin/court-price-logs${query(params)}`, { accessToken: token }),
+    backendFetch<PriceLogList>(`/admin/court-price-logs${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
   /* Bảng giá nâng cao (`backend/src/bookings/price-boards.controller.ts`) */
   priceBoards: (
     token: string,
@@ -992,6 +1000,7 @@ export const adminApi = {
   /** Mã VietQR để thu tiền của đơn; null khi không cần thu hoặc chưa có tài khoản nhận tiền */
   createCourtBookingPayos: (token: string, id: number) =>
     backendFetch<CourtBookingPayosLink>(`/admin/court-bookings/${id}/payos`, {
+      method: "POST",
       accessToken: token,
     }),
   courtBookingTransfer: (token: string, id: number) =>
@@ -1320,7 +1329,7 @@ export const adminApi = {
       id
         ? `/admin/me/notifications/${encodeURIComponent(id)}/read`
         : "/admin/me/notifications/read-all",
-      { accessToken: token },
+      { method: "POST", accessToken: token },
     ),
   myPermissions: (token: string) =>
     backendFetch<MyPermissions>("/admin/me/permissions", { method: "GET", accessToken: token }),

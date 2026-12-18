@@ -374,7 +374,9 @@ export const courtBookingApi = {
       { method: "GET" },
     ),
   payosByCode: (code: string) =>
-    backendFetch<PayosLink>(`/guest/court-bookings/by-code/${encodeURIComponent(code)}/payos`),
+    backendFetch<PayosLink>(`/guest/court-bookings/by-code/${encodeURIComponent(code)}/payos`, {
+      method: "POST",
+    }),
   guestTransfer: (code: string, phone: string) =>
     backendFetch<TransferInfo | null>(
       `/guest/court-bookings/${encodeURIComponent(code)}/transfer?phone=${encodeURIComponent(phone)}`,
@@ -394,9 +396,13 @@ export const courtBookingApi = {
   guestPayos: (code: string, phone: string) =>
     backendFetch<PayosLink>(
       `/guest/court-bookings/${encodeURIComponent(code)}/payos?phone=${encodeURIComponent(phone)}`,
+      { method: "POST" },
     ),
   customerPayos: (accessToken: string, code: string) =>
-    backendFetch<PayosLink>(`/court-bookings/${encodeURIComponent(code)}/payos`, { accessToken }),
+    backendFetch<PayosLink>(`/court-bookings/${encodeURIComponent(code)}/payos`, {
+      method: "POST",
+      accessToken,
+    }),
   customerTransfer: (accessToken: string, code: string) =>
     backendFetch<TransferInfo | null>(`/court-bookings/${encodeURIComponent(code)}/transfer`, {
       method: "GET",

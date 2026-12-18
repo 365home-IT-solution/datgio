@@ -330,7 +330,7 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
       id: "ranking",
       label: "Sân và khách nổi bật",
       node: (
-        <div className="grid gap-4 @4xl/main:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @4xl/main:grid-cols-2">
           <RankingCard
             id="top-courts"
             title="Sân thu nhiều nhất"
