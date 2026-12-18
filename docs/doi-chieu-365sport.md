@@ -1,8 +1,8 @@
 # Đối chiếu datgio với 365sport-cms
 
-Kết quả rà soát ngày 10/12/2026 giữa luồng khách và luồng admin của datgio với dự án gốc 365sport-cms. Quy tắc: mọi luồng
+Kết quả rà soát ngày 10/12/2026 (bổ sung ngày 18/12/2026) giữa luồng khách và luồng admin của datgio với dự án gốc 365sport-cms. Quy tắc: mọi luồng
 phải giống 365sport 100%; tính năng datgio có thêm mà 365sport không có ở web thì giữ nguyên. Kết luận dựa trên đọc mã hai
-phía, chưa chạy giao diện thật. Cột "Trạng thái" cập nhật khi sửa xong (PR đã merge vào `dev`).
+phía; nhóm F (18/12) có kiểm tra thêm trên trình duyệt cho phần đã sửa. Cột "Trạng thái" cập nhật khi sửa xong (PR đã merge vào `dev`).
 
 ## Khớp (đã đối chiếu)
 
@@ -23,21 +23,21 @@ huấn luyện viên, doanh nghiệp, kho, banner, popup, form, cài đặt, sao
 
 ## Nhóm B: đặt sân và thanh toán (khách)
 
-| #                            | Điểm lệch                                                                                                                                                       | Trạng thái                                        |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| B1                           | Hạn giữ chỗ và cách thanh toán: PayOS 15 phút và chuyển thẳng sang PayOS; chuyển khoản 60 phút; PayOS lỗi tự chuyển khoản; mỗi đối tác một phương thức hiệu lực | xong                                              |
-| B2                           | Không có trang kết quả PayOS (thành công, huỷ, đối chiếu trạng thái khi quay lại)                                                                               | xong                                              |
-| B3                           | `/s/` còn là trang tìm chỗ ở homestay; route homestay cũ (`/booking/[id]`, `/ticket-booking`, ...) vẫn mở                                                       | xong (đã dọn mã homestay, #428)                   |
-| B4                           | Giảm giá khách quen (đơn thứ 2, thứ 3 trở đi, đối tác ghi đè %); dòng "Giảm giá khách quen" ở xác nhận đặt lịch                                                 | xong                                              |
-| B5                           | Mua gói nhiều buổi ngay trên trang sân; khách vãng lai mua và dùng gói theo số điện thoại                                                                       | xong                                              |
-| B6                           | Tách "Thuê vật tư" (gắn kho, hiện "Còn N", khoá khi hết) khỏi "Thêm dịch vụ"                                                                                    | xong                                              |
-| B7                           | Một đơn chỉ gồm một sân chơi (bấm ô sân khác bị bỏ qua)                                                                                                         | chưa                                              |
-| B8                           | Lưới giờ: cửa sổ 15 ngày, hôm qua còn đặt được đến 07:30, nút Sau dừng ở ngày cuối                                                                              | chưa (không sao chép quy tắc 07:30, xem ghi chú)  |
-| B9                           | Thông báo trùng khung giờ nêu tên, SĐT che, trạng thái; lỗi mã giảm giá tách theo lý do                                                                         | cố ý khác: không lộ tên, số điện thoại khách khác |
-| B10                          | Xác nhận đặt lịch: popup chi tiết huấn luyện viên, khối chuyển khoản, lưu ý, nhãn "Xác nhận dùng gói"                                                           | chưa                                              |
-| B11                          | Lưới giờ: chú thích đủ (đang tư vấn, khuyến mãi, chờ thanh toán), thu phóng cột; lịch trang chủ lọc theo tỉnh                                                   | chưa                                              |
-| B12                          | Chi tiết đơn công khai theo mã (`/thong-tin-dat-phong/{code}`) cho khách vãng lai, không bắt SĐT                                                                | xong                                              |
-| B13                          | Đánh giá tính theo từng sân (datgio theo chi nhánh)                                                                                                             | giữ theo chi nhánh (chủ ý)                        |
+| #                            | Điểm lệch                                                                                                                                                       | Trạng thái                                                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| B1                           | Hạn giữ chỗ và cách thanh toán: PayOS 15 phút và chuyển thẳng sang PayOS; chuyển khoản 60 phút; PayOS lỗi tự chuyển khoản; mỗi đối tác một phương thức hiệu lực | xong                                                                                                                          |
+| B2                           | Không có trang kết quả PayOS (thành công, huỷ, đối chiếu trạng thái khi quay lại)                                                                               | xong                                                                                                                          |
+| B3                           | `/s/` còn là trang tìm chỗ ở homestay; route homestay cũ (`/booking/[id]`, `/ticket-booking`, ...) vẫn mở                                                       | xong (đã dọn mã homestay, #428)                                                                                               |
+| B4                           | Giảm giá khách quen (đơn thứ 2, thứ 3 trở đi, đối tác ghi đè %); dòng "Giảm giá khách quen" ở xác nhận đặt lịch                                                 | xong                                                                                                                          |
+| B5                           | Mua gói nhiều buổi ngay trên trang sân; khách vãng lai mua và dùng gói theo số điện thoại                                                                       | xong                                                                                                                          |
+| B6                           | Tách "Thuê vật tư" (gắn kho, hiện "Còn N", khoá khi hết) khỏi "Thêm dịch vụ"                                                                                    | xong                                                                                                                          |
+| B7                           | Một đơn chỉ gồm một sân chơi (bấm ô sân khác bị bỏ qua)                                                                                                         | chưa                                                                                                                          |
+| B8                           | Lưới giờ: cửa sổ 15 ngày, hôm qua còn đặt được đến 07:30, nút Sau dừng ở ngày cuối                                                                              | chưa (không sao chép quy tắc 07:30, xem ghi chú)                                                                              |
+| B9                           | Thông báo trùng khung giờ nêu tên, SĐT che, trạng thái; lỗi mã giảm giá tách theo lý do                                                                         | cố ý khác: không lộ tên, số điện thoại khách khác                                                                             |
+| B10                          | Xác nhận đặt lịch: popup chi tiết huấn luyện viên, khối chuyển khoản, lưu ý, nhãn "Xác nhận dùng gói"                                                           | chưa                                                                                                                          |
+| B11                          | Lưới giờ: chú thích đủ (đang tư vấn, khuyến mãi, chờ thanh toán), thu phóng cột; lịch trang chủ lọc theo tỉnh                                                   | một phần (chú thích "Đang giảm giá" xong #486; đang tư vấn, chờ thanh toán, thu phóng cột, lịch trang chủ lọc theo tỉnh chưa) |
+| B12                          | Chi tiết đơn công khai theo mã (`/thong-tin-dat-phong/{code}`) cho khách vãng lai, không bắt SĐT                                                                | xong                                                                                                                          |
+| B13                          | Đánh giá tính theo từng sân (datgio theo chi nhánh)                                                                                                             | giữ theo chi nhánh (chủ ý)                                                                                                    |
 | Ghi chú quyết định (nhóm B): |
 
 - B8: quy tắc "hôm qua vẫn đặt được đến 07:30" của 365sport cho đặt cả khung đã qua; datgio tính theo giờ kết thúc thật của từng khung (đúng cả khung qua đêm) nên không sao chép. Giới hạn 31 ngày của lưới chưa làm.
@@ -96,7 +96,45 @@ huấn luyện viên, doanh nghiệp, kho, banner, popup, form, cài đặt, sao
 | E16 | Module Nhân sự (phòng ban, chức danh, lương, chấm công, bảng lương)                                                                   | bỏ (người dùng quyết định không làm)                                                                                    |
 | E17 | Phân quyền theo từng màn (365sport: view, view_any, create, update, delete, delete_any cho mỗi resource)                              | xong (#430): 65 màn hình × 6 quyền, vai trò cũ tự quy đổi                                                               |
 
+## Nhóm F: việc chạy nền, thanh toán, tổng quan, tìm kiếm (rà ngày 18/12/2026)
+
+Đọc mã hai phía, đối chiếu từng lệnh định kỳ, webhook, dashboard, tìm kiếm, bảng giá, thông báo.
+
+### Khớp (không cần sửa)
+
+| Phần                       | Kết luận                                                                                                                                                                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Việc chạy nền              | Huỷ đơn quá hạn (trả lượt mã), nhắc nhận sân 2 giờ trước, nhắc sắp hết giờ, tự trả sân, dọn giữ chỗ và khoá giờ, xử lý gói đối tác hằng ngày (nhắc 30/7/3/1 ngày, báo hết hạn, link gia hạn)                                                               |
+| Bảng giá nâng cao          | Cùng cách chọn bảng thắng, chặn hai bảng ngang hàng trùng ngày, làm tròn 1.000đ. Khác nhỏ: hai bảng cùng ưu tiên và phạm vi mà một bảng không có ngày bắt đầu, datgio cho bảng đó thua (365sport cho thắng), hiếm gặp vì cả hai chặn trường hợp ngang hàng |
+| Báo cáo                    | Bảy loại báo cáo (doanh thu, đặt sân, khách, sân, lễ tân, tài chính, cuối ngày), gồm lấp đầy và giờ cao điểm                                                                                                                                               |
+| FAQ, trang, menu, biểu mẫu | Các trường khớp; chỉ so ở mức trường, chưa so giao diện                                                                                                                                                                                                    |
+| Camera (chức năng)         | Danh sách, thêm, sửa, xoá, xem trực tiếp, bản ghi, phát lại, cảnh báo, cài đặt Frigate, proxy media khớp từng endpoint                                                                                                                                     |
+
+### Điểm lệch đã sửa
+
+| #   | Điểm lệch                                                                                                                                                                    | Trạng thái  |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| F1  | Webhook chuyển khoản tự xác nhận mọi giao dịch đúng mã và số tiền; 365sport chỉ tự xác nhận khi đối tác chọn SePay và gói có `sepay_auto_confirm`, và số tài khoản phải khớp | xong (#484) |
+| F2  | Ô khung giờ hiện "Trống", viền màu tô theo cả hàng khung giờ; cần hiện giá phải trả, viền màu chỉ ở ô đang giảm giá đúng ngày và giờ                                         | xong (#486) |
+| F3  | Tổng quan thiếu kỳ 90 ngày, năm trước, khoảng ngày tùy chọn; thiếu xếp hạng sân và khách                                                                                     | xong (#488) |
+| F4  | Thiếu thông báo khách: khoản phát sinh (cần trả, đã trả), thu đủ phần còn lại, tiền về sau khi đơn đã huỷ                                                                    | xong (#491) |
+| F5  | Tìm kiếm không đánh dấu và không xếp sân đang khuyến mãi lên đầu                                                                                                             | xong (#493) |
+| F6  | Tổng quan thiếu hoa hồng đối tác theo tháng                                                                                                                                  | xong (#495) |
+| F7  | Không lọc được sân còn trống theo ngày và khoảng giờ                                                                                                                         | xong (#497) |
+
+### Điểm lệch còn lại
+
+| #   | Điểm lệch                                                                                                                               | Trạng thái                         |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| F8  | Camera: Frigate chỉ có một cấu hình chung (365sport mỗi đối tác một cấu hình); cảnh báo người lạ chưa gửi thông báo cho nhân viên cơ sở | tạm gác theo yêu cầu (18/12/2026)  |
+| F9  | Lọc sân trống theo cả tháng hoặc nhiều ngày (`time_type=day`, `month` của API app 365sport)                                             | chưa làm (web 365sport không dùng) |
+| F10 | Thông báo đẩy FCM cho khách vãng lai và khách đăng nhập (datgio chỉ có thông báo trong ứng dụng)                                        | chờ khoá Firebase                  |
+| F11 | Thống kê biểu mẫu, bài viết, Google Analytics trên tổng quan                                                                            | chưa làm                           |
+| F12 | Thông báo "thu đủ phần còn lại" và "khoản phát sinh đã trả" chưa có e2e riêng                                                           | chưa làm                           |
+| F13 | Lưới giờ của cổng đối tác dùng API khác nên chưa hiện giá sau khuyến mãi và viền khung giảm giá                                         | chưa làm                           |
+
+Datgio có thêm mà 365sport không có ở web (giữ nguyên): webhook Pay2S, ghi nhận khoản hoàn khi tiền về sau lúc đơn đã huỷ, kéo thả bố cục trang website trong admin.
+
 ## Chưa rà
 
-Dashboard, nhắc lịch (nội dung và thời điểm), camera, bảng giá chi tiết, tìm kiếm và bản đồ, FAQ, SEO, webhook Pay2S/Sepay,
-PayOS và Sepay với khoá thật, Zalo ZNS (OTP thật), CCCD khai báo lưu trú (có thể chỉ cho lưu trú).
+SEO (chạy qua WordPress, ngoài phạm vi so với 365sport), Zalo ZNS (OTP thật, cần khoá), PayOS và SePay với khoá thật, CCCD khai báo lưu trú (chỉ cho lưu trú, không áp dụng cho đặt sân).
