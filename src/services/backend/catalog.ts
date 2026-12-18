@@ -43,6 +43,8 @@ export type PublicCourt = {
   unitCount: number;
   /** Giá thấp nhất ở cột "Cố định"; null khi chưa có giá */
   priceFrom: number | null;
+  /** Đang có khuyến mãi giảm giá hiệu lực */
+  hasPromotion?: boolean;
   coverUrl: string | null;
   latitude?: number | null;
   longitude?: number | null;
@@ -154,6 +156,26 @@ export type PublicPromotion = {
   startAt: string;
   endAt: string | null;
 };
+
+/**
+ * Mã các sân còn khung giờ trống trong khoảng giờ của một ngày (API công khai `GET /courts/available`). Không cache vì
+ * phải đúng lúc khách tìm; backend lỗi thì trả null để trang báo không lọc được thay vì hiện danh sách rỗng.
+ */
+export async function getAvailableCourtIds(filter: {
+  date: string;
+  timeFrom: string;
+  timeTo: string;
+}): Promise<number[] | null> {
+  try {
+    const query = new URLSearchParams(filter).toString();
+    const result = await backendFetch<{ courtIds: number[] }>(`/courts/available?${query}`, {
+      method: "GET",
+    });
+    return result.courtIds;
+  } catch {
+    return null;
+  }
+}
 
 /** Khu vực có sân; backend lỗi thì trả rỗng để trang vẫn hiển thị */
 export async function getAreas(): Promise<PublicArea[]> {

@@ -226,6 +226,54 @@ async function main() {
     ),
     JSON.stringify(unit.cells.slice(0, 2)),
   );
+  // Danh sách sân của khách có cờ khuyến mãi (như `has_promotion` của 365sport) và đúng với lưới giờ hôm nay
+  const categories = await call("GET", "/sport-categories");
+  const lists = await Promise.all(
+    (categories.json ?? []).map((category) => call("GET", `/sport-categories/${category.slug}`)),
+  );
+  const listed = lists.flatMap((result) => result.json?.courts ?? []).find((c) => c.id === COURT);
+  const todayGrid = await call("GET", `/courts/${COURT}/availability?date=${vnDate(0)}`);
+  const promoToday = (todayGrid.json?.units ?? []).some((u) =>
+    u.cells.some((c) => c.state !== "past" && c.discount > 0),
+  );
+  check(
+    "danh sách sân: có cờ khuyến mãi boolean, bật khi sân có ô đang giảm hôm nay",
+    typeof listed?.hasPromotion === "boolean" && (!promoToday || listed.hasPromotion === true),
+    JSON.stringify({ listed: listed?.hasPromotion, promoToday }),
+  );
+  // Tìm sân còn trống theo ngày và khoảng giờ (như `time_type=slot` của 365sport): khung giờ chỉ cần giao với khoảng tìm
+  const clock = (minute) =>
+    `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+  const findFree = (date, from, to) =>
+    call("GET", `/courts/available?date=${date}&timeFrom=${from}&timeTo=${to}`);
+  const exact = await findFree(day, clock(c1.start), clock(c1.end));
+  const overlap = await findFree(day, clock(Math.max(0, c1.start - 30)), clock(c1.start + 15));
+  const outside = await findFree(day, "00:00", "00:30");
+  {
+    check(
+      "tìm sân trống: đúng khung giờ trống thì có sân",
+      exact.status === 200 && exact.json?.courtIds?.includes(COURT),
+      show(exact),
+    );
+    check(
+      "tìm sân trống: khoảng giờ chỉ giao một phần khung giờ vẫn có sân (overlap, không cần nằm gọn)",
+      overlap.status === 200 && overlap.json?.courtIds?.includes(COURT),
+      show(overlap),
+    );
+    check(
+      "tìm sân trống: khoảng giờ không có khung nào thì không có sân",
+      outside.status === 200 && !outside.json?.courtIds?.includes(COURT),
+      show(outside),
+    );
+  }
+  const badOrder = await findFree(day, "20:00", "18:00");
+  const badClock = await findFree(day, "25:00", "26:00");
+  const noDate = await call("GET", "/courts/available?timeFrom=18:00&timeTo=20:00");
+  check(
+    "tìm sân trống: giờ ngược, giờ sai hoặc thiếu ngày bị từ chối (400)",
+    badOrder.status === 400 && badClock.status === 400 && noDate.status === 400,
+    `${badOrder.status}/${badClock.status}/${noDate.status}`,
+  );
   // Khoản giảm hiện trên ô phải đúng bằng khuyến mãi khi báo giá chính khung đó (nếu có ô đang giảm trong 10 ngày tới)
   let promoChecked = false;
   for (let offset = 0; offset < 10 && !promoChecked; offset++) {
@@ -733,6 +781,18 @@ async function main() {
       }
       await pay(auto.account);
       check("đủ điều kiện và đúng tài khoản thì tự xác nhận", (await state()) === "confirmed");
+      // Tiền về sau khi đơn đã huỷ: ghi khoản hoàn chờ xử lý và báo khách (như `order_late_payment_refund` của 365sport)
+      await db.query("update court_bookings set status = 'cancelled' where code = $1", [code2]);
+      const late = await pay(auto.account);
+      const lateNote = await db.query(
+        "select title from court_booking_notifications n join court_bookings b on b.id = n.booking_id where b.code = $1 and n.kind like 'booking_late_payment%'",
+        [code2],
+      );
+      check(
+        "tiền về sau khi đơn đã huỷ: khách nhận thông báo cần hoàn tiền",
+        late.status === 200 && lateNote.rows.length === 1,
+        `${late.status} ${JSON.stringify(late.json)} ${lateNote.rows.length}`,
+      );
     }
   }
 

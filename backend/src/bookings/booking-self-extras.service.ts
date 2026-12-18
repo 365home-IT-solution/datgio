@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { apiError } from "../common/errors.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { WarehouseRentalsService } from "../warehouse/warehouse-rentals.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { BookingDiscountService } from "./booking-discount.service.js";
@@ -22,6 +23,7 @@ export class BookingSelfExtrasService {
     private readonly bookings: BookingsService,
     private readonly discounts: BookingDiscountService,
     private readonly rentals: WarehouseRentalsService,
+    private readonly notify: NotificationsService,
   ) {}
 
   /** Chỉ đơn đã xác nhận (đã có tiền) và chưa trả sân mới đặt thêm được */
@@ -167,6 +169,10 @@ export class BookingSelfExtrasService {
       data: { extra_due_at: due, updated_at: new Date() },
     });
     const charge = await this.bookings.transferById(id);
+    // Chỉ báo khi khoản phát sinh mới xuất hiện, không báo lại mỗi lần khách làm mới mã QR hết hạn
+    if (!row.extra_due_at || row.extra_due_at.getTime() < Date.now()) {
+      await this.notify.bookingEvent(id, "extra_due", { amount: diff });
+    }
     return { diff, charge, booking: await this.bookings.byId(id) };
   }
 }

@@ -438,9 +438,9 @@ export class BookingsService {
    * Lưới khung giờ của từng sân chơi trong một ngày: mỗi ô là một khung giờ cố định của sân chơi kèm giá của khung và trạng
    * thái trống / đã đặt / đang giữ / đã qua / bị chặn (như `getTimeslotGridData` của 365sport).
    */
-  async availability(courtId: number, date: string) {
+  async availability(courtId: number, date: string, sweep = true) {
     const now = new Date();
-    await this.sweepExpired(now);
+    if (sweep) await this.sweepExpired(now);
     this.assertDate(date);
     const { court, units } = await this.pricingByUnit(BigInt(courtId));
     const unitIds = [...units.keys()];
@@ -507,6 +507,44 @@ export class BookingsService {
         }),
       })),
     };
+  }
+
+  /**
+   * Sân còn ít nhất một khung giờ trống trong khoảng giờ khách tìm vào một ngày (như `time_type=slot` của
+   * `RoomSearchService` 365sport): khung giờ chỉ cần GIAO với `[fromMinute, toMinute)`, không cần nằm gọn trong đó, vì
+   * khung giờ thật của sân thường lệch giờ tròn khách chọn. Khung qua đêm không tính; khung đã qua, đã đặt, đang giữ hoặc
+   * bị chặn không phải ô trống.
+   */
+  async availableCourtIds(date: string, fromMinute: number, toMinute: number): Promise<number[]> {
+    this.assertDate(date);
+    await this.sweepExpired();
+    const courts = await this.prisma.courts.findMany({
+      where: { deleted_at: null, is_active: true },
+      select: { id: true },
+      orderBy: { id: "asc" },
+      take: 500,
+    });
+    const free: number[] = [];
+    // Chia từng nhóm nhỏ để không mở quá nhiều truy vấn cùng lúc
+    for (let index = 0; index < courts.length; index += 8) {
+      const group = courts.slice(index, index + 8);
+      const grids = await Promise.all(
+        group.map((court) => this.availability(Number(court.id), date, false)),
+      );
+      grids.forEach((grid, position) => {
+        const found = grid.units.some((unit) =>
+          unit.cells.some(
+            (cell) =>
+              cell.state === "free" &&
+              cell.end <= 1440 &&
+              cell.start < toMinute &&
+              cell.end > fromMinute,
+          ),
+        );
+        if (found) free.push(Number(group[position].id));
+      });
+    }
+    return free;
   }
 
   /**
@@ -3812,6 +3850,13 @@ export class BookingsService {
     if (confirm) {
       await this.membership.onBookingPaid(row.id);
       await this.notify.bookingEvent(row.id, "paid");
+    } else if (
+      row.status === "confirmed" &&
+      Number(row.paid_amount) < Number(row.total_amount) &&
+      paid >= Number(row.total_amount)
+    ) {
+      // Đơn đã xác nhận nhờ cọc, nay thu đủ phần còn lại (như `order_remaining_paid` của 365sport)
+      await this.notify.bookingEvent(row.id, "remaining_paid");
     }
     return this.byId(row.id);
   }

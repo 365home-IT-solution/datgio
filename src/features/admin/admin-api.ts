@@ -34,6 +34,23 @@ export async function staffTokenOrNull(): Promise<string | null> {
  * Đọc dữ liệu cho trang admin (Server Component): kiểm tra quyền, gọi API quản trị của backend.
  * Không tìm thấy (404) → trang 404; hết phiên (401) → đăng nhập lại.
  */
+/**
+ * Đọc một khối phụ của trang mà vai trò hiện tại có thể không được xem: không có quyền (403) hoặc không có (404) thì trả
+ * `null` để ẩn khối, không chuyển sang trang "không có quyền" như `loadAdmin`.
+ */
+export async function loadAdminOptional<T>(read: (api: AdminApi, token: string) => Promise<T>) {
+  const token = await adminToken();
+  try {
+    return await read(adminApi, token);
+  } catch (error) {
+    if (error instanceof BackendError && (error.status === 403 || error.status === 404)) {
+      return null;
+    }
+    if (error instanceof BackendError && error.status === 401) redirect(routes.adminLogin);
+    throw error;
+  }
+}
+
 export async function loadAdmin<T>(read: (api: AdminApi, token: string) => Promise<T>) {
   const token = await adminToken();
   try {

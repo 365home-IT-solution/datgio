@@ -21,6 +21,22 @@ export const slotBody = z
 
 export const availabilityQuery = z.object({ date: zDate });
 
+const zClock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Giờ phải dạng HH:mm.");
+const minutesOf = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+
+/** Tìm sân còn trống: ngày và khoảng giờ (`timeFrom` < `timeTo`, cùng một ngày) */
+export const availableCourtsQuery = z
+  .object({ date: zDate, timeFrom: zClock, timeTo: zClock })
+  .refine((value) => minutesOf(value.timeFrom) < minutesOf(value.timeTo), {
+    message: "Giờ bắt đầu phải trước giờ kết thúc.",
+    path: ["timeTo"],
+  })
+  .transform((value) => ({
+    ...value,
+    fromMinute: minutesOf(value.timeFrom),
+    toMinute: minutesOf(value.timeTo),
+  }));
+
 /** Lưới ngày × khung giờ của một sân chơi: bắt đầu từ `from` (mặc định hôm nay), `days` ngày (mặc định 14) */
 export const calendarQuery = z.object({
   from: zDate.optional(),

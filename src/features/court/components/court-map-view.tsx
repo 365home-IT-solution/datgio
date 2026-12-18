@@ -16,6 +16,10 @@ import {
 } from "@/features/court/map-actions";
 import { fetchOsrmRoute } from "@/features/court/map-route";
 import { cn } from "@/lib/utils";
+import {
+  FreeSlotFilter,
+  type FreeSlotFilterState,
+} from "@/features/court/components/free-slot-filter";
 
 // Leaflet cần `window` → chỉ tải trên trình duyệt
 const CourtMap = dynamic(
@@ -64,6 +68,7 @@ export function CourtMapView({
   tileKey,
   initialSearch = "",
   parts,
+  freeFilter,
 }: {
   courts: CourtWithCategory[];
   tileKey: string | null;
@@ -71,6 +76,8 @@ export function CourtMapView({
   initialSearch?: string;
   /** Thành phần admin đang bật ở "Bố cục trang" (trang `/ban-do/`); không truyền thì hiện đủ */
   parts?: string[];
+  /** Bật ô "Tìm sân còn trống" (trang tìm sân `/s/`); không truyền thì không hiện */
+  freeFilter?: FreeSlotFilterState;
 }) {
   const shows = (part: string) => !parts || parts.includes(part);
   const [search, setSearch] = useState(initialSearch);
@@ -139,6 +146,11 @@ export function CourtMapView({
       list = list
         .filter((court) => maxKm >= 20 || dist(court) <= maxKm)
         .sort((a, b) => dist(a) - dist(b));
+    } else {
+      // Như 365sport: sân đang có khuyến mãi lên trước (sắp xếp ổn định nên giữ nguyên thứ tự còn lại)
+      list = [...list].sort(
+        (a, b) => Number(b.hasPromotion ?? false) - Number(a.hasPromotion ?? false),
+      );
     }
     return list;
   }, [courts, search, me, maxKm]);
@@ -308,6 +320,7 @@ export function CourtMapView({
                     {geoError}
                   </p>
                 )}
+                {freeFilter && <FreeSlotFilter {...freeFilter} />}
               </div>
 
               {me && shows("near_me") && (
@@ -361,6 +374,11 @@ export function CourtMapView({
                           {distance !== null && (
                             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-600">
                               {distance.toFixed(1)} km
+                            </span>
+                          )}
+                          {court.hasPromotion && (
+                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                              Đang giảm giá
                             </span>
                           )}
                           {court.priceFrom !== null && (

@@ -5,6 +5,7 @@ import { type AuthUser, CurrentUser, Kinds } from "../common/access.js";
 import { apiError } from "../common/errors.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { zId } from "../common/values.js";
+import { vietnamNow } from "./bookings.service.js";
 import {
   adjustBody,
   CourtSettlementsService,
@@ -13,6 +14,13 @@ import {
   rateBody,
   settlementQuery,
 } from "./court-settlements.service.js";
+
+const summaryQuery = z.object({
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Tháng phải dạng YYYY-MM.")
+    .optional(),
+});
 
 type BodySchema = Extract<Parameters<typeof ApiBody>[0], { schema: unknown }>["schema"];
 
@@ -32,6 +40,15 @@ export class CourtSettlementsAdminController {
   @ApiOperation({ summary: "Bảng đối soát: lọc theo tháng, trạng thái, đối tác" })
   list(@Query(new ZodBody(settlementQuery)) query: z.infer<typeof settlementQuery>) {
     return this.settlements.list(query);
+  }
+
+  @Get("summary")
+  @ApiOperation({
+    summary:
+      "Hoa hồng từng đối tác trong một tháng (mặc định tháng này, số tạm tính) cho trang Tổng quan",
+  })
+  summary(@Query(new ZodBody(summaryQuery)) query: z.infer<typeof summaryQuery>) {
+    return this.settlements.summary(query.month ?? vietnamNow().date.slice(0, 7));
   }
 
   @Get("partners")
