@@ -31,7 +31,11 @@ export default async function CourtReportsPage({
   searchParams,
 }: PageProps<"/admin/court-reports">) {
   const params = await searchParams;
-  const range = parseRange(one(params.range));
+  const range = parseRange({
+    range: one(params.range),
+    from: one(params.from),
+    to: one(params.to),
+  });
   const [revenue, bookings, endOfDay, customers, occupancy, reception, finance] = await loadAdmin(
     (api, token) =>
       Promise.all([

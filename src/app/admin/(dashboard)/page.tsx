@@ -80,7 +80,11 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
   if (account.kind === "partner") redirect(routes.adminCourtBookings);
   const params = await searchParams;
   const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
-  const range = parseRange(one(params.range));
+  const range = parseRange({
+    range: one(params.range),
+    from: one(params.from),
+    to: one(params.to),
+  });
 
   const demo = one(params.demo) === "1";
   const [stats, realRevenue, realToday, board] = await loadAdmin((api, token) =>
@@ -312,6 +316,38 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
       ),
     },
     {
+      id: "ranking",
+      label: "Sân và khách nổi bật",
+      node: (
+        <div className="grid gap-4 @4xl/main:grid-cols-2">
+          <RankingCard
+            id="top-courts"
+            title="Sân thu nhiều nhất"
+            caption={rangeCaption(range)}
+            empty="Chưa có khoản thu nào trong kỳ."
+            rows={revenue.topCourts.map((item) => ({
+              key: String(item.id),
+              name: item.name,
+              detail: `${item.orders} đơn`,
+              amount: item.revenue,
+            }))}
+          />
+          <RankingCard
+            id="top-customers"
+            title="Khách chi nhiều nhất"
+            caption={rangeCaption(range)}
+            empty="Chưa có khách nào thanh toán trong kỳ."
+            rows={revenue.topCustomers.map((item) => ({
+              key: item.phone,
+              name: item.name,
+              detail: `${item.phone} · ${item.orders} đơn`,
+              amount: item.revenue,
+            }))}
+          />
+        </div>
+      ),
+    },
+    {
       id: "court-board",
       label: "Tình trạng sân",
       node: <CourtBoard initial={board} />,
@@ -517,5 +553,49 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
       )}
       <SortableSections storageKey="admin-dashboard-order-v3" sections={sections} />
     </>
+  );
+}
+
+/** Bảng xếp hạng ngắn (tối đa 5 dòng): thứ hạng, tên, chi tiết và số tiền thu được */
+function RankingCard({
+  id,
+  title,
+  caption,
+  empty,
+  rows,
+}: {
+  id: string;
+  title: string;
+  caption: string;
+  empty: string;
+  rows: { key: string; name: string; detail: string; amount: number }[];
+}) {
+  return (
+    <section aria-labelledby={`${id}-heading`} className={CARD}>
+      <h2 id={`${id}-heading`} className="text-lg font-semibold">
+        {title}
+      </h2>
+      <p className="text-sm text-muted-foreground">Tiền đã thu · {caption}</p>
+      {rows.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">{empty}</p>
+      ) : (
+        <ol className="mt-4 flex flex-col gap-2">
+          {rows.map((row, index) => (
+            <li key={row.key} className="flex items-center gap-3 rounded-2xl bg-muted px-4 py-3">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-background text-sm font-semibold tabular-nums">
+                {index + 1}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{row.name}</span>
+                <span className="block truncate text-xs text-muted-foreground">{row.detail}</span>
+              </span>
+              <span className="shrink-0 text-sm font-semibold tabular-nums">
+                {formatMoney(row.amount)}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }

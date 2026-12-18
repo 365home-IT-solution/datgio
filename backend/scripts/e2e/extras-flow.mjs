@@ -19,6 +19,7 @@ import {
   runner,
   show,
   slotOf,
+  vnDate,
 } from "./lib.mjs";
 
 const db = await connectDb();
@@ -2042,6 +2043,86 @@ async function main() {
   );
 
   /* ---------- 2. Mã giảm giá ---------- */
+  t.section("1z. Tổng quan: kỳ 90 ngày, năm trước, khoảng ngày tùy chọn và xếp hạng sân, khách");
+  const rev = (query) => call("GET", `/admin/revenue?${query}`, admin.token);
+  const r90 = await rev("range=90d");
+  t.check(
+    "kỳ 90 ngày: đủ 90 cột ngày, có ngày đầu và cuối",
+    r90.status === 200 &&
+      r90.json?.bucket === "day" &&
+      r90.json?.series?.length === 90 &&
+      r90.json?.from === r90.json?.series?.[0]?.date,
+    show(r90).slice(0, 300),
+  );
+  const lastYear = await rev("range=last_year");
+  const thisYear = Number(vnDate(0).slice(0, 4));
+  t.check(
+    "năm trước: 12 cột tháng của năm trước",
+    lastYear.status === 200 &&
+      lastYear.json?.bucket === "month" &&
+      lastYear.json?.series?.length === 12 &&
+      lastYear.json?.series?.[0]?.date === `${thisYear - 1}-01`,
+    show(lastYear).slice(0, 300),
+  );
+  const from = vnDate(-9);
+  const to = vnDate(0);
+  const ten = await rev(`range=custom&from=${from}&to=${to}`);
+  t.check(
+    "khoảng tùy chọn 10 ngày: 10 cột ngày, ngày đầu và cuối đúng",
+    ten.status === 200 &&
+      ten.json?.series?.length === 10 &&
+      ten.json?.from === from &&
+      ten.json?.to === to,
+    show(ten).slice(0, 300),
+  );
+  const oneDay = await rev(`range=custom&from=${to}&to=${to}`);
+  t.check(
+    "khoảng tùy chọn một ngày chia theo giờ",
+    oneDay.status === 200 && oneDay.json?.bucket === "hour" && oneDay.json?.series?.length === 24,
+    show(oneDay).slice(0, 200),
+  );
+  const long = await rev(`range=custom&from=${vnDate(-200)}&to=${to}`);
+  t.check(
+    "khoảng tùy chọn trên 92 ngày chia theo tháng",
+    long.status === 200 && long.json?.bucket === "month" && long.json?.series?.length >= 7,
+    show(long).slice(0, 200),
+  );
+  const noDates = await rev("range=custom");
+  const backwards = await rev(`range=custom&from=${to}&to=${from}`);
+  const tooLong = await rev(`range=custom&from=${vnDate(-400)}&to=${to}`);
+  t.check(
+    "khoảng tùy chọn thiếu ngày, ngược hoặc quá 366 ngày bị từ chối (400)",
+    noDates.status === 400 && backwards.status === 400 && tooLong.status === 400,
+    `${noDates.status}/${backwards.status}/${tooLong.status}`,
+  );
+  const rank = ten.json;
+  t.check(
+    "xếp hạng: tối đa 5 sân và 5 khách, giảm dần theo tiền thu",
+    Array.isArray(rank?.topCourts) &&
+      Array.isArray(rank?.topCustomers) &&
+      rank.topCourts.length <= 5 &&
+      rank.topCustomers.length <= 5 &&
+      rank.topCourts.every((row, i, rows) => i === 0 || rows[i - 1].revenue >= row.revenue) &&
+      rank.topCustomers.every((row, i, rows) => i === 0 || rows[i - 1].revenue >= row.revenue),
+    JSON.stringify([rank?.topCourts, rank?.topCustomers]).slice(0, 300),
+  );
+  const rankTotal = (rank?.topCourts ?? []).reduce((sum, row) => sum + row.revenue, 0);
+  t.check(
+    "xếp hạng sân không vượt tổng doanh thu của kỳ",
+    rankTotal <= Math.round(rank?.revenue ?? 0) + 1,
+    `${rankTotal} so với ${rank?.revenue}`,
+  );
+  const report = await call(
+    "GET",
+    `/admin/court-reports/revenue?range=custom&from=${from}&to=${to}`,
+    admin.token,
+  );
+  t.check(
+    "báo cáo nhận cùng khoảng tùy chọn",
+    report.status === 200 && report.json?.period?.start === from && report.json?.period?.end === to,
+    show(report).slice(0, 200),
+  );
+
   t.section("2. Mã giảm giá: áp, giới hạn lượt, trả lượt khi đơn hết hạn");
   const coupon = await call("POST", "/admin/court-coupons", admin.token, {
     code,
