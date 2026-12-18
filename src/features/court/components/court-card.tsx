@@ -46,6 +46,11 @@ export function CourtCard({ court }: { court: PublicCourt }) {
               <span className="font-semibold">Từ {money(court.priceFrom)}</span>
             </>
           )}
+          {court.hasPromotion && (
+            <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+              Đang giảm giá
+            </span>
+          )}
         </p>
       </div>
     </article>

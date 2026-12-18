@@ -226,6 +226,21 @@ async function main() {
     ),
     JSON.stringify(unit.cells.slice(0, 2)),
   );
+  // Danh sách sân của khách có cờ khuyến mãi (như `has_promotion` của 365sport) và đúng với lưới giờ hôm nay
+  const categories = await call("GET", "/sport-categories");
+  const lists = await Promise.all(
+    (categories.json ?? []).map((category) => call("GET", `/sport-categories/${category.slug}`)),
+  );
+  const listed = lists.flatMap((result) => result.json?.courts ?? []).find((c) => c.id === COURT);
+  const todayGrid = await call("GET", `/courts/${COURT}/availability?date=${vnDate(0)}`);
+  const promoToday = (todayGrid.json?.units ?? []).some((u) =>
+    u.cells.some((c) => c.state !== "past" && c.discount > 0),
+  );
+  check(
+    "danh sách sân: có cờ khuyến mãi boolean, bật khi sân có ô đang giảm hôm nay",
+    typeof listed?.hasPromotion === "boolean" && (!promoToday || listed.hasPromotion === true),
+    JSON.stringify({ listed: listed?.hasPromotion, promoToday }),
+  );
   // Khoản giảm hiện trên ô phải đúng bằng khuyến mãi khi báo giá chính khung đó (nếu có ô đang giảm trong 10 ngày tới)
   let promoChecked = false;
   for (let offset = 0; offset < 10 && !promoChecked; offset++) {

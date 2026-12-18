@@ -43,6 +43,8 @@ export type PublicCourt = {
   unitCount: number;
   /** Giá thấp nhất ở cột "Cố định"; null khi chưa có giá */
   priceFrom: number | null;
+  /** Đang có khuyến mãi giảm giá hiệu lực */
+  hasPromotion?: boolean;
   coverUrl: string | null;
   latitude?: number | null;
   longitude?: number | null;
