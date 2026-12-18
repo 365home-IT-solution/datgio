@@ -1,10 +1,9 @@
 import { Injectable } from "@nestjs/common";
-import { z } from "zod";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { REVENUE_RANGES, vnDate, windowOf } from "../overview/revenue.service.js";
+import { type RangeQuery, rangeQueryOf, vnDate, windowOf } from "../overview/revenue.service.js";
 
-export const reportQuery = z.object({ range: z.enum(REVENUE_RANGES).default("7d") });
-export type ReportQuery = z.infer<typeof reportQuery>;
+export const reportQuery = rangeQueryOf("7d");
+export type ReportQuery = RangeQuery;
 
 const DAY = 86_400_000;
 /** Số ngày tối đa vẫn chia theo từng ngày; dài hơn thì gộp theo tháng (như `BookingReportService`) */
@@ -21,8 +20,8 @@ const PAID_STATUSES = ["confirmed", "completed"];
 export class CourtReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private period(range: ReportQuery["range"]) {
-    const { since, until } = windowOf(range, new Date());
+  private period(query: ReportQuery) {
+    const { since, until } = windowOf(query.range, new Date(), query);
     return {
       since,
       until,
@@ -64,7 +63,7 @@ export class CourtReportsService {
 
   /** Doanh số (số đơn đã thanh toán) và doanh thu (tiền đã thu) của từng sân thể thao, kèm tổng cộng */
   async revenue(query: ReportQuery) {
-    const { since, until, period } = this.period(query.range);
+    const { since, until, period } = this.period(query);
     const grouped = await this.prisma.court_bookings.groupBy({
       by: ["court_id"],
       where: { created_at: { gte: since, lt: until }, status: { in: PAID_STATUSES } },
@@ -124,7 +123,7 @@ export class CourtReportsService {
 
   /** Đặt sân theo thời gian, top nhân viên tạo đơn nhiều nhất và tỷ lệ huỷ trong kỳ */
   async bookings(query: ReportQuery) {
-    const { since, until, period } = this.period(query.range);
+    const { since, until, period } = this.period(query);
     const where = { created_at: { gte: since, lt: until } };
     const days = Math.max(1, Math.round((until.getTime() - since.getTime()) / DAY));
     const byMonth = days > MAX_DAYS_DAILY;
@@ -208,7 +207,7 @@ export class CourtReportsService {
    * tiêu nhiều nhất và số khách theo hạng thành viên.
    */
   async customers(query: ReportQuery) {
-    const { since, until, period } = this.period(query.range);
+    const { since, until, period } = this.period(query);
     const where = {
       created_at: { gte: since, lt: until },
       status: { in: PAID_STATUSES },
@@ -281,7 +280,7 @@ export class CourtReportsService {
    * doanh thu và các khung giờ được đặt nhiều nhất.
    */
   async courts(query: ReportQuery) {
-    const { since, until, period } = this.period(query.range);
+    const { since, until, period } = this.period(query);
     const days = Math.max(1, Math.round((until.getTime() - since.getTime()) / DAY));
     const booked = await this.prisma.$queryRaw<{ court_id: bigint; c: number; revenue: number }[]>`
       SELECT u.court_id,
@@ -355,7 +354,7 @@ export class CourtReportsService {
 
   /** Báo cáo lễ tân: số lượt nhận sân và trả sân của từng nhân viên, đơn vắng mặt trong kỳ */
   async reception(query: ReportQuery) {
-    const { since, until, period } = this.period(query.range);
+    const { since, until, period } = this.period(query);
     const [checkIns, checkOuts, noShow] = await Promise.all([
       this.prisma.court_bookings.groupBy({
         by: ["checked_in_by"],
@@ -412,7 +411,7 @@ export class CourtReportsService {
    * thanh toán và hoàn tiền đang chờ. Chi phí vật tư lấy từ phiếu xuất kho.
    */
   async finance(query: ReportQuery) {
-    const { since, until, period } = this.period(query.range);
+    const { since, until, period } = this.period(query);
     const days = Math.max(1, Math.round((until.getTime() - since.getTime()) / DAY));
     const byMonth = days > MAX_DAYS_DAILY;
     const fmt = byMonth ? "YYYY-MM" : "YYYY-MM-DD";
@@ -496,7 +495,7 @@ export class CourtReportsService {
 
   /** Báo cáo cuối ngày: tiền thu và chi (hoàn tiền), theo phương thức, và tổng kết bán hàng trong kỳ */
   async endOfDay(query: ReportQuery) {
-    const { since, until, period } = this.period(query.range);
+    const { since, until, period } = this.period(query);
     const paidAt = { gte: since, lt: until };
     const warehouse = await this.warehouseExpense(since, until, "YYYY");
     const [methods, refunded, sales] = await Promise.all([

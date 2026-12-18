@@ -9,7 +9,13 @@ import { PrismaService } from "../prisma/prisma.service.js";
 import { bulkRulesSchema, fullBookingRuleSchema } from "./booking-discounts.js";
 import { overlaps } from "./booking-pricing.js";
 import { isBlocked } from "./court-blocks.js";
-import { dateText, dateValue, slotInstant, vietnamNow } from "./bookings.service.js";
+import {
+  BookingsService,
+  dateText,
+  dateValue,
+  slotInstant,
+  vietnamNow,
+} from "./bookings.service.js";
 
 const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 30;
@@ -104,6 +110,7 @@ export class CourtDashboardService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly priceLogs: PriceLogsService,
+    private readonly bookings: BookingsService,
   ) {}
 
   /* ---------------- Danh sách đơn theo sân chơi ---------------- */
@@ -356,7 +363,7 @@ export class CourtDashboardService {
         lte: dateValue(addDays(dates[dates.length - 1], 1)),
       },
     };
-    const [booked, holds, blocks, promos] = unitIds.length
+    const [booked, holds, blocks, pricing] = unitIds.length
       ? await Promise.all([
           this.prisma.court_booking_slots.findMany({
             where: { unit_id: { in: unitIds }, status: "active", ...range },
@@ -382,9 +389,14 @@ export class CourtDashboardService {
               date_to: { gte: dateValue(dates[0]) },
             },
           }),
-          this.activePromotions(unitIds, court.partner_id, now),
+          // Giá và khoản khuyến mãi của từng ô, cùng cách tính với lúc khách đặt
+          this.bookings
+            .pricingByUnit(court.id)
+            .then(({ units: priced }) =>
+              this.bookings.cellPricing(court.partner_id, priced, dates),
+            ),
         ])
-      : [[], [], [], new Set<string>()];
+      : [[], [], [], new Map<string, { price: number; discount: number }>()];
 
     const holderKey = `${user.kind}:${user.id}`;
     const otherHolders = [
@@ -463,14 +475,20 @@ export class CourtDashboardService {
             const hold = onAxis(unitHolds, date).find((item) =>
               overlaps(row.start_minute, row.end_minute, item.start_minute, item.end_minute),
             );
+            const quote = pricing.get(`${unit.id}|${row.id}|${date}`);
             if (hold) {
               cells[key] =
                 hold.holder_key === holderKey
-                  ? { kind: "held_mine", holdId: Number(hold.id) }
+                  ? {
+                      kind: "held_mine",
+                      holdId: Number(hold.id),
+                      price: quote?.price ?? 0,
+                      discount: quote?.discount ?? 0,
+                    }
                   : { kind: "held_other", heldBy: holderName(hold.holder_key) };
               continue;
             }
-            cells[key] = { kind: "free" };
+            cells[key] = { kind: "free", price: quote?.price ?? 0, discount: quote?.discount ?? 0 };
           }
         }
         return {
@@ -482,29 +500,11 @@ export class CourtDashboardService {
             endMinute: row.end_minute,
             label: row.label?.trim() || rangeLabel(row.start_minute, row.end_minute),
             overnight: row.end_minute > 1440,
-            hasDiscount: promos.has(`${unit.id}|${row.id}`),
           })),
           cells,
         };
       }),
     };
-  }
-
-  /** Khung giờ (sân chơi|khung) đang có khuyến mãi hiệu lực lúc `now` */
-  private async activePromotions(unitIds: bigint[], partnerId: string | null, now: Date) {
-    const links = await this.prisma.court_promotion_slots.findMany({
-      where: {
-        unit_id: { in: unitIds },
-        court_promotions: {
-          is_active: true,
-          start_at: { lte: now },
-          end_at: { gte: now },
-          OR: [{ partner_id: null }, ...(partnerId ? [{ partner_id: partnerId }] : [])],
-        },
-      },
-      select: { unit_id: true, time_slot_id: true },
-    });
-    return new Set(links.map((link) => `${link.unit_id}|${link.time_slot_id}`));
   }
 
   /* ---------------- Khoá và mở khoá khung giờ ---------------- */

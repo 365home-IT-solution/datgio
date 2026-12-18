@@ -11,6 +11,7 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   COURT,
+  autoConfirmSetup,
   call,
   cleanup,
   connectDb,
@@ -24,6 +25,8 @@ import {
 } from "./lib.mjs";
 
 const db = await connectDb();
+/** Trả lựa chọn thanh toán và tính năng gói của đối tác về như cũ (đặt ở phần 5) */
+let autoRestore = null;
 const t = runner();
 const stamp = Date.now().toString().slice(-6);
 const PARALLEL = 12;
@@ -243,6 +246,8 @@ async function main() {
       "  bỏ qua: đặt PAY2S_WEBHOOK_TOKEN (cùng giá trị với bản backend đang chạy, ít nhất 16 ký tự) để chạy phần này",
     );
   } else {
+    const auto = await autoConfirmSetup(db, COURT);
+    autoRestore = auto.restore;
     await reset(C.token);
     await waitForThrottle("đặt sân vãng lai", "POST", "/guest/court-bookings", {});
     const g = await call("POST", "/guest/court-bookings", null, {
@@ -265,6 +270,7 @@ async function main() {
                 transferAmount: total,
                 content: g.json.code,
                 transferType: "IN",
+                ...(auto.account && { accountNumber: auto.account }),
               },
             ],
           },
@@ -377,6 +383,7 @@ try {
   t.fail(`Dừng giữa chừng: ${error.message}`);
   console.log(`\nLỖI: ${error.message}`);
 } finally {
+  await autoRestore?.();
   await cleanup(db, { phones: [...phones, phoneC, phoneC.replace("09181", "09182")], adminIds });
   await db.end();
 }

@@ -26,6 +26,7 @@ export type TransferResult =
   | "unmatched"
   | "refund_due"
   | "account_mismatch"
+  | "manual_mode"
   | "amount_mismatch"
   | "extra_paid"
   | "package_confirmed"
@@ -85,11 +86,21 @@ export class BankTransferService {
       return "unmatched";
     }
 
-    // Chỉ nhận khi tiền về đúng tài khoản đã hiện cho khách (nếu có cấu hình để đối chiếu)
+    // Như `Partner::bankTransferMode()` của 365sport: chỉ tự xác nhận khi đối tác đã chọn "SePay tự xác nhận" và gói của
+    // họ có tính năng đó; còn lại bỏ qua để chủ sân đối chiếu và thu tay
+    if (!(await this.autoConfirmAllowed(booking.court_id))) {
+      this.logger.log(
+        `Giao dịch ${tx.id} của đơn ${booking.code}: đối tác chưa bật tự xác nhận chuyển khoản (chưa chọn hoặc gói chưa có tính năng), bỏ qua`,
+      );
+      return "manual_mode";
+    }
+
+    // Chỉ nhận khi tiền về đúng tài khoản đã hiện cho khách: có tài khoản đối chiếu thì webhook phải gửi kèm số tài khoản
+    // và số đó phải khớp (như 365sport, thiếu hoặc khác đều bỏ qua)
     const expected = await this.bookings.bankAccountFor(booking.court_id);
-    if (expected && tx.accountNumber && tx.accountNumber !== expected.accountNumber) {
+    if (expected && tx.accountNumber !== expected.accountNumber) {
       this.logger.warn(
-        `Giao dịch ${tx.id} của đơn ${booking.code} về tài khoản ${tx.accountNumber}, khác tài khoản nhận ${expected.accountNumber}`,
+        `Giao dịch ${tx.id} của đơn ${booking.code} về tài khoản ${tx.accountNumber ?? "(không có)"}, khác tài khoản nhận ${expected.accountNumber}`,
       );
       return "account_mismatch";
     }
@@ -192,6 +203,22 @@ export class BankTransferService {
       await this.notify.bookingEvent(bookingId, "paid");
     }
     return result;
+  }
+
+  /**
+   * Sân có được tự xác nhận chuyển khoản không: sân của nền tảng (không có đối tác) luôn được; sân của đối tác cần chọn
+   * "SePay tự xác nhận" ở hồ sơ và gói dịch vụ có tính năng `sepay_auto_confirm` (đối tác nền tảng hoặc chưa có gói thì
+   * không giới hạn tính năng, như `Partner::hasFeature()`).
+   */
+  private async autoConfirmAllowed(courtId: bigint): Promise<boolean> {
+    const court = await this.prisma.courts.findUnique({
+      where: { id: courtId },
+      select: { partner_id: true, partners: { select: { payment_method_preference: true } } },
+    });
+    if (!court?.partner_id) return true;
+    if (court.partners?.payment_method_preference !== "bank_transfer_sepay") return false;
+    const limits = await this.subscriptions.limitsOf(court.partner_id);
+    return limits.all || limits.features.includes("sepay_auto_confirm");
   }
 
   private async recorded(ref: string): Promise<boolean> {

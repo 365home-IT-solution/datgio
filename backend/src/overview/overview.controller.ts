@@ -4,10 +4,10 @@ import { z } from "zod";
 import { Kinds } from "../common/access.js";
 import { ZodBody } from "../common/zod-body.pipe.js";
 import { OverviewService } from "./overview.service.js";
-import { REVENUE_RANGES, RevenueService } from "./revenue.service.js";
+import { type RangeQuery, RevenueService, rangeQueryOf } from "./revenue.service.js";
 import { TodayService } from "./today.service.js";
 
-const revenueQuery = z.object({ range: z.enum(REVENUE_RANGES).default("30d") });
+const revenueQuery = rangeQueryOf("30d");
 const customerQuery = z.object({ q: z.string().trim().min(2).max(100) });
 
 /** Số liệu cho trang Tổng quan của admin (đặt sân hôm nay, doanh thu theo kỳ, số sân) và tìm khách nhanh khi tạo đơn */
@@ -43,9 +43,9 @@ export class OverviewController {
   @Get("revenue")
   @ApiOperation({
     summary:
-      "Doanh thu và đơn đặt sân theo kỳ: hôm nay, hôm qua, 7 / 30 ngày, tháng này, tháng trước, năm",
+      "Doanh thu, đơn đặt sân và xếp hạng sân, khách theo kỳ: hôm nay, hôm qua, 7 / 30 / 90 ngày, tháng này, tháng trước, năm nay, năm trước hoặc khoảng ngày tuỳ chọn (range=custom&from=&to=)",
   })
-  revenueOverview(@Query(new ZodBody(revenueQuery)) query: z.infer<typeof revenueQuery>) {
-    return this.revenue.overview(query.range);
+  revenueOverview(@Query(new ZodBody(revenueQuery)) query: RangeQuery) {
+    return this.revenue.overview(query);
   }
 }

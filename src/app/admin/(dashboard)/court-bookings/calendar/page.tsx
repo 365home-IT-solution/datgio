@@ -15,6 +15,7 @@ import {
   isDate,
   todayVietnam,
 } from "@/features/admin/court-booking";
+import { DISCOUNT_BORDER, shortMoney } from "@/lib/slot-price";
 import { cn } from "@/lib/utils";
 import type { CourtAvailabilityCell, CourtBooking } from "@/types/admin";
 
@@ -80,6 +81,7 @@ export default async function CourtCalendarPage({
                       start: slot.start,
                       end: slot.end,
                       price: cell.price,
+                      discount: cell.discount ?? 0,
                       state: cell.state,
                       label: cell.label,
                     },
@@ -322,15 +324,28 @@ function BookedChip({ booking, span }: { booking: CourtBooking; span: number }) 
 }
 
 function FreeOrOther({ cell, href }: { cell: CourtAvailabilityCell; href: string }) {
+  const discount = cell.discount ?? 0;
+  const pay = Math.max(0, (cell.price ?? 0) - discount);
   if (cell.state === "free") {
     return (
       <Link
         prefetch={false}
         href={href}
-        aria-label={`Tạo đơn lúc ${formatMinute(cell.start)}`}
-        className={cn(CELL, "border border-dashed hover:border-foreground hover:bg-muted")}
+        aria-label={`Tạo đơn lúc ${formatMinute(cell.start)}${cell.price === null ? "" : `, ${shortMoney(pay)}`}${discount > 0 ? ", đang giảm giá" : ""}`}
+        className={cn(
+          CELL,
+          "border border-dashed hover:border-foreground hover:bg-muted",
+          discount > 0 && DISCOUNT_BORDER,
+        )}
       >
-        <span className="text-muted-foreground">{formatMinute(cell.start)}</span>
+        <span className="font-semibold text-foreground">
+          {cell.price === null ? formatMinute(cell.start) : shortMoney(pay)}
+        </span>
+        {discount > 0 && cell.price !== null && (
+          <span className="text-[10px] text-muted-foreground line-through">
+            {shortMoney(cell.price)}
+          </span>
+        )}
       </Link>
     );
   }
@@ -351,6 +366,7 @@ function FreeOrOther({ cell, href }: { cell: CourtAvailabilityCell; href: string
 function Legend() {
   const items = [
     ["border border-dashed", "Trống, bấm để tạo đơn"],
+    [DISCOUNT_BORDER, "Đang giảm giá"],
     [CHIP.pending, "Chờ thanh toán"],
     [CHIP.confirmed, "Đã xác nhận"],
     [CHIP.completed, "Hoàn thành"],
