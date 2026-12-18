@@ -1728,6 +1728,19 @@ export type CourtSettlementList = {
   limit: number;
   pendingAmount: number;
 };
+/** Hoa hồng từng đối tác trong một tháng cho trang Tổng quan (`GET /admin/court-settlements/summary`) */
+export type CommissionSummary = {
+  month: string;
+  rows: {
+    partnerId: string;
+    partnerName: string;
+    revenue: number;
+    rate: number;
+    commission: number;
+  }[];
+  totalRevenue: number;
+  totalCommission: number;
+};
 export type PartnerCommissionRate = { id: string; name: string; rate: string };
 
 /** Gói dịch vụ thuê bao của đối tác (`/admin/subscription-plans`, `partner/subscription`) */

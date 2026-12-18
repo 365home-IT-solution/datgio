@@ -13,7 +13,8 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { routes } from "@/constants/routes";
-import { loadAdmin } from "@/features/admin/admin-api";
+import { Button } from "@/components/ui/button";
+import { loadAdmin, loadAdminOptional } from "@/features/admin/admin-api";
 import { demoRevenue, demoToday } from "@/features/admin/demo-data";
 import { bookingStage } from "@/features/admin/booking-stage";
 import {
@@ -87,6 +88,12 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
   });
 
   const demo = one(params.demo) === "1";
+  const thisMonth = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
+    .format(new Date())
+    .slice(0, 7);
+  const monthParam = one(params.commission);
+  const commissionMonth =
+    monthParam && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam) ? monthParam : thisMonth;
   const [stats, realRevenue, realToday, board] = await loadAdmin((api, token) =>
     Promise.all([
       api.courtStats(token),
@@ -95,6 +102,10 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
       api.boardOverview(token),
     ]),
   );
+  // Hoa hồng đối tác chỉ hiện với vai trò được xem Đối soát; không có quyền thì ẩn khối, không chuyển trang
+  const commission = demo
+    ? null
+    : await loadAdminOptional((api, token) => api.commissionSummary(token, commissionMonth));
   // Xem trước giao diện bằng dữ liệu mẫu (`?demo=1`), luôn có biểu ngữ báo rõ
   const revenue = demo ? demoRevenue(range) : realRevenue;
   const today = demo ? demoToday() : realToday;
@@ -347,6 +358,87 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
         </div>
       ),
     },
+    ...(commission
+      ? [
+          {
+            id: "commission",
+            label: "Hoa hồng từ đối tác",
+            node: (
+              <section aria-labelledby="commission-heading" className={CARD}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 id="commission-heading" className="text-lg font-semibold">
+                      Hoa hồng từ đối tác
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      Tháng {commission.month.slice(5)}/{commission.month.slice(0, 4)}
+                      {commission.month === thisMonth
+                        ? " · số tạm tính, đối soát chính thức lập sau khi hết tháng"
+                        : ""}
+                    </p>
+                  </div>
+                  <form method="get" className="flex items-center gap-2">
+                    {(["range", "from", "to"] as const).map((name) =>
+                      one(params[name]) ? (
+                        <input key={name} type="hidden" name={name} value={one(params[name])} />
+                      ) : null,
+                    )}
+                    <input
+                      type="month"
+                      name="commission"
+                      defaultValue={commission.month}
+                      max={thisMonth}
+                      aria-label="Tháng xem hoa hồng"
+                      className="h-10 rounded-xl border bg-background px-3 text-sm"
+                    />
+                    <Button type="submit" variant="outline" className="h-10 rounded-full px-4">
+                      Xem
+                    </Button>
+                  </form>
+                </div>
+                <p className="mt-4 text-3xl font-semibold tabular-nums">
+                  {formatMoney(commission.totalCommission)}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  trên doanh thu {formatMoney(commission.totalRevenue)}
+                </p>
+                {commission.rows.length === 0 ? (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    Chưa có đối tác nào có doanh thu trong tháng này.
+                  </p>
+                ) : (
+                  <div className="mt-4 overflow-x-auto">
+                    <table className="w-full min-w-96 text-left text-sm">
+                      <thead className="text-xs text-muted-foreground">
+                        <tr>
+                          <th className="pb-2 font-medium">Đối tác</th>
+                          <th className="pb-2 text-right font-medium">Doanh thu</th>
+                          <th className="pb-2 text-right font-medium">Tỉ lệ</th>
+                          <th className="pb-2 text-right font-medium">Hoa hồng</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {commission.rows.map((row) => (
+                          <tr key={row.partnerId} className="border-t">
+                            <td className="py-2 pr-3 font-medium">{row.partnerName}</td>
+                            <td className="py-2 text-right tabular-nums">
+                              {formatMoney(row.revenue)}
+                            </td>
+                            <td className="py-2 text-right tabular-nums">{row.rate}%</td>
+                            <td className="py-2 text-right font-semibold tabular-nums">
+                              {formatMoney(row.commission)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            ),
+          },
+        ]
+      : []),
     {
       id: "court-board",
       label: "Tình trạng sân",

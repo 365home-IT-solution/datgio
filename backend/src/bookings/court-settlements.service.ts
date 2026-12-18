@@ -125,6 +125,41 @@ export class CourtSettlementsService {
     };
   }
 
+  /**
+   * Hoa hồng từ các đối tác đã duyệt trong một tháng cho trang Tổng quan (như `CommissionSummaryService` của 365sport):
+   * mỗi đối tác một dòng gồm doanh thu thực thu (trừ hoàn tiền), tỉ lệ và hoa hồng, chỉ gồm đối tác có doanh thu, hoa hồng
+   * cao xếp trước. Số liệu tính trực tiếp từ đơn nên tháng đang chạy là số tạm tính; bảng đối soát chính thức lập sau
+   * khi hết tháng.
+   */
+  async summary(month: string) {
+    const partners = await this.prisma.partners.findMany({
+      where: { verification_status: "approved", deleted_at: null },
+      select: { id: true, name: true, commission_rate: true },
+    });
+    const rows = [];
+    for (const partner of partners) {
+      const figures = await this.compute(partner.id, partner.commission_rate, month);
+      if (figures.net_revenue > 0) {
+        rows.push({
+          partnerId: partner.id,
+          partnerName: partner.name,
+          revenue: figures.net_revenue,
+          rate: figures.commission_rate,
+          commission: figures.commission_amount,
+        });
+      }
+    }
+    rows.sort(
+      (a, b) => b.commission - a.commission || a.partnerName.localeCompare(b.partnerName, "vi"),
+    );
+    return {
+      month,
+      rows,
+      totalRevenue: rows.reduce((sum, row) => sum + row.revenue, 0),
+      totalCommission: rows.reduce((sum, row) => sum + row.commission, 0),
+    };
+  }
+
   /** Lập (hoặc tính lại) bảng đối soát tháng cho một đối tác; tháng chưa kết thúc hoặc bảng đã thu thì báo lỗi */
   async generate(partnerId: string, month: string, actorId: string | null) {
     if (monthStart(nextMonth(month)).getTime() > Date.now()) {

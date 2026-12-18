@@ -96,6 +96,7 @@ import type {
   SubscriptionPaymentList,
   PlanMatrix,
   SubscriptionPlan,
+  CommissionSummary,
   CourtSettlementList,
   PartnerCommissionRate,
   CustomerLoyalty,
@@ -530,6 +531,11 @@ export const adminApi = {
     params: { month?: string; status?: "pending" | "paid"; partnerId?: string; page?: number } = {},
   ) =>
     backendFetch<CourtSettlementList>(`/admin/court-settlements${query(params)}`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  commissionSummary: (token: string, month?: string) =>
+    backendFetch<CommissionSummary>(`/admin/court-settlements/summary${query({ month })}`, {
       method: "GET",
       accessToken: token,
     }),
