@@ -201,6 +201,10 @@ export class BankTransferService {
     if (result === "confirmed") {
       await this.membership.onBookingPaid(bookingId);
       await this.notify.bookingEvent(bookingId, "paid");
+    } else if (result === "extra_paid") {
+      await this.notify.bookingEvent(bookingId, "extra_paid", { amount: tx.amount });
+    } else if (result === "refund_due") {
+      await this.notify.bookingEvent(bookingId, "late_payment", { amount: tx.amount });
     }
     return result;
   }

@@ -308,7 +308,11 @@ export class NotificationsService {
       | "expired"
       | "cancel_rejected"
       | "rescheduled"
-      | "cancel_requested",
+      | "cancel_requested"
+      | "extra_paid"
+      | "extra_due"
+      | "remaining_paid"
+      | "late_payment",
     info: { reason?: string | null; amount?: number | null } = {},
   ) {
     try {
@@ -341,6 +345,8 @@ export class NotificationsService {
       const code = row.code;
       const buyer = row.buyer_name || "Khách";
       const reason = info.reason ? ` Lý do: ${info.reason}.` : "";
+      // Khoản phát sinh và tiền về trễ có thể xảy ra nhiều lần trên một đơn: loại thông báo kèm mốc thời gian để không bị chặn trùng
+      const stamp = Date.now().toString(36);
       const owner = (title: string, body: string, level: NotifyLevel = "info") =>
         this.toCourtOwner(row.court_id, title, body, level);
 
@@ -420,6 +426,41 @@ export class NotificationsService {
         await owner(
           "Khách xin huỷ đơn",
           `${buyer} xin huỷ đơn ${code} tại ${where}.${reason}`,
+          "warning",
+        );
+      } else if (event === "extra_due") {
+        // Như `notifyGuestExtra` của 365sport: khách vừa đặt thêm nên có khoản phải trả thêm
+        await this.toBooking(
+          row.id,
+          `booking_extra_due_${stamp}`,
+          `Đơn ${code}: phát sinh thêm ${money(info.amount ?? 0)}`,
+          "Bạn vừa đặt thêm dịch vụ. Vui lòng thanh toán khoản phát sinh.",
+        );
+      } else if (event === "extra_paid") {
+        await this.toBooking(
+          row.id,
+          `booking_extra_paid_${stamp}`,
+          "Thanh toán khoản phát sinh thành công",
+          `Đơn ${code}: ${money(info.amount ?? 0)} đã được xác nhận.`,
+        );
+      } else if (event === "remaining_paid") {
+        await this.toBooking(
+          row.id,
+          "booking_remaining_paid",
+          "Thanh toán phần còn lại thành công",
+          `Đơn ${code} tại ${where} đã thanh toán đủ.`,
+        );
+      } else if (event === "late_payment") {
+        // Tiền về sau khi đơn đã hết hạn: báo khách sẽ được hoàn và báo chủ sân cần hoàn (như `Late payment` của 365sport)
+        await this.toBooking(
+          row.id,
+          `booking_late_payment_${stamp}`,
+          `Đơn ${code}: cần hoàn tiền`,
+          "Bạn đã thanh toán sau khi đơn hết hạn và khung giờ đã được đặt. Chúng tôi sẽ hoàn tiền cho bạn.",
+        );
+        await owner(
+          "Khách chuyển tiền sau khi đơn hết hạn",
+          `Đơn ${code} của ${buyer} nhận ${money(info.amount ?? 0)} sau khi hết hạn, cần hoàn lại khách.`,
           "warning",
         );
       }

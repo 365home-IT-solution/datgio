@@ -3812,6 +3812,13 @@ export class BookingsService {
     if (confirm) {
       await this.membership.onBookingPaid(row.id);
       await this.notify.bookingEvent(row.id, "paid");
+    } else if (
+      row.status === "confirmed" &&
+      Number(row.paid_amount) < Number(row.total_amount) &&
+      paid >= Number(row.total_amount)
+    ) {
+      // Đơn đã xác nhận nhờ cọc, nay thu đủ phần còn lại (như `order_remaining_paid` của 365sport)
+      await this.notify.bookingEvent(row.id, "remaining_paid");
     }
     return this.byId(row.id);
   }
