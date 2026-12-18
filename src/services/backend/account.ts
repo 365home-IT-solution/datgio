@@ -236,7 +236,7 @@ export const accountApi = {
   changePassword: (accessToken: string, body: { currentPassword?: string; newPassword: string }) =>
     backendFetch<{ ok: true }>("/auth/customers/change-password", { body, accessToken }),
   deactivate: (accessToken: string) =>
-    backendFetch<{ ok: true }>("/auth/customers/deactivate", { accessToken }),
+    backendFetch<{ ok: true }>("/auth/customers/deactivate", { method: "POST", accessToken }),
   deleteAccount: (accessToken: string) =>
     backendFetch<{ ok: true }>("/auth/customers/account", { method: "DELETE", accessToken }),
   redeemPoints: (accessToken: string, points: number) =>
@@ -303,12 +303,16 @@ export const accountApi = {
   notifications: (accessToken: string) =>
     get<{ items: MyNotification[]; unread: number }>("/court-notifications", accessToken),
   readNotifications: (accessToken: string) =>
-    backendFetch<{ updated: number }>("/court-notifications/read-all", { accessToken }),
+    backendFetch<{ updated: number }>("/court-notifications/read-all", {
+      method: "POST",
+      accessToken,
+    }),
   chat: (accessToken: string, beforeId?: string) =>
     get<ChatThread>(`/chat?limit=50${beforeId ? `&beforeId=${beforeId}` : ""}`, accessToken),
   sendChat: (accessToken: string, body: string) =>
     backendFetch<ChatMessage>("/chat/messages", { body: { body }, accessToken }),
-  readChat: (accessToken: string) => backendFetch<{ ok: true }>("/chat/read", { accessToken }),
+  readChat: (accessToken: string) =>
+    backendFetch<{ ok: true }>("/chat/read", { method: "POST", accessToken }),
   coupons: (accessToken: string) => get<{ items: MyCoupon[] }>("/court-coupons/mine", accessToken),
   /** Cả mã hết hạn, đã tắt, hết lượt, chưa đến ngày (kèm `state`) cho trang Mã giảm giá của tôi */
   allCoupons: (accessToken: string) =>

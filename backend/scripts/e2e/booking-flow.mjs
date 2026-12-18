@@ -291,6 +291,35 @@ async function main() {
         q.json?.promotionDiscount === hit.discount && q.json?.subtotal === hit.price,
         show(q),
       );
+      // Đơn tạo tại quầy cũng giảm theo khuyến mãi (như `OrderForm` của 365sport): xem trước và đơn thật khớp giá trên lưới
+      const slot = { unitId: u.id, date, startMinute: hit.start, endMinute: hit.end };
+      const adminPreview = await call("POST", "/admin/court-bookings/preview", admin, {
+        courtId: COURT,
+        slots: [slot],
+      });
+      check(
+        `tạo đơn tại quầy: xem trước trừ khuyến mãi ${hit.discount}đ như lưới giờ`,
+        adminPreview.json?.promotionDiscount === hit.discount &&
+          adminPreview.json?.total === hit.price - hit.discount,
+        show(adminPreview),
+      );
+      await relax();
+      const counter = await call("POST", "/admin/court-bookings", admin, {
+        courtId: COURT,
+        slots: [slot],
+        buyer: { name: `${NAME} Quay Giam Gia`, phone: phoneG },
+      });
+      const stored = await db.query(
+        "select total_amount, promotion_discount from court_bookings where code = $1",
+        [counter.json?.code],
+      );
+      check(
+        "tạo đơn tại quầy: tiền đơn đã lưu bằng giá sau khuyến mãi",
+        counter.status === 201 &&
+          Number(stored.rows[0]?.total_amount) === hit.price - hit.discount &&
+          Number(stored.rows[0]?.promotion_discount) === hit.discount,
+        `${show(counter).slice(0, 160)} ${JSON.stringify(stored.rows[0])}`,
+      );
       promoChecked = true;
       break;
     }

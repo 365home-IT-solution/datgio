@@ -33,7 +33,14 @@ type BackendRequest = {
  */
 export async function backendFetch<T>(
   path: string,
-  { method = "POST", body, accessToken, forwardedFor }: BackendRequest = {},
+  // Không nói rõ thì đọc (GET) khi không có nội dung gửi đi, ghi (POST) khi có: quên `method` ở lệnh đọc từng biến thành POST
+  // và backend trả 400/404 (trang Mẫu giá, Nhật ký đổi giá); thao tác ghi không kèm nội dung phải khai `method: "POST"`
+  {
+    body,
+    method = body === undefined ? "GET" : "POST",
+    accessToken,
+    forwardedFor,
+  }: BackendRequest = {},
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";

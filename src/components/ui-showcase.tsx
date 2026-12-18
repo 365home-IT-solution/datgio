@@ -19,7 +19,7 @@ import {
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 /** Mẫu component shadcn/ui (Radix UI) + Motion dùng trong dự án. */
 export function UiShowcase() {
@@ -95,14 +95,16 @@ export function UiShowcase() {
                 </DialogFooter>
               </DialogContent>
             </Dialog>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="outline">Di chuột vào đây</Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {enabled ? "Thông báo đang bật" : "Thông báo đang tắt"}
-              </TooltipContent>
-            </Tooltip>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="outline">Di chuột vào đây</Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {enabled ? "Thông báo đang bật" : "Thông báo đang tắt"}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </CardContent>
         </Card>
       </FadeIn>

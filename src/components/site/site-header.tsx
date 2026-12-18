@@ -54,10 +54,12 @@ export function SiteHeader({
           <Link
             href={routes.map}
             prefetch={false}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors duration-200 hover:bg-muted"
+            aria-label="Bản đồ"
+            className="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full text-sm font-medium transition-colors duration-200 hover:bg-muted sm:px-3.5"
           >
             <MapPin aria-hidden className="size-4" />
-            Bản đồ
+            {/* Điện thoại hẹp chỉ hiện biểu tượng để thanh đầu trang không tràn ngang */}
+            <span className="max-sm:sr-only">Bản đồ</span>
           </Link>
           {menu && menu.length > 0 ? (
             <HeaderMenu items={menu} />
