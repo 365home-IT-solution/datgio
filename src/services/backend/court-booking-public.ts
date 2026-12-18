@@ -12,6 +12,8 @@ export type AvailabilityCell = {
   timeSlotId: number;
   /** Giá cả khung giờ */
   price: number | null;
+  /** Khuyến mãi đang áp cho khung (0 là không giảm); tiền phải trả = price - discount */
+  discount?: number;
   label: string | null;
   state: "free" | "booked" | "held" | "blocked" | "past";
 };

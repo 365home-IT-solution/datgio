@@ -35,6 +35,7 @@ import {
 import { accountingToXlsx, bookingsToCsv, bookingsToXlsx } from "./booking-export.js";
 import { isBlocked } from "./court-blocks.js";
 import { type OrderPricing, BookingDiscountService } from "./booking-discount.service.js";
+import type { DiscountSlot } from "./booking-discounts.js";
 import { type AppliedCoupon, CourtCouponsService } from "./court-coupons.service.js";
 import { CourtCoachService, type CoachPlan } from "./court-coach.service.js";
 import { CorporateService } from "./corporate.service.js";
@@ -343,6 +344,41 @@ export class BookingsService {
     return { court, units: result };
   }
 
+  /**
+   * Giá niêm yết (sau bảng giá nâng cao) và khoản khuyến mãi của từng khung giờ trong các ngày cho trước, khoá
+   * `sânChơi|khung|ngày`. Lưới giờ của khách và admin dùng để hiện đúng giá phải trả (`price - discount`) và đánh dấu
+   * khung đang giảm giá.
+   */
+  async cellPricing(
+    partnerId: string | null,
+    units: Map<bigint, { table: PricingTable | null }>,
+    dates: string[],
+  ) {
+    const slots: DiscountSlot[] = [];
+    for (const [unitId, { table }] of units) {
+      if (!table) continue;
+      for (const date of dates) {
+        for (const slot of slotsOn(table, date)) {
+          slots.push({
+            unitId,
+            date,
+            startMinute: slot.startMinute,
+            endMinute: slot.endMinute,
+            price: priceOf(table, date, slot),
+            timeSlotId: BigInt(slot.id),
+          });
+        }
+      }
+    }
+    const discounts = await this.discounts.promotionDiscounts(partnerId, slots);
+    const result = new Map<string, { price: number; discount: number }>();
+    for (const slot of slots) {
+      const key = `${slot.unitId}|${slot.timeSlotId}|${slot.date}`;
+      result.set(key, { price: slot.price, discount: discounts.get(key) ?? 0 });
+    }
+    return result;
+  }
+
   /** Huỷ đơn chờ thanh toán đã quá hạn và xoá giữ chỗ hết hạn (làm lười, mỗi lần có người xem giờ hoặc đặt) */
   async sweepExpired(now = new Date()): Promise<number> {
     await this.prisma.court_slot_holds.deleteMany({ where: { expires_at: { lt: now } } });
@@ -428,6 +464,7 @@ export class BookingsService {
     const slots = relativeTo(slotRows, date);
     const holds = relativeTo(holdRows, date);
     const today = vietnamNow(now);
+    const pricing = await this.cellPricing(court.partner_id, units, [date]);
 
     return {
       court: { id: Number(court.id), name: court.name },
@@ -462,6 +499,8 @@ export class BookingsService {
             start,
             end,
             price: priceOf(table!, date, slot),
+            /** Khuyến mãi đang áp cho khung này vào ngày này (0 là không giảm); tiền phải trả = price - discount */
+            discount: pricing.get(`${unit.id}|${slot.id}|${date}`)?.discount ?? 0,
             label: slot.label,
             state,
           };
@@ -529,9 +568,13 @@ export class BookingsService {
         overlaps(slot.start, slot.end, item.start_minute, item.end_minute),
       );
 
+    const pricing = await this.cellPricing(court.partner_id, units, dates);
     const cells: Record<
       string,
-      Record<number, { price: number; state: CalendarState; label: string | null }>
+      Record<
+        number,
+        { price: number; discount: number; state: CalendarState; label: string | null }
+      >
     > = {};
     for (const date of dates) {
       cells[date] = {};
@@ -549,6 +592,7 @@ export class BookingsService {
                   : "free";
         cells[date][span.start] = {
           price: priceOf(table!, date, slot),
+          discount: pricing.get(`${entry.unit.id}|${slot.id}|${date}`)?.discount ?? 0,
           state,
           label: slot.label,
         };

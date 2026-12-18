@@ -219,6 +219,36 @@ async function main() {
     q1?.total === q1?.subtotal - q1?.promotionDiscount - q1?.systemDiscount - q1?.couponDiscount,
     show(quote),
   );
+  check(
+    "lưới giờ: mọi ô có khoản giảm hợp lệ (0 đến giá khung)",
+    unit.cells.every(
+      (c) => Number.isInteger(c.discount) && c.discount >= 0 && c.discount <= (c.price ?? 0),
+    ),
+    JSON.stringify(unit.cells.slice(0, 2)),
+  );
+  // Khoản giảm hiện trên ô phải đúng bằng khuyến mãi khi báo giá chính khung đó (nếu có ô đang giảm trong 10 ngày tới)
+  let promoChecked = false;
+  for (let offset = 0; offset < 10 && !promoChecked; offset++) {
+    const date = vnDate(offset);
+    const grid = await call("GET", `/courts/${COURT}/availability?date=${date}`);
+    for (const u of grid.json?.units ?? []) {
+      const hit = u.cells.find((c) => c.state === "free" && c.discount > 0);
+      if (!hit) continue;
+      const q = await call("POST", "/court-bookings/quote", A.token, {
+        courtId: COURT,
+        slots: [{ unitId: u.id, date, startMinute: hit.start, endMinute: hit.end }],
+      });
+      check(
+        `ô đang giảm ${hit.discount}đ khớp khuyến mãi khi báo giá (${date} ${hit.start})`,
+        q.json?.promotionDiscount === hit.discount && q.json?.subtotal === hit.price,
+        show(q),
+      );
+      promoChecked = true;
+      break;
+    }
+  }
+  if (!promoChecked)
+    console.log("  bỏ qua so khớp khuyến mãi: không có ô giảm giá trong 10 ngày tới");
   await relax();
   const create1 = await call("POST", "/court-bookings", A.token, {
     courtId: COURT,

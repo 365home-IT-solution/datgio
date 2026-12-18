@@ -726,6 +726,8 @@ export type CourtAvailabilityCell = {
   end: number;
   /** Giá một giờ (cột gốc) tại ô này; null khi ngoài giờ mở cửa */
   price: number | null;
+  /** Khuyến mãi đang áp cho khung này (0 là không giảm); tiền phải trả = price - discount */
+  discount?: number;
   state: "free" | "booked" | "held" | "blocked" | "past";
   /** Nhãn khung giờ của bảng giá (vd "Ca sáng"), nếu đã đặt */
   label?: string | null;
@@ -791,6 +793,8 @@ export type Partner = { id: string; name: string };
 export type CourtCalendarCell = {
   /** Giá của khung giờ này (theo bảng giá) */
   price: number;
+  /** Khuyến mãi đang áp cho khung vào ngày này (0 là không giảm); tiền phải trả = price - discount */
+  discount?: number;
   state: "free" | "booked" | "held" | "blocked" | "past";
   /** Nhãn khung giờ của bảng giá (vd "Ca sáng"), nếu đã đặt */
   label?: string | null;
@@ -2314,9 +2318,21 @@ export type BoardCell =
     }
   | { kind: "blocked"; byRange: boolean }
   | { kind: "past" }
-  | { kind: "held_mine"; holdId: number }
+  | {
+      kind: "held_mine";
+      holdId: number;
+      /** Giá và khuyến mãi của ô, để trả về ô trống khi bỏ chọn */
+      price: number;
+      discount: number;
+    }
   | { kind: "held_other"; heldBy: string }
-  | { kind: "free" };
+  | {
+      kind: "free";
+      /** Giá niêm yết của khung vào ngày này */
+      price: number;
+      /** Khuyến mãi đang áp (0 là không giảm); tiền phải trả = price - discount */
+      discount: number;
+    };
 export type BoardGrid = {
   court: { id: number; name: string };
   today: string;
@@ -2330,7 +2346,6 @@ export type BoardGrid = {
       endMinute: number;
       label: string;
       overnight: boolean;
-      hasDiscount: boolean;
     }[];
     cells: Record<string, BoardCell>;
   }[];

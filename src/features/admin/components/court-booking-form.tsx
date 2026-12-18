@@ -58,7 +58,9 @@ function toGroups(calendar: CourtCalendar | null, selected: Set<string>) {
   for (const day of calendar.dates) {
     for (const slot of calendar.slots) {
       if (!selected.has(cellKey(day.date, slot.start))) continue;
-      const price = calendar.cells[day.date]?.[String(slot.start)]?.price ?? 0;
+      const quoted = calendar.cells[day.date]?.[String(slot.start)];
+      // Tiền ước tính theo giá đã trừ khuyến mãi của khung (giống số tiền khi tạo đơn)
+      const price = Math.max(0, (quoted?.price ?? 0) - (quoted?.discount ?? 0));
       // Như 365sport: mỗi khung giờ là một mục riêng của đơn, không gộp các khung liền nhau
       groups.push({ date: day.date, start: slot.start, end: slot.end, price });
     }

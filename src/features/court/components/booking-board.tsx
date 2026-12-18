@@ -10,6 +10,7 @@ import { useCustomer } from "@/features/auth/use-account";
 import { loadAvailability, registerWaitlist } from "@/features/court/actions";
 import { CourtPackageShop } from "@/features/court/components/court-package-shop";
 import { foldText } from "@/lib/text";
+import { DISCOUNT_BORDER, shortMoney } from "@/lib/slot-price";
 import { cn } from "@/lib/utils";
 import type { CourtAvailability } from "@/services/backend/court-booking-public";
 
@@ -32,6 +33,7 @@ const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)
 const PX_PER_MINUTE = 1.4;
 const LEGEND = [
   { label: "Trống", box: "bg-card border" },
+  { label: "Đang giảm giá", box: DISCOUNT_BORDER },
   { label: "Đã đặt", box: "bg-orange-500 border-orange-500" },
   { label: "Khoá", box: "bg-muted-foreground/40 border-transparent" },
   { label: "Hết giờ", box: "bg-muted border-transparent" },
@@ -106,7 +108,10 @@ export function BookingBoard({
   );
   const chosen = cells.filter((cell) => selected.has(key(cell.unitId, cell.start, cell.end)));
   const totalMinutes = chosen.reduce((sum, cell) => sum + (cell.end - cell.start), 0);
-  const totalMoney = chosen.reduce((sum, cell) => sum + (cell.price ?? 0), 0);
+  const totalMoney = chosen.reduce(
+    (sum, cell) => sum + Math.max(0, (cell.price ?? 0) - (cell.discount ?? 0)),
+    0,
+  );
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -265,14 +270,17 @@ export function BookingBoard({
                             waitable
                               ? "Đã đặt. Bấm để báo khi có chỗ trống"
                               : cell.price !== null
-                                ? money(cell.price)
+                                ? (cell.discount ?? 0) > 0
+                                  ? `${money(cell.price - (cell.discount ?? 0))} (giá gốc ${money(cell.price)})`
+                                  : money(cell.price)
                                 : undefined
                           }
                           onClick={() => (free ? toggle(id) : void wait(unit.id, cell.timeSlotId))}
                           className={cn(
-                            "absolute top-1.5 h-9 rounded-md border text-[11px] transition-colors",
+                            "absolute top-1.5 flex h-9 items-center justify-center rounded-md border text-[11px] transition-colors",
                             on && "border-green-600 bg-green-500 text-white",
                             !on && free && "bg-card hover:border-primary hover:bg-primary/5",
+                            !on && free && (cell.discount ?? 0) > 0 && DISCOUNT_BORDER,
                             cell.state === "booked" && "border-orange-500 bg-orange-500",
                             cell.state === "held" && "border-orange-300 bg-orange-300",
                             cell.state === "blocked" && "border-transparent bg-muted-foreground/40",
@@ -282,7 +290,25 @@ export function BookingBoard({
                             left: `${(cell.start - minStart) * PX_PER_MINUTE + 1}px`,
                             width: `${(cell.end - cell.start) * PX_PER_MINUTE - 2}px`,
                           }}
-                        />
+                        >
+                          {free && cell.price !== null && (
+                            <span className="flex flex-col items-center leading-none">
+                              <span className="font-semibold tabular-nums">
+                                {shortMoney(Math.max(0, cell.price - (cell.discount ?? 0)))}
+                              </span>
+                              {(cell.discount ?? 0) > 0 && (
+                                <span
+                                  className={cn(
+                                    "mt-0.5 text-[9px] line-through",
+                                    on ? "text-white/80" : "text-muted-foreground",
+                                  )}
+                                >
+                                  {shortMoney(cell.price)}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </button>
                       );
                     })}
                   </div>

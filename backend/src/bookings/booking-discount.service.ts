@@ -12,6 +12,7 @@ import {
   bulkRulesSchema,
   isFullDay,
   parseDiscountRule,
+  promotionOfSlot,
   sumPromotions,
 } from "./booking-discounts.js";
 import { type AppliedCoupon, CourtCouponsService } from "./court-coupons.service.js";
@@ -92,6 +93,23 @@ export class BookingDiscountService {
       byLink.set(key, [...(byLink.get(key) ?? []), rule]);
     }
     return byLink;
+  }
+
+  /**
+   * Khoản giảm của khuyến mãi cho từng khung giờ của từng ngày (khoá `sânChơi|khung|ngày`), chỉ gồm khung đang được giảm.
+   * Dùng để hiện giá thật và viền "đang giảm giá" trên lưới giờ; cùng hàm tính với lúc báo giá nên con số khớp tiền đơn.
+   */
+  async promotionDiscounts(partnerId: string | null, slots: DiscountSlot[]) {
+    const result = new Map<string, number>();
+    if (slots.length === 0) return result;
+    const rules = await this.promotionRules(slots, partnerId);
+    for (const slot of slots) {
+      const forSlot = rules.get(`${slot.unitId}|${slot.timeSlotId}`);
+      if (!forSlot) continue;
+      const { discount } = promotionOfSlot(forSlot, slot);
+      if (discount > 0) result.set(`${slot.unitId}|${slot.timeSlotId}|${slot.date}`, discount);
+    }
+    return result;
   }
 
   /**
