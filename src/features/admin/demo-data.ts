@@ -1,4 +1,4 @@
-import type { RevenueRangeKey } from "@/features/admin/revenue-range";
+import type { RangeSpec } from "@/features/admin/revenue-range";
 import type { RevenueOverview, TodayOverview } from "@/types/admin";
 
 /**
@@ -15,7 +15,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Các cột biểu đồ của kỳ (giờ / ngày / tháng) giống cách backend chia */
 function demoBuckets(
-  range: RevenueRangeKey,
+  spec: RangeSpec,
   now: Date,
 ): { bucket: RevenueOverview["bucket"]; keys: string[] } {
   const today = vnDate(now);
@@ -25,6 +25,7 @@ function demoBuckets(
     );
   const [y, m] = today.split("-").map(Number);
   const monthDays = (year: number, month: number) => new Date(year, month, 0).getDate();
+  const range = spec.key;
   switch (range) {
     case "today":
     case "yesterday": {
@@ -35,6 +36,38 @@ function demoBuckets(
       return { bucket: "day", keys: dayKeys(7, -6) };
     case "30d":
       return { bucket: "day", keys: dayKeys(30, -29) };
+    case "90d":
+      return { bucket: "day", keys: dayKeys(90, -89) };
+    case "last_year":
+      return {
+        bucket: "month",
+        keys: Array.from({ length: 12 }, (_, i) => `${y - 1}-${pad(i + 1)}`),
+      };
+    case "custom": {
+      const start = Date.parse(`${spec.from ?? today}T00:00:00Z`);
+      const end = Date.parse(`${spec.to ?? today}T00:00:00Z`);
+      const count = Math.round((end - start) / DAY) + 1;
+      if (count <= 1) {
+        const day = spec.from ?? today;
+        return { bucket: "hour", keys: Array.from({ length: 24 }, (_, h) => `${day} ${pad(h)}`) };
+      }
+      if (count > 92) {
+        const keys: string[] = [];
+        const first = new Date(start);
+        for (let index = first.getUTCFullYear() * 12 + first.getUTCMonth(); ; index++) {
+          const key = `${Math.floor(index / 12)}-${pad((index % 12) + 1)}`;
+          if (Date.parse(`${key}-01T00:00:00Z`) > end) break;
+          keys.push(key);
+        }
+        return { bucket: "month", keys };
+      }
+      return {
+        bucket: "day",
+        keys: Array.from({ length: count }, (_, i) =>
+          new Date(start + i * DAY).toISOString().slice(0, 10),
+        ),
+      };
+    }
     case "this_month":
       return {
         bucket: "day",
@@ -53,8 +86,9 @@ function demoBuckets(
   }
 }
 
-export function demoRevenue(range: RevenueRangeKey, now = new Date()): RevenueOverview {
-  const { bucket, keys } = demoBuckets(range, now);
+export function demoRevenue(spec: RangeSpec, now = new Date()): RevenueOverview {
+  const range = spec.key;
+  const { bucket, keys } = demoBuckets(spec, now);
   const today = vnDate(now);
   const nowHour = Number(
     new Intl.DateTimeFormat("en-GB", {
@@ -82,6 +116,8 @@ export function demoRevenue(range: RevenueRangeKey, now = new Date()): RevenueOv
   const orders = Math.max(1, Math.round(revenue / 520_000));
   return {
     range,
+    from: keys[0].slice(0, 10),
+    to: keys[keys.length - 1].slice(0, 10),
     bucket,
     revenue,
     prevRevenue: Math.round(revenue * 0.88),
@@ -94,6 +130,30 @@ export function demoRevenue(range: RevenueRangeKey, now = new Date()): RevenueOv
     cancelled: Math.round(orders * 0.07),
     prevCancelled: Math.round(orders * 0.09),
     series,
+    topCourts: [
+      ["Pickleball Sài Gòn - Quận 7", 0.3],
+      ["Cầu lông Đồng Bằng - Ninh Kiều", 0.22],
+      ["Bóng đá Phương Nam - Bình Tân", 0.19],
+      ["Tennis Thảo Điền - Thủ Đức", 0.15],
+      ["Bóng bàn Hải Phòng - Lê Chân", 0.1],
+    ].map(([name, share], i) => ({
+      id: i + 1,
+      name: String(name),
+      revenue: Math.round((revenue * Number(share)) / 10_000) * 10_000,
+      orders: Math.max(1, Math.round(orders * Number(share))),
+    })),
+    topCustomers: [
+      ["Nguyễn Minh Anh", "0903 112 233", 0.08],
+      ["Trần Quốc Bảo", "0912 445 566", 0.06],
+      ["Lê Thị Hạnh", "0987 223 114", 0.05],
+      ["Phạm Đức Thịnh", "0938 667 889", 0.04],
+      ["Võ Ngọc Lan", "0976 554 321", 0.035],
+    ].map(([name, phone, share]) => ({
+      name: String(name),
+      phone: String(phone),
+      revenue: Math.round((revenue * Number(share)) / 10_000) * 10_000,
+      orders: Math.max(1, Math.round(orders * Number(share) * 0.9)),
+    })),
   };
 }
 

@@ -259,6 +259,9 @@ export type CourtStats = {
 /** Doanh thu và đơn đặt phòng trong kỳ (`GET /admin/revenue`), khớp `RevenueOverview` của backend */
 export type RevenueOverview = {
   range: string;
+  /** Ngày đầu và cuối của kỳ (YYYY-MM-DD, gồm cả hai đầu) */
+  from: string;
+  to: string;
   bucket: "hour" | "day" | "month";
   revenue: number;
   prevRevenue: number;
@@ -271,6 +274,10 @@ export type RevenueOverview = {
   cancelled: number;
   prevCancelled: number;
   series: { date: string; amount: number }[];
+  /** Sân thu nhiều nhất trong kỳ, tối đa 5 */
+  topCourts: { id: number; name: string; revenue: number; orders: number }[];
+  /** Khách chi nhiều nhất trong kỳ, tối đa 5 */
+  topCustomers: { name: string; phone: string; revenue: number; orders: number }[];
 };
 
 /** Đặt phòng hôm nay, tin nhắn chưa đọc, nhật ký nhận / trả phòng (`GET /admin/today`) */

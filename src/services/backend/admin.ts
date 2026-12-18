@@ -124,7 +124,7 @@ import type {
   MediaVariantKey,
   MediaVariantResult,
 } from "@/types/admin";
-import type { RevenueRangeKey } from "@/features/admin/revenue-range";
+import { type RangeSpec, rangeQueryString } from "@/features/admin/revenue-range";
 import type { PublicArea } from "./catalog";
 import { backendFetch } from "./client";
 
@@ -313,9 +313,9 @@ export const adminApi = {
   courtReport: <T>(
     token: string,
     kind: "revenue" | "bookings" | "end-of-day" | "customers" | "courts" | "reception" | "finance",
-    range: string,
+    range: RangeSpec,
   ) =>
-    backendFetch<T>(`/admin/court-reports/${kind}?range=${encodeURIComponent(range)}`, {
+    backendFetch<T>(`/admin/court-reports/${kind}?${rangeQueryString(range)}`, {
       method: "GET",
       accessToken: token,
     }),
@@ -329,8 +329,8 @@ export const adminApi = {
     }),
   today: (token: string) =>
     backendFetch<TodayOverview>("/admin/today", { method: "GET", accessToken: token }),
-  revenue: (token: string, range: RevenueRangeKey) =>
-    backendFetch<RevenueOverview>(`/admin/revenue?range=${range}`, {
+  revenue: (token: string, range: RangeSpec) =>
+    backendFetch<RevenueOverview>(`/admin/revenue?${rangeQueryString(range)}`, {
       method: "GET",
       accessToken: token,
     }),
