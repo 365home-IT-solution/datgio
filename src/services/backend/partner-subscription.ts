@@ -4,7 +4,7 @@ import { backendFetch } from "./client";
 
 export type PartnerSignupInput = {
   name: string;
-  partnerType: "court" | "homestay";
+  partnerType: "court";
   representativeName: string;
   phone: string;
   email: string;

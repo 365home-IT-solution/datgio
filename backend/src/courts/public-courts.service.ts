@@ -200,18 +200,23 @@ export class PublicCourtsService {
       }));
   }
 
-  /** Mã khuyến mãi công khai đang chạy: bỏ mã riêng cho một khách, mã độc quyền, mã hết hạn hoặc hết lượt */
+  /**
+   * Mã khuyến mãi công khai đang chạy (bảng `court_coupons`): bỏ mã riêng cho khách hoặc nhóm khách, mã đã tắt, hết hạn,
+   * chưa đến ngày hoặc hết lượt. Mã áp cho một sân kèm tên sân để khách biết dùng ở đâu.
+   */
   async promotions() {
     const now = new Date();
-    const rows = await this.prisma.coupons.findMany({
+    const rows = await this.prisma.court_coupons.findMany({
       where: {
         is_active: true,
-        is_exclusive: false,
         customer_id: null,
-        room_id: null,
-        start_at: { lte: now },
-        OR: [{ end_at: null }, { end_at: { gte: now } }],
+        court_coupon_customers: { none: {} },
+        AND: [
+          { OR: [{ start_at: null }, { start_at: { lte: now } }] },
+          { OR: [{ end_at: null }, { end_at: { gte: now } }] },
+        ],
       },
+      include: { courts: { select: { name: true } } },
       orderBy: [{ end_at: { sort: "asc", nulls: "last" } }, { id: "desc" }],
       take: 100,
     });
@@ -226,8 +231,9 @@ export class PublicCourtsService {
         value: num(row.value) ?? 0,
         minOrderValue: num(row.min_order_value),
         maxDiscount: num(row.max_discount),
-        startAt: row.start_at.toISOString(),
+        startAt: (row.start_at ?? row.created_at ?? now).toISOString(),
         endAt: row.end_at?.toISOString() ?? null,
+        courtName: row.courts?.name ?? null,
       }));
   }
 
@@ -244,18 +250,22 @@ export class PublicCourtsService {
     };
   }
 
-  /** Mọi mã khuyến mãi cho admin xem, kèm trạng thái hiển thị với khách */
+  /** Mọi mã giảm giá (bảng `court_coupons`) cho admin xem, kèm trạng thái hiển thị với khách */
   async adminPromotions() {
     const now = new Date();
-    const rows = await this.prisma.coupons.findMany({
-      where: { room_id: null },
+    const rows = await this.prisma.court_coupons.findMany({
+      include: {
+        courts: { select: { name: true } },
+        _count: { select: { court_coupon_customers: true } },
+      },
       orderBy: [{ id: "desc" }],
       take: 200,
     });
     return rows.map((row) => {
+      const starts = row.start_at ?? row.created_at ?? now;
       const expired = row.end_at !== null && row.end_at < now;
       const exhausted = row.usage_limit !== null && row.used_count >= row.usage_limit;
-      const publicly = !row.is_exclusive && row.customer_id === null;
+      const publicly = row.customer_id === null && row._count.court_coupon_customers === 0;
       return {
         id: Number(row.id),
         code: row.code,
@@ -264,20 +274,21 @@ export class PublicCourtsService {
         value: num(row.value) ?? 0,
         usageLimit: row.usage_limit,
         usedCount: row.used_count,
-        startAt: row.start_at.toISOString(),
+        startAt: starts.toISOString(),
         endAt: row.end_at?.toISOString() ?? null,
         isActive: row.is_active,
+        courtName: row.courts?.name ?? null,
         status: !row.is_active
           ? ("inactive" as const)
           : expired
             ? ("expired" as const)
             : exhausted
               ? ("exhausted" as const)
-              : row.start_at > now
+              : starts > now
                 ? ("upcoming" as const)
                 : ("running" as const),
         /** Có hiện ở trang /khuyen-mai/ của khách không */
-        listed: publicly && row.is_active && !expired && !exhausted && row.start_at <= now,
+        listed: publicly && row.is_active && !expired && !exhausted && starts <= now,
       };
     });
   }

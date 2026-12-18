@@ -246,7 +246,7 @@ export class MediaController {
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({
     summary: "Tải ảnh CCCD khách (riêng tư, không có URL công khai)",
-    description: "Trả `path` để gắn vào đơn đặt phòng. Chỉ nhận JPG, PNG, WebP tối đa 8 MB.",
+    description: "Trả `path` để gắn vào đơn đặt sân. Chỉ nhận JPG, PNG, WebP tối đa 8 MB.",
   })
   @ApiConsumes("multipart/form-data")
   @ApiBody({

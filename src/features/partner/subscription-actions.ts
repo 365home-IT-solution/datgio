@@ -56,7 +56,7 @@ export async function cancelSubscriptionPayment(id: number): Promise<Result<{ ok
 
 const signupInput = z.object({
   name: z.string().trim().min(2, "Vui lòng nhập tên cơ sở.").max(255),
-  partnerType: z.enum(["court", "homestay"]),
+  partnerType: z.enum(["court"]),
   representativeName: z.string().trim().min(2, "Vui lòng nhập tên người đại diện.").max(255),
   phone: z.string().trim().min(1, "Vui lòng nhập số điện thoại.").max(20),
   email: z.string().trim().email("Vui lòng nhập email hợp lệ.").max(255),

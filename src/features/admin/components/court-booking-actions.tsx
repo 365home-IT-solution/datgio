@@ -587,7 +587,7 @@ export function CourtRefundComplete({ id, amount }: { id: number; amount: number
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button type="button" className="h-9 rounded-full px-4 text-sm">
-          Đã hoàn
+          Đánh dấu đã hoàn
         </Button>
       </DialogTrigger>
       <DialogContent className={`${brandFont.className} rounded-3xl`}>
