@@ -27,6 +27,79 @@ export async function connectDb() {
   return db;
 }
 
+/**
+ * Bật tự xác nhận chuyển khoản cho đối tác của sân thử (chọn "SePay tự xác nhận" và gói có tính năng này), trả về số tài
+ * khoản nhận tiền để webhook gửi kèm. Sân của nền tảng không có đối tác thì không cần bật gì. `restore()` trả mọi thứ về
+ * như cũ; `setChoice` và `setFeature` để thử riêng từng điều kiện.
+ */
+export async function autoConfirmSetup(db, court = COURT) {
+  const row = (
+    await db.query(
+      `select c.partner_id, c.branch_id, p.payment_method_preference pref
+         from courts c left join partners p on p.id = c.partner_id where c.id = $1`,
+      [court],
+    )
+  ).rows[0];
+  let account = process.env.PAYMENT_BANK_ACCOUNT ?? null;
+  const partnerId = row?.partner_id ?? null;
+  if (!partnerId)
+    return {
+      partnerId,
+      account,
+      setChoice: async () => {},
+      setFeature: async () => {},
+      restore: async () => {},
+    };
+  const own = (
+    await db.query(
+      `select account_number from partner_sepay_accounts where partner_id = $1 and is_active
+        order by (branch_id is not null and branch_id = $2) desc, (branch_id is null) desc, id limit 1`,
+      [partnerId, row.branch_id],
+    )
+  ).rows[0];
+  if (own) account = own.account_number;
+  const plan = (
+    await db.query(
+      `select sp.id, sp.features from partner_subscriptions ps
+         join subscription_plans sp on sp.id = ps.plan_id where ps.partner_id = $1`,
+      [partnerId],
+    )
+  ).rows[0];
+  const KEY = "sepay_auto_confirm";
+  const original = Array.isArray(plan?.features) ? plan.features : [];
+  const setChoice = (value) =>
+    db.query("update partners set payment_method_preference = $2 where id = $1", [
+      partnerId,
+      value,
+    ]);
+  const setFeature = async (on) => {
+    if (!plan) return;
+    const next = on ? [...new Set([...original, KEY])] : original.filter((key) => key !== KEY);
+    await db.query("update subscription_plans set features = $2 where id = $1", [
+      plan.id,
+      JSON.stringify(next),
+    ]);
+  };
+  await setChoice("bank_transfer_sepay");
+  await setFeature(true);
+  return {
+    partnerId,
+    account,
+    hasPlan: Boolean(plan),
+    setChoice,
+    setFeature,
+    restore: async () => {
+      await setChoice(row.pref);
+      if (plan) {
+        await db.query("update subscription_plans set features = $2 where id = $1", [
+          plan.id,
+          JSON.stringify(original),
+        ]);
+      }
+    },
+  };
+}
+
 /** Bộ đếm kết quả: `check(tên, đúng, chi tiết)`, `section(tiêu đề)`, `summary()` trả mã thoát */
 export function runner() {
   let pass = 0;

@@ -13,6 +13,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import "dotenv/config";
 import { hash } from "@node-rs/argon2";
 import pg from "pg";
+import { autoConfirmSetup } from "./lib.mjs";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:4000";
 const COURT = Number(process.env.E2E_COURT ?? 4);
@@ -65,6 +66,8 @@ const vnDate = (offsetDays = 0) => {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(d);
 };
 
+/** Trả lựa chọn thanh toán và tính năng gói của đối tác về như cũ (đặt ở phần 9) */
+let autoRestore = null;
 const stamp = Date.now().toString().slice(-6);
 const phoneA = `09160${stamp.slice(-5)}`;
 const phoneB = `09161${stamp.slice(-5)}`;
@@ -577,6 +580,9 @@ async function main() {
   }
 
   section("9. Webhook ngân hàng (nếu đã cấu hình token)");
+  // Tự xác nhận chỉ chạy khi đối tác chọn "SePay tự xác nhận" và gói có tính năng này: bật cho sân thử, trả lại ở cuối
+  const auto = await autoConfirmSetup(db, COURT);
+  autoRestore = auto.restore;
   const token = process.env.PAY2S_WEBHOOK_TOKEN;
   const gTotal = Number(g?.payment?.total ?? g?.totalAmount);
   if (!token || !g?.code) {
@@ -594,7 +600,17 @@ async function main() {
         "POST",
         "/webhooks/pay2s",
         null,
-        { transactions: [{ id, transferAmount: amount, content, transferType: "IN" }] },
+        {
+          transactions: [
+            {
+              id,
+              transferAmount: amount,
+              content,
+              transferType: "IN",
+              ...(auto.account && { accountNumber: auto.account }),
+            },
+          ],
+        },
         { Authorization: auth },
       );
     const status = async () =>
@@ -623,6 +639,71 @@ async function main() {
       paid === gTotal,
       `đã thu ${paid}, tổng ${gTotal} | ${show(replay)}`,
     );
+  }
+
+  section("9b. Tự xác nhận chuyển khoản theo lựa chọn và gói của đối tác");
+  const c7 = cells[6];
+  if (!token || !auto.partnerId || !c7) {
+    console.log(
+      "  bỏ qua: cần PAY2S_WEBHOOK_TOKEN, sân thử thuộc một đối tác và còn khung giờ trống (sân của nền tảng luôn tự xác nhận)",
+    );
+  } else {
+    await relax();
+    const g2 = await call("POST", "/guest/court-bookings", null, {
+      courtId: COURT,
+      slots: [slotOf(c7)],
+      buyer: { name: `${NAME} Khach Gate`, phone: phoneG },
+    });
+    const total2 = Number(g2.json?.payment?.total ?? g2.json?.totalAmount);
+    check("tạo đơn thử cổng tự xác nhận", g2.status === 201 && total2 > 0, show(g2));
+    if (g2.status === 201) {
+      const code2 = g2.json.code;
+      let n = 0;
+      const pay = (accountNumber) =>
+        call(
+          "POST",
+          "/webhooks/pay2s",
+          null,
+          {
+            transactions: [
+              {
+                id: `e2e-${stamp}-g${++n}`,
+                transferAmount: total2,
+                content: code2,
+                transferType: "IN",
+                ...(accountNumber && { accountNumber }),
+              },
+            ],
+          },
+          { Authorization: `Bearer ${token}` },
+        );
+      const state = async () =>
+        (await call("GET", `/guest/court-bookings/${code2}?phone=${phoneG}`)).json?.status;
+      await auto.setChoice("bank_transfer_manual");
+      await pay(auto.account);
+      check("đối tác chọn thu tay thì không tự xác nhận", (await state()) === "pending");
+      await auto.setChoice(null);
+      await pay(auto.account);
+      check("đối tác chưa chọn gì thì không tự xác nhận", (await state()) === "pending");
+      await auto.setChoice("bank_transfer_sepay");
+      if (auto.hasPlan) {
+        await auto.setFeature(false);
+        await pay(auto.account);
+        check(
+          "chọn SePay nhưng gói thiếu tính năng thì không tự xác nhận",
+          (await state()) === "pending",
+        );
+        await auto.setFeature(true);
+      }
+      if (auto.account) {
+        await pay("0000000000");
+        check("tiền về tài khoản khác thì không tự xác nhận", (await state()) === "pending");
+        await pay(null);
+        check("webhook không có số tài khoản thì không tự xác nhận", (await state()) === "pending");
+      }
+      await pay(auto.account);
+      check("đủ điều kiện và đúng tài khoản thì tự xác nhận", (await state()) === "confirmed");
+    }
   }
 
   if (SLOW) {
@@ -660,6 +741,7 @@ try {
   failures.push(`Dừng giữa chừng: ${error.message}`);
   console.log(`\nLỖI: ${error.message}`);
 } finally {
+  await autoRestore?.();
   await cleanup();
   await db.end();
 }
