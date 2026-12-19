@@ -16,7 +16,7 @@ const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ234567
 
 export const signupBody = z.object({
   name: z.string().trim().min(2, "Vui lòng nhập tên cơ sở.").max(255),
-  partnerType: z.enum(["court", "homestay"]).default("court"),
+  partnerType: z.enum(["court"]).default("court"),
   representativeName: z.string().trim().min(2, "Vui lòng nhập tên người đại diện.").max(255),
   phone: z.string().trim().min(1, "Vui lòng nhập số điện thoại."),
   email: z.string().trim().email("Vui lòng nhập email hợp lệ.").max(255),

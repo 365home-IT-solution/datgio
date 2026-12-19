@@ -32,6 +32,9 @@ async function Waitlists({ searchParams }: Pick<PageProps<"/admin/waitlists">, "
   const list = await loadAdmin((api, token) =>
     api.cmsList<Paged<WaitlistRow>>(token, "waitlists", { page, filter: filter || undefined }),
   );
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(
+    new Date(),
+  );
   const link = (next: string, nextPage = 1) => {
     const query = new URLSearchParams();
     if (next) query.set("filter", next);
@@ -81,11 +84,19 @@ async function Waitlists({ searchParams }: Pick<PageProps<"/admin/waitlists">, "
               <span className="hidden min-w-0 truncate text-sm md:block">
                 {item.courtName} · {item.unitName}
               </span>
-              <span className="hidden text-sm md:block">{item.date}</span>
+              <span className="hidden text-sm md:block">
+                {item.date.slice(8, 10)}/{item.date.slice(5, 7)}/{item.date.slice(0, 4)}
+              </span>
               <span className="hidden text-sm md:block">{item.time}</span>
               <span className="text-sm">
-                <StatusPill tone={item.notifiedAt ? "good" : "warn"}>
-                  {item.notifiedAt ? `Đã báo ${formatDateTime(item.notifiedAt)}` : "Đang chờ"}
+                <StatusPill
+                  tone={item.notifiedAt ? "good" : item.date < today ? "neutral" : "warn"}
+                >
+                  {item.notifiedAt
+                    ? `Đã báo ${formatDateTime(item.notifiedAt)}`
+                    : item.date < today
+                      ? "Đã qua ngày"
+                      : "Đang chờ"}
                 </StatusPill>
               </span>
             </TableRow>

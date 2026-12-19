@@ -1165,6 +1165,8 @@ export type AdminPromotion = {
   startAt: string;
   endAt: string | null;
   isActive: boolean;
+  /** Tên sân khi mã chỉ áp cho một sân; null là mọi sân */
+  courtName: string | null;
   status: "running" | "upcoming" | "expired" | "exhausted" | "inactive";
   listed: boolean;
 };

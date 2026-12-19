@@ -53,7 +53,10 @@ export default async function PromotionsPage() {
           items.map((item) => (
             <TableRow key={item.id} cols={COLS}>
               <span className="truncate font-mono text-sm font-semibold">{item.code}</span>
-              <span className="hidden min-w-0 truncate text-sm md:block">{item.name}</span>
+              <span className="hidden min-w-0 truncate text-sm md:block">
+                {item.name}
+                {item.courtName ? ` · ${item.courtName}` : ""}
+              </span>
               <span className="hidden text-sm tabular-nums md:block">
                 {item.type === "percentage" ? `${item.value}%` : formatMoney(item.value)}
               </span>
