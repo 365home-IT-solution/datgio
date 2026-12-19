@@ -1,4 +1,4 @@
-import { MapPin } from "lucide-react";
+import { MapPin, Star } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -7,12 +7,15 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { absoluteUrl } from "@/config/site";
 import { routes } from "@/constants/routes";
+import { CourtQuickActions } from "@/features/court/components/court-quick-actions";
+import { COURT_BOOKING_ANCHOR, CourtStickyBar } from "@/features/court/components/court-sticky-bar";
 import { LazyBookingBoard } from "@/features/court/components/lazy-booking-board";
 import { CourtRatingsSection } from "@/features/court/components/court-ratings";
 import { WishlistButton } from "@/features/court/components/wishlist-button";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { SlotPriceList } from "@/features/court/components/slot-price-list";
-import { getAllCourtSlugs, getPublicCourt } from "@/services/backend/catalog";
+import { getAllCourtSlugs, getPublicContact, getPublicCourt } from "@/services/backend/catalog";
+import { ratingApi } from "@/services/backend/court-rating";
 import { getPageSections, type SectionKey } from "@/services/backend/site-layout";
 
 const PLACEHOLDER = "__placeholder__";
@@ -66,6 +69,16 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
   const cover = court.photos[0];
   const rest = court.photos.slice(1, 5);
   const sections = await getPageSections("court_detail");
+  const [contact, ratings] = await Promise.all([
+    getPublicContact(),
+    ratingApi.list(court.id, 1).catch(() => null),
+  ]);
+  const phone = court.hotline ?? contact.phone;
+  const directionsQuery =
+    court.latitude !== null && court.longitude !== null
+      ? `${court.latitude},${court.longitude}`
+      : place || null;
+  const summary = ratings?.summary;
 
   const blocks: Record<SectionKey<"court_detail">, React.ReactNode> = {
     gallery: cover && (
@@ -103,7 +116,7 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
       </div>
     ),
     booking: (
-      <div key="booking" className="mt-8">
+      <div key="booking" id={COURT_BOOKING_ANCHOR} className="mt-8 scroll-mt-20">
         {court.priceFrom !== null && (
           <p className="mb-3 text-sm text-muted-foreground">
             Giá từ{" "}
@@ -304,11 +317,35 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
         </p>
       )}
 
+      {summary && summary.total > 0 && summary.average !== null && (
+        <a
+          href="#ratings"
+          className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium underline-offset-4 hover:underline"
+        >
+          <Star aria-hidden className="size-4 fill-current text-primary" />
+          {summary.average.toFixed(1)}
+          <span className="font-normal text-muted-foreground">({summary.total} đánh giá)</span>
+        </a>
+      )}
+
+      <CourtQuickActions
+        name={court.name}
+        phone={phone}
+        zaloLink={contact.zaloLink}
+        directionsQuery={directionsQuery}
+      />
+
       <div className="mt-3">
         <WishlistButton courtId={court.id} />
       </div>
 
       {sections.map((key) => blocks[key])}
+
+      <div className="h-20 lg:hidden" aria-hidden />
+      <CourtStickyBar
+        priceFrom={court.priceFrom !== null ? money(court.priceFrom) : null}
+        phone={phone}
+      />
     </PageFrame>
   );
 }
