@@ -5,6 +5,7 @@ import { SiteHeader } from "@/components/site/site-header";
 import { SiteSchema } from "@/components/seo/site-schema";
 import { brandFont } from "@/config/fonts";
 import { AccountMenu } from "@/features/account/components/account-menu";
+import { FloatingContactLoader } from "@/features/court/components/floating-contact-loader";
 import { CourtSearchBox } from "@/features/court/components/court-search-box";
 import { AuthDialog } from "@/features/account/components/auth-dialog";
 import { SitePopupLoader } from "@/features/site-content/site-popup-loader";
@@ -41,6 +42,9 @@ export default async function ClientLayout({ children }: LayoutProps<"/">) {
       <SiteFooter />
       <Suspense fallback={null}>
         <SitePopupLoader />
+      </Suspense>
+      <Suspense fallback={null}>
+        <FloatingContactLoader />
       </Suspense>
       <Suspense fallback={null}>
         <BottomNav />
