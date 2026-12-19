@@ -15,6 +15,7 @@ import { loadCoachOptions } from "@/features/coach/actions";
 import {
   createCourtBooking,
   loadMyCoupons,
+  loadPublicCoupons,
   loadGuestPackages,
   loadUsablePackages,
   quoteOrder,
@@ -92,6 +93,7 @@ export function BookingCheckout({
   const [couponInput, setCouponInput] = useState("");
   const [couponError, setCouponError] = useState<string | null>(null);
   const [myCoupons, setMyCoupons] = useState<MyCoupon[]>([]);
+  const [publicCoupons, setPublicCoupons] = useState<MyCoupon[]>([]);
   const [myPackages, setMyPackages] = useState<MyPackage[]>([]);
   const [guestPackages, setGuestPackages] = useState<MyPackage[]>([]);
   const [pickedPackage, setPickedPackage] = useState<number | null>(null);
@@ -134,6 +136,16 @@ export function BookingCheckout({
         .map((item) => ({ serviceId: item.id, quantity: picked[item.id] })),
     [services, picked],
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadPublicCoupons(court.id).then((result) => {
+      if (!cancelled && result.ok) setPublicCoupons(result.data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [court.id]);
 
   useEffect(() => {
     if (!customerId) return;
@@ -233,6 +245,9 @@ export function BookingCheckout({
   );
   const total = quote?.total ?? subtotal + servicesPrice;
   const available = myCoupons.filter((item) => !codes.includes(item.code));
+  const availablePublic = publicCoupons.filter(
+    (item) => !codes.includes(item.code) && !myCoupons.some((mine) => mine.code === item.code),
+  );
   const coach = coaches.find((item) => item.id === coachId) ?? null;
 
   const submit = () => {
@@ -503,32 +518,38 @@ export function BookingCheckout({
               </button>
             </div>
           ))}
-          {available.length > 0 && (
-            <div className="mb-2 space-y-1.5">
-              <p className="text-xs font-semibold text-muted-foreground">Mã của bạn</p>
-              {available.map((item) => (
-                <div
-                  key={item.code}
-                  className="flex items-center gap-2 rounded-lg border border-dashed border-primary/50 px-2.5 py-1.5"
-                >
-                  <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold tracking-wide text-primary-foreground">
-                    {item.code}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-xs">
-                    {item.name} · giảm{" "}
-                    {item.type === "percentage" ? `${item.value}%` : money(item.value)}
-                  </span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="shrink-0 rounded-full"
-                    onClick={() => void applyCode(item.code)}
-                  >
-                    Dùng
-                  </Button>
+          {[
+            { title: "Mã của bạn", list: available },
+            { title: "Khuyến mãi đang chạy", list: availablePublic },
+          ].map(
+            ({ title, list }) =>
+              list.length > 0 && (
+                <div key={title} className="mb-2 space-y-1.5">
+                  <p className="text-xs font-semibold text-muted-foreground">{title}</p>
+                  {list.map((item) => (
+                    <div
+                      key={item.code}
+                      className="flex items-center gap-2 rounded-lg border border-dashed border-primary/50 px-2.5 py-1.5"
+                    >
+                      <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold tracking-wide text-primary-foreground">
+                        {item.code}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-xs">
+                        {item.name} · giảm{" "}
+                        {item.type === "percentage" ? `${item.value}%` : money(item.value)}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="shrink-0 rounded-full"
+                        onClick={() => void applyCode(item.code)}
+                      >
+                        Dùng
+                      </Button>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              ),
           )}
           <form
             className="flex items-stretch gap-2"

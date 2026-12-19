@@ -157,6 +157,8 @@ export type PublicPromotion = {
   endAt: string | null;
   /** Tên sân khi mã chỉ áp cho một sân; null là mọi sân */
   courtName: string | null;
+  /** Mã sân khi mã chỉ áp cho một sân; null là mọi sân */
+  courtId: number | null;
 };
 
 /**

@@ -12,6 +12,7 @@ import {
   type PackageOrder,
   type PlanOnSale,
 } from "@/services/backend/account";
+import { getPublicPromotions } from "@/services/backend/catalog";
 import { BackendError } from "@/services/backend/client";
 import {
   courtBookingApi,
@@ -444,6 +445,30 @@ export async function uploadPaymentProof(
     if (!phone) throw new BackendError(400, "phone_invalid", "Số điện thoại chưa đúng.");
     const result = await courtBookingApi.uploadProof(code, file, { phone });
     return { status: result.bankTransferStatus };
+  });
+}
+
+/** Mã khuyến mãi công khai đang chạy áp dụng được cho sân này (khách chưa đăng nhập cũng thấy) */
+export async function loadPublicCoupons(court: number): Promise<ActionResult<MyCoupon[]>> {
+  return run(async () => {
+    const id = courtId.parse(court);
+    const promotions = await getPublicPromotions();
+    return promotions
+      .filter((item) => item.courtId === null || item.courtId === id)
+      .map((item) => ({
+        id: item.id,
+        code: item.code,
+        name: item.name,
+        description: item.description,
+        type: item.type,
+        value: item.value,
+        applyType: item.courtId === null ? "all" : "court",
+        courtId: item.courtId,
+        minOrderValue: item.minOrderValue,
+        maxDiscount: item.maxDiscount,
+        usageRemaining: null,
+        endAt: item.endAt,
+      }));
   });
 }
 
