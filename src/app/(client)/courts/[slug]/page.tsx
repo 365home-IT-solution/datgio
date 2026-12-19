@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { absoluteUrl } from "@/config/site";
 import { routes } from "@/constants/routes";
@@ -15,6 +14,7 @@ import { WishlistButton } from "@/features/court/components/wishlist-button";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { SlotPriceList } from "@/features/court/components/slot-price-list";
 import { getAllCourtSlugs, getPublicContact, getPublicCourt } from "@/services/backend/catalog";
+import { readOrDefer } from "@/services/backend/defer-to-request";
 import { ratingApi } from "@/services/backend/court-rating";
 import { getPageSections, type SectionKey } from "@/services/backend/site-layout";
 
@@ -60,9 +60,8 @@ export default function CourtPage(props: PageProps<"/courts/[slug]">) {
 }
 
 async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">) {
-  await connection();
   const { slug } = await params;
-  const court = await getPublicCourt(slug);
+  const court = await readOrDefer(slug, () => getPublicCourt(slug));
   if (!court) notFound();
 
   const place = [court.address, court.wardName, court.provinceName].filter(Boolean).join(", ");
