@@ -234,6 +234,7 @@ export class PublicCourtsService {
         startAt: (row.start_at ?? row.created_at ?? now).toISOString(),
         endAt: row.end_at?.toISOString() ?? null,
         courtName: row.courts?.name ?? null,
+        courtId: row.court_id === null ? null : Number(row.court_id),
       }));
   }
 

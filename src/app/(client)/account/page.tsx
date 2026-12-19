@@ -11,6 +11,7 @@ import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import {
+  addDays,
   COURT_BOOKING_STATUS,
   formatDay,
   formatMinute,
@@ -52,6 +53,13 @@ export const metadata: Metadata = {
 };
 
 /** Tài khoản khách: thông tin và lịch sử đặt sân. Chưa đăng nhập thì hiện form tra cứu đơn bằng số điện thoại. */
+/** Ngày cùng thứ trong tuần với `first` nhưng không sớm hơn ngày mai: dùng cho nút "Đặt lại" */
+function sameWeekdayFrom(first: string, today: string): string {
+  let date = first;
+  while (date <= today) date = addDays(date, 7);
+  return date;
+}
+
 export default function AccountPage({ searchParams }: PageProps<"/account">) {
   return (
     <PageFrame
@@ -263,11 +271,24 @@ async function AccountView({ searchParams }: Pick<PageProps<"/account">, "search
                       {slotSummary(booking)}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">Mã đơn {booking.code}</p>
-                    <Button asChild size="sm" className="mt-2 rounded-xl">
-                      <Link prefetch={false} href={routes.accountBooking(booking.code)}>
-                        {booking.status === "pending" ? "Thanh toán" : "Xem chi tiết"}
-                      </Link>
-                    </Button>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button asChild size="sm" className="rounded-xl">
+                        <Link prefetch={false} href={routes.accountBooking(booking.code)}>
+                          {booking.status === "pending" ? "Thanh toán" : "Xem chi tiết"}
+                        </Link>
+                      </Button>
+                      {(booking.status === "confirmed" || booking.status === "completed") &&
+                        days[0] && (
+                          <Button asChild variant="outline" size="sm" className="rounded-xl">
+                            <Link
+                              prefetch={false}
+                              href={`${routes.court(booking.court.slug)}?date=${sameWeekdayFrom(days[0], today)}#court-booking`}
+                            >
+                              Đặt lại
+                            </Link>
+                          </Button>
+                        )}
+                    </div>
                   </div>
                   <div className="text-right text-sm">
                     <p className="font-medium">{COURT_BOOKING_STATUS[booking.status].label}</p>

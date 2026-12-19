@@ -70,6 +70,13 @@ export function BookingBoard({
   const [failed, setFailed] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
+  // Liên kết "Đặt lại" ở trang tài khoản mang theo ?date=YYYY-MM-DD
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("date");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- đọc địa chỉ trình duyệt chỉ có sau khi mount
+    if (wanted && /^\d{4}-\d{2}-\d{2}$/.test(wanted) && wanted > today) setDate(wanted);
+  }, [today]);
+
   const loading = data === null || data.court !== courtId || data.date !== date;
   useEffect(() => {
     let cancelled = false;
@@ -318,6 +325,31 @@ export function BookingBoard({
           )}
         </DragScrollRow>
       </div>
+
+      {!loading && cells.length > 0 && !cells.some((cell) => cell.state === "free") && (
+        <div role="status" className="mt-3 rounded-xl border bg-muted/40 p-3 text-sm">
+          <p className="font-medium">Ngày {formatDay(date)} đã kín giờ ở sân này.</p>
+          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+            <button
+              type="button"
+              className="font-medium text-foreground underline underline-offset-4"
+              onClick={() => {
+                setDate(addDays(date, 1));
+                reset();
+              }}
+            >
+              Xem ngày hôm sau
+            </button>
+            <Link
+              prefetch={false}
+              href={`${routes.map}?date=${date}&timeFrom=${formatMinute(minStart)}&timeTo=${formatMinute(maxEnd)}`}
+              className="font-medium text-foreground underline underline-offset-4"
+            >
+              Tìm sân khác còn trống ngày này
+            </Link>
+          </p>
+        </div>
+      )}
 
       {waitNotice && (
         <p role="status" className="mt-3 text-sm text-muted-foreground">
