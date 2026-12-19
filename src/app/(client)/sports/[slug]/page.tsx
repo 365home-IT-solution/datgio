@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { siteConfig } from "@/config/site";
 import { routes } from "@/constants/routes";
 import { CourtCard } from "@/features/court/components/court-card";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { getSportCategories, getSportCategory } from "@/services/backend/catalog";
+import { readOrDefer } from "@/services/backend/defer-to-request";
 
 const PLACEHOLDER = "__placeholder__";
 
@@ -49,10 +49,8 @@ export default function SportCategoryPage(props: PageProps<"/sports/[slug]">) {
 }
 
 async function CategoryView({ params }: Pick<PageProps<"/sports/[slug]">, "params">) {
-  // Đọc lúc có request: build trên CI không có backend nên không prerender được dữ liệu danh mục
-  await connection();
   const { slug } = await params;
-  const category = await getSportCategory(slug);
+  const category = await readOrDefer(slug, () => getSportCategory(slug));
   if (!category) notFound();
 
   return (

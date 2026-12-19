@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { routes } from "@/constants/routes";
 import { CourtCard } from "@/features/court/components/court-card";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { getArea, getAreas } from "@/services/backend/catalog";
+import { readOrDefer } from "@/services/backend/defer-to-request";
 
 const PLACEHOLDER = "__placeholder__";
 
@@ -38,9 +38,8 @@ export default function AreaPage(props: PageProps<"/areas/[slug]">) {
 }
 
 async function AreaView({ params }: Pick<PageProps<"/areas/[slug]">, "params">) {
-  await connection();
   const { slug } = await params;
-  const area = await getArea(slug);
+  const area = await readOrDefer(slug, () => getArea(slug));
   if (!area) notFound();
 
   return (
