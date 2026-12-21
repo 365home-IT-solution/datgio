@@ -217,6 +217,14 @@ export class PartnerSignupsService {
           updated_at: now,
         },
       });
+      // Tài khoản đã xoá mềm từ trước vẫn giữ email, số điện thoại: giải phóng để không vướng ràng buộc duy nhất
+      await tx.users.updateMany({
+        where: {
+          deleted_at: { not: null },
+          OR: [{ email: partner.email }, { phone }],
+        },
+        data: { email: null, phone: null },
+      });
       await tx.users.create({
         data: {
           id: randomUUID(),

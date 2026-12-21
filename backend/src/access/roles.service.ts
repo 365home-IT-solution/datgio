@@ -602,7 +602,10 @@ export class RolesService {
     return (await this.staff(actor)).find((item) => item.id === userId);
   }
 
-  /** Xoá mềm tài khoản nhân viên (giữ dòng để lịch sử thao tác còn tham chiếu), gỡ hết vai trò */
+  /**
+   * Xoá mềm tài khoản nhân viên (giữ dòng để lịch sử thao tác còn tham chiếu), gỡ hết vai trò và giải phóng email,
+   * số điện thoại để dùng lại cho tài khoản khác (như xoá đối tác); tên vẫn giữ để đọc lịch sử.
+   */
   async removeStaff(actor: AuthUser, userId: string) {
     await this.staffTarget(actor, userId);
     await this.prisma.$transaction([
@@ -611,7 +614,7 @@ export class RolesService {
       }),
       this.prisma.users.update({
         where: { id: userId },
-        data: { deleted_at: new Date(), updated_at: new Date() },
+        data: { deleted_at: new Date(), email: null, phone: null, updated_at: new Date() },
       }),
     ]);
     this.permissions.clear();
