@@ -1,6 +1,7 @@
 "use client";
 
 import { Star } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,6 +39,7 @@ function Stars({ value, className }: { value: number; className?: string }) {
 export function CourtRatingsSection({ courtId }: { courtId: number }) {
   const { customer } = useCustomer();
   const customerId = customer?.id;
+  const router = useRouter();
   const [data, setData] = useState<CourtRatings | null>(null);
   const [page, setPage] = useState(1);
   const [mine, setMine] = useState<MyRating>(null);
@@ -92,6 +94,8 @@ export function CourtRatingsSection({ courtId }: { courtId: number }) {
       if (mineResult.ok) apply(mineResult.data);
       await reload(1);
       setPage(1);
+      // Làm mới điểm tổng ở đầu trang (render phía server)
+      router.refresh();
     });
   };
 
@@ -104,6 +108,8 @@ export function CourtRatingsSection({ courtId }: { courtId: number }) {
       setMessage("Đã xoá đánh giá của bạn.");
       await reload(1);
       setPage(1);
+      // Làm mới điểm tổng ở đầu trang (render phía server)
+      router.refresh();
     });
   };
 

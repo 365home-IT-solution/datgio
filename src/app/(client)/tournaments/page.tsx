@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { loadTournament } from "@/features/tournament/load";
-import { TOURNAMENT_STATUS } from "@/types/tournament";
+import { tournamentStatusLabel } from "@/types/tournament";
 
 export const metadata: Metadata = {
   title: "Giải đấu",
@@ -90,7 +90,7 @@ async function Tournaments({
               <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <p className="font-semibold">{item.title}</p>
                 <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-                  {TOURNAMENT_STATUS[item.status]}
+                  {tournamentStatusLabel(item)}
                 </span>
               </div>
               <p className="text-sm text-muted-foreground">
