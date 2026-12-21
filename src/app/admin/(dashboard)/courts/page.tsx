@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { loadAdmin } from "@/features/admin/admin-api";
@@ -32,6 +33,9 @@ export default async function CourtsPage({ searchParams }: PageProps<"/admin/cou
   const status = one(params.status);
   const categoryId = Number(one(params.category)) || undefined;
   const page = Math.max(1, Number(one(params.page)) || 1);
+  const partnerParam = one(params.partner);
+  const partnerId = z.string().uuid().safeParse(partnerParam).success ? partnerParam : undefined;
+  const partnerName = one(params.partnerName)?.slice(0, 100);
   const activeStatus = status === "active" || status === "hidden" ? status : "";
 
   const [list, all, categories] = await loadAdmin((api, token) =>
@@ -39,6 +43,7 @@ export default async function CourtsPage({ searchParams }: PageProps<"/admin/cou
       api.courts(token, {
         q,
         categoryId,
+        partnerId,
         status: activeStatus || undefined,
         page,
         limit: PAGE_SIZE,
@@ -61,7 +66,7 @@ export default async function CourtsPage({ searchParams }: PageProps<"/admin/cou
     const text = search.toString();
     return text ? `${routes.adminCourts}?${text}` : routes.adminCourts;
   };
-  const filtered = Boolean(q || status || categoryId);
+  const filtered = Boolean(q || status || categoryId || partnerId);
 
   return (
     <>
@@ -98,6 +103,10 @@ export default async function CourtsPage({ searchParams }: PageProps<"/admin/cou
             <form action={routes.adminCourts} role="search" className="relative w-full md:w-72">
               {activeStatus && <input type="hidden" name="status" value={activeStatus} />}
               {categoryId && <input type="hidden" name="category" value={categoryId} />}
+              {partnerId && <input type="hidden" name="partner" value={partnerId} />}
+              {partnerId && partnerName && (
+                <input type="hidden" name="partnerName" value={partnerName} />
+              )}
               <Search
                 aria-hidden
                 className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
@@ -110,6 +119,19 @@ export default async function CourtsPage({ searchParams }: PageProps<"/admin/cou
                 className="h-10 w-full rounded-full border bg-background pr-4 pl-11 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               />
             </form>
+            {partnerId && (
+              <Link
+                prefetch={false}
+                href={hrefWith({ partner: undefined, partnerName: undefined, page: undefined })}
+                className="inline-flex h-10 items-center gap-2 rounded-full border bg-background px-4 text-sm"
+                aria-label="Bỏ lọc theo đối tác"
+              >
+                Đối tác: <span className="font-medium">{partnerName ?? "đã chọn"}</span>
+                <span aria-hidden className="text-muted-foreground">
+                  ✕
+                </span>
+              </Link>
+            )}
             <FilterPill
               label="Trạng thái"
               options={[

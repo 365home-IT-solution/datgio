@@ -99,6 +99,7 @@ const toDate = (value: string | null) => (value ? new Date(`${value}T00:00:00.00
 type Row = Prisma.partnersGetPayload<{
   include: {
     partner_subscriptions: { include: { subscription_plans: { select: { name: true } } } };
+    _count: { select: { courts: true } };
   };
 }>;
 
@@ -137,6 +138,8 @@ const toDto = (row: Row) => ({
   verifiedAt: row.verified_at?.toISOString() ?? null,
   planName: row.partner_subscriptions?.subscription_plans.name ?? null,
   expiresAt: row.partner_subscriptions?.expires_at?.toISOString() ?? null,
+  /** Số sân đang có (chưa xoá) của đối tác */
+  courtCount: row._count.courts,
 });
 
 /**
@@ -153,6 +156,7 @@ export class PartnersAdminService {
 
   private readonly include = {
     partner_subscriptions: { include: { subscription_plans: { select: { name: true } } } },
+    _count: { select: { courts: { where: { deleted_at: null } } } },
   } satisfies Prisma.partnersInclude;
 
   async list(query: z.infer<typeof partnersQuery>) {
@@ -238,8 +242,12 @@ export class PartnersAdminService {
     return { id };
   }
 
-  async update(id: string, body: z.infer<typeof partnerProfileBody>) {
-    await this.find(id);
+  async update(
+    id: string,
+    body: z.infer<typeof partnerProfileBody>,
+    adminId: string | null = null,
+  ) {
+    const current = await this.find(id);
     for (const path of [body.representativeIdFront, body.representativeIdBack]) {
       if (path) await this.files.assertExists(path);
     }
@@ -274,7 +282,42 @@ export class PartnersAdminService {
       },
       include: this.include,
     });
+    if (body.isActive !== undefined && body.isActive !== current.is_active) {
+      const now = new Date();
+      await this.prisma.partner_status_logs.create({
+        data: {
+          partner_id: id,
+          from_status: current.is_active ? "active" : "inactive",
+          to_status: body.isActive ? "active" : "inactive",
+          note: body.isActive ? "Bật lại hoạt động" : "Tạm dừng hoạt động",
+          changed_by: adminId,
+          created_at: now,
+          updated_at: now,
+        },
+      });
+    }
     return toDto(row);
+  }
+
+  /** Lịch sử của hồ sơ: lúc đăng ký, các lần duyệt hoặc từ chối, bật hoặc tạm dừng hoạt động (mới nhất trước) */
+  async history(id: string) {
+    const partner = await this.find(id);
+    const logs = await this.prisma.partner_status_logs.findMany({
+      where: { partner_id: id },
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
+      include: { users: { select: { full_name: true } } },
+    });
+    return {
+      createdAt: partner.created_at?.toISOString() ?? null,
+      items: logs.map((log) => ({
+        id: Number(log.id),
+        fromStatus: log.from_status,
+        toStatus: log.to_status,
+        note: log.note,
+        changedBy: log.users?.full_name ?? null,
+        createdAt: log.created_at?.toISOString() ?? null,
+      })),
+    };
   }
 
   /** Tài khoản chủ là tài khoản tạo sớm nhất của đối tác */
