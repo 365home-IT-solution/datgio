@@ -12,7 +12,7 @@ import {
 import { customerTokenOrNull, loadTournament } from "@/features/tournament/load";
 import { teamApi } from "@/services/backend/team";
 import { tournamentApi } from "@/services/backend/tournament";
-import { TOURNAMENT_STATUS } from "@/types/tournament";
+import { tournamentStatusLabel } from "@/types/tournament";
 
 export const metadata: Metadata = { title: "Giải đấu" };
 
@@ -70,7 +70,7 @@ async function Tournament({ params }: { params: PageProps<"/tournaments/[id]">["
         { name: tournament.title, path: routes.tournament(tournament.id) },
       ]}
       title={tournament.title}
-      description={`${TOURNAMENT_STATUS[tournament.status]} · ${day(tournament.startDate)} - ${day(tournament.endDate)}${tournament.location ? ` · ${tournament.location}` : ""}`}
+      description={`${tournamentStatusLabel(tournament)} · ${day(tournament.startDate)} - ${day(tournament.endDate)}${tournament.location ? ` · ${tournament.location}` : ""}`}
     >
       <div className="mt-8 flex flex-col gap-8">
         <section className="grid gap-2 rounded-2xl border p-5 text-sm">
