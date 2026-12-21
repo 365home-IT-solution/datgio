@@ -32,7 +32,9 @@ import type {
   EscrowDetail,
   PartnerContract,
   RefundClaim,
+  PartnerHistory,
   PartnerPasswordReset,
+  PartnerPayosAdmin,
   PartnerCreated,
   PartnerProfile,
   PartnerUser,
@@ -2564,6 +2566,44 @@ export async function deleteAppPage(id: number): Promise<ActionResult<{ id: numb
 }
 
 const uuid = z.string().uuid();
+
+export async function loadPartnerHistory(id: string): Promise<ActionResult<PartnerHistory>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.partnerHistory(token, id));
+}
+
+export async function loadPartnerPayosAdmin(id: string): Promise<ActionResult<PartnerPayosAdmin>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.partnerPayos(token, id));
+}
+
+/** Lưu khoá PayOS riêng của đối tác; để trống một khoá thì giữ khoá cũ */
+export async function savePartnerPayosAdmin(
+  id: string,
+  input: { clientId?: string; apiKey?: string; checksumKey?: string; isActive: boolean },
+): Promise<ActionResult<PartnerPayosAdmin>> {
+  await requireAdmin();
+  const body = z
+    .object({
+      clientId: z.string().trim().max(255).optional(),
+      apiKey: z.string().trim().max(255).optional(),
+      checksumKey: z.string().trim().max(255).optional(),
+      isActive: z.boolean(),
+    })
+    .safeParse(input);
+  if (!uuid.safeParse(id).success || !body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.savePartnerPayos(token, id, body.data));
+}
+
+export async function removePartnerPayosAdmin(
+  id: string,
+): Promise<ActionResult<PartnerPayosAdmin>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.removePartnerPayos(token, id));
+}
 
 export async function listPartnerUsers(id: string): Promise<ActionResult<PartnerUser[]>> {
   await requireAdmin();

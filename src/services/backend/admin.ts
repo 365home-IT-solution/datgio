@@ -87,6 +87,8 @@ import type {
   RefundClaimList,
   PartnerPasswordReset,
   PartnerCreated,
+  PartnerHistory,
+  PartnerPayosAdmin,
   PartnerProfile,
   PartnerProfileList,
   PartnerUser,
@@ -668,6 +670,27 @@ export const adminApi = {
     backendFetch<PartnerProfile>(`/admin/partner-profiles/${id}`, {
       method: "PUT",
       body,
+      accessToken: token,
+    }),
+  partnerHistory: (token: string, id: string) =>
+    backendFetch<PartnerHistory>(`/admin/partner-profiles/${id}/history`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  partnerPayos: (token: string, id: string) =>
+    backendFetch<PartnerPayosAdmin>(`/admin/partner-profiles/${id}/payos`, {
+      method: "GET",
+      accessToken: token,
+    }),
+  savePartnerPayos: (token: string, id: string, body: unknown) =>
+    backendFetch<PartnerPayosAdmin>(`/admin/partner-profiles/${id}/payos`, {
+      method: "PUT",
+      body,
+      accessToken: token,
+    }),
+  removePartnerPayos: (token: string, id: string) =>
+    backendFetch<PartnerPayosAdmin>(`/admin/partner-profiles/${id}/payos`, {
+      method: "DELETE",
       accessToken: token,
     }),
   partnerUsers: (token: string, id: string) =>

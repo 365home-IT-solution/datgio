@@ -98,48 +98,80 @@ export class BankAccountsService {
         "Số tài khoản này đã được khai báo cho một đối tác.",
       );
     }
+    // Mỗi đối tác (chưa gắn chi nhánh) chỉ có một tài khoản nhận tiền: ràng buộc duy nhất của DB
+    const own = await this.prisma.partner_sepay_accounts.findFirst({
+      where: {
+        partner_id: input.partnerId,
+        branch_id: null,
+        ...(selfId !== undefined && { id: { not: BigInt(selfId) } }),
+      },
+      select: { id: true },
+    });
+    if (own) {
+      throw apiError(
+        409,
+        "partner_bank_account_exists",
+        "Đối tác này đã có tài khoản nhận tiền. Hãy sửa tài khoản hiện có thay vì thêm mới.",
+      );
+    }
+  }
+
+  /** Lớp chặn cuối khi hai yêu cầu cùng lúc vượt qua bước kiểm tra: đổi lỗi ràng buộc của DB thành 409 */
+  private asConflict(error: unknown): never {
+    if ((error as { code?: string }).code === "P2002") {
+      throw apiError(
+        409,
+        "partner_bank_account_exists",
+        "Đối tác này đã có tài khoản nhận tiền hoặc số tài khoản đã được dùng.",
+      );
+    }
+    throw error;
   }
 
   async create(userId: string, input: BankAccountInput) {
     await this.check(input);
     const now = new Date();
-    const row = await this.prisma.partner_sepay_accounts.create({
-      data: {
-        partner_id: input.partnerId,
-        provider: "bank",
-        is_active: input.isActive,
-        bank_code: input.bankCode,
-        bank_bin: input.bankBin,
-        account_number: input.accountNumber,
-        account_holder: input.accountHolder,
-        note: input.note || null,
-        updated_by: userId,
-        created_at: now,
-        updated_at: now,
-      },
-      include: INCLUDE,
-    });
+    const row = await this.prisma.partner_sepay_accounts
+      .create({
+        data: {
+          partner_id: input.partnerId,
+          provider: "bank",
+          is_active: input.isActive,
+          bank_code: input.bankCode,
+          bank_bin: input.bankBin,
+          account_number: input.accountNumber,
+          account_holder: input.accountHolder,
+          note: input.note || null,
+          updated_by: userId,
+          created_at: now,
+          updated_at: now,
+        },
+        include: INCLUDE,
+      })
+      .catch((error: unknown) => this.asConflict(error));
     return this.toDto(row);
   }
 
   async update(userId: string, id: number, input: BankAccountInput) {
     await this.get(id);
     await this.check(input, id);
-    const row = await this.prisma.partner_sepay_accounts.update({
-      where: { id: BigInt(id) },
-      data: {
-        partner_id: input.partnerId,
-        is_active: input.isActive,
-        bank_code: input.bankCode,
-        bank_bin: input.bankBin,
-        account_number: input.accountNumber,
-        account_holder: input.accountHolder,
-        note: input.note || null,
-        updated_by: userId,
-        updated_at: new Date(),
-      },
-      include: INCLUDE,
-    });
+    const row = await this.prisma.partner_sepay_accounts
+      .update({
+        where: { id: BigInt(id) },
+        data: {
+          partner_id: input.partnerId,
+          is_active: input.isActive,
+          bank_code: input.bankCode,
+          bank_bin: input.bankBin,
+          account_number: input.accountNumber,
+          account_holder: input.accountHolder,
+          note: input.note || null,
+          updated_by: userId,
+          updated_at: new Date(),
+        },
+        include: INCLUDE,
+      })
+      .catch((error: unknown) => this.asConflict(error));
     return this.toDto(row);
   }
 

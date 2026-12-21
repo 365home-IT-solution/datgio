@@ -10,6 +10,10 @@ export const TOURNAMENT_STATUS: Record<TournamentStatus, string> = {
   cancelled: "Đã huỷ",
 };
 
+/** Nhãn trạng thái cho khách: giải đang mở nhưng quá hạn hoặc đủ đội thì không còn là "Đang mở đăng ký" */
+export const tournamentStatusLabel = (item: { status: TournamentStatus; canRegister: boolean }) =>
+  item.status === "open" && !item.canRegister ? "Đã đóng đăng ký" : TOURNAMENT_STATUS[item.status];
+
 export type TournamentSummary = {
   id: number;
   partnerId: string | null;

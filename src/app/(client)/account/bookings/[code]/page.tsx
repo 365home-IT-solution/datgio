@@ -67,6 +67,7 @@ async function Detail({ params }: Pick<Props, "params">) {
   const { booking, preview, checkIn, invoice } = await load(code);
   const slots = booking.slots.filter((slot) => slot.status === "active");
   const remaining = Math.max(0, booking.totalAmount - booking.paidAmount);
+  const refunds = booking.payments.filter((payment) => payment.kind === "refund");
   const canReschedule =
     booking.status === "confirmed" && booking.rescheduleCount === 0 && !booking.checkedInAt;
 
@@ -154,6 +155,21 @@ async function Detail({ params }: Pick<Props, "params">) {
                 <dt className="text-muted-foreground">Đã thanh toán</dt>
                 <dd>{formatMoney(booking.paidAmount)}</dd>
               </div>
+              {refunds.map((refund) => (
+                <div key={refund.id} className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Hoàn tiền</dt>
+                  <dd className="text-right">
+                    {formatMoney(refund.amount)}
+                    <span className="block text-xs text-muted-foreground">
+                      {refund.status === "paid"
+                        ? `Đã hoàn${refund.paidAt ? ` lúc ${formatDateTime(refund.paidAt)}` : ""}`
+                        : refund.status === "pending"
+                          ? "Chi nhánh đang xử lý, bạn sẽ nhận lại tiền sớm"
+                          : "Khoản hoàn không thành công, hãy liên hệ chi nhánh"}
+                    </span>
+                  </dd>
+                </div>
+              ))}
               {remaining > 0 && booking.status !== "cancelled" && (
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted-foreground">Còn lại</dt>

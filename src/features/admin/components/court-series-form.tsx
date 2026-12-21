@@ -56,7 +56,7 @@ export function CourtSeriesForm({
   const [unitId, setUnitId] = useState("");
   const [startDate, setStartDate] = useState(today);
   const [start, setStart] = useState("1080");
-  const [end, setEnd] = useState("1200");
+  const [end, setEnd] = useState("1140");
   const [weeks, setWeeks] = useState("8");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -187,6 +187,7 @@ export function CourtSeriesForm({
           />
           <SelectField
             label="Đến giờ"
+            hint="Khoảng giờ phải trùng đúng một khung giờ của sân (thường là 1 giờ)."
             value={end}
             onChange={(value) => change(() => setEnd(value))}
             options={TIME_OPTIONS}

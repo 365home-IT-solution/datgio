@@ -272,10 +272,19 @@ export class PartnersAdminController {
   @Put(":id")
   @ApiOperation({ summary: "Sửa hồ sơ đối tác (đại diện, pháp lý, ngân hàng, hoạt động)" })
   update(
+    @CurrentUser() user: AuthUser,
     @Param("id", new ZodBody(z.string().uuid())) id: string,
     @Body(new ZodBody(partnerProfileBody)) body: z.infer<typeof partnerProfileBody>,
   ) {
-    return this.partners.update(id, body);
+    return this.partners.update(id, body, user.id);
+  }
+
+  @Get(":id/history")
+  @ApiOperation({
+    summary: "Lịch sử hồ sơ: đăng ký, duyệt hoặc từ chối, bật hoặc tạm dừng hoạt động",
+  })
+  history(@Param("id", new ZodBody(z.string().uuid())) id: string) {
+    return this.partners.history(id);
   }
 
   @Post(":id/reset-password")
