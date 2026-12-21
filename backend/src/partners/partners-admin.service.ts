@@ -59,6 +59,7 @@ export const partnerProfileBody = z.object({
   representativeIdIssuedPlace: text(255),
   representativeIdFront: idImage,
   representativeIdBack: idImage,
+  representativePhoneSecondary: text(255),
   email: z.string().trim().email("Email không hợp lệ.").max(255).nullish().or(z.literal("")),
   legalName: text(255),
   taxCode: text(255),
@@ -82,6 +83,14 @@ export const partnerProfileBody = z.object({
   loyaltyDiscountRate2ndOrder: loyaltyRate,
   loyaltyDiscountRate3rdPlus: loyaltyRate,
   isActive: z.boolean(),
+});
+
+export const DOCUMENT_KINDS = ["bank_card", "verification", "contract"] as const;
+export const partnerDocumentBody = z.object({
+  kind: z.enum(DOCUMENT_KINDS),
+  name: z.string().trim().min(1, "Nhập tên tài liệu.").max(255, "Tối đa 255 ký tự."),
+  /** Đường dẫn tệp riêng tư vừa tải lên (`POST /media/invoice`: PDF hoặc ảnh) */
+  path: z.string().trim().min(1, "Chưa có tệp tải lên.").max(255),
 });
 
 export const partnerUserBody = z.object({
@@ -118,6 +127,7 @@ const toDto = (row: Row) => ({
   representativeIdIssuedPlace: row.representative_id_issued_place,
   representativeIdFront: row.representative_id_front,
   representativeIdBack: row.representative_id_back,
+  representativePhoneSecondary: row.representative_phone_secondary,
   legalName: row.legal_name,
   taxCode: row.tax_code,
   businessLicenseDate: day(row.business_license_date),
@@ -140,6 +150,14 @@ const toDto = (row: Row) => ({
   expiresAt: row.partner_subscriptions?.expires_at?.toISOString() ?? null,
   /** Số sân đang có (chưa xoá) của đối tác */
   courtCount: row._count.courts,
+});
+
+const documentDto = (row: Prisma.partner_documentsGetPayload<object>) => ({
+  id: Number(row.id),
+  kind: row.kind,
+  name: row.name,
+  path: row.path,
+  createdAt: row.created_at.toISOString(),
 });
 
 /**
@@ -263,6 +281,7 @@ export class PartnersAdminService {
         representative_id_issued_place: body.representativeIdIssuedPlace,
         representative_id_front: body.representativeIdFront,
         representative_id_back: body.representativeIdBack,
+        representative_phone_secondary: body.representativePhoneSecondary,
         email: body.email || null,
         legal_name: body.legalName,
         tax_code: body.taxCode,
@@ -297,6 +316,44 @@ export class PartnersAdminService {
       });
     }
     return toDto(row);
+  }
+
+  /** Tài liệu của đối tác (thẻ ngân hàng, xác minh, hợp đồng đã ký), mới nhất trước */
+  async documents(id: string) {
+    await this.find(id);
+    const rows = await this.prisma.partner_documents.findMany({
+      where: { partner_id: id },
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
+    });
+    return rows.map(documentDto);
+  }
+
+  async addDocument(id: string, adminId: string, body: z.infer<typeof partnerDocumentBody>) {
+    await this.find(id);
+    if (!/\.(jpg|png|webp|pdf)$/.test(body.path)) {
+      throw apiError(422, "unsupported_file", "Chỉ nhận tệp PDF hoặc ảnh JPG, PNG, WebP.");
+    }
+    await this.files.assertExists(body.path);
+    const row = await this.prisma.partner_documents.create({
+      data: {
+        partner_id: id,
+        kind: body.kind,
+        name: body.name,
+        path: body.path,
+        uploaded_by: adminId,
+      },
+    });
+    return documentDto(row);
+  }
+
+  async removeDocument(id: string, documentId: number) {
+    const row = await this.prisma.partner_documents.findFirst({
+      where: { id: BigInt(documentId), partner_id: id },
+      select: { id: true },
+    });
+    if (!row) throw apiError(404, "document_not_found", "Không tìm thấy tài liệu.");
+    await this.prisma.partner_documents.delete({ where: { id: row.id } });
+    return { id: documentId };
   }
 
   /** Lịch sử của hồ sơ: lúc đăng ký, các lần duyệt hoặc từ chối, bật hoặc tạm dừng hoạt động (mới nhất trước) */

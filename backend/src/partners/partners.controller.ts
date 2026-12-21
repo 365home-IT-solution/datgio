@@ -22,6 +22,7 @@ import {
 import {
   PartnersAdminService,
   partnerCreateBody,
+  partnerDocumentBody,
   partnerProfileBody,
   partnerUserBody,
   partnersQuery,
@@ -277,6 +278,31 @@ export class PartnersAdminController {
     @Body(new ZodBody(partnerProfileBody)) body: z.infer<typeof partnerProfileBody>,
   ) {
     return this.partners.update(id, body, user.id);
+  }
+
+  @Get(":id/documents")
+  @ApiOperation({ summary: "Tài liệu của đối tác: thẻ ngân hàng, xác minh, hợp đồng đã ký" })
+  documents(@Param("id", new ZodBody(z.string().uuid())) id: string) {
+    return this.partners.documents(id);
+  }
+
+  @Post(":id/documents")
+  @ApiOperation({ summary: "Gắn tệp đã tải lên (PDF hoặc ảnh) vào hồ sơ đối tác" })
+  addDocument(
+    @CurrentUser() user: AuthUser,
+    @Param("id", new ZodBody(z.string().uuid())) id: string,
+    @Body(new ZodBody(partnerDocumentBody)) body: z.infer<typeof partnerDocumentBody>,
+  ) {
+    return this.partners.addDocument(id, user.id, body);
+  }
+
+  @Delete(":id/documents/:documentId")
+  @ApiOperation({ summary: "Gỡ tài liệu khỏi hồ sơ đối tác" })
+  removeDocument(
+    @Param("id", new ZodBody(z.string().uuid())) id: string,
+    @Param("documentId", new ZodBody(z.coerce.number().int().positive())) documentId: number,
+  ) {
+    return this.partners.removeDocument(id, documentId);
   }
 
   @Get(":id/history")

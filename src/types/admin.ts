@@ -1849,6 +1849,7 @@ export type PartnerProfile = {
   /** Đường dẫn ảnh CCCD hai mặt (riêng tư, xem qua `/api/admin/cccd?path=`) */
   representativeIdFront: string | null;
   representativeIdBack: string | null;
+  representativePhoneSecondary: string | null;
   legalName: string | null;
   taxCode: string | null;
   businessLicenseDate: string | null;
@@ -1871,6 +1872,14 @@ export type PartnerProfile = {
   courtCount: number;
 };
 /** Một dòng lịch sử hồ sơ đối tác (đổi trạng thái duyệt, bật hoặc tạm dừng hoạt động) */
+/** Tài liệu riêng tư của đối tác: thẻ ngân hàng, xác minh doanh nghiệp, hợp đồng đã ký */
+export type PartnerDocument = {
+  id: number;
+  kind: "bank_card" | "verification" | "contract";
+  name: string;
+  path: string;
+  createdAt: string;
+};
 export type PartnerHistoryItem = {
   id: number;
   fromStatus: string | null;
