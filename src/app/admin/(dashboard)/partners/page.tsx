@@ -13,13 +13,15 @@ import {
 import { PartnerCreateDialog } from "@/features/admin/components/partner-create-dialog";
 import { PartnerDeleteButton } from "@/features/admin/components/partner-delete-button";
 import { PartnerContractDialog } from "@/features/admin/components/partner-contract-dialog";
+import { PartnerHistoryDialog } from "@/features/admin/components/partner-history-dialog";
+import { PartnerPayosDialog } from "@/features/admin/components/partner-payos-dialog";
 import { PartnerUsersDialog } from "@/features/admin/components/partner-users-dialog";
 import { PartnerProfileDialog } from "@/features/admin/components/partner-profile-dialog";
 import { formatDateTime } from "@/features/admin/format";
 
 export const metadata: Metadata = { title: "Hồ sơ đối tác" };
 
-const COLS = "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_7rem_20rem]";
+const COLS = "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_5rem_7rem_28rem]";
 const FILTERS = [
   { value: "all", label: "Tất cả" },
   { value: "1", label: "Đang hoạt động" },
@@ -67,7 +69,7 @@ export default async function PartnersPage({ searchParams }: PageProps<"/admin/p
       >
         <TableHead
           cols={COLS}
-          labels={["Cơ sở", "Người đại diện", "Gói", "Trạng thái", "Thao tác"]}
+          labels={["Cơ sở", "Người đại diện", "Gói", "Sân", "Trạng thái", "Thao tác"]}
         />
         {list.items.length === 0 ? (
           <EmptyRows>Chưa có đối tác nào khớp bộ lọc.</EmptyRows>
@@ -95,6 +97,20 @@ export default async function PartnersPage({ searchParams }: PageProps<"/admin/p
                   </span>
                 )}
               </span>
+              <span className="hidden text-sm md:block">
+                {item.courtCount > 0 ? (
+                  <Link
+                    prefetch={false}
+                    href={`${routes.adminCourts}?partner=${item.id}&partnerName=${encodeURIComponent(item.name)}`}
+                    className="font-medium underline"
+                    aria-label={`Xem ${item.courtCount} sân của ${item.name}`}
+                  >
+                    {item.courtCount} sân
+                  </Link>
+                ) : (
+                  <span className="text-muted-foreground">Chưa có</span>
+                )}
+              </span>
               <span className="text-sm">
                 <StatusPill tone={item.isActive ? "good" : "neutral"}>
                   {item.isActive ? "Hoạt động" : "Đã tắt"}
@@ -105,6 +121,8 @@ export default async function PartnersPage({ searchParams }: PageProps<"/admin/p
                   <PartnerProfileDialog key={`${item.id}-${item.isActive}`} partner={item} />
                   <PartnerUsersDialog partner={item} />
                   <PartnerContractDialog partner={item} />
+                  <PartnerPayosDialog partner={item} />
+                  <PartnerHistoryDialog partner={item} />
                   <PartnerDeleteButton id={item.id} name={item.name} />
                 </span>
               </span>

@@ -36,7 +36,7 @@ import { CorporateAdminController } from "./corporate.controller.js";
 import { CorporateService } from "./corporate.service.js";
 import { CourtCoachAdminController, CourtCoachPublicController } from "./court-coach.controller.js";
 import { CourtCoachService } from "./court-coach.service.js";
-import { PartnerPayosController } from "./payos.controller.js";
+import { AdminPartnerPayosController, PartnerPayosController } from "./payos.controller.js";
 import { PayosService } from "./payos.service.js";
 import { PayosWebhookController } from "./payos-webhook.controller.js";
 import { SepayWebhookController } from "./sepay-webhook.controller.js";
@@ -123,6 +123,7 @@ import { CourtCouponsService } from "./court-coupons.service.js";
     SepayWebhookController,
     PayosWebhookController,
     PartnerPayosController,
+    AdminPartnerPayosController,
     CorporateAdminController,
     CourtCoachPublicController,
     CourtCoachAdminController,

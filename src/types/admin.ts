@@ -1867,6 +1867,29 @@ export type PartnerProfile = {
   verifiedAt: string | null;
   planName: string | null;
   expiresAt: string | null;
+  /** Số sân đang có (chưa xoá) của đối tác */
+  courtCount: number;
+};
+/** Một dòng lịch sử hồ sơ đối tác (đổi trạng thái duyệt, bật hoặc tạm dừng hoạt động) */
+export type PartnerHistoryItem = {
+  id: number;
+  fromStatus: string | null;
+  toStatus: string;
+  note: string | null;
+  changedBy: string | null;
+  createdAt: string | null;
+};
+export type PartnerHistory = { createdAt: string | null; items: PartnerHistoryItem[] };
+/** Khoá PayOS riêng của đối tác nhìn từ admin; không bao giờ có khoá bí mật */
+export type PartnerPayosAdmin = {
+  configured: boolean;
+  isActive: boolean;
+  clientIdHint: string | null;
+  platformFallback: boolean;
+  updatedAt: string | null;
+  lastPaidAt: string | null;
+  paidLinks: number;
+  pendingLinks: number;
 };
 export type PartnerProfileList = {
   items: PartnerProfile[];

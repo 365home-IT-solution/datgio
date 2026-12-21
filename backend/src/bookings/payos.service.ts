@@ -246,6 +246,39 @@ export class PayosService {
     };
   }
 
+  /**
+   * Cho admin: như `setupOf` kèm lúc cập nhật khoá và tình hình nhận tiền qua PayOS của đối tác. PayOS báo tiền về bằng webhook,
+   * nên lần thanh toán thành công gần nhất cho biết khoá và webhook đang chạy.
+   */
+  async adminSetupOf(partnerId: string) {
+    const partner = await this.prisma.partners.findFirst({
+      where: { id: partnerId, deleted_at: null },
+      select: { id: true },
+    });
+    if (!partner) throw apiError(404, "partner_not_found", "Không tìm thấy đối tác.");
+    const [base, row, last, paid, pending] = await Promise.all([
+      this.setupOf(partnerId),
+      this.prisma.court_payos_credentials.findUnique({
+        where: { partner_id: partnerId },
+        select: { updated_at: true },
+      }),
+      this.prisma.court_payos_links.findFirst({
+        where: { partner_id: partnerId, status: "paid" },
+        orderBy: { paid_at: "desc" },
+        select: { paid_at: true },
+      }),
+      this.prisma.court_payos_links.count({ where: { partner_id: partnerId, status: "paid" } }),
+      this.prisma.court_payos_links.count({ where: { partner_id: partnerId, status: "pending" } }),
+    ]);
+    return {
+      ...base,
+      updatedAt: row?.updated_at.toISOString() ?? null,
+      lastPaidAt: last?.paid_at?.toISOString() ?? null,
+      paidLinks: paid,
+      pendingLinks: pending,
+    };
+  }
+
   async saveSetup(partnerId: string, input: PayosSetupInput) {
     const row = await this.prisma.court_payos_credentials.findUnique({
       where: { partner_id: partnerId },
