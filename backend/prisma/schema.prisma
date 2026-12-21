@@ -2797,6 +2797,20 @@ model partner_settlements {
   @@index([status], map: "partner_settlements_status_index")
 }
 
+/// Tài liệu của đối tác (thẻ ngân hàng, xác minh, hợp đồng): tệp riêng tư, chỉ lưu đường dẫn
+model partner_documents {
+  id          BigInt   @id @default(autoincrement())
+  partner_id  String   @db.Uuid
+  kind        String   @db.VarChar(20)
+  name        String   @db.VarChar(255)
+  path        String   @db.VarChar(255)
+  uploaded_by String?  @db.Uuid
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  partners    partners @relation(fields: [partner_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "partner_documents_partner_id_foreign")
+
+  @@index([partner_id], map: "partner_documents_partner_id_index")
+}
+
 model partner_status_logs {
   id          BigInt    @id @default(autoincrement())
   partner_id  String    @db.Uuid
@@ -2946,6 +2960,7 @@ model partners {
   partner_sepay_accounts            partner_sepay_accounts[]
   partner_settlements               partner_settlements[]
   court_partner_settlements         court_partner_settlements[]
+  partner_documents                 partner_documents[]
   partner_status_logs               partner_status_logs[]
   partner_subscriptions             partner_subscriptions?
   users_partners_created_byTousers  users?                          @relation("partners_created_byTousers", fields: [created_by], references: [id], onUpdate: Restrict, map: "partners_created_by_foreign")

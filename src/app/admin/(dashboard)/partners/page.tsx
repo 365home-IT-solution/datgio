@@ -13,6 +13,7 @@ import {
 import { PartnerCreateDialog } from "@/features/admin/components/partner-create-dialog";
 import { PartnerDeleteButton } from "@/features/admin/components/partner-delete-button";
 import { PartnerContractDialog } from "@/features/admin/components/partner-contract-dialog";
+import { PartnerDocumentsDialog } from "@/features/admin/components/partner-documents-dialog";
 import { PartnerHistoryDialog } from "@/features/admin/components/partner-history-dialog";
 import { PartnerPayosDialog } from "@/features/admin/components/partner-payos-dialog";
 import { PartnerUsersDialog } from "@/features/admin/components/partner-users-dialog";
@@ -21,7 +22,7 @@ import { formatDateTime } from "@/features/admin/format";
 
 export const metadata: Metadata = { title: "Hồ sơ đối tác" };
 
-const COLS = "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_5rem_7rem_28rem]";
+const COLS = "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_5rem_7rem_34rem]";
 const FILTERS = [
   { value: "all", label: "Tất cả" },
   { value: "1", label: "Đang hoạt động" },
@@ -122,6 +123,7 @@ export default async function PartnersPage({ searchParams }: PageProps<"/admin/p
                   <PartnerUsersDialog partner={item} />
                   <PartnerContractDialog partner={item} />
                   <PartnerPayosDialog partner={item} />
+                  <PartnerDocumentsDialog partner={item} />
                   <PartnerHistoryDialog partner={item} />
                   <PartnerDeleteButton id={item.id} name={item.name} />
                 </span>

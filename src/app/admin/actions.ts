@@ -32,6 +32,7 @@ import type {
   EscrowDetail,
   PartnerContract,
   RefundClaim,
+  PartnerDocument,
   PartnerHistory,
   PartnerPasswordReset,
   PartnerPayosAdmin,
@@ -2375,6 +2376,7 @@ const partnerProfileInput = z.object({
   representativeIdIssuedPlace: optionalText(255),
   representativeIdFront: z.string().max(255).nullable(),
   representativeIdBack: z.string().max(255).nullable(),
+  representativePhoneSecondary: optionalText(255),
   email: z.string().trim().max(255),
   legalName: optionalText(255),
   taxCode: optionalText(255),
@@ -2566,6 +2568,40 @@ export async function deleteAppPage(id: number): Promise<ActionResult<{ id: numb
 }
 
 const uuid = z.string().uuid();
+
+export async function listPartnerDocuments(id: string): Promise<ActionResult<PartnerDocument[]>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.partnerDocuments(token, id));
+}
+
+/** Gắn tệp đã tải lên (qua `/api/admin/invoice`) vào hồ sơ đối tác */
+export async function addPartnerDocument(
+  id: string,
+  input: { kind: string; name: string; path: string },
+): Promise<ActionResult<PartnerDocument>> {
+  await requireAdmin();
+  const body = z
+    .object({
+      kind: z.enum(["bank_card", "verification", "contract"]),
+      name: z.string().trim().min(1).max(255),
+      path: z.string().trim().min(1).max(255),
+    })
+    .safeParse(input);
+  if (!uuid.safeParse(id).success || !body.success) return { ok: false, message: INVALID };
+  return run((token) => adminApi.addPartnerDocument(token, id, body.data));
+}
+
+export async function removePartnerDocument(
+  id: string,
+  documentId: number,
+): Promise<ActionResult<{ id: number }>> {
+  await requireAdmin();
+  if (!uuid.safeParse(id).success || !numericId.safeParse(documentId).success) {
+    return { ok: false, message: INVALID };
+  }
+  return run((token) => adminApi.removePartnerDocument(token, id, documentId));
+}
 
 export async function loadPartnerHistory(id: string): Promise<ActionResult<PartnerHistory>> {
   await requireAdmin();
