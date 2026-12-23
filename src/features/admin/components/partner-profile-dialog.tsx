@@ -155,6 +155,7 @@ export function PartnerProfileDialog({ partner }: { partner: PartnerProfile }) {
               {text("representativePosition", "Chức vụ")}
               {text("representativeDob", "Ngày sinh", { type: "date" })}
               {text("email", "Email", { type: "email" })}
+              {text("representativePhoneSecondary", "SĐT phụ của người đại diện")}
               {text("representativeIdNumber", "Số CCCD")}
               {text("representativeIdIssuedAt", "Ngày cấp CCCD", { type: "date" })}
             </div>

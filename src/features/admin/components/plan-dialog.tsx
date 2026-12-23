@@ -40,7 +40,8 @@ export function PlanDialog({ plan }: { plan: SubscriptionPlan | null }) {
     ),
   );
   const [slug, setSlug] = useState(plan?.slug ?? "");
-  const [landingPrice, setLandingPrice] = useState(
+  // Ô nhập giá trang landing đang ẩn vì tính năng chưa có; giữ nguyên giá đã lưu khi sửa gói
+  const [landingPrice] = useState(
     plan?.landingAddonPrice != null ? String(plan.landingAddonPrice) : "",
   );
   const [extras, setExtras] = useState((plan?.extraFeatures ?? []).join("\n"));
@@ -161,13 +162,6 @@ export function PlanDialog({ plan }: { plan: SubscriptionPlan | null }) {
               value={trialMonths}
               onChange={(next) => setTrialMonths(digits(next))}
               hint="0 là dùng mặc định 1 tháng."
-            />
-            <TextField
-              label="Giá thêm trang landing (₫)"
-              inputMode="numeric"
-              value={landingPrice}
-              onChange={(next) => setLandingPrice(digits(next))}
-              hint="Để trống là không bán."
             />
             <TextField
               label="Thứ tự hiển thị"
