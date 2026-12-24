@@ -135,7 +135,7 @@ async function ArchiveView({ kind, params }: { kind: ArchiveKind; params: Archiv
         withSchema={!schemaHasBreadcrumb(seo?.schema)}
         items={[
           { name: settings.breadcrumbs.home ?? "Trang chủ", href: routes.home },
-          { name: "Blog", href: routes.blog },
+          { name: "Tin tức", href: routes.blog },
           { name: archive.name, href: page > 1 ? routes.archive(kind, slug) : undefined },
           ...(page > 1 ? [{ name: `Trang ${page}` }] : []),
         ]}

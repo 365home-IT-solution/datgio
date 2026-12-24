@@ -19,7 +19,7 @@ export async function generateMetadata({
 }: PageProps<"/blog/page/[page]">): Promise<Metadata> {
   const page = parsePage((await params).page) ?? 1;
   return {
-    title: `Blog — trang ${page}`,
+    title: `Tin tức — trang ${page}`,
     alternates: { canonical: routes.blogPage(page) },
   };
 }
@@ -27,7 +27,7 @@ export async function generateMetadata({
 export default function BlogPaginatedPage(props: PageProps<"/blog/page/[page]">) {
   return (
     <div className="mx-auto max-w-6xl px-4 py-12">
-      <h1 className="text-3xl font-bold tracking-tight">Blog</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Tin tức</h1>
       <div className="mt-8">
         <Suspense fallback={<PostListSkeleton />}>
           <PaginatedList params={props.params} />
