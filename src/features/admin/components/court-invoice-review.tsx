@@ -116,7 +116,15 @@ export function CourtInvoiceReview({ request }: { request: CourtInvoiceRequest }
           </dl>
           {request.status === "pending" ? (
             <div className="flex flex-col gap-3">
-              <TextField label="Số hoá đơn" value={number} onChange={setNumber} maxLength={50} />
+              <TextField
+                label="Số hoá đơn"
+                value={number}
+                onChange={(value) => {
+                  setNumber(value);
+                  setError("");
+                }}
+                maxLength={50}
+              />
               <div className="flex flex-col gap-1">
                 <span className="text-sm font-medium">Tệp hoá đơn (không bắt buộc)</span>
                 <input
