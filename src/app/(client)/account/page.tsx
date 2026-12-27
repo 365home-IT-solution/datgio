@@ -306,6 +306,7 @@ async function AccountView({ searchParams }: Pick<PageProps<"/account">, "search
                           </Button>
                         )}
                       {(booking.status === "confirmed" || booking.status === "completed") &&
+                        booking.totalAmount > 0 &&
                         (() => {
                           const invoice = invoiceOf.get(booking.code);
                           if (!invoice || invoice.status === "rejected") {

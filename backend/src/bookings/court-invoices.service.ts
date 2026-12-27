@@ -104,6 +104,7 @@ export class CourtInvoicesService {
         id: true,
         status: true,
         customer_id: true,
+        total_amount: true,
         courts: { select: { partner_id: true } },
       },
     });
@@ -128,6 +129,9 @@ export class CourtInvoicesService {
     const booking = await this.myBooking(user, code);
     if (booking.status !== "confirmed" && booking.status !== "completed") {
       throw apiError(422, "booking_not_paid", "Chỉ yêu cầu được hoá đơn cho đơn đã thanh toán.");
+    }
+    if (booking.total_amount <= 0n) {
+      throw apiError(422, "booking_free", "Đơn 0 đồng (dùng gói nhiều buổi) không có hoá đơn.");
     }
     const existing = await this.prisma.court_invoice_requests.findUnique({
       where: { booking_id: booking.id },
