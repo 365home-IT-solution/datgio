@@ -94,7 +94,7 @@ export function PackagePurchase({ planId, name }: { planId: number; name: string
         )}
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Mua gói {name}</DialogTitle>
             <DialogDescription>
@@ -154,7 +154,7 @@ export function OrderBody({
           unoptimized
           className="size-[200px] shrink-0 rounded-lg border bg-white"
         />
-        <dl className="w-full space-y-2 text-sm">
+        <dl className="w-full min-w-0 space-y-2 text-sm">
           {info.bankName && <Row label="Ngân hàng" value={info.bankName} />}
           <Row label="Số tài khoản" value={info.accountNumber} copy={info.accountNumber} />
           <Row label="Chủ tài khoản" value={info.accountHolder} />
