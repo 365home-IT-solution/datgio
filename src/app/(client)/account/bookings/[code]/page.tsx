@@ -177,31 +177,32 @@ async function Detail({ params }: Pick<Props, "params">) {
                 </div>
               )}
             </dl>
-            {(booking.status === "confirmed" || booking.status === "completed") && (
-              <div className="mt-4 border-t pt-4">
-                {!invoice || invoice.status === "rejected" ? (
-                  <InvoiceRequestButton code={booking.code} resend={Boolean(invoice)} />
-                ) : (
-                  <p className="text-muted-foreground">
-                    {invoice.status === "issued"
-                      ? `Hoá đơn số ${invoice.invoiceNumber ?? ""} đã xuất`
-                      : "Đang chờ xuất hoá đơn"}
-                    {invoice.status === "issued" && invoice.hasInvoiceFile && (
-                      <>
-                        {" · "}
-                        <a
-                          href={`/api/account/court-invoices/${invoice.id}/file`}
-                          download
-                          className="font-medium text-foreground underline"
-                        >
-                          Tải hoá đơn
-                        </a>
-                      </>
-                    )}
-                  </p>
-                )}
-              </div>
-            )}
+            {(booking.status === "confirmed" || booking.status === "completed") &&
+              booking.totalAmount > 0 && (
+                <div className="mt-4 border-t pt-4">
+                  {!invoice || invoice.status === "rejected" ? (
+                    <InvoiceRequestButton code={booking.code} resend={Boolean(invoice)} />
+                  ) : (
+                    <p className="text-muted-foreground">
+                      {invoice.status === "issued"
+                        ? `Hoá đơn số ${invoice.invoiceNumber ?? ""} đã xuất`
+                        : "Đang chờ xuất hoá đơn"}
+                      {invoice.status === "issued" && invoice.hasInvoiceFile && (
+                        <>
+                          {" · "}
+                          <a
+                            href={`/api/account/court-invoices/${invoice.id}/file`}
+                            download
+                            className="font-medium text-foreground underline"
+                          >
+                            Tải hoá đơn
+                          </a>
+                        </>
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
           </section>
 
           {(canReschedule || preview) && booking.status !== "cancelled" && (

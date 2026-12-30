@@ -86,14 +86,14 @@ export function TeamPeople({ team }: { team: TeamDetail }) {
         >
           <h2 className="font-semibold">Thông tin nhóm</h2>
           <input
-            className={INPUT}
+            className={`${INPUT} flex-none`}
             aria-label="Tên nhóm"
             maxLength={100}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
           <input
-            className={INPUT}
+            className={`${INPUT} flex-none`}
             aria-label="Mô tả nhóm"
             placeholder="Mô tả (không bắt buộc)"
             maxLength={500}

@@ -51,6 +51,26 @@ export function PlanDialog({ plan }: { plan: SubscriptionPlan | null }) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
+  // Mỗi lần mở lại hộp thoại, các ô về giá trị gốc của gói (gói mới thì để trống) thay vì giữ lần nhập trước
+  const reset = () => {
+    setName(plan?.name ?? "");
+    setDescription(plan?.description ?? "");
+    setPrice(String(plan?.priceVnd ?? 0));
+    setPeriodMonths(String(plan?.periodMonths ?? 1));
+    setTrialMonths(String(plan?.trialMonths ?? 0));
+    setSortOrder(String(plan?.sortOrder ?? 0));
+    setDiscounts(
+      Object.fromEntries(
+        PERIODS.map((p) => [String(p), String(plan?.periodDiscounts[String(p)] ?? 0)]),
+      ),
+    );
+    setSlug(plan?.slug ?? "");
+    setExtras((plan?.extraFeatures ?? []).join("\n"));
+    setIsHighlighted(plan?.isHighlighted ?? false);
+    setIsDefault(plan?.isDefault ?? false);
+    setIsActive(plan?.isActive ?? true);
+  };
+
   const submit = async () => {
     setSaving(true);
     setError("");
@@ -95,6 +115,7 @@ export function PlanDialog({ plan }: { plan: SubscriptionPlan | null }) {
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (next) reset();
         setOpen(next);
         setError("");
       }}
