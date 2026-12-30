@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { routes } from "@/constants/routes";
 import { formatRange } from "@/features/admin/court-booking";
+import { fromLocalInput, toLocalInput as toLocal } from "@/features/admin/format";
 import { thumbUrl } from "@/features/admin/media";
 import type { CourtPromotion, TimeSlotOption } from "@/types/admin";
 import { FormSection, SelectField, SwitchRow, TextField } from "./form-fields";
@@ -32,13 +33,6 @@ const TYPES = [
   { value: "increase_percentage", label: "Tăng theo %" },
   { value: "increase_fixed", label: "Tăng theo số tiền" },
 ];
-
-const toLocal = (iso: string | null) => {
-  if (!iso) return "";
-  const date = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
 
 const toggle = <T,>(list: T[], item: T) =>
   list.includes(item) ? list.filter((value) => value !== item) : [...list, item];
@@ -87,7 +81,7 @@ export function CourtPromotionForm({
     if (!Number.isInteger(amount) || amount < 0) return setError("Nhập mức giá trị là số nguyên.");
     if (type.endsWith("percentage") && amount > 100) return setError("Phần trăm tối đa 100.");
     if (!startAt || !endAt) return setError("Chọn ngày bắt đầu và kết thúc.");
-    if (new Date(endAt) <= new Date(startAt))
+    if (fromLocalInput(endAt) <= fromLocalInput(startAt))
       return setError("Ngày kết thúc phải sau ngày bắt đầu.");
     if (!courtId) return setError("Chọn sân áp dụng.");
     const dates = excluded
@@ -109,8 +103,8 @@ export function CourtPromotionForm({
       imageId: image?.id ?? null,
       type,
       value: amount,
-      startAt: new Date(startAt).toISOString(),
-      endAt: new Date(endAt).toISOString(),
+      startAt: fromLocalInput(startAt),
+      endAt: fromLocalInput(endAt),
       isActive,
       days,
       excludedDates: dates,

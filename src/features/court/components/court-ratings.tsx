@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils";
 import type { CourtRatings, MyRating } from "@/services/backend/court-rating";
 
 const STARS = [1, 2, 3, 4, 5] as const;
-const day = (iso: string) => new Date(iso).toLocaleDateString("vi-VN");
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 
 function Stars({ value, className }: { value: number; className?: string }) {
   return (

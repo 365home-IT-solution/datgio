@@ -464,7 +464,9 @@ export function SoldPackageActions({ pack }: { pack: CourtCustomerPackage }) {
                   <span className="flex items-center justify-between gap-3">
                     <span className="font-medium">Đơn {item.bookingCode}</span>
                     <span className="text-xs text-muted-foreground">
-                      {new Date(item.redeemedAt).toLocaleString("vi-VN")}
+                      {new Date(item.redeemedAt).toLocaleString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })}
                     </span>
                   </span>
                   <span className="text-muted-foreground">

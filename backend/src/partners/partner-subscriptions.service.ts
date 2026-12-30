@@ -519,7 +519,7 @@ export class PartnerSubscriptionsService {
       await this.notifyPartner(
         done.partner_id,
         "Thanh toán gói dịch vụ thành công",
-        `Gói ${done.subscription_plans.name} đã được gia hạn đến ${done.extends_to?.toLocaleDateString("vi-VN") ?? ""} (mã ${done.transaction_code}).`,
+        `Gói ${done.subscription_plans.name} đã được gia hạn đến ${done.extends_to?.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) ?? ""} (mã ${done.transaction_code}).`,
         "success",
       );
     }
@@ -699,7 +699,7 @@ export class PartnerSubscriptionsService {
         await this.notifyPartner(
           sub.partner_id,
           "Gói dịch vụ sắp hết hạn",
-          `Gói ${sub.subscription_plans.name} còn ${Math.max(days, 0)} ngày (hết hạn ${sub.expires_at.toLocaleDateString("vi-VN")}). Vui lòng gia hạn để không bị gián đoạn.`,
+          `Gói ${sub.subscription_plans.name} còn ${Math.max(days, 0)} ngày (hết hạn ${sub.expires_at.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}). Vui lòng gia hạn để không bị gián đoạn.`,
           "warning",
         );
         stats.reminders++;

@@ -440,7 +440,7 @@ async function AccountView({ searchParams }: Pick<PageProps<"/account">, "search
                     <p className="text-xs text-muted-foreground">
                       {item.valid
                         ? item.expiresAt
-                          ? `Hạn ${new Date(item.expiresAt).toLocaleDateString("vi-VN")}`
+                          ? `Hạn ${new Date(item.expiresAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
                           : "Không hết hạn"
                         : "Hết buổi hoặc hết hạn"}
                     </p>
