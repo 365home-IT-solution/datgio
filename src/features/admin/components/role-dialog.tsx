@@ -86,6 +86,10 @@ export function RoleDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (next) {
+          setName(role?.name ?? "");
+          setGranted(new Set(role?.permissions ?? []));
+        }
         setOpen(next);
         setError("");
       }}
