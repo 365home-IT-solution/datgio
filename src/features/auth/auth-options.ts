@@ -6,6 +6,7 @@ import { routes } from "@/constants/routes";
 import { backendAuth } from "@/services/backend/auth";
 import { BackendError } from "@/services/backend/client";
 import type { BackendSession } from "@/types/auth";
+import { sharedRefresh } from "./shared-refresh";
 import {
   BACKEND_PROVIDER,
   encodeSignInFailure,
@@ -139,7 +140,7 @@ export const authOptions: NextAuthOptions = {
       if (Date.now() < token.accessTokenExpiresAt - REFRESH_MARGIN_MS) return token;
 
       try {
-        const next = await backendAuth.refresh(token.refreshToken);
+        const next = await sharedRefresh(token.refreshToken);
         return {
           sub: next.user.id,
           account: next.user,
