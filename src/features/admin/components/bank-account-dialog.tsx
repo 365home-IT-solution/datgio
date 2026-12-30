@@ -84,6 +84,16 @@ export function BankAccountDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (next) {
+          setPartnerId(account?.partner.id ?? "");
+          setBank(account ? bankKey(account.bankCode, account.bankBin) : "");
+          setBankCode(account?.bankCode ?? "");
+          setBankBin(account?.bankBin ?? "");
+          setAccountNumber(account?.accountNumber ?? "");
+          setHolder(account?.accountHolder ?? "");
+          setNote(account?.note ?? "");
+          setIsActive(account?.isActive ?? true);
+        }
         setOpen(next);
         setError("");
       }}

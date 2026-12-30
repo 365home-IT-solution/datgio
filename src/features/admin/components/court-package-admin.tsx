@@ -54,6 +54,19 @@ export function PackagePlanDialog({
   const [error, setError] = useState("");
   const court = courts.find((item) => String(item.id) === courtId);
 
+  // Mỗi lần mở lại, các ô về giá trị gốc của gói (gói mới thì để trống) thay vì giữ lần nhập trước
+  const openDialog = () => {
+    setName(plan?.name ?? "");
+    setCourtId(plan ? String(plan.courtId) : "");
+    setUnitIds(plan?.unitIds ?? []);
+    setSessions(String(plan?.sessionsCount ?? 10));
+    setPrice(String(plan?.price ?? ""));
+    setDays(plan?.validityDays ? String(plan.validityDays) : "");
+    setActive(plan?.isActive ?? true);
+    setError("");
+    setOpen(true);
+  };
+
   /** Xoá gói ngay trong hộp sửa; gói khách đã mua giữ nguyên */
   const remove = async () => {
     if (!plan || !window.confirm(`Xoá gói ${plan.name}? Gói khách đã mua vẫn giữ nguyên.`)) return;
@@ -95,7 +108,7 @@ export function PackagePlanDialog({
 
   return (
     <>
-      <span onClick={() => setOpen(true)} className="contents">
+      <span onClick={openDialog} className="contents">
         {children}
       </span>
       <Dialog open={open} onOpenChange={setOpen}>

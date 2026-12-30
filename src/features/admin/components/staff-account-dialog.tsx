@@ -68,6 +68,17 @@ export function StaffAccountDialog({
         className={user ? "h-9 rounded-full px-3 text-sm" : "h-10 rounded-full"}
         aria-label={user ? `Sửa tài khoản ${user.fullName ?? user.email}` : "Thêm nhân viên"}
         onClick={() => {
+          setForm({
+            fullName: user?.fullName ?? "",
+            email: user?.email ?? "",
+            phone: user?.phone ?? "",
+            password: "",
+            employeeCode: user?.profile.employeeCode ?? "",
+            hireDate: user?.profile.hireDate ?? "",
+            gender: user?.profile.gender ?? "",
+            address: user?.profile.address ?? "",
+          });
+          setPicked(new Set());
           setOpen(true);
           setError("");
         }}

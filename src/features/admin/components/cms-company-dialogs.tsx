@@ -88,6 +88,17 @@ export function CmsBusinessDialog({ business }: { business: CmsBusiness | null }
         editing={business !== null}
         label="Thêm công ty"
         onClick={() => {
+          setForm({
+            name: business?.name ?? "",
+            slug: business?.slug ?? "",
+            address: business?.address ?? "",
+            phone: business?.phone ?? "",
+            email: business?.email ?? "",
+            website: business?.website ?? "",
+            taxCode: business?.taxCode ?? "",
+            image: business?.image ?? "",
+            description: business?.description ?? "",
+          });
           setOpen(true);
           setError("");
         }}

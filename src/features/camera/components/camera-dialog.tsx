@@ -74,6 +74,18 @@ export function CameraDialog({ camera, courts }: { camera: Camera | null; courts
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (next) {
+          setCourtId(camera ? String(camera.courtId) : "");
+          setName(camera?.name ?? "");
+          setStreamKey(camera?.streamKey ?? "");
+          setFrigateName(camera?.frigateCameraName ?? "");
+          setRtsp("");
+          setNote(camera?.note ?? "");
+          setIsActive(camera?.isActive ?? true);
+          setAlertEnabled(camera?.alertEnabled ?? false);
+          setAlertStart(camera?.alertStart ?? "22:00");
+          setAlertEnd(camera?.alertEnd ?? "05:00");
+        }
         setOpen(next);
         setError("");
       }}

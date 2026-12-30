@@ -146,7 +146,18 @@ export function CustomerFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) {
+          setFullName(customer?.name ?? "");
+          setPhone(customer?.phone ?? "");
+          setDateOfBirth(dateOnly(customer?.dateOfBirth ?? null));
+          setPhoneVerified(customer?.phoneVerified ?? false);
+        }
+        setOpen(next);
+      }}
+    >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className={`${brandFont.className} rounded-3xl`}>
         <DialogHeader>

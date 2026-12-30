@@ -72,6 +72,7 @@ export function CmsPageDialog({ page }: { page: CmsPage | null }) {
         editing={page !== null}
         addLabel="Thêm trang"
         onClick={() => {
+          setTitle(page?.title ?? "");
           setOpen(true);
           setError("");
         }}
@@ -132,6 +133,13 @@ export function CmsFaqDialog({ faq }: { faq: CmsFaq | null }) {
         editing={faq !== null}
         addLabel="Thêm bộ hỏi đáp"
         onClick={() => {
+          setForm({
+            name: faq?.name ?? "",
+            slug: faq?.slug ?? "",
+            categories: faq?.categories.join(", ") ?? "",
+            status: faq?.status ?? "draft",
+          });
+          setItems(faq?.items ?? [{ question: "", answer: "" }]);
           setOpen(true);
           setError("");
         }}

@@ -91,6 +91,20 @@ export function TierDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (next) {
+          setName(tier?.name ?? "");
+          setMinSpending(String(tier?.minSpending ?? 0));
+          setSortOrder(String(tier?.sortOrder ?? 0));
+          setColor(tier?.color ?? "#6B7280");
+          setDescription(tier?.description ?? "");
+          setType(tier?.welcomeCoupon.type ?? "percentage");
+          setValue(String(tier?.welcomeCoupon.value ?? 0));
+          setPrefix(tier?.welcomeCoupon.prefix ?? "");
+          setDays(String(tier?.welcomeCoupon.days ?? 30));
+          setUsageLimit(String(tier?.welcomeCoupon.usageLimit ?? 1));
+          setCouponIds(tier?.couponIds ?? []);
+          setIsActive(tier?.isActive ?? true);
+        }
         setOpen(next);
         setError("");
       }}
