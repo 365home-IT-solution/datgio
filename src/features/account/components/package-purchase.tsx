@@ -166,6 +166,7 @@ export function OrderBody({
       <p className="text-xs text-muted-foreground">
         Giữ nguyên nội dung chuyển khoản. Đơn giữ đến{" "}
         {new Date(order.expiresAt).toLocaleTimeString("vi-VN", {
+          timeZone: "Asia/Ho_Chi_Minh",
           hour: "2-digit",
           minute: "2-digit",
         })}

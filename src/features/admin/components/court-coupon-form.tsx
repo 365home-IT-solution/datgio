@@ -8,16 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { routes } from "@/constants/routes";
 import { formatRange } from "@/features/admin/court-booking";
+import { fromLocalInput, toLocalInput as toLocal } from "@/features/admin/format";
 import type { CourtCoupon, TimeSlotOption } from "@/types/admin";
 import { ChoiceField, FormSection, SelectField, SwitchRow, TextField } from "./form-fields";
-
-/** Giá trị cho ô `datetime-local` theo giờ máy từ một mốc ISO */
-const toLocal = (iso: string | null) => {
-  if (!iso) return "";
-  const date = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
 
 const toNumber = (text: string): number | null | undefined => {
   if (text.trim() === "") return null;
@@ -82,7 +75,7 @@ export function CourtCouponForm({
       return setError("Chọn ít nhất một khung giờ áp dụng.");
     }
     if (!startAt) return setError("Chọn ngày bắt đầu.");
-    if (endAt && new Date(endAt) <= new Date(startAt)) {
+    if (endAt && fromLocalInput(endAt) <= fromLocalInput(startAt)) {
       return setError("Ngày kết thúc phải sau ngày bắt đầu.");
     }
     setSaving(true);
@@ -99,8 +92,8 @@ export function CourtCouponForm({
       minOrderValue: min,
       maxDiscount: max,
       usageLimit: limit,
-      startAt: new Date(startAt).toISOString(),
-      endAt: endAt ? new Date(endAt).toISOString() : null,
+      startAt: fromLocalInput(startAt),
+      endAt: endAt ? fromLocalInput(endAt) : null,
       isActive,
       customerId: customerId.trim() || null,
     }).catch(() => null);
