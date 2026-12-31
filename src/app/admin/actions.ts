@@ -97,11 +97,27 @@ export type ActionResult<T> = { ok: true; data: T } | { ok: false; message: stri
 
 const INVALID = "Dữ liệu chưa hợp lệ. Vui lòng kiểm tra lại.";
 
+/* Tag cache của trang công khai (xem `src/services/backend/catalog.ts`, `public-content.ts`): làm mới ngay sau khi
+   admin lưu để khách thấy dữ liệu mới, không chờ hết hạn `cacheLife("minutes")` */
+const COURT_TAGS = ["courts"] as const;
+// Sân, giá, danh mục hiện cả ở trang danh mục và trang khu vực
+const CATALOG_TAGS = ["courts", "sport-categories", "areas"] as const;
+const PROMOTION_TAGS = ["promotions"] as const;
+// Trang app nhúng banner
+const BANNER_TAGS = ["site-banners", "app-pages"] as const;
+const POPUP_TAGS = ["site-popups"] as const;
+const APP_PAGE_TAGS = ["app-pages"] as const;
+const AREA_TAGS = ["areas"] as const;
+
 /** Kiểm tra quyền, chạy lời gọi backend, đổi lỗi thành thông báo; thành công thì tải lại dữ liệu trang */
-async function run<T>(call: (token: string) => Promise<T>): Promise<ActionResult<T>> {
+async function run<T>(
+  call: (token: string) => Promise<T>,
+  tags: readonly string[] = [],
+): Promise<ActionResult<T>> {
   const token = await adminToken();
   try {
     const data = await call(token);
+    for (const tag of tags) updateTag(tag);
     refresh();
     return { ok: true, data };
   } catch (error) {
@@ -240,10 +256,12 @@ export async function saveSportCategory(
   if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
     return { ok: false, message: INVALID };
   }
-  return run((token) =>
-    id === null
-      ? adminApi.createSportCategory(token, body.data)
-      : adminApi.updateSportCategory(token, id, body.data),
+  return run(
+    (token) =>
+      id === null
+        ? adminApi.createSportCategory(token, body.data)
+        : adminApi.updateSportCategory(token, id, body.data),
+    CATALOG_TAGS,
   );
 }
 
@@ -256,10 +274,12 @@ export async function saveCourtAmenity(
   if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
     return { ok: false, message: INVALID };
   }
-  return run((token) =>
-    id === null
-      ? adminApi.createCourtAmenity(token, body.data)
-      : adminApi.updateCourtAmenity(token, id, body.data),
+  return run(
+    (token) =>
+      id === null
+        ? adminApi.createCourtAmenity(token, body.data)
+        : adminApi.updateCourtAmenity(token, id, body.data),
+    COURT_TAGS,
   );
 }
 
@@ -272,10 +292,12 @@ export async function saveCourtService(
   if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
     return { ok: false, message: INVALID };
   }
-  return run((token) =>
-    id === null
-      ? adminApi.createCourtService(token, body.data)
-      : adminApi.updateCourtService(token, id, body.data),
+  return run(
+    (token) =>
+      id === null
+        ? adminApi.createCourtService(token, body.data)
+        : adminApi.updateCourtService(token, id, body.data),
+    COURT_TAGS,
   );
 }
 
@@ -285,17 +307,19 @@ export async function saveCourt(id: number | null, input: unknown): Promise<Acti
   if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
     return { ok: false, message: INVALID };
   }
-  return run((token) =>
-    id === null
-      ? adminApi.createCourt(token, body.data)
-      : adminApi.updateCourt(token, id, body.data),
+  return run(
+    (token) =>
+      id === null
+        ? adminApi.createCourt(token, body.data)
+        : adminApi.updateCourt(token, id, body.data),
+    CATALOG_TAGS,
   );
 }
 
 export async function deleteCourt(id: number): Promise<ActionResult<{ id: number }>> {
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.deleteCourt(token, id));
+  return run((token) => adminApi.deleteCourt(token, id), CATALOG_TAGS);
 }
 
 const layoutPage = z.string().regex(/^[a-z_]{1,50}$/);
@@ -701,10 +725,12 @@ export async function savePriceBoard(
   if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
     return { ok: false, message: INVALID };
   }
-  return run((token) =>
-    id === null
-      ? adminApi.createPriceBoard(token, body.data)
-      : adminApi.updatePriceBoard(token, id, body.data),
+  return run(
+    (token) =>
+      id === null
+        ? adminApi.createPriceBoard(token, body.data)
+        : adminApi.updatePriceBoard(token, id, body.data),
+    CATALOG_TAGS,
   );
 }
 
@@ -760,7 +786,7 @@ export async function setPriceBoardActive(
         ? { presetCode: board.presetCode as PriceBoardInput["presetCode"] }
         : {}),
     });
-  });
+  }, CATALOG_TAGS);
 }
 
 /** Nhân bản bảng giá (thêm "(copy)", mặc định tắt) */
@@ -774,7 +800,7 @@ export async function duplicatePriceBoard(id: number): Promise<ActionResult<Pric
 export async function deletePriceBoard(id: number): Promise<ActionResult<{ id: number }>> {
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.deletePriceBoard(token, id));
+  return run((token) => adminApi.deletePriceBoard(token, id), CATALOG_TAGS);
 }
 
 const courtExtraInput = z.discriminatedUnion("kind", [
@@ -1220,7 +1246,7 @@ export async function applyPriceTemplate(
   await requireAdmin();
   const body = priceTemplateApplyInput.safeParse(input);
   if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.applyPriceTemplate(token, id, body.data));
+  return run((token) => adminApi.applyPriceTemplate(token, id, body.data), CATALOG_TAGS);
 }
 
 const boardFromTemplateInput = z.object({
@@ -1246,7 +1272,7 @@ export async function createPriceBoardFromTemplate(
   await requireAdmin();
   const body = boardFromTemplateInput.safeParse(input);
   if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.createPriceBoardFromTemplate(token, id, body.data));
+  return run((token) => adminApi.createPriceBoardFromTemplate(token, id, body.data), CATALOG_TAGS);
 }
 
 const bankAccountInput = z.object({
@@ -1311,10 +1337,12 @@ export async function saveCourtCoupon(
   if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
     return { ok: false, message: INVALID };
   }
-  return run((token) =>
-    id === null
-      ? adminApi.createCourtCoupon(token, body.data)
-      : adminApi.updateCourtCoupon(token, id, body.data),
+  return run(
+    (token) =>
+      id === null
+        ? adminApi.createCourtCoupon(token, body.data)
+        : adminApi.updateCourtCoupon(token, id, body.data),
+    PROMOTION_TAGS,
   );
 }
 
@@ -1322,7 +1350,7 @@ export async function saveCourtCoupon(
 export async function deleteCourtCoupon(id: number): Promise<ActionResult<{ id: number }>> {
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.deleteCourtCoupon(token, id));
+  return run((token) => adminApi.deleteCourtCoupon(token, id), PROMOTION_TAGS);
 }
 
 /** Bật hoặc tắt mã giảm giá */
@@ -1351,7 +1379,7 @@ export async function setCourtCouponActive(
       isActive: active,
       customerId: coupon.customerId,
     });
-  });
+  }, PROMOTION_TAGS);
 }
 
 const courtPromotionInput = z.object({
@@ -1389,17 +1417,19 @@ export async function saveCourtPromotion(
   if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
     return { ok: false, message: INVALID };
   }
-  return run((token) =>
-    id === null
-      ? adminApi.createCourtPromotion(token, body.data)
-      : adminApi.updateCourtPromotion(token, id, body.data),
+  return run(
+    (token) =>
+      id === null
+        ? adminApi.createCourtPromotion(token, body.data)
+        : adminApi.updateCourtPromotion(token, id, body.data),
+    CATALOG_TAGS,
   );
 }
 
 export async function deleteCourtPromotion(id: number): Promise<ActionResult<{ id: number }>> {
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.deleteCourtPromotion(token, id));
+  return run((token) => adminApi.deleteCourtPromotion(token, id), CATALOG_TAGS);
 }
 
 /** Bật hoặc tắt khuyến mãi */
@@ -1430,7 +1460,7 @@ export async function setCourtPromotionActive(
       unitIds: promo.unitIds,
       timeSlotIds: promo.timeSlotIds,
     });
-  });
+  }, CATALOG_TAGS);
 }
 
 /** Xoá hẳn một hoặc nhiều đơn đặt sân (không khôi phục được) */
@@ -1737,6 +1767,9 @@ export async function cmsCall(input: CmsOp): Promise<ActionResult<unknown>> {
     const result = await run((token) => adminApi.cmsSend(token, path, method, body));
     // Chân trang website lấy từ công ty, menu và chân trang: làm mới ngay khi admin sửa
     if (result.ok && /^cms-(footers|companies|menus)/.test(path)) updateTag("site-footer");
+    if (result.ok && path.startsWith("cms-menus")) updateTag("site-menus");
+    if (result.ok && path.startsWith("cms-faqs")) updateTag("site-faqs");
+    if (result.ok && path.startsWith("cms-forms")) updateTag("site-forms");
     return result;
   };
   switch (input.op) {
@@ -2491,13 +2524,13 @@ export async function saveBanner(
   if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
     return { ok: false, message: INVALID };
   }
-  return run((token) => adminApi.saveBanner(token, id, body.data));
+  return run((token) => adminApi.saveBanner(token, id, body.data), BANNER_TAGS);
 }
 
 export async function deleteBanner(id: number): Promise<ActionResult<{ id: number }>> {
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.deleteBanner(token, id));
+  return run((token) => adminApi.deleteBanner(token, id), BANNER_TAGS);
 }
 
 /** Thêm (id rỗng) hoặc sửa ảnh popup */
@@ -2510,13 +2543,13 @@ export async function savePopup(
   if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
     return { ok: false, message: INVALID };
   }
-  return run((token) => adminApi.savePopup(token, id, body.data));
+  return run((token) => adminApi.savePopup(token, id, body.data), POPUP_TAGS);
 }
 
 export async function deletePopup(id: number): Promise<ActionResult<{ id: number }>> {
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.deletePopup(token, id));
+  return run((token) => adminApi.deletePopup(token, id), POPUP_TAGS);
 }
 
 const listFields = {
@@ -2558,13 +2591,13 @@ export async function saveAppPage(
   if (!body.success || (id !== null && !numericId.safeParse(id).success)) {
     return { ok: false, message: INVALID };
   }
-  return run((token) => adminApi.saveAppPage(token, id, body.data));
+  return run((token) => adminApi.saveAppPage(token, id, body.data), APP_PAGE_TAGS);
 }
 
 export async function deleteAppPage(id: number): Promise<ActionResult<{ id: number }>> {
   await requireAdmin();
   if (!numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.deleteAppPage(token, id));
+  return run((token) => adminApi.deleteAppPage(token, id), APP_PAGE_TAGS);
 }
 
 const uuid = z.string().uuid();
@@ -2972,5 +3005,5 @@ export async function saveProvince(id: number, input: unknown): Promise<ActionRe
   await requireAdmin();
   const body = provinceInput.safeParse(input);
   if (!body.success || !numericId.safeParse(id).success) return { ok: false, message: INVALID };
-  return run((token) => adminApi.cmsSend(token, `provinces/${id}`, "PUT", body.data));
+  return run((token) => adminApi.cmsSend(token, `provinces/${id}`, "PUT", body.data), AREA_TAGS);
 }
