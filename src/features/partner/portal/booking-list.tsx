@@ -52,6 +52,16 @@ export function PortalBookingList({
             <span className="text-muted-foreground">
               {formatMoney(booking.paidAmount)} / {formatMoney(booking.totalAmount)}
             </span>
+            {booking.refundedAmount > 0 && (
+              <span className="text-muted-foreground">
+                Đã hoàn {formatMoney(booking.refundedAmount)}
+              </span>
+            )}
+            {booking.refundPendingAmount > 0 && (
+              <span className="text-muted-foreground">
+                Chờ hoàn {formatMoney(booking.refundPendingAmount)}
+              </span>
+            )}
             {booking.status === "confirmed" &&
               !booking.noShow &&
               (booking.checkedInAt || booking.slots.some((slot) => slot.date === today)) && (
