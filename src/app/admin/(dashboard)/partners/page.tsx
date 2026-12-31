@@ -22,7 +22,7 @@ import { formatDateTime } from "@/features/admin/format";
 
 export const metadata: Metadata = { title: "Hồ sơ đối tác" };
 
-const COLS = "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_5rem_7rem_34rem]";
+const COLS = "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_5rem_7rem_minmax(0,34rem)]";
 const FILTERS = [
   { value: "all", label: "Tất cả" },
   { value: "1", label: "Đang hoạt động" },
@@ -117,7 +117,7 @@ export default async function PartnersPage({ searchParams }: PageProps<"/admin/p
                   {item.isActive ? "Hoạt động" : "Đã tắt"}
                 </StatusPill>
               </span>
-              <span className="md:flex md:justify-end">
+              <span className="min-w-0 md:flex md:justify-end">
                 <span className="flex flex-wrap justify-end gap-2">
                   <PartnerProfileDialog key={`${item.id}-${item.isActive}`} partner={item} />
                   <PartnerUsersDialog partner={item} />

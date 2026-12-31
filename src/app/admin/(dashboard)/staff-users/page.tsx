@@ -14,7 +14,7 @@ import { StaffRolesDialog } from "@/features/admin/components/staff-roles-dialog
 
 export const metadata: Metadata = { title: "Nhân viên" };
 
-const COLS = "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_40rem]";
+const COLS = "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,40rem)]";
 
 /** Nhân viên (tài khoản không thuộc đối tác) và vai trò của từng người; gán vai trò để cấp quyền theo mô-đun */
 export default async function StaffUsersPage() {
