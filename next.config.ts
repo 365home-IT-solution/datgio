@@ -96,6 +96,9 @@ const nextConfig: NextConfig = {
     dangerouslyAllowLocalIP: process.env.NEXT_IMAGE_ALLOW_LOCAL_IP === "true",
     remotePatterns: [
       ...wordpressImagePatterns(),
+      // Ảnh của chính dự án (media.datgio.vn): cho thu nhỏ biểu tượng, ảnh danh mục thay vì tải file gốc vài MB
+      { protocol: "https", hostname: "datgio.vn", port: "", search: "" },
+      { protocol: "https", hostname: "**.datgio.vn", port: "", search: "" },
       // Poster video (JW Player, Mux dùng cho Video.js demo)
       { protocol: "https", hostname: "cdn.jwplayer.com" },
       { protocol: "https", hostname: "image.mux.com" },
