@@ -31,7 +31,9 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/courts/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   if (slug === PLACEHOLDER) return { title: "Không tìm thấy sân", robots: { index: false } };
-  const court = await getPublicCourt(slug).catch(() => null);
+  // Lỗi kết nối khác với "không có sân": tiêu đề tab khớp trang lỗi hiện ra (error.tsx)
+  const court = await getPublicCourt(slug).catch(() => undefined);
+  if (court === undefined) return { title: "Đã có lỗi xảy ra", robots: { index: false } };
   if (!court) return { title: "Không tìm thấy sân", robots: { index: false } };
   const place = [court.wardName, court.provinceName].filter(Boolean).join(", ");
   const description =
