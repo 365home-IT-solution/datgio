@@ -14,7 +14,7 @@ import { StaffRolesDialog } from "@/features/admin/components/staff-roles-dialog
 
 export const metadata: Metadata = { title: "Nhân viên" };
 
-const COLS = "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_40rem]";
+const COLS = "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,40rem)]";
 
 /** Nhân viên (tài khoản không thuộc đối tác) và vai trò của từng người; gán vai trò để cấp quyền theo mô-đun */
 export default async function StaffUsersPage() {
@@ -60,7 +60,8 @@ export default async function StaffUsersPage() {
               <span className="hidden min-w-0 truncate text-sm md:block">
                 {user.roles.length > 0 ? user.roles.join(", ") : "Chưa có"}
               </span>
-              <span className="flex items-center justify-end gap-2">
+              {/* Điện thoại: các nút xuống hàng riêng để không ép mất cột tên */}
+              <span className="col-span-full flex flex-wrap items-center justify-start gap-2 md:col-auto md:justify-end">
                 <StaffAccountDialog
                   key={`${user.id}-${user.fullName}-${user.email}-${user.phone}`}
                   user={user}

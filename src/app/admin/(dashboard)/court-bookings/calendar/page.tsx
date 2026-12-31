@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
 import { loadAdmin } from "@/features/admin/admin-api";
@@ -42,6 +43,8 @@ export default async function CourtCalendarPage({
   searchParams,
 }: PageProps<"/admin/court-bookings/calendar">) {
   const params = await searchParams;
+  // Ngày hôm nay chỉ tính lúc có request (Cache Components không cho đọc giờ khi prerender)
+  await connection();
   const today = todayVietnam();
   const rawDate = one(params.date);
   const date = isDate(rawDate) ? rawDate : today;
@@ -164,7 +167,10 @@ export default async function CourtCalendarPage({
               <ChevronRight aria-hidden />
             </Link>
           </Button>
-          <form action={routes.adminCourtBookingCalendar} className="flex items-center gap-2">
+          <form
+            action={routes.adminCourtBookingCalendar}
+            className="flex flex-wrap items-center gap-2"
+          >
             {court && <input type="hidden" name="court" value={court.id} />}
             <input
               type="date"

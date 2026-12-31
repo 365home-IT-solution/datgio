@@ -17,6 +17,14 @@ import { cn } from "@/lib/utils";
 type Pick = { unitId: number; start: number; end: number };
 const keyOf = (pick: Pick) => `${pick.unitId}|${pick.start}`;
 
+/** Chữ cho ô không chọn được, như chú thích lịch đặt của khách */
+const CELL_LABEL: Record<string, string> = {
+  past: "Hết giờ",
+  booked: "Đã đặt",
+  held: "Đang giữ",
+  blocked: "Khoá",
+};
+
 /** Tạo đơn tại quầy: chọn các khung giờ còn trống trên lưới, nhập khách và số tiền đã thu */
 export function CounterBookingForm({
   courtId,
@@ -139,7 +147,9 @@ export function CounterBookingForm({
                         {formatMinute(cell.start)} - {formatMinute(cell.end)}
                       </span>
                       <span className="flex items-center gap-2">
-                        {free ? formatMoney(Math.max(0, cell.price - (cell.discount ?? 0))) : "Kín"}
+                        {free
+                          ? formatMoney(Math.max(0, cell.price - (cell.discount ?? 0)))
+                          : (CELL_LABEL[cell.state] ?? "Đã đặt")}
                         {free && (cell.discount ?? 0) > 0 && (
                           <s className="text-xs font-normal text-muted-foreground">
                             {formatMoney(cell.price)}

@@ -11,7 +11,7 @@ import {
 import { formatMoney } from "@/features/admin/format";
 import type { AdminPromotion } from "@/types/admin";
 
-export const metadata: Metadata = { title: "Khuyến mãi" };
+export const metadata: Metadata = { title: "Khuyến mãi trên website" };
 
 const STATUS: Record<AdminPromotion["status"], { label: string; tone: PillTone }> = {
   running: { label: "Đang chạy", tone: "good" },
@@ -35,7 +35,7 @@ export default async function PromotionsPage() {
   return (
     <>
       <section className="rounded-3xl bg-background p-5">
-        <h1 className="truncate text-xl font-semibold">Khuyến mãi</h1>
+        <h1 className="truncate text-xl font-semibold">Khuyến mãi trên website</h1>
         <p className="text-sm text-muted-foreground">
           Mã giảm giá của hệ thống. Cột &quot;Hiện ở website&quot; cho biết mã có xuất hiện ở trang
           Khuyến mãi của khách hay không.

@@ -22,7 +22,8 @@ async function Contract({ params }: { params: PageProps<"/contracts/sign/[token]
       {view.partnerSignedAt ? (
         <p className="rounded-xl border p-4 text-sm">
           Đã ký bởi {view.partnerSignedByName} lúc{" "}
-          {new Date(view.partnerSignedAt).toLocaleString("vi-VN")}.
+          {new Date(view.partnerSignedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
+          .
         </p>
       ) : (
         <SignForm token={token} defaultName={view.representativeName ?? ""} />

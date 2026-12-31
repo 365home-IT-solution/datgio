@@ -22,7 +22,7 @@ const ago = (iso: string | null) => {
   if (minutes < 60) return `${minutes} phút trước`;
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `${hours} giờ trước`;
-  return new Date(iso).toLocaleDateString("vi-VN");
+  return new Date(iso).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 };
 
 const LEVEL_CLASS = {

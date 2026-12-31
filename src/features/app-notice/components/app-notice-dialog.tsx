@@ -63,6 +63,11 @@ export function AppNoticeDialog({ notice }: { notice: AppNotice | null }) {
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (next) {
+          setTitle(notice?.title ?? "");
+          setDescription(notice?.description ?? "");
+          setItems(notice?.items ?? []);
+        }
         setOpen(next);
         setError("");
       }}

@@ -11,6 +11,9 @@ export type PortalBooking = {
   buyerPhone: string;
   totalAmount: number;
   paidAmount: number;
+  /** Đã hoàn cho khách / đang chờ hoàn (đơn bị huỷ có hoàn tiền) */
+  refundedAmount: number;
+  refundPendingAmount: number;
   checkedInAt: string | null;
   checkedOutAt: string | null;
   noShow: boolean;

@@ -11,7 +11,7 @@ const NAV = [
   { href: routes.partnerCalendar, label: "Lịch sân", icon: CalendarDays },
   { href: routes.partnerBookings, label: "Đơn đặt", icon: ListChecks },
   { href: routes.partnerCourts, label: "Sân của tôi", icon: Store },
-  { href: routes.adminCourtCoupons, label: "Khuyến mãi", icon: Tag },
+  { href: routes.adminCourtCoupons, label: "Mã giảm giá", icon: Tag },
   { href: routes.partnerAccount, label: "Tài khoản", icon: CircleUserRound },
 ];
 

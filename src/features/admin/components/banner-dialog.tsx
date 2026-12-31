@@ -65,6 +65,15 @@ export function BannerDialog({ banner }: { banner: AppBanner | null }) {
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (next) {
+          // Mở lại thì các ô về giá trị gốc (banner mới thì để trống), không giữ lần nhập trước
+          setTitle(banner?.title ?? "");
+          setDescription(banner?.description ?? "");
+          setUrl(banner?.url ?? "");
+          setSortOrder(String(banner?.sortOrder ?? 0));
+          setIsActive(banner?.isActive ?? true);
+          setImage(banner?.imageId ? { id: banner.imageId, url: banner.imageUrl } : null);
+        }
         setOpen(next);
         setError("");
       }}

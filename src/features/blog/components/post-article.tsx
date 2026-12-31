@@ -54,7 +54,7 @@ export async function PostArticle({
 
   const crumbs: Crumb[] = [
     { name: settings.breadcrumbs.home ?? "Trang chủ", href: routes.home },
-    { name: "Blog", href: routes.blog },
+    { name: "Tin tức", href: routes.blog },
     ...(category ? [{ name: category.name, href: routes.archive("category", category.slug) }] : []),
     { name: content.nextjs_seo?.breadcrumb_title ?? title },
   ];

@@ -54,6 +54,13 @@ export default async function CourtBookingPage({
 
   const stage = COURT_BOOKING_STATUS[booking.status];
   const remaining = Math.max(0, booking.totalAmount - booking.paidAmount);
+  const refunds = booking.payments.filter((payment) => payment.kind === "refund");
+  const refundPending = refunds
+    .filter((payment) => payment.status === "pending")
+    .reduce((sum, payment) => sum + payment.amount, 0);
+  const refundDone = refunds
+    .filter((payment) => payment.status === "paid")
+    .reduce((sum, payment) => sum + payment.amount, 0);
   const activeSlots = booking.slots.filter((slot) => slot.status === "active");
   const slots = activeSlots.length > 0 ? activeSlots : booking.slots;
   const open = booking.status === "pending" || booking.status === "confirmed";
@@ -325,6 +332,26 @@ export default async function CourtBookingPage({
                 <dt className="opacity-80">Còn lại</dt>
                 <dd className="mt-0.5 font-medium tabular-nums">{formatMoney(remaining)}</dd>
               </div>
+              {refundDone > 0 && (
+                <div>
+                  <dt className="opacity-80">Đã hoàn</dt>
+                  <dd className="mt-0.5 font-medium tabular-nums">{formatMoney(refundDone)}</dd>
+                </div>
+              )}
+              {refundPending > 0 && (
+                <div>
+                  <dt className="opacity-80">Chờ hoàn</dt>
+                  <dd className="mt-0.5 font-medium tabular-nums">{formatMoney(refundPending)}</dd>
+                </div>
+              )}
+              {refundDone + refundPending > 0 && (
+                <div className="col-span-2 border-t border-white/20 pt-3">
+                  <dt className="opacity-80">Thực thu sau hoàn</dt>
+                  <dd className="mt-0.5 font-medium tabular-nums">
+                    {formatMoney(Math.max(0, booking.paidAmount - refundDone - refundPending))}
+                  </dd>
+                </div>
+              )}
             </dl>
             {booking.status === "pending" && (
               <p className="mt-4 text-sm opacity-90">

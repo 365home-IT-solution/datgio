@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { routes } from "@/constants/routes";
 import { loadAdmin } from "@/features/admin/admin-api";
 import { FilterPill } from "@/features/admin/components/filter-pill";
@@ -50,6 +51,8 @@ export default async function CourtSettlementsPage({
   searchParams,
 }: PageProps<"/admin/court-settlements">) {
   const params = await searchParams;
+  // Danh sách tháng tính theo giờ hiện tại: chỉ tính lúc có request (Cache Components không cho đọc giờ khi prerender)
+  await connection();
   const filter = FILTERS.find((item) => item.value === one(params.status))?.value ?? "pending";
   const page = Math.max(1, Number(one(params.page)) || 1);
   const months = lastMonths();

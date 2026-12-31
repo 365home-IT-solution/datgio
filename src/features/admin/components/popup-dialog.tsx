@@ -59,6 +59,11 @@ export function PopupDialog({ popup }: { popup: AppPopup | null }) {
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (next) {
+          setUrl(popup?.url ?? "");
+          setSortOrder(String(popup?.sortOrder ?? 0));
+          setImage(popup?.imageId ? { id: popup.imageId, url: popup.imageUrl } : null);
+        }
         setOpen(next);
         setError("");
       }}

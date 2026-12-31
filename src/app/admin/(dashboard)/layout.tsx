@@ -84,11 +84,19 @@ export default function DashboardLayout({ children }: LayoutProps<"/admin">) {
 
 async function Topbar({ wordpressAdminUrl }: { wordpressAdminUrl: string | null }) {
   const admin = await requireAdmin();
-  const firstName = admin.fullName?.trim().split(/s+/).at(-1);
+  const firstName = admin.fullName?.trim().split(/\s+/).at(-1);
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      hour12: false,
+      timeZone: "Asia/Ho_Chi_Minh",
+    }).format(new Date()),
+  );
+  const salutation = hour < 12 ? "Chào buổi sáng" : hour < 18 ? "Chào buổi chiều" : "Chào buổi tối";
   return (
     <AdminTopbar
       partner={admin.kind === "partner"}
-      greeting={firstName ? `Chào buổi sáng, ${firstName}` : "Chào buổi sáng"}
+      greeting={firstName ? `${salutation}, ${firstName}` : salutation}
       account={
         <AdminAccountMenu
           name={admin.fullName}

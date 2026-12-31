@@ -92,7 +92,7 @@ export function CourtPackageShop({ courtId }: { courtId: number }) {
         Mua gói nhiều buổi
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Mua gói nhiều buổi</DialogTitle>
             <DialogDescription>

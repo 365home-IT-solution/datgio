@@ -3,7 +3,7 @@ import { getToken } from "next-auth/jwt";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import { env } from "@/config/env";
-import { backendAuth } from "@/services/backend/auth";
+import { sharedRefresh } from "./shared-refresh";
 
 /** Làm mới sớm hơn hạn 1 phút, như callback `jwt` của NextAuth */
 const REFRESH_MARGIN_MS = 60_000;
@@ -26,9 +26,7 @@ export async function getBackendAccessToken(): Promise<string | null> {
   if (!token?.accessToken) return null;
   if ((token.accessTokenExpiresAt ?? 0) - REFRESH_MARGIN_MS > Date.now()) return token.accessToken;
   if (!token.refreshToken) return null;
-  try {
-    return (await backendAuth.refresh(token.refreshToken)).accessToken;
-  } catch {
-    return null;
-  }
+  return sharedRefresh(token.refreshToken)
+    .then((result) => result.accessToken)
+    .catch(() => null);
 }

@@ -281,7 +281,7 @@ export default async function CourtBookingsPage({
               <form
                 action={routes.adminCourtBookings}
                 aria-label="Lọc theo khoảng ngày chơi"
-                className="flex items-center gap-2"
+                className="flex flex-wrap items-center gap-2"
               >
                 {status && <input type="hidden" name="status" value={status} />}
                 {courtId && <input type="hidden" name="court" value={courtId} />}
@@ -356,7 +356,7 @@ export default async function CourtBookingsPage({
               <form
                 action={routes.adminCourtBookings}
                 aria-label="Lọc theo ngày tạo đơn"
-                className="flex items-center gap-2"
+                className="flex flex-wrap items-center gap-2"
               >
                 {status && <input type="hidden" name="status" value={status} />}
                 {courtId && <input type="hidden" name="court" value={courtId} />}
@@ -369,7 +369,7 @@ export default async function CourtBookingsPage({
                 {payment && <input type="hidden" name="payment" value={payment} />}
                 {hasServices && <input type="hidden" name="hasServices" value="1" />}
                 {slots && <input type="hidden" name="slots" value={slots} />}
-                <span className="text-sm text-muted-foreground">Tạo từ</span>
+                <span className="text-sm whitespace-nowrap text-muted-foreground">Tạo từ</span>
                 <input
                   type="date"
                   name="createdFrom"
