@@ -1,11 +1,11 @@
 import { MapPin, Star } from "lucide-react";
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { absoluteUrl } from "@/config/site";
 import { routes } from "@/constants/routes";
+import { CourtGallery } from "@/features/court/components/court-gallery";
 import { CourtQuickActions } from "@/features/court/components/court-quick-actions";
 import { COURT_BOOKING_ANCHOR, CourtStickyBar } from "@/features/court/components/court-sticky-bar";
 import { LazyBookingBoard } from "@/features/court/components/lazy-booking-board";
@@ -64,9 +64,8 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
   const court = await readOrDefer(slug, () => getPublicCourt(slug));
   if (!court) notFound();
 
-  const place = [court.address, court.wardName, court.provinceName].filter(Boolean).join(", ");
   const cover = court.photos[0];
-  const rest = court.photos.slice(1, 5);
+  const place = [court.address, court.wardName, court.provinceName].filter(Boolean).join(", ");
   const sections = await getPageSections("court_detail");
   const [contact, ratings] = await Promise.all([
     getPublicContact(),
@@ -80,39 +79,8 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
   const summary = ratings?.summary;
 
   const blocks: Record<SectionKey<"court_detail">, React.ReactNode> = {
-    gallery: cover && (
-      <div key="gallery" className="mt-6 grid gap-2 sm:grid-cols-4 sm:grid-rows-2">
-        <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-muted sm:col-span-2 sm:row-span-2 sm:aspect-auto">
-          {cover.urls.large && (
-            <Image
-              src={cover.urls.large}
-              alt={cover.altText ?? `Ảnh ${court.name}`}
-              fill
-              unoptimized
-              priority
-              sizes="(min-width: 640px) 50vw, 100vw"
-              className="object-cover"
-            />
-          )}
-        </div>
-        {rest.map((photo) => (
-          <div
-            key={photo.id}
-            className="relative hidden aspect-[4/3] overflow-hidden rounded-2xl bg-muted sm:block"
-          >
-            {photo.urls.medium && (
-              <Image
-                src={photo.urls.medium}
-                alt={photo.altText ?? `Ảnh ${court.name}`}
-                fill
-                unoptimized
-                sizes="25vw"
-                className="object-cover"
-              />
-            )}
-          </div>
-        ))}
-      </div>
+    gallery: court.photos.length > 0 && (
+      <CourtGallery key="gallery" photos={court.photos} name={court.name} />
     ),
     booking: (
       <div key="booking" id={COURT_BOOKING_ANCHOR} className="mt-8 scroll-mt-20">
