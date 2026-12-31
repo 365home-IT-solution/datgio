@@ -7,6 +7,7 @@ import { routes } from "@/constants/routes";
 import { PageFrame } from "@/features/court/components/page-frame";
 import { getSportCategories } from "@/services/backend/catalog";
 import { pageMetadata } from "@/services/wordpress/seo-pages";
+import { canOptimizeImage } from "@/lib/image";
 
 /** SEO: WordPress → "SEO trang" có đường dẫn "/san-the-thao/". Thiếu thì dùng giá trị trong code. */
 export function generateMetadata(): Promise<Metadata> {
@@ -55,7 +56,7 @@ async function Categories() {
                   src={category.imageUrl}
                   alt=""
                   fill
-                  unoptimized
+                  unoptimized={!canOptimizeImage(category.imageUrl)}
                   sizes="96px"
                   className="object-contain"
                 />

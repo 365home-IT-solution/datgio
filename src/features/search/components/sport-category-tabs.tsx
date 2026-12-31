@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { routes } from "@/constants/routes";
+import { canOptimizeImage } from "@/lib/image";
 import { cn } from "@/lib/utils";
 import { getSportCategories } from "@/services/backend/catalog";
 
@@ -35,7 +36,7 @@ export async function SportCategoryTabs({ className }: { className?: string }) {
                     src={category.imageUrl}
                     alt=""
                     fill
-                    unoptimized
+                    unoptimized={!canOptimizeImage(category.imageUrl)}
                     sizes="(min-width: 640px) 96px, 80px"
                     className="object-contain"
                   />
