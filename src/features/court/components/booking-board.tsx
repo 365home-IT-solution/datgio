@@ -113,6 +113,21 @@ export function BookingBoard({
   const cells = units.flatMap((unit) =>
     unit.cells.map((cell) => ({ ...cell, unitId: unit.id, unitName: unit.name })),
   );
+  // Mở lịch ở khung còn trống sớm nhất (không có thì khung chưa qua đầu tiên), để điện thoại không mở ở 05:00 toàn ô đã qua
+  const firstOpen = Math.min(
+    ...(cells.some((cell) => cell.state === "free")
+      ? cells.filter((cell) => cell.state === "free")
+      : cells.filter((cell) => cell.state !== "past")
+    ).map((cell) => cell.start),
+    24 * 60,
+  );
+  const scrollTo =
+    !loading && firstOpen < 24 * 60
+      ? {
+          left: Math.max(0, (firstOpen - minStart) * PX_PER_MINUTE - 8),
+          key: `${courtId}-${date}`,
+        }
+      : null;
   const chosen = cells.filter((cell) => selected.has(key(cell.unitId, cell.start, cell.end)));
   const totalMinutes = chosen.reduce((sum, cell) => sum + (cell.end - cell.start), 0);
   const totalMoney = chosen.reduce(
@@ -225,7 +240,7 @@ export function BookingBoard({
       </div>
 
       <div className="mt-4 overflow-hidden rounded-xl border">
-        <DragScrollRow label="Lịch giờ" className="gap-0">
+        <DragScrollRow label="Lịch giờ" className="gap-0" scrollTo={scrollTo}>
           {failed ? (
             <p role="alert" className="p-6 text-sm text-destructive">
               {failed}
