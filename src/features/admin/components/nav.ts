@@ -316,7 +316,7 @@ export const adminNavTree: AdminNavNode[] = [
       },
     ],
   },
-  { href: routes.adminPromotions, title: "Khuyến mãi", icon: BadgePercent },
+  { href: routes.adminPromotions, title: "Khuyến mãi trên website", icon: BadgePercent },
   { href: routes.home, title: "Xem website", icon: House, external: true },
 ];
 

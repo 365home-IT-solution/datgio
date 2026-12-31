@@ -79,7 +79,7 @@ const TREE: Node[] = [
     url: "/khuyen-mai/",
     href: routes.promotions,
     source: "Mã giảm giá công khai đang chạy",
-    manage: { label: "Khuyến mãi", href: routes.adminPromotions },
+    manage: { label: "Khuyến mãi trên website", href: routes.adminPromotions },
   },
   {
     depth: 0,
