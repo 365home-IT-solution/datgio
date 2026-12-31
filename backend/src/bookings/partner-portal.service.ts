@@ -48,10 +48,14 @@ export const portalCalendarQuery = z.object({ courtId: zId, date: zDate.optional
 
 const INCLUDE = {
   courts: { select: { name: true } },
+  // Lấy cả khung đã nhả để đơn đã huỷ vẫn cho chủ sân biết khách từng đặt giờ nào
   court_booking_slots: {
-    where: { status: "active" },
     include: { court_units: { select: { name: true } } },
     orderBy: [{ slot_date: "asc" }, { start_minute: "asc" }],
+  },
+  court_booking_payments: {
+    where: { kind: "refund", status: { in: ["pending", "paid"] } },
+    select: { amount: true, status: true },
   },
 } satisfies Prisma.court_bookingsInclude;
 
@@ -61,6 +65,17 @@ const dateText = (value: Date) => value.toISOString().slice(0, 10);
 const todayVietnam = () => dateText(new Date(Date.now() + 7 * 3_600_000));
 
 /** Chỉ những gì chủ sân cần để đón khách: không có ghi chú nội bộ, ảnh biên lai hay lịch sử giao dịch */
+/** Khung đang giữ của đơn; đơn đã huỷ (không còn khung nào giữ) thì trả các khung đã đặt */
+const slotsOf = (row: Row) => {
+  const active = row.court_booking_slots.filter((slot) => slot.status === "active");
+  return active.length > 0 ? active : row.court_booking_slots;
+};
+
+const refundSum = (row: Row, status: string) =>
+  row.court_booking_payments
+    .filter((payment) => payment.status === status)
+    .reduce((sum, payment) => sum + Number(payment.amount), 0);
+
 const toDto = (row: Row) => ({
   id: Number(row.id),
   code: row.code,
@@ -70,10 +85,12 @@ const toDto = (row: Row) => ({
   buyerPhone: row.buyer_phone,
   totalAmount: Number(row.total_amount),
   paidAmount: Number(row.paid_amount),
+  refundedAmount: refundSum(row, "paid"),
+  refundPendingAmount: refundSum(row, "pending"),
   checkedInAt: row.checked_in_at?.toISOString() ?? null,
   checkedOutAt: row.checked_out_at?.toISOString() ?? null,
   noShow: row.no_show_at !== null,
-  slots: row.court_booking_slots.map((slot) => ({
+  slots: slotsOf(row).map((slot) => ({
     unitId: Number(slot.unit_id),
     unitName: slot.court_units.name,
     date: dateText(slot.slot_date),
@@ -173,7 +190,7 @@ export class PartnerPortalService {
     const firstStart = (row: Row) =>
       Math.min(
         ...row.court_booking_slots
-          .filter((slot) => dateText(slot.slot_date) === today)
+          .filter((slot) => slot.status === "active" && dateText(slot.slot_date) === today)
           .map((slot) => slot.start_minute),
       );
     return {
