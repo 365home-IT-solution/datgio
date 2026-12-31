@@ -13,11 +13,14 @@ export function DragScrollRow({
   className,
   label,
   role = "group",
+  scrollTo,
 }: {
   children: React.ReactNode;
   className?: string;
   label: string;
   role?: "group" | "tablist";
+  /** Cuộn tới vị trí `left` (px) mỗi khi `key` đổi, vd đưa giờ còn trống đầu tiên vào tầm nhìn */
+  scrollTo?: { left: number; key: string } | null;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef({ active: false, startX: 0, startLeft: 0, moved: false });
@@ -41,6 +44,17 @@ export function DragScrollRow({
     for (const child of Array.from(el.children)) observer.observe(child);
     return () => observer.disconnect();
   }, [measure, children]);
+
+  const scrollKey = scrollTo?.key;
+  const scrollLeft = scrollTo?.left;
+  useEffect(() => {
+    const el = track.current;
+    if (!el || scrollKey === undefined || scrollLeft === undefined) return;
+    el.scrollLeft = scrollLeft;
+    measure();
+    // Chỉ cuộn khi đổi `key` (đổi sân, đổi ngày), không giật lại khi người dùng đang tự cuộn
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollKey]);
 
   const shift = (direction: number) =>
     track.current?.scrollBy({
