@@ -167,7 +167,10 @@ export default async function CourtCalendarPage({
               <ChevronRight aria-hidden />
             </Link>
           </Button>
-          <form action={routes.adminCourtBookingCalendar} className="flex items-center gap-2">
+          <form
+            action={routes.adminCourtBookingCalendar}
+            className="flex flex-wrap items-center gap-2"
+          >
             {court && <input type="hidden" name="court" value={court.id} />}
             <input
               type="date"
