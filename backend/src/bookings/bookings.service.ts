@@ -2665,6 +2665,7 @@ export class BookingsService {
     };
   }
 
+  /** Tài khoản nhận tiền chuyển khoản của sân: tài khoản đang bật của đối tác (theo chi nhánh, rồi dùng chung); không có thì null */
   async bankAccountFor(courtId: bigint): Promise<BankAccount | null> {
     const court = await this.prisma.courts.findUnique({
       where: { id: courtId },
@@ -2687,16 +2688,8 @@ export class BookingsService {
         };
       }
     }
-    const bin = this.config.get("PAYMENT_BANK_BIN", { infer: true });
-    const number = this.config.get("PAYMENT_BANK_ACCOUNT", { infer: true });
-    const holder = this.config.get("PAYMENT_BANK_HOLDER", { infer: true });
-    if (!bin || !number || !holder) return null;
-    return {
-      bankName: this.config.get("PAYMENT_BANK_NAME", { infer: true }) ?? null,
-      bankBin: bin,
-      accountNumber: number,
-      accountHolder: holder,
-    };
+    // Tài khoản nền tảng (`PAYMENT_BANK_*`) chỉ dùng thu phí gói đối tác, không nhận tiền đặt sân thay đối tác
+    return null;
   }
 
   /**

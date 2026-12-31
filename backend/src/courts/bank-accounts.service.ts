@@ -37,8 +37,8 @@ const INCLUDE = {
 
 /**
  * Tài khoản ngân hàng nhận tiền của đối tác (bảng `partner_sepay_accounts`). Sân của đối tác dùng tài khoản đang bật
- * này để dựng mã VietQR cho khách và đối chiếu tiền về qua webhook; đối tác chưa có thì dùng tài khoản mặc định của
- * nền tảng (biến môi trường `PAYMENT_BANK_*`).
+ * này để dựng mã VietQR cho khách và đối chiếu tiền về qua webhook; đối tác chưa có thì sân không nhận chuyển khoản
+ * (tài khoản nền tảng `PAYMENT_BANK_*` chỉ dùng thu phí gói đối tác).
  */
 @Injectable()
 export class BankAccountsService {
