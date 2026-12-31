@@ -116,8 +116,9 @@ async function CourtView({ params }: Pick<PageProps<"/courts/[slug]">, "params">
     ),
     booking: (
       <div key="booking" id={COURT_BOOKING_ANCHOR} className="mt-8 scroll-mt-20">
+        {/* Màn hình nhỏ đã có giá ở thanh đặt sân cố định (CourtStickyBar), không lặp lại */}
         {court.priceFrom !== null && (
-          <p className="mb-3 text-sm text-muted-foreground">
+          <p className="mb-3 hidden text-sm text-muted-foreground lg:block">
             Giá từ{" "}
             <span className="text-xl font-semibold text-foreground">{money(court.priceFrom)}</span>
           </p>
