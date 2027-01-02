@@ -1,6 +1,6 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
 import { getBackendAccessToken } from "@/features/auth/backend-token";
 import { getAccount } from "@/features/auth/session";
@@ -53,6 +53,8 @@ export async function portalSaveCourt(id: number, input: PortalCourtInput): Prom
   if (!token) return { ok: false, message: "Vui lòng đăng nhập lại." };
   try {
     await partnerPortalApi.updateCourt(token, id, input);
+    // Trang sân, danh mục, khu vực công khai hiện ngay thông tin mới
+    for (const tag of ["courts", "sport-categories", "areas"]) updateTag(tag);
     refresh();
     return { ok: true };
   } catch (error) {
