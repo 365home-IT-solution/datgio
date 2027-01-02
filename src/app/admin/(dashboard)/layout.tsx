@@ -101,7 +101,8 @@ async function Topbar({ wordpressAdminUrl }: { wordpressAdminUrl: string | null 
         <AdminAccountMenu
           name={admin.fullName}
           login={admin.email ?? admin.phone ?? ""}
-          wordpressAdminUrl={wordpressAdminUrl}
+          // Đối tác không có tài khoản WordPress, không quản lý bài viết
+          wordpressAdminUrl={admin.kind === "partner" ? null : wordpressAdminUrl}
         />
       }
     />
