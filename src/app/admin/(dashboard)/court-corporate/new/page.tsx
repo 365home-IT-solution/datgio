@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { requirePlatformAdmin } from "@/features/admin/admin-api";
 import { AdminPageHeader } from "@/features/admin/components/page-header";
 import { CorporateForm } from "@/features/corporate/components/corporate-form";
 
 export const metadata: Metadata = { title: "Thêm công ty" };
 
-export default function NewCorporatePage() {
+export default async function NewCorporatePage() {
+  await requirePlatformAdmin();
   return (
     <>
       <AdminPageHeader

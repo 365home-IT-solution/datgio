@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requirePlatformAdmin } from "@/features/admin/admin-api";
 import { AdminPageHeader } from "@/features/admin/components/page-header";
 import { CatalogManager } from "@/features/warehouse/components/catalog-manager";
 import { loadWarehouse } from "@/features/warehouse/load";
@@ -6,6 +7,7 @@ import { loadWarehouse } from "@/features/warehouse/load";
 export const metadata: Metadata = { title: "Đơn vị và nhóm vật tư" };
 
 export default async function WarehouseCatalogPage() {
+  await requirePlatformAdmin();
   const [units, categories] = await loadWarehouse((api, token) =>
     Promise.all([api.catalog(token, "units"), api.catalog(token, "categories")]),
   );

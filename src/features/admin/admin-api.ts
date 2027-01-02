@@ -16,6 +16,16 @@ export async function adminToken(): Promise<string> {
   return token;
 }
 
+/**
+ * Trang chỉ dành cho admin hệ thống (backend từ chối đối tác khi lưu): đối tác sang trang "không có quyền".
+ * Dùng cho trang không đọc dữ liệu bị chặn nên `loadAdmin` không tự chuyển (form tạo mới, danh mục dùng chung...).
+ */
+export async function requirePlatformAdmin() {
+  const admin = await requireAdmin();
+  if (admin.kind === "partner") redirect(routes.adminForbidden);
+  return admin;
+}
+
 /** Cho Route Handler: token của admin, `null` nếu chưa đăng nhập / không phải admin (trả 401, không chuyển trang) */
 export async function adminTokenOrNull(): Promise<string | null> {
   const account = await getAccount();

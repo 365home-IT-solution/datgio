@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requirePlatformAdmin } from "@/features/admin/admin-api";
 import { UiShowcase } from "@/components/ui-showcase";
 import { AdminPageHeader } from "@/features/admin/components/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +14,8 @@ const DEMO_POSTER = `https://image.mux.com/${MUX_ID}/thumbnail.webp?time=2`;
 export const metadata: Metadata = { title: "UI kit" };
 
 /** Trang tham khảo component (shadcn/ui, Motion, video) cho đội phát triển. */
-export default function UiKitPage() {
+export default async function UiKitPage() {
+  await requirePlatformAdmin();
   return (
     <>
       <AdminPageHeader
