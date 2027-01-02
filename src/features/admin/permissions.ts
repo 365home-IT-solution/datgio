@@ -76,11 +76,22 @@ const PAGE_MODULES: Record<string, string> = {
   "staff-users": "staff_users",
 };
 
-/** Mục menu `href` (vd `/admin/courts/`) có hiện cho tài khoản này không; trang không thuộc mô-đun nào chỉ người toàn quyền thấy */
-export function canViewPage(grants: MyPermissions, href: string): boolean {
+/**
+ * Trang thuộc mô-đun đối tác có quyền nhưng API backend chỉ cho admin (`@Kinds("admin")`): ẩn với đối tác.
+ * `promotions`: danh sách khuyến mãi toàn site gồm cả mã của đối tác khác.
+ */
+const ADMIN_ONLY_PAGES = new Set(["promotions"]);
+
+/**
+ * Mục menu `href` (vd `/admin/courts/`) có hiện cho tài khoản này không; trang không thuộc mô-đun nào chỉ người toàn quyền
+ * thấy. `partner`: tài khoản đối tác (chủ sân hoặc nhân viên).
+ */
+export function canViewPage(grants: MyPermissions, href: string, partner = false): boolean {
   if (grants.full) return true;
   if (href === "/admin/") return true;
-  const permissionModule = PAGE_MODULES[href.split("/")[2] ?? ""];
+  const segment = href.split("/")[2] ?? "";
+  if (partner && ADMIN_ONLY_PAGES.has(segment)) return false;
+  const permissionModule = PAGE_MODULES[segment];
   return (
     permissionModule !== undefined && grants.permissions.includes(`view_any_${permissionModule}`)
   );

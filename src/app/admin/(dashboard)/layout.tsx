@@ -129,9 +129,11 @@ async function SidebarUser() {
 
 /** Menu chỉ hiện các mục vai trò của tài khoản được xem */
 async function NavWithGrants({ variant }: { variant: "side" | "bottom" }) {
-  const token = await adminToken();
+  const [admin, token] = await Promise.all([requireAdmin(), adminToken()]);
   const grants = await adminApi.myPermissions(token).catch(() => null);
-  return <AdminNav variant={variant} grants={grants ?? undefined} />;
+  return (
+    <AdminNav variant={variant} grants={grants ?? undefined} partner={admin.kind === "partner"} />
+  );
 }
 
 async function AdminGate({ children }: { children: React.ReactNode }) {
