@@ -8,6 +8,26 @@ export default tseslint.config(
   {
     // Script Node thuần chạy trên VPS (không qua trình biên dịch TypeScript)
     files: ["scripts/**/*.mjs"],
-    languageOptions: { globals: { console: "readonly", process: "readonly", URL: "readonly" } },
+    languageOptions: {
+      globals: {
+        ...Object.fromEntries(
+          [
+            "AbortSignal",
+            "Blob",
+            "Buffer",
+            "console",
+            "fetch",
+            "FormData",
+            "process",
+            "setTimeout",
+            "URL",
+            "URLSearchParams",
+          ].map((name) => [name, "readonly"]),
+        ),
+        // Đoạn code chạy trong trình duyệt (page.evaluate) của site-crawl
+        document: "readonly",
+        getComputedStyle: "readonly",
+      },
+    },
   },
 );
