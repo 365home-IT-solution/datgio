@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Backend NestJS có cấu hình lint riêng (backend/eslint.config.mjs)
     "backend/**",
+    // WordPress chạy trên máy (docs/wordpress-local.md): mã tải về, không thuộc dự án
+    "wordpress/local/**",
   ]),
 ]);
 
