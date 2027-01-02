@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
@@ -16,6 +17,7 @@ import {
 } from "@/features/admin/components/list-ui";
 import { RoomThumb } from "@/features/admin/components/room-thumb";
 import { formatMoney } from "@/features/admin/format";
+import { requireAdmin } from "@/features/auth/session";
 import type { CourtSummary } from "@/types/admin";
 
 export const metadata: Metadata = { title: "Sân thể thao" };
@@ -28,6 +30,8 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 /** Danh sách sân thể thao: hàng thẻ trạng thái, thanh lọc, bảng sân bấm để sửa */
 export default async function CourtsPage({ searchParams }: PageProps<"/admin/courts">) {
+  // Đối tác quản lý sân của mình ở khu đối tác; form admin lưu và tải ảnh chỉ dành cho admin
+  if ((await requireAdmin()).kind === "partner") redirect(routes.partnerCourts);
   const params = await searchParams;
   const q = one(params.q)?.trim() || undefined;
   const status = one(params.status);
