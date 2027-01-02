@@ -2,7 +2,7 @@ import { ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { routes } from "@/constants/routes";
-import { loadAdmin } from "@/features/admin/admin-api";
+import { loadAdmin, requirePlatformAdmin } from "@/features/admin/admin-api";
 import { EmptyRows, ListCard, TableHead, TableRow } from "@/features/admin/components/list-ui";
 
 export const metadata: Metadata = { title: "Khu vực" };
@@ -14,6 +14,7 @@ const COLS = "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_6rem]";
  * hay đổi khu vực thì sửa địa chỉ ở trang sân. Mỗi khu vực là một trang `/khu-vuc/<slug>/` trên website.
  */
 export default async function AreasPage() {
+  await requirePlatformAdmin();
   const areas = await loadAdmin((api) => api.areas());
   return (
     <>

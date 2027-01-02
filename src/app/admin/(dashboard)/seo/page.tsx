@@ -16,7 +16,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { requireAdmin } from "@/features/auth/session";
+import { requirePlatformAdmin } from "@/features/admin/admin-api";
 import { isRestApiPublic } from "@/features/seo/seo-audit";
 import { getSeoReport } from "@/features/seo/seo-report";
 import { getSiteInfo } from "@/services/wordpress/api";
@@ -26,7 +26,7 @@ import { PurgeCacheButton } from "../purge-cache-button";
 export const metadata: Metadata = { title: "Kiểm tra SEO" };
 
 export default async function SeoAuditPage({ searchParams }: PageProps<"/admin/seo">) {
-  await requireAdmin();
+  await requirePlatformAdmin();
   const [report, { view }] = await Promise.all([getSeoReport(), searchParams]);
   const rows = await withPostImages(report.rows);
   const siteErrors = report.siteChecks.filter((c) => c.status === "error").length;
