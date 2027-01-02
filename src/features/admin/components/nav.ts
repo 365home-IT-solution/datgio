@@ -326,13 +326,17 @@ export function flattenNav(nodes: AdminNavNode[] = adminNavTree): AdminNavLeaf[]
 }
 
 /** Chỉ giữ các mục tài khoản này được xem; nhóm hết mục thì bỏ. Liên kết ngoài (Xem website) luôn giữ */
-export function filterNav(nodes: AdminNavNode[], grants: MyPermissions): AdminNavNode[] {
+export function filterNav(
+  nodes: AdminNavNode[],
+  grants: MyPermissions,
+  partner = false,
+): AdminNavNode[] {
   return nodes.flatMap((node): AdminNavNode[] => {
     if (isNavGroup(node)) {
-      const items = filterNav(node.items, grants);
+      const items = filterNav(node.items, grants, partner);
       return items.length > 0 ? [{ ...node, items }] : [];
     }
-    return node.external || canViewPage(grants, node.href) ? [node] : [];
+    return node.external || canViewPage(grants, node.href, partner) ? [node] : [];
   });
 }
 

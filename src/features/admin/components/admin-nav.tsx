@@ -30,14 +30,17 @@ import {
 export function AdminNav({
   variant,
   grants,
+  partner = false,
 }: {
   variant: "side" | "bottom";
   /** Quyền của tài khoản để ẩn mục không dùng được; bỏ trống thì hiện đủ */
   grants?: MyPermissions;
+  /** Tài khoản đối tác: ẩn thêm các trang backend chỉ cho admin */
+  partner?: boolean;
 }) {
-  const tree = grants ? filterNav(adminNavTree, grants) : adminNavTree;
+  const tree = grants ? filterNav(adminNavTree, grants, partner) : adminNavTree;
   const mobileNav = grants
-    ? adminMobileNav.filter((item) => filterNav([item], grants).length > 0)
+    ? adminMobileNav.filter((item) => filterNav([item], grants, partner).length > 0)
     : adminMobileNav;
   const pathname = usePathname();
   const active = activeNavHref(pathname);

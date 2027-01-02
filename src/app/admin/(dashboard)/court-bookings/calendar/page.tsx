@@ -18,6 +18,7 @@ import {
 } from "@/features/admin/court-booking";
 import { DISCOUNT_BORDER, shortMoney } from "@/lib/slot-price";
 import { cn } from "@/lib/utils";
+import { BackendError } from "@/services/backend/client";
 import type { CourtAvailabilityCell, CourtBooking } from "@/types/admin";
 
 export const metadata: Metadata = { title: "Lịch sân" };
@@ -69,7 +70,11 @@ export default async function CourtCalendarPage({
         const [calendars, bookings, blocks] = await Promise.all([
           Promise.all(detail.units.map((unit) => api.courtCalendar(court.id, unit.id, date, 1))),
           api.courtBookings(token, { courtId: court.id, date, limit: 100 }),
-          api.courtBlocks(token, { courtId: court.id }),
+          // Khoá khung giờ chỉ admin quản lý: đối tác nhận 403 thì bỏ qua khối này, lưới lịch vẫn hiện ô bị khoá
+          api.courtBlocks(token, { courtId: court.id }).catch((error: unknown) => {
+            if (error instanceof BackendError && error.status === 403) return null;
+            throw error;
+          }),
         ]);
         const availability = {
           step: 60,
@@ -96,7 +101,7 @@ export default async function CourtCalendarPage({
         return [
           availability,
           bookings,
-          blocks.items,
+          blocks?.items ?? null,
           detail.units.map((unit) => ({ id: unit.id, name: unit.name })),
         ] as const;
       })
