@@ -12,7 +12,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hash } from "@node-rs/argon2";
-import { API, call, cleanup, connectDb, registerCustomer } from "./lib.mjs";
+import { call, cleanup, connectDb, registerCustomer } from "./lib.mjs";
 
 const WEB = (process.env.WEB_URL ?? "http://127.0.0.1:3100").replace(/\/$/, "");
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
