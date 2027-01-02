@@ -399,7 +399,7 @@ async function main() {
   const otherCourt = (
     await db.query("select id from courts where id <> $1 and deleted_at is null limit 1", [COURT])
   ).rows[0]?.id;
-  const inScope = await call("POST", "/admin/court-coupons", admin.token, {
+  await call("POST", "/admin/court-coupons", admin.token, {
     code: `${code}S`,
     name: "E2E ma trong pham vi",
     type: "percentage",
