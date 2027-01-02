@@ -2,7 +2,7 @@ import { ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { routes } from "@/constants/routes";
-import { loadAdmin } from "@/features/admin/admin-api";
+import { loadAdmin, requirePlatformAdmin } from "@/features/admin/admin-api";
 import { ListCard, TableHead, TableRow } from "@/features/admin/components/list-ui";
 
 export const metadata: Metadata = { title: "Cấu trúc website" };
@@ -135,6 +135,7 @@ const COLS = "md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1.4fr)_10re
  * trang chủ tối đa 3 lần bấm (trang chủ, danh mục lớn, trang chi tiết).
  */
 export default async function SiteTreePage() {
+  await requirePlatformAdmin();
   // Chỉ để kiểm tra quyền admin như các trang khác
   await loadAdmin(async () => null);
   return (
